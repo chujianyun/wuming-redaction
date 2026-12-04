@@ -281,7 +281,15 @@ pub fn uninstall_model_in_dir(models_dir: &Path, model_id: &str) -> Result<(), S
 }
 
 pub fn builtin_model_catalog() -> Vec<OfflineModelInfo> {
-    scan_models_in_dir(&default_models_dir())
+    let mut models = scan_models_in_dir(&default_models_dir());
+    let custom_source_url = crate::settings::load_settings()
+        .ok()
+        .and_then(|s| s.custom_model_source_url);
+    crate::redactor::model_sources::apply_download_manifest_to_catalog(
+        &mut models,
+        custom_source_url.as_deref(),
+    );
+    models
 }
 
 pub trait ModelDetector {
