@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { DEFAULT_MODELS } from "./seedData";
 import {
+  AppSettings,
   BatchRedactionOutput,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
@@ -12,6 +15,7 @@ import {
   LoadedFile,
   MappingEntry,
   MatchSource,
+  ModelDownloadProgress,
   OfflineModelInfo,
   PlaceholderStyle,
   RedactedSegment,
@@ -428,11 +432,141 @@ export async function exportDepartmentTomlApi(params: {
   return `~/Documents/悟鸣文档脱敏专家/导出/${params.filename ?? "处室共享词库.toml"}`;
 }
 
-export async function listModelsApi(): Promise<OfflineModelInfo[] | null> {
+const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
+const MODELS_STORAGE_KEY = "wuming_redaction_models_v1";
+export const MODEL_DOWNLOAD_PROGRESS_EVENT = "model-download-progress";
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  version: 1,
+  strictOfflineMode: false,
+  customModelSourceUrl: null,
+  offlineModelEnabled: true,
+  modelSelectMode: "single",
+  enabledModelIds: ["astrlink"],
+};
+
+const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
+const browserActiveDownloads = new Map<
+  string,
+  { timers: number[]; reject: (reason?: unknown) => void; cancelled: boolean }
+>();
+const browserFailOnceAttempted = new Set<string>();
+
+function emitBrowserDownloadProgress(progress: ModelDownloadProgress) {
+  for (const listener of browserProgressListeners) {
+    listener(progress);
+  }
+}
+
+function loadBrowserSettings(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_APP_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      version: parsed.version ?? 1,
+      strictOfflineMode: Boolean(parsed.strictOfflineMode),
+      customModelSourceUrl:
+        typeof parsed.customModelSourceUrl === "string" && parsed.customModelSourceUrl.trim()
+          ? parsed.customModelSourceUrl.trim()
+          : null,
+      offlineModelEnabled: parsed.offlineModelEnabled ?? true,
+      modelSelectMode: parsed.modelSelectMode === "multi" ? "multi" : "single",
+      enabledModelIds: Array.isArray(parsed.enabledModelIds)
+        ? parsed.enabledModelIds.filter((v): v is string => typeof v === "string")
+        : ["astrlink"],
+    };
+  } catch {
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+}
+
+function saveBrowserSettings(settings: AppSettings) {
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors in restricted browser environments.
+  }
+}
+
+function loadBrowserModels(): OfflineModelInfo[] {
+  try {
+    const raw = window.localStorage.getItem(MODELS_STORAGE_KEY);
+    if (!raw) return DEFAULT_MODELS.map((m) => ({ ...m }));
+    const saved = JSON.parse(raw) as OfflineModelInfo[];
+    if (!Array.isArray(saved) || saved.length === 0) {
+      return DEFAULT_MODELS.map((m) => ({ ...m }));
+    }
+    const byId = new Map(saved.map((m) => [m.id, m]));
+    return DEFAULT_MODELS.map((base) => {
+      const stored = byId.get(base.id);
+      if (!stored) return { ...base };
+      if (base.id === "astrlink") {
+        return {
+          ...base,
+          installed: true,
+          installOrigin: "builtin",
+          verificationStatus: "builtin",
+        };
+      }
+      return {
+        ...base,
+        installed: Boolean(stored.installed),
+        localPath: stored.localPath ?? null,
+        installOrigin: stored.installOrigin ?? null,
+        verificationStatus: stored.verificationStatus ?? null,
+        installedAt: stored.installedAt ?? null,
+      };
+    });
+  } catch {
+    return DEFAULT_MODELS.map((m) => ({ ...m }));
+  }
+}
+
+function saveBrowserModels(models: OfflineModelInfo[]) {
+  try {
+    window.localStorage.setItem(MODELS_STORAGE_KEY, JSON.stringify(models));
+  } catch {
+    // Ignore storage quota errors in restricted browser environments.
+  }
+}
+
+function parseSizeToBytes(sizeLabel: string): number {
+  const m = sizeLabel.match(/([\d.]+)\s*(GB|MB|KB)/i);
+  if (!m) return 75 * 1024 * 1024;
+  const val = parseFloat(m[1]);
+  const unit = m[2].toUpperCase();
+  if (unit === "GB") return Math.round(val * 1024 * 1024 * 1024);
+  if (unit === "KB") return Math.round(val * 1024);
+  return Math.round(val * 1024 * 1024);
+}
+
+export async function getSettingsApi(): Promise<AppSettings> {
+  if (isTauriRuntime()) {
+    return invoke<AppSettings>("cmd_get_settings");
+  }
+  return loadBrowserSettings();
+}
+
+export async function saveSettingsApi(settings: AppSettings): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_save_settings", { settings });
+  }
+  saveBrowserSettings(settings);
+}
+
+export async function listModelsApi(): Promise<OfflineModelInfo[]> {
   if (isTauriRuntime()) {
     return invoke<OfflineModelInfo[]>("cmd_list_models");
   }
-  return null;
+  return loadBrowserModels();
+}
+
+export async function rescanModelsApi(): Promise<OfflineModelInfo[]> {
+  if (isTauriRuntime()) {
+    return invoke<OfflineModelInfo[]>("cmd_rescan_models");
+  }
+  return loadBrowserModels();
 }
 
 export async function openModelsDirApi(): Promise<string> {
@@ -444,7 +578,27 @@ export async function openModelsDirApi(): Promise<string> {
 
 export async function importOfflineModelPackageApi(modelId: string): Promise<string | null> {
   if (!isTauriRuntime()) {
-    return `~/.wredaction/models/${modelId}/model.onnx`;
+    const models = loadBrowserModels();
+    const target = models.find((m) => m.id === modelId);
+    if (!target) {
+      throw new Error(`未知模型 ID: ${modelId}`);
+    }
+    const artifact = target.artifactFilename ?? "model.onnx";
+    const localPath = `~/.wredaction/models/${modelId}/${artifact}`;
+    const updated = models.map((m) =>
+      m.id === modelId
+        ? {
+            ...m,
+            installed: true,
+            localPath,
+            installOrigin: "manual_import" as const,
+            verificationStatus: "unverified_custom" as const,
+            installedAt: new Date().toISOString(),
+          }
+        : m
+    );
+    saveBrowserModels(updated);
+    return localPath;
   }
   const selected = await open({
     multiple: false,
@@ -452,4 +606,214 @@ export async function importOfflineModelPackageApi(modelId: string): Promise<str
   });
   if (!selected || Array.isArray(selected)) return null;
   return invoke<string>("cmd_import_offline_model", { modelId, sourcePath: selected });
+}
+
+export async function uninstallModelApi(modelId: string): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_uninstall_model", { modelId });
+  }
+  if (modelId === "astrlink") {
+    throw new Error("内置基线模型不可卸载");
+  }
+  await cancelModelDownloadApi(modelId);
+  const models = loadBrowserModels();
+  const updated = models.map((m) =>
+    m.id === modelId
+      ? {
+          ...m,
+          installed: false,
+          enabled: false,
+          localPath: null,
+          installOrigin: null,
+          verificationStatus: null,
+          installedAt: null,
+        }
+      : m
+  );
+  saveBrowserModels(updated);
+}
+
+export async function downloadModelApi(modelId: string): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_download_model", { modelId });
+  }
+  const settings = loadBrowserSettings();
+  if (settings.strictOfflineMode) {
+    const err =
+      "当前已开启严格纯离线模式，已禁止应用内模型下载。请先关闭严格纯离线模式，或使用「手动导入」安装模型包。";
+    emitBrowserDownloadProgress({
+      modelId,
+      downloadedBytes: 0,
+      totalBytes: null,
+      speedBytesPerSec: 0,
+      stage: "error",
+      error: err,
+    });
+    throw new Error(err);
+  }
+
+  const models = loadBrowserModels();
+  const target = models.find((m) => m.id === modelId);
+  if (!target) {
+    throw new Error(`未知模型 ID: ${modelId}`);
+  }
+  if (!target.downloadAvailable && !settings.customModelSourceUrl) {
+    const err = "当前模型暂无内置公开直链，请配置自定义下载源或使用「手动导入」。";
+    emitBrowserDownloadProgress({
+      modelId,
+      downloadedBytes: 0,
+      totalBytes: null,
+      speedBytesPerSec: 0,
+      stage: "error",
+      error: err,
+    });
+    throw new Error(err);
+  }
+  if (browserActiveDownloads.has(modelId)) {
+    throw new Error("该模型正在下载中，请勿重复发起");
+  }
+
+  const totalBytes = target.expectedBytes ?? parseSizeToBytes(target.size);
+  const artifact = target.artifactFilename ?? "model.onnx";
+  const localPath = `~/.wredaction/models/${modelId}/${artifact}`;
+  const customUrl = settings.customModelSourceUrl ?? "";
+  const shouldFailThisAttempt =
+    customUrl.includes("fail-once") && !browserFailOnceAttempted.has(`${modelId}:${customUrl}`);
+
+  return new Promise<string>((resolve, reject) => {
+    const task = { timers: [] as number[], reject, cancelled: false };
+    browserActiveDownloads.set(modelId, task);
+
+    const schedule = (ms: number, fn: () => void) => {
+      const id = window.setTimeout(() => {
+        if (task.cancelled) return;
+        fn();
+      }, ms);
+      task.timers.push(id);
+    };
+
+    emitBrowserDownloadProgress({
+      modelId,
+      downloadedBytes: Math.round(totalBytes * 0.15),
+      totalBytes,
+      speedBytesPerSec: 12_800_000,
+      stage: "downloading",
+      error: null,
+    });
+
+    schedule(140, () => {
+      emitBrowserDownloadProgress({
+        modelId,
+        downloadedBytes: Math.round(totalBytes * 0.48),
+        totalBytes,
+        speedBytesPerSec: 15_200_000,
+        stage: "downloading",
+        error: null,
+      });
+    });
+
+    if (shouldFailThisAttempt) {
+      schedule(280, () => {
+        browserFailOnceAttempted.add(`${modelId}:${customUrl}`);
+        browserActiveDownloads.delete(modelId);
+        const err = "镜像源连接超时，请检查网络或点击「重试」";
+        emitBrowserDownloadProgress({
+          modelId,
+          downloadedBytes: Math.round(totalBytes * 0.48),
+          totalBytes,
+          speedBytesPerSec: 0,
+          stage: "error",
+          error: err,
+        });
+        reject(new Error(err));
+      });
+      return;
+    }
+
+    schedule(300, () => {
+      emitBrowserDownloadProgress({
+        modelId,
+        downloadedBytes: Math.round(totalBytes * 0.85),
+        totalBytes,
+        speedBytesPerSec: 14_600_000,
+        stage: "downloading",
+        error: null,
+      });
+    });
+
+    schedule(440, () => {
+      emitBrowserDownloadProgress({
+        modelId,
+        downloadedBytes: totalBytes,
+        totalBytes,
+        speedBytesPerSec: 0,
+        stage: "verifying",
+        error: null,
+      });
+    });
+
+    schedule(560, () => {
+      browserActiveDownloads.delete(modelId);
+      const latestModels = loadBrowserModels();
+      const updated = latestModels.map((m) =>
+        m.id === modelId
+          ? {
+              ...m,
+              installed: true,
+              localPath,
+              installOrigin: "downloaded" as const,
+              verificationStatus: "verified" as const,
+              installedAt: new Date().toISOString(),
+            }
+          : m
+      );
+      saveBrowserModels(updated);
+      emitBrowserDownloadProgress({
+        modelId,
+        downloadedBytes: totalBytes,
+        totalBytes,
+        speedBytesPerSec: 0,
+        stage: "done",
+        error: null,
+      });
+      resolve(localPath);
+    });
+  });
+}
+
+export async function cancelModelDownloadApi(modelId: string): Promise<boolean> {
+  if (isTauriRuntime()) {
+    return invoke<boolean>("cmd_cancel_model_download", { modelId });
+  }
+  const task = browserActiveDownloads.get(modelId);
+  if (!task) return false;
+  task.cancelled = true;
+  for (const t of task.timers) {
+    window.clearTimeout(t);
+  }
+  browserActiveDownloads.delete(modelId);
+  emitBrowserDownloadProgress({
+    modelId,
+    downloadedBytes: 0,
+    totalBytes: null,
+    speedBytesPerSec: 0,
+    stage: "cancelled",
+    error: null,
+  });
+  task.reject(new Error("模型下载已取消"));
+  return true;
+}
+
+export async function listenModelDownloadProgress(
+  handler: (progress: ModelDownloadProgress) => void
+): Promise<() => void> {
+  if (isTauriRuntime()) {
+    return listen<ModelDownloadProgress>(MODEL_DOWNLOAD_PROGRESS_EVENT, (event) => {
+      handler(event.payload);
+    });
+  }
+  browserProgressListeners.add(handler);
+  return () => {
+    browserProgressListeners.delete(handler);
+  };
 }

@@ -14,7 +14,12 @@ const CHROME_PATH =
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function startVite() {
-  const proc = spawn("pnpm", ["vite", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], {
+  const viteBin = path.resolve(
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "vite.cmd" : "vite"
+  );
+  const proc = spawn(viteBin, ["--host", "127.0.0.1", "--port", String(PORT), "--strictPort"], {
     stdio: ["ignore", "pipe", "pipe"],
   });
   return new Promise((resolve, reject) => {
@@ -165,6 +170,154 @@ async function run() {
       const modalText = await page.locator(".sheet").innerText();
       assert.ok(modalText.includes("安全合规与免责声明"));
       assert.ok(modalText.includes("不推荐使用本工具"));
+      await page.locator(".sheet button", { hasText: "我已知晓" }).click();
+    });
+
+    await check("E2E-09", "状态栏与信任卡片文案及严格纯离线模式持久化", "09-strict-offline-mode.png", async () => {
+      const trustBtn = page.locator(".trust-trigger");
+      assert.ok(
+        (await trustBtn.innerText()).includes("文档处理纯本机离线 · 仅模型按需下载"),
+        "default status bar should show on-demand model download wording"
+      );
+      await trustBtn.click();
+      const trustCard = page.locator(".trust-card");
+      await trustCard.waitFor({ state: "visible" });
+      assert.ok(
+        (await trustCard.innerText()).includes("按需联网"),
+        "default trust card should clarify on-demand model download"
+      );
+      await page.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      const strictToggle = page.locator('[data-testid="strict-offline-toggle"]');
+      await strictToggle.waitFor({ state: "visible" });
+      assert.equal(await strictToggle.isChecked(), false, "strict offline mode should default to off");
+      await strictToggle.check();
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+
+      assert.ok(
+        (await trustBtn.innerText()).includes("严格纯离线模式 · 零网络请求"),
+        "status bar should switch to strict offline mode wording"
+      );
+      await trustBtn.click();
+      await trustCard.waitFor({ state: "visible" });
+      assert.ok(
+        (await trustCard.innerText()).includes("严格纯离线模式"),
+        "trust card should reflect strict offline mode"
+      );
+
+      // Reload page to verify persistence in browser fallback
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector(".tok");
+      assert.ok(
+        (await page.locator(".trust-trigger").innerText()).includes("严格纯离线模式 · 零网络请求"),
+        "strict offline mode should persist after reload"
+      );
+
+      // Turn strict offline mode back off for subsequent checks
+      await page.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="strict-offline-toggle"]').uncheck();
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+      assert.ok(
+        (await page.locator(".trust-trigger").innerText()).includes("文档处理纯本机离线 · 仅模型按需下载"),
+        "status bar should restore default wording after turning off strict offline mode"
+      );
+    });
+
+    await check("E2E-10", "离线模型双通道按钮、自定义源与严格纯离线联动", "10-models-dual-channel.png", async () => {
+      await page.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      assert.ok(await page.locator('[data-testid="rescan-models-btn"]').isVisible(), "rescan button must be visible");
+      assert.ok(await page.locator('[data-testid="toggle-source-panel-btn"]').isVisible(), "source settings toggle must be visible");
+
+      const uieDownloadBtn = page.locator('[data-testid="model-download-btn-uie"]');
+      const uieImportBtn = page.locator('[data-testid="model-import-btn-uie"]');
+      assert.ok(await uieDownloadBtn.isVisible(), "uninstalled model must show download button");
+      assert.ok(await uieDownloadBtn.isDisabled(), "download button must be disabled when downloadAvailable=false and no custom source");
+      assert.ok(await uieImportBtn.isVisible(), "uninstalled model must show manual import button");
+      assert.ok(await page.locator('[data-testid="model-unavailable-hint-uie"]').isVisible(), "hint must explain why download is disabled");
+
+      // Turn on strict offline mode and verify download + source settings are hidden
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="strict-offline-toggle"]').check();
+      await page.locator(".settings-nav-btn", { hasText: "离线模型" }).click();
+      assert.equal(await uieDownloadBtn.count(), 0, "download button must be hidden in strict offline mode");
+      assert.equal(await page.locator('[data-testid="toggle-source-panel-btn"]').count(), 0, "source settings toggle must be hidden in strict offline mode");
+      assert.ok(await uieImportBtn.isVisible(), "manual import must remain available in strict offline mode");
+
+      // Turn strict offline mode back off and configure custom source URL
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="strict-offline-toggle"]').uncheck();
+      await page.locator(".settings-nav-btn", { hasText: "离线模型" }).click();
+
+      await page.locator('[data-testid="toggle-source-panel-btn"]').click();
+      await page.waitForSelector('[data-testid="source-config-panel"]');
+      await page.fill('[data-testid="custom-source-url-input"]', "https://models.internal.corp/wredaction");
+      await page.locator('[data-testid="save-source-url-btn"]').click();
+      assert.equal(await uieDownloadBtn.isDisabled(), false, "custom source URL should enable download button");
+
+      await page.locator('[data-testid="rescan-models-btn"]').click();
+      await page.waitForSelector(".toast");
+      assert.ok((await page.locator(".toast").innerText()).includes("已刷新本地离线模型目录"));
+    });
+
+    await check("E2E-11", "在线下载进度、取消、失败重试及安装后不自动切换", "11-models-download-progress.png", async () => {
+      // 1) Start download and cancel mid-flight
+      await page.locator('[data-testid="model-download-btn-aiguard"]').click();
+      const aiguardProgress = page.locator('[data-testid="model-progress-aiguard"]');
+      await aiguardProgress.waitFor({ state: "visible" });
+      const progText = await aiguardProgress.innerText();
+      assert.ok(progText.includes("%"), "progress bar should display percentage");
+      await page.locator('[data-testid="model-cancel-btn-aiguard"]').click();
+      await aiguardProgress.waitFor({ state: "detached" });
+      assert.ok(await page.locator('[data-testid="model-download-btn-aiguard"]').isVisible(), "cancelled model should return to uninstalled state");
+
+      // 2) Trigger failure then retry to completion
+      await page.fill('[data-testid="custom-source-url-input"]', "https://fail-once.internal.corp/models");
+      await page.locator('[data-testid="save-source-url-btn"]').click();
+      await page.locator('[data-testid="model-download-btn-uie"]').click();
+
+      const errorBox = page.locator('[data-testid="model-error-uie"]');
+      await errorBox.waitFor({ state: "visible" });
+      assert.ok((await errorBox.innerText()).includes("重试") || (await page.locator('[data-testid="model-retry-btn-uie"]').isVisible()));
+
+      await page.locator('[data-testid="model-retry-btn-uie"]').click();
+      const uieBadge = page.locator('[data-testid="model-verify-badge-uie"]');
+      await uieBadge.waitFor({ state: "visible", timeout: 5000 });
+      assert.ok((await uieBadge.innerText()).includes("已验证"), "downloaded model should show verified badge");
+
+      // Verify newly installed model is NOT auto-enabled and astrlink remains enabled
+      assert.equal(await page.locator('[data-testid="model-enable-astrlink"]').isChecked(), true, "astrlink must remain enabled");
+      assert.equal(await page.locator('[data-testid="model-enable-uie"]').isChecked(), false, "newly downloaded model must not auto-enable");
+    });
+
+    await check("E2E-12", "手动导入未验证徽标、重新导入替换与二次确认卸载", "12-models-import-uninstall.png", async () => {
+      // Manual import lfm25 -> unverified_custom badge, stays unchecked
+      await page.locator('[data-testid="model-import-btn-lfm25"]').click();
+      const lfmBadge = page.locator('[data-testid="model-verify-badge-lfm25"]');
+      await lfmBadge.waitFor({ state: "visible" });
+      assert.ok((await lfmBadge.innerText()).includes("自定义导入·未验证"), "manual import should show unverified custom badge");
+      assert.equal(await page.locator('[data-testid="model-enable-lfm25"]').isChecked(), false, "manually imported model must not auto-enable");
+
+      // Re-import uie -> switches badge to unverified_custom
+      await page.locator('[data-testid="model-reimport-btn-uie"]').click();
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-testid="model-verify-badge-uie"]');
+        return el && el.textContent && el.textContent.includes("自定义导入·未验证");
+      });
+
+      // astrlink must not have uninstall button
+      assert.equal(await page.locator('[data-testid="model-uninstall-btn-astrlink"]').count(), 0, "astrlink must not be uninstallable");
+
+      // Uninstall lfm25 with two-step confirmation
+      await page.locator('[data-testid="model-uninstall-btn-lfm25"]').click();
+      const confirmBox = page.locator('[data-testid="model-uninstall-confirm-lfm25"]');
+      await confirmBox.waitFor({ state: "visible" });
+      await page.locator('[data-testid="model-uninstall-confirm-btn-lfm25"]').click();
+      await confirmBox.waitFor({ state: "detached" });
+      assert.ok(await page.locator('[data-testid="model-import-btn-lfm25"]').isVisible(), "uninstalled model should return to uninstalled state");
     });
 
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);

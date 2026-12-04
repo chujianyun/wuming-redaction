@@ -1,17 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   bracketsForStyle,
+  cancelModelDownloadApi,
+  DEFAULT_APP_SETTINGS,
+  downloadModelApi,
   exportDepartmentTomlApi,
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
+  getSettingsApi,
   importOfflineModelPackageApi,
   importWmapApi,
+  listenModelDownloadProgress,
   listModelsApi,
   openModelsDirApi,
   pickAndLoadDocuments,
   redactBatchApi,
+  rescanModelsApi,
   restoreBatchApi,
+  saveSettingsApi,
+  uninstallModelApi,
 } from "./api";
 import { DictView } from "./components/DictView";
 import {
@@ -29,12 +37,15 @@ import {
   INITIAL_DOCS,
 } from "./seedData";
 import {
+  AppSettings,
   AppTab,
   CATEGORY_CODE,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
   MappingEntry,
+  ModelDownloadProgress,
+  ModelSelectMode,
   OfflineModelInfo,
   QueueDoc,
   RestoreDoc,
@@ -42,6 +53,26 @@ import {
 } from "./types";
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
+
+function mergeModelsWithEnabled(
+  catalog: OfflineModelInfo[],
+  enabledModelIds: string[],
+  selectMode: ModelSelectMode
+): OfflineModelInfo[] {
+  const enabledSet = new Set(enabledModelIds);
+  let keptSingle = false;
+  return catalog.map((m) => {
+    const wantsEnabled = m.installed && enabledSet.has(m.id);
+    if (selectMode === "single") {
+      if (wantsEnabled && !keptSingle) {
+        keptSingle = true;
+        return { ...m, enabled: true };
+      }
+      return { ...m, enabled: false };
+    }
+    return { ...m, enabled: wantsEnabled };
+  });
+}
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<AppTab>("redact");
@@ -63,9 +94,34 @@ export const App: React.FC = () => {
   const [autoDictTerms, setAutoDictTerms] = useState<Set<string>>(() => new Set());
   const [autoAddModelTerms, setAutoAddModelTerms] = useState(false);
 
-  const [offlineModelEnabled, setOfflineModelEnabled] = useState(true);
-  const [modelSelectMode, setModelSelectMode] = useState<"single" | "multi">("single");
+  const [strictOfflineMode, setStrictOfflineMode] = useState(
+    DEFAULT_APP_SETTINGS.strictOfflineMode
+  );
+  const [customModelSourceUrl, setCustomModelSourceUrl] = useState<string | null>(
+    DEFAULT_APP_SETTINGS.customModelSourceUrl
+  );
+  const [offlineModelEnabled, setOfflineModelEnabled] = useState(
+    DEFAULT_APP_SETTINGS.offlineModelEnabled
+  );
+  const [modelSelectMode, setModelSelectMode] = useState<ModelSelectMode>(
+    DEFAULT_APP_SETTINGS.modelSelectMode
+  );
   const [models, setModels] = useState<OfflineModelInfo[]>(DEFAULT_MODELS);
+  const [downloadProgressMap, setDownloadProgressMap] = useState<
+    Record<string, ModelDownloadProgress>
+  >({});
+
+  const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
+  useEffect(() => {
+    settingsRef.current = {
+      version: 1,
+      strictOfflineMode,
+      customModelSourceUrl,
+      offlineModelEnabled,
+      modelSelectMode,
+      enabledModelIds: models.filter((m) => m.installed && m.enabled).map((m) => m.id),
+    };
+  }, [strictOfflineMode, customModelSourceUrl, offlineModelEnabled, modelSelectMode, models]);
 
   const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
   const [highlightRestored, setHighlightRestored] = useState(true);
@@ -94,20 +150,113 @@ export const App: React.FC = () => {
     setToast(msg);
   }, []);
 
+  const persistSettings = useCallback(
+    async (overrides: Partial<AppSettings>) => {
+      const next: AppSettings = {
+        ...settingsRef.current,
+        ...overrides,
+        version: 1,
+      };
+      settingsRef.current = next;
+      try {
+        await saveSettingsApi(next);
+      } catch (e) {
+        showToast(`保存偏好设置失败：${String(e)}`);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 2200);
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Detect Windows vs macOS styling tokens once on mount.
+  // Detect Windows vs macOS styling tokens once on mount, and load persisted settings + models.
   useEffect(() => {
     const isWin = navigator.userAgent.toLowerCase().includes("windows");
     document.body.setAttribute("data-os", isWin ? "win" : "mac");
-    listModelsApi().then((list) => {
-      if (list && list.length > 0) setModels(list);
+
+    let cancelled = false;
+    Promise.all([getSettingsApi(), listModelsApi()]).then(([loadedSettings, loadedModels]) => {
+      if (cancelled) return;
+      setStrictOfflineMode(loadedSettings.strictOfflineMode);
+      setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
+      setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
+      setModelSelectMode(loadedSettings.modelSelectMode);
+      settingsRef.current = loadedSettings;
+      if (loadedModels && loadedModels.length > 0) {
+        setModels(
+          mergeModelsWithEnabled(
+            loadedModels,
+            loadedSettings.enabledModelIds,
+            loadedSettings.modelSelectMode
+          )
+        );
+      }
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Subscribe to backend/browser model download progress events.
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+
+    listenModelDownloadProgress((progress) => {
+      if (disposed) return;
+      if (progress.stage === "done") {
+        setDownloadProgressMap((prev) => {
+          const next = { ...prev };
+          delete next[progress.modelId];
+          return next;
+        });
+        listModelsApi().then((list) => {
+          if (disposed || !list || list.length === 0) return;
+          // Preserve current enabledModelIds so newly installed model stays unchecked by default.
+          setModels(
+            mergeModelsWithEnabled(
+              list,
+              settingsRef.current.enabledModelIds,
+              settingsRef.current.modelSelectMode
+            )
+          );
+        });
+        showToast("安装完成，可按需勾选启用");
+        return;
+      }
+
+      if (progress.stage === "cancelled") {
+        setDownloadProgressMap((prev) => {
+          const next = { ...prev };
+          delete next[progress.modelId];
+          return next;
+        });
+        showToast("已取消模型下载");
+        return;
+      }
+
+      setDownloadProgressMap((prev) => ({
+        ...prev,
+        [progress.modelId]: progress,
+      }));
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [showToast]);
 
   const hasEnabledModel = useMemo(
     () => offlineModelEnabled && models.some((m) => m.installed && m.enabled),
@@ -600,14 +749,18 @@ export const App: React.FC = () => {
       <footer className="statusbar">
         <div className="status-left">
           <button
-            className="trust-trigger"
+            className={`trust-trigger ${strictOfflineMode ? "strict" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               setTrustOpen((v) => !v);
             }}
           >
             <span className="status-dot" />
-            <span>零网络权限 · 纯本机离线</span>
+            <span>
+              {strictOfflineMode
+                ? "严格纯离线模式 · 零网络请求"
+                : "文档处理纯本机离线 · 仅模型按需下载"}
+            </span>
           </button>
           <span>批量跨文档一致 · 单遍无损替换</span>
         </div>
@@ -625,73 +778,182 @@ export const App: React.FC = () => {
       {trustOpen && (
         <div className="trust-card" onClick={(e) => e.stopPropagation()}>
           <div className="setting-title" style={{ marginBottom: 6 }}>
-            纯本机离线运行保障
+            {strictOfflineMode ? "严格纯离线模式已开启" : "文档处理纯本机离线保障"}
           </div>
-          <div className="setting-desc">
-            • 无账号登录、无云端同步、无遥测上报
-            <br />
-            • 文档解析、正则校验与映射表全部在本地内存完成
-            <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
-          </div>
+          {strictOfflineMode ? (
+            <div className="setting-desc">
+              • 已彻底禁止应用内模型在线下载，软件零网络请求
+              <br />
+              • 文档解析、脱敏与还原映射全程纯本机离线
+              <br />
+              • 扩展模型仅可通过「手动导入」离线包安装
+              <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
+            </div>
+          ) : (
+            <div className="setting-desc">
+              • 无账号登录、无云端同步、无遥测上报
+              <br />
+              • 文档解析、脱敏与还原映射全程纯本机离线，绝不向外部发送任何文本
+              <br />
+              • 仅在您手动点击「下载」扩展模型时按需联网；可在「设置 → 安全与数据」开启严格纯离线模式
+              <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
+            </div>
+          )}
         </div>
       )}
 
       <SettingsSheet
         open={settingsOpen}
         initialTab={settingsTab}
+        strictOfflineMode={strictOfflineMode}
+        customModelSourceUrl={customModelSourceUrl}
         offlineModelEnabled={offlineModelEnabled}
         modelSelectMode={modelSelectMode}
         models={models}
+        downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
         autoAddModelTerms={autoAddModelTerms}
         appendGuardPrompt={appendGuardPrompt}
         burnOnClose={burnOnClose}
         autoOpenFolder={autoOpenFolder}
         onClose={() => setSettingsOpen(false)}
-        onToggleOfflineModel={setOfflineModelEnabled}
-        onChangeModelSelectMode={(mode) => {
-          setModelSelectMode(mode);
-          if (mode === "single") {
-            let keptFirst = false;
-            setModels((prev) =>
-              prev.map((m) => {
-                if (m.installed && m.enabled && !keptFirst) {
-                  keptFirst = true;
-                  return m;
-                }
-                return { ...m, enabled: false };
-              })
+        onToggleStrictOffline={(enabled) => {
+          setStrictOfflineMode(enabled);
+          void persistSettings({ strictOfflineMode: enabled });
+          showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
+        }}
+        onSaveCustomModelSource={(url) => {
+          const normalized = url && url.trim() ? url.trim().replace(/\/+$/, "") : null;
+          setCustomModelSourceUrl(normalized);
+          void persistSettings({ customModelSourceUrl: normalized });
+          showToast(normalized ? "已保存自定义模型下载源" : "已重置为默认下载源");
+        }}
+        onRescanModels={async () => {
+          const list = await rescanModelsApi();
+          if (list && list.length > 0) {
+            setModels(
+              mergeModelsWithEnabled(
+                list,
+                settingsRef.current.enabledModelIds,
+                settingsRef.current.modelSelectMode
+              )
             );
           }
+          showToast("已刷新本地离线模型目录");
+        }}
+        onToggleOfflineModel={(enabled) => {
+          setOfflineModelEnabled(enabled);
+          void persistSettings({ offlineModelEnabled: enabled });
+        }}
+        onChangeModelSelectMode={(mode) => {
+          setModelSelectMode(mode);
+          let nextEnabledIds = settingsRef.current.enabledModelIds;
+          if (mode === "single") {
+            let keptFirst = false;
+            const nextModels = models.map((m) => {
+              if (m.installed && m.enabled && !keptFirst) {
+                keptFirst = true;
+                return m;
+              }
+              return { ...m, enabled: false };
+            });
+            setModels(nextModels);
+            nextEnabledIds = nextModels.filter((m) => m.installed && m.enabled).map((m) => m.id);
+          }
+          void persistSettings({ modelSelectMode: mode, enabledModelIds: nextEnabledIds });
         }}
         onToggleModelEnabled={(id) => {
-          setModels((prev) =>
-            prev.map((m) => {
-              if (modelSelectMode === "single") {
-                return { ...m, enabled: m.id === id };
-              }
-              return m.id === id ? { ...m, enabled: !m.enabled } : m;
-            })
-          );
+          const nextModels = models.map((m) => {
+            if (!m.installed) return m;
+            if (modelSelectMode === "single") {
+              return { ...m, enabled: m.id === id };
+            }
+            return m.id === id ? { ...m, enabled: !m.enabled } : m;
+          });
+          setModels(nextModels);
+          const nextEnabledIds = nextModels.filter((m) => m.installed && m.enabled).map((m) => m.id);
+          void persistSettings({ enabledModelIds: nextEnabledIds });
         }}
-        onInstallModelOffline={async (id) => {
+        onDownloadModel={async (id) => {
+          setDownloadProgressMap((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+          });
           try {
-            const path = await importOfflineModelPackageApi(id);
-            if (!path) return;
-            setModels((prev) =>
-              prev.map((m) => (m.id === id ? { ...m, installed: true, localPath: path } : m))
-            );
-            showToast(`已导入离线模型包：${path}`);
+            await downloadModelApi(id);
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            if (!msg.includes("已取消")) {
+              setDownloadProgressMap((prev) => ({
+                ...prev,
+                [id]: prev[id]?.stage === "error"
+                  ? prev[id]
+                  : {
+                      modelId: id,
+                      downloadedBytes: prev[id]?.downloadedBytes ?? 0,
+                      totalBytes: prev[id]?.totalBytes ?? null,
+                      speedBytesPerSec: 0,
+                      stage: "error",
+                      error: msg,
+                    },
+              }));
+              showToast(`模型下载失败：${msg}`);
+            }
+          }
+        }}
+        onCancelModelDownload={async (id) => {
+          try {
+            await cancelModelDownloadApi(id);
           } catch (e) {
             showToast(String(e));
           }
         }}
-        onUninstallModel={(id) => {
+        onInstallModelOffline={async (id) => {
+          const wasInstalled = models.find((m) => m.id === id)?.installed ?? false;
+          try {
+            const path = await importOfflineModelPackageApi(id);
+            if (!path) return;
+            const list = await listModelsApi();
+            if (list && list.length > 0) {
+              setModels(
+                mergeModelsWithEnabled(
+                  list,
+                  settingsRef.current.enabledModelIds,
+                  settingsRef.current.modelSelectMode
+                )
+              );
+            }
+            showToast(
+              wasInstalled
+                ? "已重新导入并替换模型包"
+                : "安装完成，可按需勾选启用"
+            );
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onUninstallModel={async (id) => {
           if (id === "astrlink") return;
-          setModels((prev) =>
-            prev.map((m) => (m.id === id ? { ...m, installed: false, enabled: false } : m))
-          );
-          showToast("已卸载本地模型");
+          try {
+            await uninstallModelApi(id);
+            setDownloadProgressMap((prev) => {
+              const next = { ...prev };
+              delete next[id];
+              return next;
+            });
+            const list = await listModelsApi();
+            const nextEnabledIds = settingsRef.current.enabledModelIds.filter((eid) => eid !== id);
+            if (list && list.length > 0) {
+              setModels(
+                mergeModelsWithEnabled(list, nextEnabledIds, settingsRef.current.modelSelectMode)
+              );
+            }
+            void persistSettings({ enabledModelIds: nextEnabledIds });
+            showToast("已卸载本地模型");
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
         }}
         onChangePlaceholderStyle={(style) =>
           setRules((prev) => ({ ...prev, placeholderStyle: style }))
