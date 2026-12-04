@@ -7,8 +7,9 @@ use crate::formats::{export_document, load_document, reveal_in_file_manager, Loa
 use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
 use crate::redactor::engine::redact_batch;
 use crate::redactor::model_adapter::{
-    builtin_model_catalog, default_models_dir, uninstall_model_in_dir,
+    builtin_model_catalog, default_model_definitions, default_models_dir, uninstall_model_in_dir,
 };
+use crate::redactor::model_import::import_model_package_with_catalog;
 use crate::restore::{restore_document, zero_residual_gate_passes};
 use crate::settings::{load_settings, save_settings};
 use serde::{Deserialize, Serialize};
@@ -302,19 +303,13 @@ pub fn cmd_open_models_dir() -> Result<String, String> {
 
 #[tauri::command]
 pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
-    let src = Path::new(&source_path);
-    if !src.exists() {
-        return Err("所选离线模型文件不存在".into());
-    }
-    let dest_dir = default_models_dir().join(&model_id);
-    fs::create_dir_all(&dest_dir).map_err(|e| format!("创建模型目录失败: {e}"))?;
-    let file_name = src
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("model.onnx");
-    let dest = dest_dir.join(file_name);
-    fs::copy(src, &dest).map_err(|e| format!("导入离线模型包失败: {e}"))?;
-    Ok(dest.to_string_lossy().to_string())
+    let outcome = import_model_package_with_catalog(
+        &default_models_dir(),
+        &model_id,
+        Path::new(&source_path),
+        &default_model_definitions(),
+    )?;
+    Ok(outcome.model_dir.to_string_lossy().to_string())
 }
 
 #[tauri::command]
