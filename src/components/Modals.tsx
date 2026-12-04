@@ -1,27 +1,78 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   DiscoveredTerm,
   DocRedactionResult,
+  ModelDownloadProgress,
   OfflineModelInfo,
   PlaceholderStyle,
   QueueDoc,
 } from "../types";
 
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+function formatSpeed(bytesPerSec: number): string {
+  if (bytesPerSec <= 0) return "";
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
+function stageLabel(stage: ModelDownloadProgress["stage"]): string {
+  switch (stage) {
+    case "downloading":
+      return "正在下载...";
+    case "verifying":
+      return "正在校验 SHA-256...";
+    case "extracting":
+      return "正在解压安装...";
+    case "done":
+      return "安装完成";
+    case "cancelled":
+      return "已取消";
+    case "error":
+      return "下载失败";
+  }
+}
+
+function originLabel(origin: OfflineModelInfo["installOrigin"]): string | null {
+  switch (origin) {
+    case "downloaded":
+      return "在线下载";
+    case "manual_import":
+      return "手动导入";
+    case "local_scan":
+      return "目录扫描";
+    default:
+      return null;
+  }
+}
+
 interface SettingsSheetProps {
   open: boolean;
   initialTab?: "models" | "rules" | "security";
+  strictOfflineMode: boolean;
+  customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
   modelSelectMode: "single" | "multi";
   models: OfflineModelInfo[];
+  downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
   burnOnClose: boolean;
   autoOpenFolder: boolean;
   onClose: () => void;
+  onToggleStrictOffline: (enabled: boolean) => void;
+  onSaveCustomModelSource: (url: string | null) => void;
+  onRescanModels: () => void;
   onToggleOfflineModel: (enabled: boolean) => void;
   onChangeModelSelectMode: (mode: "single" | "multi") => void;
   onToggleModelEnabled: (id: string) => void;
+  onDownloadModel: (id: string) => void;
+  onCancelModelDownload: (id: string) => void;
   onInstallModelOffline: (id: string) => void;
   onUninstallModel: (id: string) => void;
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
@@ -36,18 +87,26 @@ interface SettingsSheetProps {
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   open,
   initialTab = "models",
+  strictOfflineMode,
+  customModelSourceUrl,
   offlineModelEnabled,
   modelSelectMode,
   models,
+  downloadProgressMap,
   placeholderStyle,
   autoAddModelTerms,
   appendGuardPrompt,
   burnOnClose,
   autoOpenFolder,
   onClose,
+  onToggleStrictOffline,
+  onSaveCustomModelSource,
+  onRescanModels,
   onToggleOfflineModel,
   onChangeModelSelectMode,
   onToggleModelEnabled,
+  onDownloadModel,
+  onCancelModelDownload,
   onInstallModelOffline,
   onUninstallModel,
   onChangePlaceholderStyle,
@@ -59,11 +118,52 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onExportDepartmentToml,
 }) => {
   const [tab, setTab] = useState<"models" | "rules" | "security">(initialTab);
+  const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
+  const [sourceDraft, setSourceDraft] = useState(customModelSourceUrl ?? "");
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTab(initialTab);
+    if (open) {
+      setSourceDraft(customModelSourceUrl ?? "");
+      setSourceError(null);
+      setConfirmUninstallId(null);
+    }
+  }, [open, initialTab, customModelSourceUrl]);
+
+  useEffect(() => {
+    if (strictOfflineMode) {
+      setSourcePanelOpen(false);
+    }
+  }, [strictOfflineMode]);
+
   if (!open) return null;
 
   const activeRamMb = offlineModelEnabled
     ? models.filter((m) => m.installed && m.enabled).reduce((acc, m) => acc + m.ramMb, 0)
     : 0;
+
+  const handleSaveSource = () => {
+    const trimmed = sourceDraft.trim();
+    if (!trimmed) {
+      setSourceError(null);
+      onSaveCustomModelSource(null);
+      return;
+    }
+    if (!/^https?:\/\/[^/\s]+/i.test(trimmed)) {
+      setSourceError("自定义下载源地址必须以 http:// 或 https:// 开头并包含有效主机名");
+      return;
+    }
+    setSourceError(null);
+    onSaveCustomModelSource(trimmed.replace(/\/+$/, ""));
+  };
+
+  const handleResetSource = () => {
+    setSourceDraft("");
+    setSourceError(null);
+    onSaveCustomModelSource(null);
+  };
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -141,45 +241,265 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
-                {models.map((m) => (
-                  <div key={m.id} className={`model-card ${m.enabled && m.installed ? "enabled" : ""}`}>
-                    <div className="model-card-head">
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <input
-                          type={modelSelectMode === "single" ? "radio" : "checkbox"}
-                          disabled={!offlineModelEnabled || !m.installed}
-                          checked={m.installed && m.enabled}
-                          onChange={() => onToggleModelEnabled(m.id)}
-                        />
-                        <strong style={{ fontSize: 14.5 }}>{m.name}</strong>
-                        <span className={`pill-${m.badgeRec ? "ok" : "secret"}`}>{m.badge}</span>
-                      </div>
-                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                        <span className="pane-meta">
-                          {m.size} · {m.runtime}
-                        </span>
-                        {!m.installed ? (
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => onInstallModelOffline(m.id)}
-                          >
-                            导入离线包
-                          </button>
-                        ) : (
-                          m.id !== "astrlink" && (
+                <div className="models-toolbar">
+                  <div className="models-toolbar-left">
+                    <span className="models-toolbar-title">本地离线模型目录</span>
+                    {strictOfflineMode ? (
+                      <span className="pill-strict">严格纯离线 · 仅支持手动导入</span>
+                    ) : customModelSourceUrl ? (
+                      <span className="pill-source" title={customModelSourceUrl}>
+                        已配置自定义源
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="models-toolbar-actions">
+                    <button
+                      className="btn btn-sm"
+                      data-testid="rescan-models-btn"
+                      onClick={onRescanModels}
+                    >
+                      刷新目录
+                    </button>
+                    {!strictOfflineMode && (
+                      <button
+                        className={`btn btn-sm ${sourcePanelOpen ? "btn-active" : ""}`}
+                        data-testid="toggle-source-panel-btn"
+                        onClick={() => setSourcePanelOpen((v) => !v)}
+                      >
+                        下载源设置 {sourcePanelOpen ? "▴" : "▾"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {!strictOfflineMode && sourcePanelOpen && (
+                  <div className="source-config-panel" data-testid="source-config-panel">
+                    <div className="source-config-title">自定义模型下载源（内网 / 镜像源）</div>
+                    <div className="setting-desc" style={{ marginBottom: 8 }}>
+                      填写基础目录 URL：优先读取 <code>&lt;URL&gt;/manifest.json</code>，若无则按{" "}
+                      <code>&lt;URL&gt;/&lt;model_id&gt;/&lt;文件名&gt;</code> 自动拉取。
+                    </div>
+                    <div className="source-config-row">
+                      <input
+                        className="input"
+                        data-testid="custom-source-url-input"
+                        style={{ flex: 1 }}
+                        placeholder="例如：https://models.internal.corp/wredaction"
+                        value={sourceDraft}
+                        onChange={(e) => {
+                          setSourceDraft(e.target.value);
+                          if (sourceError) setSourceError(null);
+                        }}
+                      />
+                      <button
+                        className="btn btn-sm btn-primary"
+                        data-testid="save-source-url-btn"
+                        onClick={handleSaveSource}
+                      >
+                        保存
+                      </button>
+                      <button
+                        className="btn btn-sm"
+                        data-testid="reset-source-url-btn"
+                        onClick={handleResetSource}
+                      >
+                        重置
+                      </button>
+                    </div>
+                    {sourceError && <div className="source-config-error">{sourceError}</div>}
+                  </div>
+                )}
+
+                {models.map((m) => {
+                  const progress = downloadProgressMap[m.id];
+                  const isActiveDownload =
+                    progress &&
+                    (progress.stage === "downloading" ||
+                      progress.stage === "verifying" ||
+                      progress.stage === "extracting");
+                  const isDownloadError = progress?.stage === "error";
+                  const canDownload = m.downloadAvailable || Boolean(customModelSourceUrl);
+                  const pct =
+                    progress && progress.totalBytes && progress.totalBytes > 0
+                      ? Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100))
+                      : null;
+                  const originText = originLabel(m.installOrigin);
+
+                  return (
+                    <div
+                      key={m.id}
+                      data-testid={`model-card-${m.id}`}
+                      className={`model-card ${m.enabled && m.installed ? "enabled" : ""}`}
+                    >
+                      <div className="model-card-head">
+                        <div className="model-card-title-group">
+                          <input
+                            type={modelSelectMode === "single" ? "radio" : "checkbox"}
+                            data-testid={`model-enable-${m.id}`}
+                            disabled={!offlineModelEnabled || !m.installed}
+                            checked={m.installed && m.enabled}
+                            onChange={() => onToggleModelEnabled(m.id)}
+                          />
+                          <strong style={{ fontSize: 14.5 }}>{m.name}</strong>
+                          <span className={`pill-${m.badgeRec ? "ok" : "secret"}`}>{m.badge}</span>
+                          {m.installed && m.verificationStatus === "verified" && (
+                            <span
+                              className="pill-verified"
+                              data-testid={`model-verify-badge-${m.id}`}
+                            >
+                              已验证{originText ? ` · ${originText}` : ""}
+                            </span>
+                          )}
+                          {m.installed && m.verificationStatus === "unverified_custom" && (
+                            <span
+                              className="pill-unverified"
+                              data-testid={`model-verify-badge-${m.id}`}
+                            >
+                              自定义导入·未验证
+                            </span>
+                          )}
+                        </div>
+                        <div className="model-card-actions">
+                          <span className="pane-meta">
+                            {m.size} · {m.runtime}
+                          </span>
+                          {isActiveDownload ? (
                             <button
                               className="btn btn-sm btn-danger-ghost"
-                              onClick={() => onUninstallModel(m.id)}
+                              data-testid={`model-cancel-btn-${m.id}`}
+                              onClick={() => onCancelModelDownload(m.id)}
                             >
-                              卸载
+                              取消
                             </button>
-                          )
-                        )}
+                          ) : !m.installed ? (
+                            <>
+                              {!strictOfflineMode && (
+                                <button
+                                  className="btn btn-sm btn-primary"
+                                  data-testid={`model-download-btn-${m.id}`}
+                                  disabled={!canDownload}
+                                  title={
+                                    canDownload
+                                      ? "点击按需下载模型包"
+                                      : "暂无内置公开直链，请手动导入或配置自定义下载源"
+                                  }
+                                  onClick={() => onDownloadModel(m.id)}
+                                >
+                                  下载
+                                </button>
+                              )}
+                              <button
+                                className="btn btn-sm"
+                                data-testid={`model-import-btn-${m.id}`}
+                                onClick={() => onInstallModelOffline(m.id)}
+                              >
+                                手动导入
+                              </button>
+                            </>
+                          ) : (
+                            m.id !== "astrlink" && (
+                              <>
+                                <button
+                                  className="btn btn-sm"
+                                  data-testid={`model-reimport-btn-${m.id}`}
+                                  onClick={() => onInstallModelOffline(m.id)}
+                                >
+                                  重新导入
+                                </button>
+                                <button
+                                  className="btn btn-sm btn-danger-ghost"
+                                  data-testid={`model-uninstall-btn-${m.id}`}
+                                  onClick={() => setConfirmUninstallId(m.id)}
+                                >
+                                  卸载
+                                </button>
+                              </>
+                            )
+                          )}
+                        </div>
                       </div>
+
+                      <div className="setting-desc">{m.desc}</div>
+
+                      {!m.installed && !strictOfflineMode && !canDownload && !isActiveDownload && !isDownloadError && (
+                        <div className="model-hint" data-testid={`model-unavailable-hint-${m.id}`}>
+                          暂无内置公开直链，请使用「手动导入」离线包，或展开上方「下载源设置」配置内网/镜像源。
+                        </div>
+                      )}
+
+                      {isActiveDownload && progress && (
+                        <div className="download-progress-box" data-testid={`model-progress-${m.id}`}>
+                          <div className="download-progress-track">
+                            <div
+                              className="download-progress-fill"
+                              style={{ width: `${pct ?? 100}%` }}
+                            />
+                          </div>
+                          <div className="download-progress-meta">
+                            <span>
+                              {stageLabel(progress.stage)}
+                              {pct !== null ? ` ${pct}%` : ""}
+                            </span>
+                            <span>
+                              {progress.totalBytes
+                                ? `${formatBytes(progress.downloadedBytes)} / ${formatBytes(progress.totalBytes)}`
+                                : formatBytes(progress.downloadedBytes)}
+                              {progress.speedBytesPerSec > 0
+                                ? ` · ${formatSpeed(progress.speedBytesPerSec)}`
+                                : ""}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {isDownloadError && progress && (
+                        <div className="download-error-box" data-testid={`model-error-${m.id}`}>
+                          <span className="download-error-text">
+                            {progress.error ?? "模型下载失败，请稍后重试"}
+                          </span>
+                          {!strictOfflineMode && canDownload && (
+                            <button
+                              className="btn btn-sm"
+                              data-testid={`model-retry-btn-${m.id}`}
+                              onClick={() => onDownloadModel(m.id)}
+                            >
+                              重试
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {confirmUninstallId === m.id && (
+                        <div
+                          className="uninstall-confirm-box"
+                          data-testid={`model-uninstall-confirm-${m.id}`}
+                        >
+                          <span>
+                            确认卸载「{m.name}」？将删除本地模型包及下载缓存文件。
+                          </span>
+                          <div className="uninstall-confirm-actions">
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => setConfirmUninstallId(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              className="btn btn-sm btn-danger"
+                              data-testid={`model-uninstall-confirm-btn-${m.id}`}
+                              onClick={() => {
+                                setConfirmUninstallId(null);
+                                onUninstallModel(m.id);
+                              }}
+                            >
+                              确认卸载
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="setting-desc">{m.desc}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </>
             )}
 
@@ -244,6 +564,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
             {tab === "security" && (
               <>
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">严格纯离线模式</div>
+                    <div className="setting-desc">
+                      开启后彻底禁止应用内模型在线下载，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="strict-offline-toggle"
+                    checked={strictOfflineMode}
+                    onChange={(e) => onToggleStrictOffline(e.target.checked)}
+                  />
+                </div>
+
                 <div className="setting-row">
                   <div>
                     <div className="setting-title">关闭窗口时自动阅后即焚</div>

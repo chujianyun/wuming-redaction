@@ -133,6 +133,23 @@ export type VerificationStatus = "verified" | "unverified_custom" | "builtin";
 
 export type ModelSelectMode = "single" | "multi";
 
+export type DownloadStage =
+  | "downloading"
+  | "verifying"
+  | "extracting"
+  | "done"
+  | "error"
+  | "cancelled";
+
+export interface ModelDownloadProgress {
+  modelId: string;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  speedBytesPerSec: number;
+  stage: DownloadStage;
+  error: string | null;
+}
+
 export interface OfflineModelInfo {
   id: string;
   name: string;
