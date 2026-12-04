@@ -229,6 +229,35 @@ pub struct DocRestoreResult {
     pub fuzzy_count: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallOrigin {
+    Builtin,
+    Downloaded,
+    ManualImport,
+    LocalScan,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VerificationStatus {
+    Verified,
+    UnverifiedCustom,
+    Builtin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledModelMetadata {
+    pub model_id: String,
+    pub install_origin: InstallOrigin,
+    pub verification_status: VerificationStatus,
+    pub sha256: Option<String>,
+    pub primary_file: String,
+    pub installed_at: String,
+    pub source_url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfflineModelInfo {
@@ -243,4 +272,61 @@ pub struct OfflineModelInfo {
     pub installed: bool,
     pub enabled: bool,
     pub local_path: Option<String>,
+    pub install_origin: Option<InstallOrigin>,
+    pub verification_status: Option<VerificationStatus>,
+    pub download_available: bool,
+    pub artifact_filename: Option<String>,
+    pub expected_bytes: Option<u64>,
+    pub expected_sha256: Option<String>,
+    pub installed_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelSelectMode {
+    #[default]
+    Single,
+    Multi,
+}
+
+fn default_settings_version() -> u32 {
+    1
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_enabled_model_ids() -> Vec<String> {
+    vec!["astrlink".to_string()]
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    #[serde(default = "default_settings_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub strict_offline_mode: bool,
+    #[serde(default)]
+    pub custom_model_source_url: Option<String>,
+    #[serde(default = "default_true")]
+    pub offline_model_enabled: bool,
+    #[serde(default)]
+    pub model_select_mode: ModelSelectMode,
+    #[serde(default = "default_enabled_model_ids")]
+    pub enabled_model_ids: Vec<String>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            version: default_settings_version(),
+            strict_offline_mode: false,
+            custom_model_source_url: None,
+            offline_model_enabled: true,
+            model_select_mode: ModelSelectMode::Single,
+            enabled_model_ids: default_enabled_model_ids(),
+        }
+    }
 }

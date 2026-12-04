@@ -1,13 +1,16 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap};
 use crate::domain::{
-    BatchRedactionOutput, DictGroup, DocInput, DocRestoreResult, MappingEntry, OfflineModelInfo,
-    RuleConfig,
+    AppSettings, BatchRedactionOutput, DictGroup, DocInput, DocRestoreResult, MappingEntry,
+    OfflineModelInfo, RuleConfig,
 };
 use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
 use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
 use crate::redactor::engine::redact_batch;
-use crate::redactor::model_adapter::{builtin_model_catalog, default_models_dir};
+use crate::redactor::model_adapter::{
+    builtin_model_catalog, default_models_dir, uninstall_model_in_dir,
+};
 use crate::restore::{restore_document, zero_residual_gate_passes};
+use crate::settings::{load_settings, save_settings};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -267,6 +270,26 @@ pub fn cmd_export_department_toml(
 #[tauri::command]
 pub fn cmd_list_models() -> Vec<OfflineModelInfo> {
     builtin_model_catalog()
+}
+
+#[tauri::command]
+pub fn cmd_rescan_models() -> Vec<OfflineModelInfo> {
+    builtin_model_catalog()
+}
+
+#[tauri::command]
+pub fn cmd_uninstall_model(model_id: String) -> Result<(), String> {
+    uninstall_model_in_dir(&default_models_dir(), &model_id)
+}
+
+#[tauri::command]
+pub fn cmd_get_settings() -> Result<AppSettings, String> {
+    load_settings()
+}
+
+#[tauri::command]
+pub fn cmd_save_settings(settings: AppSettings) -> Result<(), String> {
+    save_settings(&settings)
 }
 
 #[tauri::command]
