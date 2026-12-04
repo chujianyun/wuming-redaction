@@ -1,0 +1,3556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>悟鸣文档脱敏专家 — 跨 macOS / Windows 批量脱敏桌面原型</title>
+<style>
+  :root {
+    --bg-stage: #E6E9EF;
+    --bg-window: #F7F8FA;
+    --bg-titlebar: #F2F3F6;
+    --bg-sidebar: #F4F5F8;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3F4F7;
+    --bg-hover: #EAECEF;
+    --bg-selected: #E6EEF9;
+
+    --ink-primary: #181A1F;
+    --ink-secondary: #525866;
+    --ink-muted: #868D9C;
+
+    --border-hairline: #E2E5EC;
+    --border-strong: #CFD4DE;
+
+    --accent: #1F5FD6;
+    --accent-hover: #1950B8;
+    --accent-soft: #EBF2FF;
+    --accent-border: #C4D8FF;
+
+    --amber-bg: #FEF6E4;
+    --amber-border: #F2D28B;
+    --amber-ink: #8C5300;
+
+    --green-bg: #ECF8F2;
+    --green-border: #B7E4CE;
+    --green-ink: #156F44;
+
+    --red-bg: #FDF0F0;
+    --red-ink: #B42318;
+
+    --radius-window: 12px;
+    --radius-control: 6px;
+    --radius-pill: 5px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --shadow-window: 0 22px 60px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  }
+
+  /* Windows 11 Fluent / Mica overrides */
+  body[data-os="win"] {
+    --bg-window: #F3F3F3;
+    --bg-titlebar: #F3F3F3;
+    --bg-sidebar: #F6F6F6;
+    --bg-subtle: #F9F9F9;
+    --bg-hover: #EAEAEA;
+    --bg-selected: #E5F0FA;
+    --border-hairline: #E5E5E5;
+    --border-strong: #CCCCCC;
+    --accent: #0067C0;
+    --accent-hover: #005A9E;
+    --accent-soft: #EBF4FC;
+    --accent-border: #B8D8F5;
+    --radius-window: 8px;
+    --radius-control: 4px;
+    --radius-pill: 4px;
+    --font-ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --shadow-window: 0 18px 48px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg-stage);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Prototype Stage Bar */
+  .proto-bar {
+    max-width: 1280px;
+    margin: 12px auto 8px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #464C59;
+    font-size: 12px;
+  }
+  .proto-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .proto-badge {
+    background: #FFFFFF;
+    border: 1px solid #D4D9E2;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-weight: 500;
+    color: #272B33;
+  }
+  .os-switcher {
+    display: inline-flex;
+    background: #DCE0E8;
+    padding: 2px;
+    border-radius: 7px;
+    gap: 2px;
+  }
+  .os-btn {
+    border: none;
+    background: transparent;
+    color: #464C59;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 12px;
+    border-radius: 5px;
+    cursor: default;
+  }
+  .os-btn.active {
+    background: #FFFFFF;
+    color: #181A1F;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  /* Desktop Application Window */
+  .app-shell {
+    max-width: 1280px;
+    height: calc(100vh - 60px);
+    min-height: 650px;
+    margin: 0 auto 16px;
+    background: var(--bg-window);
+    border-radius: var(--radius-window);
+    box-shadow: var(--shadow-window);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Titlebar */
+  .titlebar {
+    height: 46px;
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-hairline);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 14px;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  body[data-os="win"] .titlebar {
+    height: 44px;
+    padding: 0 0 0 14px;
+  }
+
+  .tb-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mac-lights {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-right: 4px;
+  }
+  body[data-os="win"] .mac-lights { display: none; }
+  .mac-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0,0,0,0.12);
+  }
+  .mac-dot.close { background: #FF5F57; }
+  .mac-dot.min { background: #FEBC2E; }
+  .mac-dot.max { background: #28C840; }
+
+  .app-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--ink-primary);
+    letter-spacing: -0.01em;
+  }
+  .app-mark {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: var(--ink-primary);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  body[data-os="win"] .app-mark { background: var(--accent); }
+
+  /* Segmented Navigation */
+  .segmented {
+    display: inline-flex;
+    background: rgba(15, 23, 42, 0.06);
+    padding: 2px;
+    border-radius: 7px;
+    gap: 2px;
+  }
+  body[data-os="win"] .segmented {
+    background: rgba(0, 0, 0, 0.045);
+    border-radius: 5px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 4px 16px;
+    border-radius: 5px;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  body[data-os="win"] .seg-btn { border-radius: 4px; }
+  .seg-btn.active {
+    background: #FFFFFF;
+    color: var(--ink-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .seg-count {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .seg-btn.active .seg-count { color: var(--accent); }
+
+  .tb-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    height: 100%;
+  }
+  .win-controls {
+    display: none;
+    height: 100%;
+    margin-left: 8px;
+  }
+  body[data-os="win"] .win-controls { display: flex; }
+  .win-btn {
+    width: 44px;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: var(--ink-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+  }
+  .win-btn:hover { background: rgba(0,0,0,0.06); }
+  .win-btn.close:hover { background: #C42B1C; color: #FFFFFF; }
+
+  /* Controls & Buttons */
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: var(--radius-control);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: default;
+    transition: background 0.1s ease, border-color 0.1s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg-hover); }
+  .btn:active { background: #E3E6EC; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 4px 8px;
+  }
+  .btn-ghost:hover {
+    background: var(--bg-hover);
+    color: var(--ink-primary);
+  }
+  .btn-danger-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .btn-danger-ghost:hover {
+    background: var(--red-bg);
+    color: var(--red-ink);
+  }
+  .btn-sm {
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+
+  .kbd {
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    background: rgba(0,0,0,0.04);
+    border: 1px solid var(--border-hairline);
+    border-radius: 4px;
+    padding: 0 4px;
+    line-height: 1.4;
+  }
+  .btn-primary .kbd {
+    color: rgba(255,255,255,0.85);
+    background: rgba(255,255,255,0.16);
+    border-color: rgba(255,255,255,0.22);
+  }
+
+  /* Sub-toolbar */
+  .rule-bar {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .rule-switches {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+  }
+  .check-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    user-select: none;
+  }
+  .check-item input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+  .check-hint {
+    color: var(--ink-muted);
+    font-size: 11.5px;
+  }
+  .model-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #1B8754;
+    flex-shrink: 0;
+  }
+
+  /* Classified Red-line Banner */
+  .secret-banner {
+    display: none;
+    background: var(--amber-bg);
+    border-bottom: 1px solid var(--amber-border);
+    color: var(--amber-ink);
+    padding: 7px 14px;
+    font-size: 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .secret-banner.visible { display: flex; }
+  .secret-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Workspace Views */
+  .view {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+  .view.active { display: flex; }
+
+  /* 3-Column Batch Layout: Queue Sidebar + Source + Preview */
+  .batch-shell {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 248px 1fr 1fr;
+    background: var(--border-hairline);
+    gap: 1px;
+  }
+
+  /* Document Queue Sidebar */
+  .queue-pane {
+    background: var(--bg-sidebar);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    user-select: none;
+  }
+  .queue-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .queue-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 9px;
+    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    transition: background 0.1s ease;
+    cursor: default;
+  }
+  .queue-item:hover { background: var(--bg-hover); }
+  .queue-item.active {
+    background: var(--bg-selected);
+    border-color: var(--accent-border);
+  }
+  .queue-item input[type="checkbox"] {
+    accent-color: var(--accent);
+    margin: 3px 0 0;
+    flex-shrink: 0;
+  }
+  .q-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .q-name-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .q-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .q-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+  .ext-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(15, 23, 42, 0.06);
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+  }
+  .ext-badge.docx, .ext-badge.doc { background: #EBF2FF; color: #1D4ED8; }
+  .ext-badge.xlsx, .ext-badge.xls, .ext-badge.csv { background: #ECF8F2; color: #156F44; }
+  .ext-badge.pdf { background: #FDF0F0; color: #B42318; }
+  .ext-badge.txt, .ext-badge.md { background: #F0F1F5; color: #525866; }
+
+  .q-pill-warn {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-border);
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .q-pill-ok {
+    color: var(--green-ink);
+    font-weight: 500;
+  }
+  .q-remove {
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 14px;
+    line-height: 1;
+    padding: 0 2px;
+    opacity: 0;
+  }
+  .queue-item:hover .q-remove { opacity: 1; }
+  .q-remove:hover { color: var(--red-ink); }
+
+  .queue-dropzone {
+    margin: 6px;
+    padding: 9px 10px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-control);
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    background: rgba(255,255,255,0.55);
+  }
+  .queue-dropzone.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .queue-footer {
+    padding: 10px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Editor / Preview Panes */
+  .pane {
+    background: var(--bg-surface);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+  }
+  .pane-header {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .pane-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pane-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .editor-area {
+    flex: 1;
+    width: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    padding: 14px 16px;
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+    overflow-y: auto;
+  }
+  .preview-area {
+    flex: 1;
+    padding: 14px 16px;
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--ink-primary);
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Interactive Tokens */
+  .tok {
+    display: inline;
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+  .tok.source-dict, .tok.source-regex {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent-border);
+  }
+  .tok.source-model {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border-color: var(--amber-border);
+  }
+  .tok.selected {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .tok-restored {
+    background: var(--green-bg);
+    color: var(--green-ink);
+    border: 1px solid var(--green-border);
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+  .tok-fuzzy {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px dashed #D18F19;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .pane-footer {
+    height: 42px;
+    padding: 0 12px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  /* Token Inspector Popover */
+  .inspector {
+    position: absolute;
+    right: 14px;
+    bottom: 50px;
+    width: 310px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+    padding: 12px 14px;
+    display: none;
+    z-index: 20;
+  }
+  .inspector.visible { display: block; }
+  .inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .inspector-tag {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+  .inspector-row {
+    font-size: 12px;
+    margin: 4px 0;
+    color: var(--ink-secondary);
+  }
+  .inspector-row strong { color: var(--ink-primary); font-weight: 600; }
+  .inspector-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  /* Restore Gate Bar */
+  .gate-bar {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    flex-shrink: 0;
+  }
+  .gate-bar.ok { background: var(--green-bg); color: var(--green-ink); }
+  .gate-bar.warn { background: var(--amber-bg); color: var(--amber-ink); }
+
+  /* Dictionary View */
+  .dict-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    background: var(--border-hairline);
+    gap: 1px;
+  }
+  .dict-body {
+    flex: 1;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+  .dict-help {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    padding: 7px 10px;
+  }
+  .dict-add-bar {
+    display: grid;
+    grid-template-columns: 82px 1.2fr 1fr auto;
+    gap: 6px;
+    align-items: center;
+  }
+  .cat-select {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 5px 6px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    outline: none;
+  }
+  .dict-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .filter-pills {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .filter-pill {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    cursor: default;
+  }
+  .filter-pill:hover { background: var(--bg-hover); }
+  .filter-pill.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent-border);
+    font-weight: 500;
+  }
+  .dict-search {
+    width: 150px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    padding: 3px 8px;
+    font-size: 12px;
+    font-family: var(--font-ui);
+    outline: none;
+    background: var(--bg-subtle);
+  }
+  .dict-search:focus {
+    background: var(--bg-surface);
+    border-color: var(--accent);
+  }
+  .dict-list {
+    flex: 1;
+    overflow-y: auto;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+  }
+  .dict-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .dict-row:last-child { border-bottom: none; }
+  .dict-row:hover { background: var(--bg-subtle); }
+  .cat-tag {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .cat-tag.cat-企 { background: #EBF2FF; color: #1D4ED8; }
+  .cat-tag.cat-人 { background: #F0F3FF; color: #3B49DF; }
+  .cat-tag.cat-项 { background: #FEF6E4; color: #8C5300; }
+  .cat-tag.cat-词 { background: #F0F1F5; color: #525866; }
+
+  .dict-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .dict-primary {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .alias-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 4px;
+    padding: 0 6px;
+    line-height: 1.6;
+  }
+  .alias-chip button {
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    padding: 0;
+    font-size: 12px;
+    line-height: 1;
+  }
+  .alias-chip button:hover { color: var(--red-ink); }
+  .btn-add-alias {
+    border: 1px dashed var(--border-strong);
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 4px;
+    line-height: 1.6;
+    cursor: default;
+  }
+  .btn-add-alias:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .inline-alias-input {
+    width: 96px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11.5px;
+    font-family: var(--font-ui);
+    outline: none;
+  }
+  .dict-preview-code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+  .dict-row-del {
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 15px;
+    padding: 0 4px;
+    opacity: 0;
+  }
+  .dict-row:hover .dict-row-del { opacity: 1; }
+  .dict-row-del:hover { color: var(--red-ink); }
+
+  .batch-paste-box {
+    display: none;
+    background: var(--bg-subtle);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .batch-paste-box.visible { display: flex; }
+  .batch-paste-box textarea {
+    width: 100%;
+    height: 82px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 7px 9px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    line-height: 1.55;
+    resize: none;
+    outline: none;
+  }
+  .dict-textarea {
+    flex: 1;
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--ink-primary);
+    resize: none;
+    outline: none;
+  }
+  .dict-textarea:focus { border-color: var(--accent); }
+  .whitelist-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-content: flex-start;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .wl-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-pill);
+    padding: 3px 8px;
+    font-size: 12px;
+    color: var(--ink-primary);
+  }
+  .wl-remove {
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    padding: 0;
+    font-size: 13px;
+    line-height: 1;
+  }
+  .wl-remove:hover { color: var(--red-ink); }
+  .wl-add-row { display: flex; gap: 6px; }
+  .text-input {
+    flex: 1;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 5px 9px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .text-input:focus { border-color: var(--accent); }
+
+  /* Persistent Bottom Trust Bar */
+  .statusbar {
+    height: 30px;
+    background: var(--bg-titlebar);
+    border-top: 1px solid var(--border-hairline);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .status-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .offline-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .offline-trigger:hover { background: var(--bg-hover); }
+
+  /* Prominent Bottom Disclaimer Bar */
+  .disclaimer-bar {
+    background: #FAF5E8;
+    border-top: 1px solid #E8D5A7;
+    padding: 7px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    color: #704907;
+    flex-shrink: 0;
+  }
+  .disclaimer-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .disclaimer-badge {
+    background: #F3E2BA;
+    color: #5C3A00;
+    font-weight: 600;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .disclaimer-link {
+    border: none;
+    background: transparent;
+    color: #704907;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    padding: 2px 4px;
+    flex-shrink: 0;
+    cursor: default;
+  }
+  .disclaimer-link:hover { color: #3D2600; }
+
+  /* Trust Popover */
+  .trust-card {
+    position: absolute;
+    left: 14px;
+    bottom: 72px;
+    width: 350px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    padding: 14px 16px;
+    display: none;
+    z-index: 30;
+  }
+  .trust-card.visible { display: block; }
+  .trust-card h4 { margin: 0 0 8px; font-size: 13px; }
+  .trust-list {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--ink-secondary);
+    font-size: 12px;
+    line-height: 1.65;
+  }
+
+  /* Native-style Batch Export Sheet */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.24);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 72px;
+    z-index: 35;
+  }
+  .sheet-backdrop.visible { display: flex; }
+  .sheet {
+    width: 480px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-window);
+    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+  }
+  .sheet-head {
+    padding: 14px 18px 10px;
+    border-bottom: 1px solid var(--border-hairline);
+    font-weight: 600;
+    font-size: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sheet-body {
+    padding: 14px 18px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sheet-files {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .sheet-file-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--ink-primary);
+    font-size: 12px;
+  }
+  .sheet-foot {
+    padding: 10px 18px;
+    background: var(--bg-subtle);
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* Settings Sheet (Native 2-Column Preferences) */
+  .settings-sheet {
+    width: 720px;
+    max-width: calc(100% - 32px);
+    height: 520px;
+    max-height: calc(100% - 96px);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-window);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.24);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .settings-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 168px 1fr;
+    background: var(--border-hairline);
+    gap: 1px;
+  }
+  .settings-nav {
+    background: var(--bg-sidebar);
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .snav-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 7px 10px;
+    border-radius: var(--radius-control);
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: default;
+  }
+  .snav-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+  .snav-btn.active {
+    background: var(--bg-selected);
+    color: var(--accent);
+  }
+  .settings-content {
+    background: var(--bg-surface);
+    padding: 16px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .setting-section { display: none; flex-direction: column; gap: 14px; }
+  .setting-section.active { display: flex; }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .setting-title { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
+  .setting-desc { font-size: 12px; color: var(--ink-secondary); margin-top: 2px; }
+
+  /* Native Toggle Switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch-slider {
+    position: absolute;
+    inset: 0;
+    background: #CBD1DC;
+    border-radius: 999px;
+    transition: background 0.15s ease;
+  }
+  .switch-slider::before {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 2px;
+    top: 2px;
+    background: #FFFFFF;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    transition: transform 0.15s ease;
+  }
+  .switch input:checked + .switch-slider { background: var(--accent); }
+  .switch input:checked + .switch-slider::before { transform: translateX(16px); }
+
+  /* Model Cards inside Settings */
+  .model-mode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  .model-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .model-card {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: var(--bg-surface);
+  }
+  .model-card.enabled {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+  .model-card.disabled-all {
+    opacity: 0.55;
+  }
+  .model-card input[type="radio"],
+  .model-card input[type="checkbox"] {
+    accent-color: var(--accent);
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+  .model-info { flex: 1; min-width: 0; }
+  .model-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .model-name { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
+  .model-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+  .model-tag {
+    font-size: 10.5px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+  }
+  .model-tag.rec {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+  }
+  .model-desc {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-top: 4px;
+    line-height: 1.5;
+  }
+  .model-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .progress-track {
+    width: 96px;
+    height: 6px;
+    background: var(--border-hairline);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.12s linear;
+  }
+  .model-pill {
+    cursor: default;
+  }
+  .model-pill:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+  .status-dot.off { background: #9CA3AF; }
+
+  /* Model Newly Discovered Strip */
+  .model-discover-bar {
+    display: none;
+    background: #FEF9EE;
+    border-top: 1px solid #F2DFB4;
+    padding: 6px 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #7A4D06;
+    flex-shrink: 0;
+  }
+  .model-discover-bar.visible { display: flex; }
+  .discover-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .discover-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .discover-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    font-size: 12.5px;
+  }
+  .auto-tag {
+    font-size: 10.5px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-border);
+    font-weight: 500;
+  }
+
+  /* Comfortable Office Typography Scale (Readable on 1080p Win & Retina Mac) */
+  html, body { font-size: 14px; }
+  .proto-bar { font-size: 13px; }
+  .os-btn { font-size: 13px; padding: 5px 13px; }
+  .app-shell { max-width: 1320px; }
+  .titlebar { height: 50px; }
+  body[data-os="win"] .titlebar { height: 48px; }
+  .app-title { font-size: 14.5px; }
+  .app-mark { width: 22px; height: 22px; font-size: 12.5px; }
+  .seg-btn { font-size: 13.5px; padding: 5px 18px; }
+  .seg-count { font-size: 12px; }
+  .btn { font-size: 13px; padding: 6px 12px; }
+  .btn-sm { font-size: 12.5px; padding: 4px 10px; }
+  .btn-danger-ghost { font-size: 12.5px; }
+  .kbd { font-size: 11.5px; }
+  .rule-bar { padding: 10px 16px; }
+  .check-item { font-size: 13.5px; }
+  .check-item input[type="checkbox"] { width: 15px; height: 15px; }
+  .check-hint { font-size: 12.5px; }
+  .model-pill { font-size: 13px; padding: 4px 11px; }
+  .secret-banner { font-size: 13px; padding: 9px 16px; }
+  .batch-shell { grid-template-columns: 268px 1fr 1fr; }
+  .pane-header { height: 40px; padding: 0 14px; }
+  .pane-title { font-size: 13px; }
+  .pane-footer { height: 46px; padding: 0 14px; }
+  .q-name { font-size: 13.5px; }
+  .q-meta { font-size: 12px; }
+  .ext-badge { font-size: 11px; }
+  .q-pill-warn { font-size: 11.5px; }
+  .queue-dropzone { font-size: 12.5px; padding: 11px 10px; }
+  .editor-area, .preview-area { font-size: 15.5px; line-height: 1.82; padding: 16px 18px; }
+  .tok, .tok-fuzzy { font-size: 14.5px; padding: 1px 5px; }
+  .tok-restored { font-size: 15px; }
+  .legend { font-size: 12.5px; }
+  .gate-bar { font-size: 13.5px; padding: 10px 16px; }
+  .model-discover-bar { font-size: 13px; padding: 8px 14px; }
+  .dict-help { font-size: 13px; }
+  .text-input, .cat-select { font-size: 13.5px; padding: 6px 10px; }
+  .filter-pill { font-size: 13px; padding: 3px 10px; }
+  .dict-search { font-size: 13px; width: 170px; padding: 4px 10px; }
+  .dict-primary { font-size: 14px; }
+  .cat-tag, .alias-chip, .btn-add-alias, .auto-tag { font-size: 12px; }
+  .dict-preview-code { font-size: 12.5px; }
+  .dict-textarea { font-size: 13.5px; }
+  .wl-tag { font-size: 13px; padding: 4px 10px; }
+  .settings-sheet { width: 760px; height: 560px; }
+  .settings-layout { grid-template-columns: 180px 1fr; }
+  .snav-btn { font-size: 14.5px; padding: 9px 12px; }
+  .setting-title { font-size: 15px; }
+  .setting-desc { font-size: 13.5px; line-height: 1.6; }
+  .model-mode-bar { font-size: 13.5px; padding: 10px 14px; }
+  .model-name { font-size: 15px; }
+  .model-desc { font-size: 13.5px; line-height: 1.6; }
+  .model-meta, .model-tag { font-size: 12.5px; }
+  .settings-sheet .check-item { font-size: 13.5px; }
+  .settings-sheet .sheet-head { font-size: 16px; }
+  .settings-sheet .sheet-foot { font-size: 13.5px; }
+  .sheet-head { font-size: 15px; }
+  .sheet-body { font-size: 13.5px; }
+  .disclaimer-bar { font-size: 13px; padding: 8px 16px; }
+  .disclaimer-badge { font-size: 12px; }
+  .disclaimer-link { font-size: 12.5px; }
+  .statusbar { height: 34px; font-size: 12.5px; }
+  .toast { font-size: 13px; padding: 8px 16px; max-width: 680px; }
+
+  /* Model Newly Discovered Strip */
+  .model-discover-bar {
+    display: none;
+    background: #FEF9EE;
+    border-top: 1px solid #F2DFB4;
+    padding: 6px 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #7A4D06;
+    flex-shrink: 0;
+  }
+  .model-discover-bar.visible { display: flex; }
+  .discover-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .discover-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .discover-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    font-size: 12.5px;
+  }
+  .auto-tag {
+    font-size: 10.5px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-border);
+    font-weight: 500;
+  }
+
+  /* Comfortable Office Typography Scale (Readable on 1080p Win & Retina Mac) */
+  html, body { font-size: 14px; }
+  .proto-bar { font-size: 13px; }
+  .os-btn { font-size: 13px; padding: 5px 13px; }
+  .app-shell { max-width: 1320px; }
+  .titlebar { height: 50px; }
+  body[data-os="win"] .titlebar { height: 48px; }
+  .app-title { font-size: 14.5px; }
+  .app-mark { width: 22px; height: 22px; font-size: 12.5px; }
+  .seg-btn { font-size: 13.5px; padding: 5px 18px; }
+  .seg-count { font-size: 12px; }
+  .btn { font-size: 13px; padding: 6px 12px; }
+  .btn-sm { font-size: 12.5px; padding: 4px 10px; }
+  .btn-danger-ghost { font-size: 12.5px; }
+  .kbd { font-size: 11.5px; }
+  .rule-bar { padding: 10px 16px; }
+  .check-item { font-size: 13.5px; }
+  .check-item input[type="checkbox"] { width: 15px; height: 15px; }
+  .check-hint { font-size: 12.5px; }
+  .model-pill { font-size: 13px; padding: 4px 11px; }
+  .secret-banner { font-size: 13px; padding: 9px 16px; }
+  .batch-shell { grid-template-columns: 268px 1fr 1fr; }
+  .pane-header { height: 40px; padding: 0 14px; }
+  .pane-title { font-size: 13px; }
+  .pane-footer { height: 46px; padding: 0 14px; }
+  .q-name { font-size: 13.5px; }
+  .q-meta { font-size: 12px; }
+  .ext-badge { font-size: 11px; }
+  .q-pill-warn { font-size: 11.5px; }
+  .queue-dropzone { font-size: 12.5px; padding: 11px 10px; }
+  .editor-area, .preview-area { font-size: 15.5px; line-height: 1.82; padding: 16px 18px; }
+  .tok, .tok-fuzzy { font-size: 14.5px; padding: 1px 5px; }
+  .tok-restored { font-size: 15px; }
+  .legend { font-size: 12.5px; }
+  .gate-bar { font-size: 13.5px; padding: 10px 16px; }
+  .model-discover-bar { font-size: 13px; padding: 8px 14px; }
+  .dict-help { font-size: 13px; }
+  .text-input, .cat-select { font-size: 13.5px; padding: 6px 10px; }
+  .filter-pill { font-size: 13px; padding: 3px 10px; }
+  .dict-search { font-size: 13px; width: 170px; padding: 4px 10px; }
+  .dict-primary { font-size: 14px; }
+  .cat-tag, .alias-chip, .btn-add-alias, .auto-tag { font-size: 12px; }
+  .dict-preview-code { font-size: 12.5px; }
+  .dict-textarea { font-size: 13.5px; }
+  .wl-tag { font-size: 13px; padding: 4px 10px; }
+  .settings-sheet { width: 760px; height: 560px; }
+  .settings-layout { grid-template-columns: 180px 1fr; }
+  .snav-btn { font-size: 14.5px; padding: 9px 12px; }
+  .setting-title { font-size: 15px; }
+  .setting-desc { font-size: 13.5px; line-height: 1.6; }
+  .model-mode-bar { font-size: 13.5px; padding: 10px 14px; }
+  .model-name { font-size: 15px; }
+  .model-desc { font-size: 13.5px; line-height: 1.6; }
+  .model-meta, .model-tag { font-size: 12.5px; }
+  .settings-sheet .check-item { font-size: 13.5px; }
+  .settings-sheet .sheet-head { font-size: 16px; }
+  .settings-sheet .sheet-foot { font-size: 13.5px; }
+  .sheet-head { font-size: 15px; }
+  .sheet-body { font-size: 13.5px; }
+  .disclaimer-bar { font-size: 13px; padding: 8px 16px; }
+  .disclaimer-badge { font-size: 12px; }
+  .disclaimer-link { font-size: 12.5px; }
+  .statusbar { height: 34px; font-size: 12.5px; }
+  .toast { font-size: 13px; padding: 8px 16px; max-width: 680px; }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1F242D;
+    color: #FFFFFF;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    z-index: 40;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body data-os="mac">
+
+  <!-- Prototype Switcher -->
+  <div class="proto-bar">
+    <div class="proto-meta">
+      <span class="proto-badge">批量处理原型 · 悟鸣文档脱敏专家</span>
+      <span>支持多文档队列、跨文档共享映射编号、含密级文档自动拦截与批量还原</span>
+    </div>
+    <div class="os-switcher" role="group" aria-label="切换操作系统外观">
+      <button class="os-btn active" id="btnOsMac">macOS 原生视图</button>
+      <button class="os-btn" id="btnOsWin">Windows 11 视图</button>
+    </div>
+  </div>
+
+  <!-- Desktop App Window -->
+  <div class="app-shell">
+    <div class="toast" id="toast">已操作</div>
+    <input type="file" id="hiddenFileInput" multiple accept=".doc,.docx,.xls,.xlsx,.csv,.pdf,.md,.markdown,.txt" style="display:none;" />
+
+    <!-- Titlebar -->
+    <header class="titlebar">
+      <div class="tb-left">
+        <div class="mac-lights" aria-hidden="true">
+          <span class="mac-dot close"></span>
+          <span class="mac-dot min"></span>
+          <span class="mac-dot max"></span>
+        </div>
+        <div class="app-title">
+          <span class="app-mark">悟</span>
+          <span>悟鸣文档脱敏专家</span>
+        </div>
+      </div>
+
+      <nav class="segmented" role="tablist">
+        <button class="seg-btn active" data-tab="redact" role="tab">
+          批量脱敏 <span class="seg-count" id="tabDocCount">4 份</span>
+        </button>
+        <button class="seg-btn" data-tab="restore" role="tab">
+          批量还原 <span class="seg-count" id="tabRestoreWarn"></span>
+        </button>
+        <button class="seg-btn" data-tab="dict" role="tab">
+          词库与白名单
+        </button>
+      </nav>
+
+      <div class="tb-right">
+        <button class="btn" id="btnAddFiles" title="支持 .doc / .docx / .xls / .xlsx / .csv / 文字版 .pdf / .md / .txt">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M8 3v10M3 8h10"/>
+          </svg>
+          添加文档
+        </button>
+        <button class="btn" id="btnOpenSettings" title="打开设置（离线模型、占位符与安全选项）">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="8" cy="8" r="2.4"/>
+            <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>
+          </svg>
+          设置
+        </button>
+        <div class="win-controls" aria-hidden="true">
+          <button class="win-btn" title="最小化">
+            <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1"/></svg>
+          </button>
+          <button class="win-btn" title="最大化">
+            <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+          </button>
+          <button class="win-btn close" title="关闭">
+            <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- VIEW 1: BATCH REDACT -->
+    <section class="view active" id="view-redact">
+      <div class="rule-bar">
+        <div class="rule-switches">
+          <label class="check-item">
+            <input type="checkbox" id="chkOrgPerson" checked />
+            人名与单位 <span class="check-hint">词库 + 本地模型</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="chkContact" checked />
+            证件与联系 <span class="check-hint">手机/身份证/账号</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="chkAmount" checked />
+            金额与文号 <span class="check-hint">合同价/发文字号</span>
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="chkTech" checked />
+            技术与内网 <span class="check-hint">Key/内网IP</span>
+          </label>
+        </div>
+        <div class="model-pill" id="modelStatusPill" title="点击管理本地离线模型">
+          <span class="status-dot" id="modelStatusDot"></span>
+          <span id="modelStatusText">本地模型：AstrLink Guard (39MB)</span>
+        </div>
+      </div>
+
+      <!-- Classified Red-line Banner for active doc -->
+      <div class="secret-banner" id="secretBanner">
+        <div class="secret-banner-left">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M8 2L14.5 13.5H1.5L8 2z"/><path d="M8 6.2v3.3M8 11.6h.01"/>
+          </svg>
+          <span>当前文档含密级标识（<strong id="secretHits">内部资料</strong>）：已默认移出批量导出勾选，此类资料不推荐使用本工具，按规定不应发送至外部 AI。</span>
+        </div>
+        <button class="btn-ghost btn-sm" id="btnDismissSecret" style="color:inherit;">知道了</button>
+      </div>
+
+      <div class="batch-shell">
+        <!-- Column 1: Document Queue -->
+        <aside class="queue-pane">
+          <div class="pane-header">
+            <div class="pane-title">待处理队列 (<span id="qTotalCount">4</span>)</div>
+            <div class="pane-actions">
+              <button class="btn-ghost btn-sm" id="btnSelectAll">全选</button>
+              <button class="btn-ghost btn-sm" id="btnNewPasteDoc">+ 空白</button>
+            </div>
+          </div>
+
+          <div class="queue-list" id="redactQueueList"></div>
+
+          <div class="queue-dropzone" id="queueDropzone">
+            拖入或点此添加：.doc / .docx / .xls / .xlsx / .csv / 文字版 .pdf / .md / .txt
+          </div>
+
+          <div class="queue-footer">
+            <label class="check-item" style="font-size:12px; color:var(--ink-secondary);" title="开启后，同一公司在所有文档中保持相同占位符编号，方便打包交给 AI 联合分析">
+              <input type="checkbox" id="chkSharedMap" checked />
+              跨文档统一编号（共享映射表）
+            </label>
+            <button class="btn btn-primary" id="btnBatchExport" style="justify-content:center; width:100%;">
+              批量脱敏导出 (<span id="btnExportCount">3</span> 份)
+            </button>
+          </div>
+        </aside>
+
+        <!-- Column 2: Active Doc Source -->
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title" id="activeDocSourceTitle">原文内容</div>
+            <div class="pane-actions">
+              <span style="font-size:11.5px; color:var(--ink-muted);" id="sourceStats">0 字</span>
+            </div>
+          </div>
+          <textarea class="editor-area" id="sourceInput" spellcheck="false" placeholder="编辑或粘贴当前文档内容..."></textarea>
+          <div class="pane-footer">
+            <span style="font-size:11.5px; color:var(--ink-muted);">原格式（红头/公式/样式）导出时无损保留</span>
+            <button class="btn btn-sm" id="btnCopySingleOrig">复制原文</button>
+          </div>
+        </div>
+
+        <!-- Column 3: Active Doc Redacted Preview -->
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title">脱敏预览（点击标记可核对）</div>
+            <div class="pane-actions">
+              <span style="font-size:11.5px; color:var(--ink-muted);" id="redactSummary">已识别 0 处</span>
+            </div>
+          </div>
+          <div class="preview-area" id="redactedPreview"></div>
+
+          <!-- Inline Token Inspector -->
+          <div class="inspector" id="tokenInspector">
+            <div class="inspector-head">
+              <strong id="insToken" style="font-family:var(--font-mono); font-size:13px;">〔企01〕</strong>
+              <span class="inspector-tag" id="insSourceTag">自定义词库</span>
+            </div>
+            <div class="inspector-row">原始文本：<strong id="insOrig">华东能源集团有限公司</strong></div>
+            <div class="inspector-row">跨文档一致性：<span id="insReason">所有文档同步使用同一编号</span></div>
+            <div class="inspector-actions">
+              <button class="btn btn-sm" id="insBtnWhitelist">加入白名单</button>
+              <button class="btn btn-sm" id="insBtnToDict">存为词库</button>
+              <button class="btn-ghost btn-sm" id="insBtnClose" style="margin-left:auto;">关闭</button>
+            </div>
+          </div>
+
+          <!-- Model Newly Discovered Terms Strip -->
+          <div class="model-discover-bar" id="modelDiscoverBar">
+            <span class="discover-text" id="modelDiscoverText">模型新发现 0 个词</span>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              <button class="btn btn-sm" id="btnOpenDiscoverSheet">勾选收纳</button>
+              <button class="btn btn-sm" id="btnAcceptAllDiscover" style="border-color:#E5C277; color:#7A4D06;">全部收入词库</button>
+            </div>
+          </div>
+
+          <div class="pane-footer">
+            <label class="check-item" style="font-size:11.5px; color:var(--ink-secondary);">
+              <input type="checkbox" id="chkAppendGuard" checked />
+              复制附带防改写提示
+            </label>
+            <button class="btn btn-sm" id="btnCopyRedacted">复制当前份 <span class="kbd" data-kbd="C">⌘C</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: BATCH RESTORE -->
+    <section class="view" id="view-restore">
+      <div class="gate-bar warn" id="restoreGateBar">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <strong id="restoreGateText">正在校验批量还原状态...</strong>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn btn-sm" id="btnFixFuzzyCurrent" style="display:none;">确认当前文档疑似项</button>
+          <button class="btn btn-sm" id="btnFixFuzzyAll" style="display:none;">全部文档一键确认</button>
+          <button class="btn-ghost btn-sm" id="btnExportKey" style="color:inherit;">导出统一还原钥匙 (.wmap)</button>
+        </div>
+      </div>
+
+      <div class="batch-shell">
+        <!-- Column 1: Restore Queue -->
+        <aside class="queue-pane">
+          <div class="pane-header">
+            <div class="pane-title">待还原队列 (<span id="rqTotalCount">3</span>)</div>
+            <div class="pane-actions">
+              <button class="btn-ghost btn-sm" id="btnImportKey">导入钥匙</button>
+            </div>
+          </div>
+
+          <div class="queue-list" id="restoreQueueList"></div>
+
+          <div class="queue-footer">
+            <span style="font-size:11.5px; color:var(--ink-secondary);" id="restoreMapInfo">已自动匹配共享映射表（0 条）</span>
+            <button class="btn btn-primary" id="btnBatchRestoreExport" style="justify-content:center; width:100%;">
+              批量导出还原终稿 (<span id="btnRestoreExportCount">3</span> 份)
+            </button>
+          </div>
+        </aside>
+
+        <!-- Column 2: AI Revised Input -->
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title" id="activeRestoreTitle">外部 AI 返回稿</div>
+            <div class="pane-actions">
+              <span style="font-size:11.5px; color:var(--ink-muted);">可编辑测试容错</span>
+            </div>
+          </div>
+          <textarea class="editor-area" id="restoreInput" spellcheck="false" placeholder="粘贴或拖入外部 AI 修改后的文档..."></textarea>
+          <div class="pane-footer">
+            <span style="font-size:11.5px; color:var(--ink-muted);">尝试把任意 〔企01〕 改成 [企01] 查看自动召回</span>
+            <button class="btn btn-sm" id="btnResetAiDemo">重置演示稿</button>
+          </div>
+        </div>
+
+        <!-- Column 3: Restored Output -->
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title">还原终稿（绿色为已回填原词）</div>
+            <div class="pane-actions">
+              <label class="check-item" style="font-size:11.5px; color:var(--ink-secondary);">
+                <input type="checkbox" id="chkHighlightRestored" checked />
+                高亮原词
+              </label>
+            </div>
+          </div>
+          <div class="preview-area" id="restoredPreview"></div>
+          <div class="pane-footer">
+            <div class="legend">
+              <span><span class="legend-dot" style="background:var(--green-bg); border:1px solid var(--green-border);"></span>已精准还原</span>
+              <span><span class="legend-dot" style="background:var(--amber-bg); border:1px dashed #D18F19;"></span>疑似被 AI 改写</span>
+            </div>
+            <button class="btn btn-sm" id="btnCopyRestored">复制当前终稿 <span class="kbd" data-kbd="R">⌘⇧C</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: DICTIONARY & WHITELIST -->
+    <section class="view" id="view-dict">
+      <div class="dict-grid">
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title">本单位必脱词库（最高优先级 · 全队列实时生效）</div>
+            <div class="pane-actions">
+              <button class="btn btn-sm" id="btnToggleBatchPaste">批量粘贴导入</button>
+              <button class="btn-ghost btn-sm" id="btnToggleDictMode">文本模式</button>
+              <button class="btn btn-sm" id="btnExportDict">导出配置</button>
+            </div>
+          </div>
+
+          <!-- Visual Mode (Default: Zero-syntax friendly) -->
+          <div class="dict-body" id="dictVisualPanel">
+            <!-- Quick 1-line Add Bar -->
+            <div class="dict-add-bar">
+              <select class="cat-select" id="newDictCat" aria-label="词条分类">
+                <option value="企">单位</option>
+                <option value="人">人员</option>
+                <option value="项">项目</option>
+                <option value="词">其他</option>
+              </select>
+              <input type="text" class="text-input" id="newDictPrimary" placeholder="输入全称或姓名（如：华东能源集团有限公司）" />
+              <input type="text" class="text-input" id="newDictAliases" placeholder="简称/别称（选填，逗号隔开）" />
+              <button class="btn btn-primary" id="btnAddDictItem">添加</button>
+            </div>
+
+            <!-- Collapsible Batch Paste Box (For Excel columns / name lists) -->
+            <div class="batch-paste-box" id="batchPasteBox">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:12px; font-weight:500; color:var(--ink-primary);">从 Excel 或通讯录直接粘贴一列名单（每行一条，支持空格/逗号写简称）</span>
+                <select class="cat-select" id="batchPasteCat" style="padding:2px 6px; font-size:12px;">
+                  <option value="企">导入为：单位</option>
+                  <option value="人">导入为：人员</option>
+                  <option value="项">导入为：项目</option>
+                  <option value="词">导入为：其他</option>
+                </select>
+              </div>
+              <textarea id="batchPasteInput" placeholder="示例：&#10;浙江电力建设有限公司 浙电建&#10;上海新能源研究院&#10;刘建明 刘主任"></textarea>
+              <div style="display:flex; justify-content:flex-end; gap:6px;">
+                <button class="btn-ghost btn-sm" id="btnCancelBatchPaste">取消</button>
+                <button class="btn btn-primary btn-sm" id="btnConfirmBatchPaste">一键导入词库</button>
+              </div>
+            </div>
+
+            <!-- Category Filter + Search -->
+            <div class="dict-filter-row">
+              <div class="filter-pills" id="dictFilterPills">
+                <button class="filter-pill active" data-cat="all">全部</button>
+                <button class="filter-pill" data-cat="企">单位</button>
+                <button class="filter-pill" data-cat="人">人员</button>
+                <button class="filter-pill" data-cat="项">项目</button>
+                <button class="filter-pill" data-cat="词">其他</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button class="btn-danger-ghost" id="btnClearAutoDict" style="display:none; font-size:11.5px; padding:2px 6px;">清理自动词条</button>
+                <input type="text" class="dict-search" id="dictSearchInput" placeholder="搜索词条或简称..." />
+              </div>
+            </div>
+
+            <!-- Structured Entity List -->
+            <div class="dict-list" id="dictVisualList"></div>
+          </div>
+
+          <!-- Advanced Text Mode (Power-user / Department sharing) -->
+          <div class="dict-body" id="dictTextPanel" style="display:none;">
+            <div class="dict-help">
+              纯文本模式（便于处室群内直接复制共享）：每行一条，用 <code>|</code> 分隔全称与简称，如 <code>华东能源集团有限公司 | 华东能源 => 企</code>
+            </div>
+            <textarea class="dict-textarea" id="dictEditor" spellcheck="false"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; color:var(--ink-muted);">切回可视化模式时自动同步</span>
+              <button class="btn btn-primary" id="btnApplyDict">应用到全部文档</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title">永不脱敏白名单（防止误杀公共机构）</div>
+            <div class="pane-actions">
+              <span style="font-size:12px; color:var(--ink-muted);" id="wlCount">0 项</span>
+            </div>
+          </div>
+          <div class="dict-body">
+            <div class="dict-help">
+              白名单优先级高于词库和本地模型，确保上位政策机构和通用部门名称不被误脱敏。
+            </div>
+            <div class="wl-add-row">
+              <input type="text" class="text-input" id="wlInput" placeholder="输入机构或专有名词，回车添加..." />
+              <button class="btn" id="btnAddWl">添加</button>
+            </div>
+            <div class="whitelist-tags" id="wlContainer"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model Discovered Terms Review Sheet -->
+    <div class="sheet-backdrop" id="discoverSheet">
+      <div class="sheet">
+        <div class="sheet-head">
+          <span>收纳模型新发现词条</span>
+          <button class="btn-ghost btn-sm" id="btnCloseDiscover">×</button>
+        </div>
+        <div class="sheet-body">
+          <div>以下词条由本地模型在当前队列中识别到、但尚未进入必脱词库。勾选确认为本单位常用词后，将直接沉淀至词库（后续 0 漏报）：</div>
+          <div class="discover-list" id="discoverSheetList"></div>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" id="btnCancelDiscover">暂不收纳</button>
+          <button class="btn btn-primary" id="btnConfirmDiscover">将已选加入词库</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Batch Export Summary Sheet -->
+    <div class="sheet-backdrop" id="exportSheet">
+      <div class="sheet">
+        <div class="sheet-head">
+          <span id="sheetTitle">批量脱敏导出完成</span>
+          <button class="btn-ghost btn-sm" id="btnCloseSheet">×</button>
+        </div>
+        <div class="sheet-body">
+          <div id="sheetDesc">已无损保留原文档排版与公式，全部文档使用同一套映射编号：</div>
+          <div class="sheet-files" id="sheetFileList"></div>
+          <div id="sheetExtra" style="font-size:12px; color:var(--amber-ink); display:none;"></div>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn" id="btnSheetSaveKey">同时导出统一钥匙 (.wmap)</button>
+          <button class="btn btn-primary" id="btnSheetGoRestore">去批量还原演示</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Sheet (Preferences) -->
+    <div class="sheet-backdrop" id="settingsSheet" style="padding-top:46px;">
+      <div class="settings-sheet">
+        <div class="sheet-head">
+          <span>设置</span>
+          <button class="btn-ghost btn-sm" id="btnCloseSettings">×</button>
+        </div>
+        <div class="settings-layout">
+          <aside class="settings-nav">
+            <button class="snav-btn active" data-stab="models">离线模型</button>
+            <button class="snav-btn" data-stab="format">脱敏与还原</button>
+            <button class="snav-btn" data-stab="security">安全与数据</button>
+          </aside>
+          <div class="settings-content">
+            <!-- Tab 1: Offline Models -->
+            <div class="setting-section active" id="stab-models">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">启用本地离线模型自动识别</div>
+                  <div class="setting-desc">开启后作为「词库 + 正则」的补漏层运行；关闭后仅使用确定性词库与正则（0 延迟）。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkEnableOfflineModel" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <div class="model-mode-bar">
+                <div style="display:flex; align-items:center; gap:14px;">
+                  <span style="font-weight:500; color:var(--ink-primary);">模型选择模式：</span>
+                  <label class="check-item">
+                    <input type="radio" name="modelSelectMode" value="single" checked />
+                    单选（省内存）
+                  </label>
+                  <label class="check-item">
+                    <input type="radio" name="modelSelectMode" value="multi" />
+                    多选融合（高召回）
+                  </label>
+                </div>
+                <span style="color:var(--ink-muted);" id="modelMemEstimate">预计内存：~160 MB</span>
+              </div>
+
+              <div class="model-list" id="settingsModelList"></div>
+            </div>
+
+            <!-- Tab 2: Redaction & Restore Format -->
+            <div class="setting-section" id="stab-format">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">占位符边界样式</div>
+                  <div class="setting-desc">推荐使用六角括号 <code>〔企01〕</code>，中文大模型保留率最高且极少与正文标点冲突。</div>
+                </div>
+                <select class="cat-select" id="selPlaceholderStyle">
+                  <option value="hex">〔企01〕（推荐）</option>
+                  <option value="lenticular">【企01】</option>
+                </select>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">金额脱敏保留量词单位</div>
+                  <div class="setting-desc">如 <code>4860.5万元</code> 脱敏为 <code>〔金01〕万元</code>，避免 AI 润色还原后出现“万元万元”叠词。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" checked disabled />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">将本地模型新发现词自动加入词库</div>
+                  <div class="setting-desc">默认关闭以防模型误判或一次性路人姓名污染词库；开启后自动入库并标记「模型自动」，可随时一键清理。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkAutoAddModelTerms" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">复制时默认附带防改写提示</div>
+                  <div class="setting-desc">在剪贴板末尾自动追加一行极短约束，大幅降低外部 AI 改坏占位符的概率。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkSettingGuard" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Tab 3: Security & Data -->
+            <div class="setting-section" id="stab-security">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">关闭软件时自动阅后即焚</div>
+                  <div class="setting-desc">退出程序时立即销毁全部内存映射表与临时队列，硬盘零敏感残留。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">离线模型目录</div>
+                  <div class="setting-desc">所有已安装模型仅存于本机应用数据目录，卸载软件时可一键清空。</div>
+                </div>
+                <button class="btn btn-sm" id="btnOpenModelDir">打开目录</button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">导出后自动打开所在文件夹</div>
+                  <div class="setting-desc">导出配置、脱敏文档或还原钥匙后，自动在系统文件管理器中选中该文件，方便直接转发分享。</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkAutoOpenFolder" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">处室配置迁移</div>
+                  <div class="setting-desc">将当前词库、白名单与脱敏偏好打包为单文件，方便内网分发给同事。</div>
+                </div>
+                <button class="btn btn-sm" id="btnBackupAll">导出配置包 (.toml)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sheet-foot">
+          <span style="margin-right:auto; font-size:13px; color:var(--ink-muted);" id="settingsFooterNote">模型变更后实时重扫全部队列文档</span>
+          <button class="btn btn-primary" id="btnDoneSettings">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full Disclaimer Sheet -->
+    <div class="sheet-backdrop" id="disclaimerSheet">
+      <div class="sheet">
+        <div class="sheet-head">
+          <span>安全合规与免责声明</span>
+          <button class="btn-ghost btn-sm" id="btnCloseDisclaimer">×</button>
+        </div>
+        <div class="sheet-body" style="line-height:1.7;">
+          <div><strong>1. 辅助工具定位</strong>：本软件仅通过本地规则、自定义词库与轻量本地模型提供辅助脱敏能力，受自然语言表达多样性与文档复杂结构限制，<strong>无法承诺 100% 识别所有敏感信息</strong>。</div>
+          <div><strong>2. 人工复核义务</strong>：在将脱敏结果复制、导出、外发或提交至任何外部 AI 工具前，使用者有义务对脱敏预览及还原终稿进行人工复核确认。</div>
+          <div><strong>3. 涉密红线与责任边界</strong>：国家秘密、工作秘密及单位明确禁止出网的内部敏感资料，不推荐使用本工具，严禁通过外部 AI 或非授权渠道处理。因未尽人工复核义务或违规使用外部服务引发的数据泄露、合规风险及相关后果，均由使用者自行承担。</div>
+        </div>
+        <div class="sheet-foot">
+          <button class="btn btn-primary" id="btnAckDisclaimer">我已知晓</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trust Popover -->
+    <div class="trust-card" id="trustCard">
+      <h4>纯本机离线运行证明</h4>
+      <ul class="trust-list">
+        <li><strong>零网络权限</strong>：编译期移除网络请求模块，拔掉网线或在内网隔离机上批量处理同样可用。</li>
+        <li><strong>跨文档统一映射</strong>：批量处理时共享一套内存映射表，保证同一单位在不同文档中编号一致。</li>
+        <li><strong>阅后即焚</strong>：关闭窗口或点击「阅后即焚」立即清零内存映射，绝不留明文历史库。</li>
+      </ul>
+    </div>
+
+    <!-- Prominent Bottom Disclaimer Bar (Always visible across all tabs) -->
+    <div class="disclaimer-bar" role="note" aria-label="免责声明">
+      <div class="disclaimer-left">
+        <span class="disclaimer-badge">免责声明</span>
+        <span>本工具仅提供本地辅助脱敏，无法保证 100% 识别所有敏感信息；外发或提交外部 AI 前请务必人工复核，涉密及禁出网资料不推荐使用本工具，因未复核导致的风险由使用者自行承担。</span>
+      </div>
+      <button class="disclaimer-link" id="btnFullDisclaimer">查看完整声明</button>
+    </div>
+
+    <!-- Persistent Statusbar -->
+    <footer class="statusbar">
+      <div class="status-group">
+        <div class="offline-trigger" id="btnTrustInfo" title="点击查看离线安全原理">
+          <span class="status-dot"></span>
+          <span>零网络权限 · 纯本机离线</span>
+        </div>
+        <span>批量跨文档一致 · 单遍无损替换</span>
+      </div>
+      <div class="status-group">
+        <span id="statusMappingCount">共享映射：0 条</span>
+        <button class="btn-danger-ghost" id="btnBurn">阅后即焚</button>
+      </div>
+    </footer>
+  </div>
+
+<script>
+  const INITIAL_DOCS = [
+    {
+      id: 'd1',
+      name: '海湾二期补充投资请示.docx',
+      ext: 'docx',
+      selected: true,
+      content: `关于申请审批“海湾二期储能技改项目”补充投资的请示
+
+集团党组：
+根据国务院国资委关于加快推进新型储能示范工程的指导意见，华东能源集团有限公司（以下简称“华东能源”）拟联合江苏绿电装备有限公司开展海湾二期储能技改项目。
+
+经张建国副总经理主持召开专题会研究，该项目合同总金额为 4860.5万元，计划于本月完成招标。请财务部李明华主任核对项目对公账户及资金拨付进度。
+
+联系人：王志强（手机：13812345678，身份证号：31010119850612431X，邮箱：wangzq@hdenergy.cn）
+文件号：华东能发〔2026〕18号`
+    },
+    {
+      id: 'd2',
+      name: '设备采购与供应商台账.xlsx',
+      ext: 'xlsx',
+      selected: true,
+      content: `[Sheet1: 招标供应商明细]
+项目名称：海湾二期储能技改项目
+1. 江苏绿电装备有限公司 | 联系人：林晓梅 | 电话：13600112233 | 报价：2650万元
+2. 中建三局华东公司 | 联系人：陈经理 | 电话：13955443322 | 报价：2210.5万元
+复核人：华东能源投资部 王总（wangzong@hdenergy.cn）`
+    },
+    {
+      id: 'd3',
+      name: 'OA审批接口排障记录.txt',
+      ext: 'txt',
+      selected: true,
+      content: `关于 OA 审批接口超时问题的排查记录
+
+华东能源信息中心反馈，生产环境内网地址 10.24.18.92 昨晚出现连接池耗尽。
+排查发现调用外部网关时硬编码了测试凭证：sk-proj-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d，已通知运维人员赵明（13987654321）立即轮换并清理内网域名 oa-prod.hdenergy.corp 的调试日志。`
+    },
+    {
+      id: 'd4',
+      name: '2026一季度重点工程纪要.docx',
+      ext: 'docx',
+      selected: false, // auto-unchecked because it contains classified marker
+      content: `【内部资料 · 注意保存】
+2026年一季度重点工程推进会会议纪要
+
+参会人员：华东能源总经理张建国、投资部王总、中建三局华东公司陈经理。
+会议传达了国家发改委最新政策精神，要求加快“海湾二期储能技改项目”落地。
+会上明确本次招标控制价为 3200万元，不得向外部泄露。会后由林晓梅整理纪要并报送分管领导。`
+    }
+  ];
+
+  const SIMULATED_MODEL_HITS = [
+    { text: '李明华', cat: '人' },
+    { text: '王志强', cat: '人' },
+    { text: '林晓梅', cat: '人' },
+    { text: '赵明', cat: '人' },
+    { text: '陈经理', cat: '人' }
+  ];
+
+  let state = {
+    os: 'mac',
+    tab: 'redact',
+    docs: JSON.parse(JSON.stringify(INITIAL_DOCS)),
+    activeDocId: 'd1',
+    sharedMapping: true,
+    whitelist: ['国务院', '国资委', '国家发改委', '发改委', '财政部', '财务部', '集团党组'],
+    dictRaw: `华东能源集团有限公司 | 华东能源 => 企
+江苏绿电装备有限公司 => 企
+中建三局华东公司 => 企
+海湾二期储能技改项目 => 项
+张建国 | 张总 => 人
+王总 => 人`,
+    dictMode: 'visual', // 'visual' | 'text'
+    dictFilterCat: 'all',
+    dictSearch: '',
+    addingAliasIdx: null,
+    rules: { orgPerson: true, contact: true, amount: true, tech: true },
+    offlineModelEnabled: true,
+    modelSelectMode: 'single', // 'single' | 'multi'
+    placeholderStyle: 'hex',   // 'hex' 〔...〕 | 'lenticular' 【...】
+    autoAddModelTerms: false,
+    autoDictTerms: new Set(),
+    modelDiscovered: [],       // [{ text, cat }]
+    models: [
+      {
+        id: 'astrlink',
+        name: 'AstrLink Guard',
+        size: '39 MB',
+        ramMB: 160,
+        runtime: 'INT8 ONNX · CPU',
+        badge: '默认内置',
+        badgeRec: true,
+        desc: '基于 Multilingual MiniLM（3690 万参数），极轻秒开。识别中英文人名、地址、邮箱、电话、账号、银行卡和密钥。',
+        installed: true,
+        enabled: true,
+        installing: false,
+        progress: 100
+      },
+      {
+        id: 'uie',
+        name: '百度 PaddleNLP UIE-nano',
+        size: '75 MB',
+        ramMB: 240,
+        runtime: 'ONNX INT8 · CPU',
+        badge: '中文机构推荐',
+        badgeRec: true,
+        desc: '中文轻量抽取模型，支持自定义字段。重点补强中文公司名、合作单位、学校、部门及项目名称识别。',
+        installed: false,
+        enabled: false,
+        installing: false,
+        progress: 0
+      },
+      {
+        id: 'aiguard',
+        name: '浙大 AIguard-0.6B-PII-Chinese',
+        size: '420 MB',
+        ramMB: 680,
+        runtime: 'GGUF Q4 · CPU',
+        badge: '中文证件/地址',
+        badgeRec: false,
+        desc: '基于 Qwen3-0.6B 专攻中文 21 类个人信息，重点补强非结构化中文详细地址、身份证/护照/港澳通行证上下文。',
+        installed: false,
+        enabled: false,
+        installing: false,
+        progress: 0
+      },
+      {
+        id: 'lfm25',
+        name: 'Liquid AI LFM2.5-Encoder-350M',
+        size: '350 MB',
+        ramMB: 520,
+        runtime: 'ONNX · CPU',
+        badge: '中英多语言',
+        badgeRec: false,
+        desc: '3.5 亿参数 Encoder 架构，覆盖 16 种语言和 40 类 PII（含公司名与 API 密钥），适合有涉外/中英混排材料的单位。',
+        installed: false,
+        enabled: false,
+        installing: false,
+        progress: 0
+      }
+    ],
+    globalMappings: [], // shared across docs
+    docResults: {},     // id -> { accepted, mappings, plainRedacted, secretHits, html }
+    restoreDocs: [],    // { id, name, ext, aiText, fuzzyConfirmed, exactCount, fuzzyCount, html, plainRestored }
+    activeRestoreId: null,
+    selectedMapping: null,
+    dismissedSecrets: {}
+  };
+
+  const $ = id => document.getElementById(id);
+  const escapeHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  function showToast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 1900);
+  }
+
+  function parseDict(raw) {
+    const entries = [];
+    raw.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).forEach((line, gIdx) => {
+      const [left, catPart] = line.split('=>');
+      if (!left) return;
+      const cat = (catPart || '词').trim();
+      left.split('|').map(s => s.trim()).filter(Boolean).forEach((term, aIdx) => {
+        entries.push({ term, cat, groupId: gIdx, aliasIdx: aIdx });
+      });
+    });
+    return entries;
+  }
+
+  // --- Batch Redaction Engine (Cross-doc Shared Mapping) ---
+  function scanTextCandidates(text) {
+    const candidates = [];
+    const isWhitelisted = str => state.whitelist.some(w => w && str === w);
+    const findLiteral = (term, source, cat) => {
+      if (!term || isWhitelisted(term)) return;
+      let idx = text.indexOf(term);
+      while (idx !== -1) {
+        candidates.push({ start: idx, end: idx + term.length, text: term, source, cat });
+        idx = text.indexOf(term, idx + 1);
+      }
+    };
+    const findRegex = (regex, source, cat, group = 0) => {
+      let m;
+      while ((m = regex.exec(text)) !== null) {
+        const val = m[group];
+        if (!isWhitelisted(val)) {
+          candidates.push({ start: m.index, end: m.index + val.length, text: val, source, cat });
+        }
+      }
+    };
+
+    if (state.rules.orgPerson) {
+      parseDict(state.dictRaw).forEach(e => findLiteral(e.term, 'dict', e.cat));
+    }
+    if (state.rules.contact) {
+      findRegex(/\b1[3-9]\d{9}\b/g, 'regex', '号');
+      findRegex(/\b\d{17}[\dXx]\b/g, 'regex', '证');
+      findRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, 'regex', '邮');
+    }
+    if (state.rules.amount) {
+      findRegex(/(\d+(?:\.\d+)?)(?=\s*(?:万元|亿元|元))/g, 'regex', '金', 1);
+      findRegex(/[\u4e00-\u9fa5]{2,8}发〔\d{4}〕\d+号/g, 'regex', '文');
+    }
+    if (state.rules.tech) {
+      findRegex(/\bsk-[a-zA-Z0-9-]{12,}\b/g, 'regex', '密');
+      findRegex(/\b(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b/g, 'regex', '网');
+      findRegex(/[a-zA-Z0-9-]+\.[a-zA-Z0-9-]+\.(?:corp|local|internal)\b/g, 'regex', '域');
+    }
+    if (state.rules.orgPerson && state.offlineModelEnabled && state.models.some(m => m.installed && m.enabled)) {
+      SIMULATED_MODEL_HITS.forEach(item => findLiteral(item.text, 'model', item.cat));
+    }
+
+    const prio = { dict: 3, regex: 2, model: 1 };
+    candidates.sort((a, b) => {
+      if (prio[b.source] !== prio[a.source]) return prio[b.source] - prio[a.source];
+      if ((b.end - b.start) !== (a.end - a.start)) return (b.end - b.start) - (a.end - a.start);
+      return a.start - b.start;
+    });
+
+    const accepted = [];
+    for (const c of candidates) {
+      if (!accepted.some(a => !(c.end <= a.start || c.start >= a.end))) accepted.push(c);
+    }
+    accepted.sort((a, b) => a.start - b.start);
+    return accepted;
+  }
+
+  function runBatchRedaction(allowAutoAdd = true) {
+    const sharedCounters = {};
+    const sharedOrigMap = new Map();
+    const globalMappings = [];
+    const discoveredMap = new Map();
+    state.docResults = {};
+
+    state.docs.forEach(doc => {
+      const secretHits = [...new Set((doc.content.match(/(绝密|机密|秘密|内部资料|工作秘密)/g) || []))];
+      const accepted = scanTextCandidates(doc.content);
+
+      const counters = state.sharedMapping ? sharedCounters : {};
+      const origMap = state.sharedMapping ? sharedOrigMap : new Map();
+      const docMappings = [];
+
+      accepted.forEach(span => {
+        if (span.source === 'model' && !discoveredMap.has(span.text)) {
+          discoveredMap.set(span.text, { text: span.text, cat: span.cat });
+        }
+        if (!origMap.has(span.text)) {
+          counters[span.cat] = (counters[span.cat] || 0) + 1;
+          const [lb, rb] = state.placeholderStyle === 'lenticular' ? ['【', '】'] : ['〔', '〕'];
+          const token = `${lb}${span.cat}${String(counters[span.cat]).padStart(2, '0')}${rb}`;
+          const mapObj = { token, orig: span.text, source: span.source, cat: span.cat };
+          origMap.set(span.text, mapObj);
+          if (state.sharedMapping) globalMappings.push(mapObj);
+        }
+        const m = origMap.get(span.text);
+        span.mapping = m;
+        if (!docMappings.includes(m)) docMappings.push(m);
+        if (!state.sharedMapping && !globalMappings.some(g => g.token === m.token && g.orig === m.orig)) {
+          globalMappings.push(m);
+        }
+      });
+
+      let html = '';
+      let plain = '';
+      let cursor = 0;
+      accepted.forEach(span => {
+        const before = doc.content.slice(cursor, span.start);
+        html += escapeHtml(before);
+        plain += before + span.mapping.token;
+        html += `<span class="tok source-${span.source}" data-token="${escapeHtml(span.mapping.token)}" data-orig="${escapeHtml(span.text)}" data-source="${span.source}" data-cat="${span.cat}" title="原词：${escapeHtml(span.text)}">${escapeHtml(span.mapping.token)}</span>`;
+        cursor = span.end;
+      });
+      const tail = doc.content.slice(cursor);
+      html += escapeHtml(tail);
+      plain += tail;
+
+      state.docResults[doc.id] = { accepted, mappings: docMappings, plainRedacted: plain, secretHits, html };
+    });
+
+    state.modelDiscovered = Array.from(discoveredMap.values());
+
+    // If user explicitly enabled auto-add in Settings, absorb discovered terms cleanly with '模型自动' tag
+    if (allowAutoAdd && state.autoAddModelTerms && state.modelDiscovered.length > 0) {
+      const groups = parseDictGroups(state.dictRaw);
+      let added = 0;
+      state.modelDiscovered.forEach(item => {
+        if (!groups.some(g => g.primary === item.text || g.aliases.includes(item.text))) {
+          groups.unshift({ idx: 0, primary: item.text, aliases: [], cat: CAT_LABELS[item.cat] ? item.cat : '词' });
+          state.autoDictTerms.add(item.text);
+          added++;
+        }
+      });
+      if (added > 0) {
+        state.dictRaw = serializeDictGroups(groups);
+        $('dictEditor').value = state.dictRaw;
+        renderDictVisual();
+        runBatchRedaction(false);
+        return;
+      }
+    }
+
+    state.globalMappings = globalMappings;
+    renderRedactUI();
+  }
+
+  function renderRedactUI() {
+    const selectedCount = state.docs.filter(d => d.selected).length;
+    $('tabDocCount').textContent = `${state.docs.length} 份`;
+    $('qTotalCount').textContent = state.docs.length;
+    $('btnExportCount').textContent = selectedCount;
+    $('statusMappingCount').textContent = `${state.sharedMapping ? '共享映射' : '独立映射'}：${state.globalMappings.length} 条`;
+
+    // Render Queue List
+    $('redactQueueList').innerHTML = state.docs.map(doc => {
+      const res = state.docResults[doc.id] || { accepted: [], secretHits: [] };
+      const isActive = doc.id === state.activeDocId;
+      const hasSecret = res.secretHits.length > 0;
+      return `
+        <div class="queue-item ${isActive ? 'active' : ''}" data-docid="${doc.id}">
+          <input type="checkbox" class="q-chk" data-docid="${doc.id}" ${doc.selected ? 'checked' : ''} />
+          <div class="q-body">
+            <div class="q-name-row">
+              <span class="ext-badge ${doc.ext}">${doc.ext.toUpperCase()}</span>
+              <span class="q-name" title="${escapeHtml(doc.name)}">${escapeHtml(doc.name)}</span>
+            </div>
+            <div class="q-meta">
+              <span>已识别 ${res.accepted.length} 处</span>
+              ${hasSecret ? '<span class="q-pill-warn">含密级</span>' : ''}
+            </div>
+          </div>
+          <button class="q-remove" data-rmid="${doc.id}" title="从队列移除">×</button>
+        </div>
+      `;
+    }).join('');
+
+    // Render Active Document
+    const activeDoc = state.docs.find(d => d.id === state.activeDocId) || state.docs[0];
+    if (!activeDoc) {
+      $('activeDocSourceTitle').textContent = '原文内容';
+      $('sourceInput').value = '';
+      $('redactedPreview').innerHTML = '<span style="color:var(--ink-muted)">请从左侧添加文档或新建空白文本</span>';
+      $('secretBanner').classList.remove('visible');
+      return;
+    }
+    state.activeDocId = activeDoc.id;
+    const res = state.docResults[activeDoc.id];
+    $('activeDocSourceTitle').textContent = `原文 · ${activeDoc.name}`;
+    if ($('sourceInput').value !== activeDoc.content) {
+      $('sourceInput').value = activeDoc.content;
+    }
+    $('sourceStats').textContent = `${activeDoc.content.length} 字`;
+    $('redactSummary').textContent = `本份识别 ${res.accepted.length} 处`;
+    $('redactedPreview').innerHTML = res.html || '<span style="color:var(--ink-muted)">暂无内容</span>';
+
+    if (res.secretHits.length > 0 && !state.dismissedSecrets[activeDoc.id]) {
+      $('secretHits').textContent = res.secretHits.join('、');
+      $('secretBanner').classList.add('visible');
+    } else {
+      $('secretBanner').classList.remove('visible');
+    }
+
+    // Update Model Newly Discovered Strip
+    const disc = state.modelDiscovered;
+    if (disc.length > 0 && !state.autoAddModelTerms) {
+      const previewNames = disc.slice(0, 3).map(d => d.text).join('、') + (disc.length > 3 ? '…' : '');
+      $('modelDiscoverText').textContent = `本地模型新发现 ${disc.length} 个词（${previewNames}），尚未入库`;
+      $('modelDiscoverBar').classList.add('visible');
+    } else {
+      $('modelDiscoverBar').classList.remove('visible');
+    }
+  }
+
+  // --- Batch Restore Engine ---
+  function buildBatchRestoreDemo() {
+    const selectedDocs = state.docs.filter(d => d.selected);
+    const sourceDocs = selectedDocs.length > 0 ? selectedDocs : state.docs;
+
+    state.restoreDocs = sourceDocs.map((doc, idx) => {
+      const res = state.docResults[doc.id];
+      let aiText = res ? res.plainRedacted : doc.content;
+      // Intentionally tamper the first bracket in doc #0 to showcase batch fuzzy detection
+      if (idx === 0) {
+        aiText = aiText.replace(/〔([^〕]+)〕/, '[$1]');
+      }
+      return {
+        id: doc.id,
+        name: doc.name.replace(/(\.[^.]+)$/, '_AI润色$1'),
+        ext: doc.ext,
+        aiText,
+        fuzzyConfirmed: false
+      };
+    });
+    state.activeRestoreId = state.restoreDocs[0]?.id || null;
+    runBatchRestore();
+  }
+
+  function runBatchRestore() {
+    const highlight = $('chkHighlightRestored').checked;
+    const tokenMap = new Map(state.globalMappings.map(m => [m.token, m.orig]));
+    const innerMap = new Map(state.globalMappings.map(m => [m.token.slice(1, -1), m.orig]));
+
+    let totalExact = 0;
+    let totalFuzzy = 0;
+
+    state.restoreDocs.forEach(rd => {
+      const input = rd.aiText || '';
+      const combinedRegex = /([〔【\[\(（])\s*([\u4e00-\u9fa5]\s*\d{2})\s*([〕】\]\)）])/g;
+      let html = '';
+      let plain = '';
+      let lastIdx = 0;
+      let exactCount = 0;
+      let fuzzyCount = 0;
+      let m;
+
+      while ((m = combinedRegex.exec(input)) !== null) {
+        const before = input.slice(lastIdx, m.index);
+        html += escapeHtml(before);
+        plain += before;
+        const full = m[0];
+        const normInner = m[2].replace(/\s+/g, '');
+
+        if (tokenMap.has(full)) {
+          exactCount++;
+          const orig = tokenMap.get(full);
+          html += highlight ? `<span class="tok-restored">${escapeHtml(orig)}</span>` : escapeHtml(orig);
+          plain += orig;
+        } else if (innerMap.has(normInner)) {
+          const orig = innerMap.get(normInner);
+          if (rd.fuzzyConfirmed) {
+            exactCount++;
+            html += highlight ? `<span class="tok-restored">${escapeHtml(orig)}</span>` : escapeHtml(orig);
+            plain += orig;
+          } else {
+            fuzzyCount++;
+            html += `<span class="tok-fuzzy" title="疑似被 AI 改写，原对应：${escapeHtml(orig)}">${escapeHtml(full)}</span>`;
+            plain += full;
+          }
+        } else {
+          html += escapeHtml(full);
+          plain += full;
+        }
+        lastIdx = combinedRegex.lastIndex;
+      }
+      const tail = input.slice(lastIdx);
+      html += escapeHtml(tail);
+      plain += tail;
+
+      rd.exactCount = exactCount;
+      rd.fuzzyCount = fuzzyCount;
+      rd.html = html;
+      rd.plainRestored = plain;
+      totalExact += exactCount;
+      totalFuzzy += fuzzyCount;
+    });
+
+    renderRestoreUI(totalExact, totalFuzzy);
+  }
+
+  function renderRestoreUI(totalExact, totalFuzzy) {
+    $('rqTotalCount').textContent = state.restoreDocs.length;
+    $('btnRestoreExportCount').textContent = state.restoreDocs.length;
+    $('restoreMapInfo').textContent = `已自动匹配共享映射表（${state.globalMappings.length} 条）`;
+    $('tabRestoreWarn').textContent = totalFuzzy > 0 ? `${totalFuzzy} 疑似` : (state.restoreDocs.length ? '零残留' : '');
+
+    $('restoreQueueList').innerHTML = state.restoreDocs.map(rd => {
+      const isActive = rd.id === state.activeRestoreId;
+      return `
+        <div class="queue-item ${isActive ? 'active' : ''}" data-rdocid="${rd.id}">
+          <div class="q-body">
+            <div class="q-name-row">
+              <span class="ext-badge ${rd.ext}">${rd.ext.toUpperCase()}</span>
+              <span class="q-name" title="${escapeHtml(rd.name)}">${escapeHtml(rd.name)}</span>
+            </div>
+            <div class="q-meta">
+              <span>还原 ${rd.exactCount} 处</span>
+              ${rd.fuzzyCount > 0 ? `<span class="q-pill-warn">${rd.fuzzyCount} 疑似改写</span>` : '<span class="q-pill-ok">零残留</span>'}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const activeRd = state.restoreDocs.find(r => r.id === state.activeRestoreId) || state.restoreDocs[0];
+    const gate = $('restoreGateBar');
+    if (!activeRd) {
+      $('restoreInput').value = '';
+      $('restoredPreview').innerHTML = '<span style="color:var(--ink-muted)">暂无待还原文档</span>';
+      gate.className = 'gate-bar ok';
+      $('restoreGateText').textContent = '等待导入或同步待还原文档';
+      $('btnFixFuzzyCurrent').style.display = 'none';
+      $('btnFixFuzzyAll').style.display = 'none';
+      return;
+    }
+
+    state.activeRestoreId = activeRd.id;
+    $('activeRestoreTitle').textContent = `AI 返回稿 · ${activeRd.name}`;
+    if ($('restoreInput').value !== activeRd.aiText) {
+      $('restoreInput').value = activeRd.aiText;
+    }
+    $('restoredPreview').innerHTML = activeRd.html;
+
+    if (totalFuzzy > 0) {
+      gate.className = 'gate-bar warn';
+      $('restoreGateText').textContent = `共 ${state.restoreDocs.length} 份文档：已精准还原 ${totalExact} 处 · 发现 ${totalFuzzy} 处疑似被 AI 改写标记`;
+      $('btnFixFuzzyCurrent').style.display = activeRd.fuzzyCount > 0 ? 'inline-flex' : 'none';
+      $('btnFixFuzzyAll').style.display = 'inline-flex';
+    } else {
+      gate.className = 'gate-bar ok';
+      $('restoreGateText').textContent = `共 ${state.restoreDocs.length} 份文档：已精准还原 ${totalExact} 处 · 全部零残留 · 可放心批量发稿`;
+      $('btnFixFuzzyCurrent').style.display = 'none';
+      $('btnFixFuzzyAll').style.display = 'none';
+    }
+  }
+
+  // --- Structured Dictionary Helpers (Bidirectional sync with dictRaw) ---
+  const CAT_LABELS = { '企': '单位', '人': '人员', '项': '项目', '词': '其他' };
+
+  function parseDictGroups(raw) {
+    return raw.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map((line, idx) => {
+      const [left, catPart] = line.split('=>');
+      const catRaw = (catPart || '词').trim();
+      const cat = CAT_LABELS[catRaw] ? catRaw : '词';
+      const terms = (left || '').split('|').map(s => s.trim()).filter(Boolean);
+      return { idx, primary: terms[0] || '', aliases: terms.slice(1), cat };
+    }).filter(g => g.primary);
+  }
+
+  function serializeDictGroups(groups) {
+    return groups.map(g => {
+      const allTerms = [g.primary, ...g.aliases.filter(Boolean)].join(' | ');
+      return `${allTerms} => ${g.cat}`;
+    }).join('\n');
+  }
+
+  function renderDictVisual() {
+    const groups = parseDictGroups(state.dictRaw);
+    const counts = { all: groups.length, '企': 0, '人': 0, '项': 0, '词': 0 };
+    groups.forEach(g => { if (counts[g.cat] !== undefined) counts[g.cat]++; });
+
+    document.querySelectorAll('#dictFilterPills .filter-pill').forEach(btn => {
+      const c = btn.getAttribute('data-cat');
+      const label = c === 'all' ? '全部' : CAT_LABELS[c];
+      btn.textContent = `${label} (${counts[c] || 0})`;
+      btn.classList.toggle('active', c === state.dictFilterCat);
+    });
+
+    const q = state.dictSearch.trim().toLowerCase();
+    const filtered = groups.filter(g => {
+      if (state.dictFilterCat !== 'all' && g.cat !== state.dictFilterCat) return false;
+      if (q) {
+        const hay = [g.primary, ...g.aliases].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      $('dictVisualList').innerHTML = `<div style="padding:28px; text-align:center; color:var(--ink-muted); font-size:12.5px;">暂无匹配的词条，可在上方直接输入添加或批量粘贴</div>`;
+      return;
+    }
+
+    const autoCount = groups.filter(g => state.autoDictTerms.has(g.primary)).length;
+    $('btnClearAutoDict').style.display = autoCount > 0 ? 'inline-flex' : 'none';
+    if (autoCount > 0) $('btnClearAutoDict').textContent = `清理自动词条 (${autoCount})`;
+
+    $('dictVisualList').innerHTML = filtered.map(g => {
+      const aliasesHtml = g.aliases.map((a, aIdx) => `
+        <span class="alias-chip">
+          <span>简称：${escapeHtml(a)}</span>
+          <button data-act="rm-alias" data-gidx="${g.idx}" data-aidx="${aIdx}" title="移除简称">×</button>
+        </span>
+      `).join('');
+
+      const addAliasControl = state.addingAliasIdx === g.idx
+        ? `<input type="text" class="inline-alias-input" id="inlineAliasInput" data-gidx="${g.idx}" placeholder="输入简称回车" />`
+        : `<button class="btn-add-alias" data-act="open-alias" data-gidx="${g.idx}">+ 简称</button>`;
+
+      const autoBadge = state.autoDictTerms.has(g.primary)
+        ? `<span class="auto-tag" title="由本地离线模型自动识别并加入">模型自动</span>`
+        : '';
+
+      return `
+        <div class="dict-row">
+          <span class="cat-tag cat-${g.cat}">${CAT_LABELS[g.cat]}</span>
+          <div class="dict-row-main">
+            <span class="dict-primary">${escapeHtml(g.primary)}</span>
+            ${autoBadge}
+            ${aliasesHtml}
+            ${addAliasControl}
+          </div>
+          <span class="dict-preview-code">→ 〔${g.cat}〕</span>
+          <button class="dict-row-del" data-act="del-group" data-gidx="${g.idx}" title="删除词条">×</button>
+        </div>
+      `;
+    }).join('');
+
+    if (state.addingAliasIdx !== null) {
+      const inp = $('inlineAliasInput');
+      if (inp) inp.focus();
+    }
+  }
+
+  function updateDictFromGroups(groups, toastMsg) {
+    state.dictRaw = serializeDictGroups(groups);
+    $('dictEditor').value = state.dictRaw;
+    renderDictVisual();
+    runBatchRedaction();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  // --- Whitelist UI ---
+  function renderWhitelist() {
+    $('wlCount').textContent = `${state.whitelist.length} 项`;
+    $('wlContainer').innerHTML = state.whitelist.map((w, i) => `
+      <span class="wl-tag">
+        <span>${escapeHtml(w)}</span>
+        <button class="wl-remove" data-widx="${i}" title="移除">×</button>
+      </span>
+    `).join('');
+  }
+
+  // --- Event Listeners ---
+  function setOS(os) {
+    state.os = os;
+    document.body.setAttribute('data-os', os);
+    $('btnOsMac').classList.toggle('active', os === 'mac');
+    $('btnOsWin').classList.toggle('active', os === 'win');
+    const mod = os === 'mac' ? '⌘' : 'Ctrl+';
+    document.querySelectorAll('[data-kbd]').forEach(el => {
+      const k = el.getAttribute('data-kbd');
+      el.textContent = k === 'R' ? (os === 'mac' ? '⌘⇧C' : 'Ctrl+Shift+C') : `${mod}${k}`;
+    });
+  }
+  $('btnOsMac').addEventListener('click', () => setOS('mac'));
+  $('btnOsWin').addEventListener('click', () => setOS('win'));
+
+  // Tabs
+  document.querySelectorAll('.seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      state.tab = tab;
+      document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${tab}`));
+      $('tokenInspector').classList.remove('visible');
+      if (tab === 'restore') {
+        if (state.restoreDocs.length === 0) buildBatchRestoreDemo();
+        else runBatchRestore();
+      }
+    });
+  });
+
+  // Rule switches
+  $('chkOrgPerson').addEventListener('change', e => { state.rules.orgPerson = e.target.checked; runBatchRedaction(); });
+  $('chkContact').addEventListener('change', e => { state.rules.contact = e.target.checked; runBatchRedaction(); });
+  $('chkAmount').addEventListener('change', e => { state.rules.amount = e.target.checked; runBatchRedaction(); });
+  $('chkTech').addEventListener('change', e => { state.rules.tech = e.target.checked; runBatchRedaction(); });
+  $('chkSharedMap').addEventListener('change', e => { state.sharedMapping = e.target.checked; runBatchRedaction(); });
+
+  // Redact Queue interactions
+  $('redactQueueList').addEventListener('click', e => {
+    const rm = e.target.closest('.q-remove');
+    if (rm) {
+      const id = rm.getAttribute('data-rmid');
+      state.docs = state.docs.filter(d => d.id !== id);
+      if (state.activeDocId === id) state.activeDocId = state.docs[0]?.id || null;
+      runBatchRedaction();
+      return;
+    }
+    const chk = e.target.closest('.q-chk');
+    if (chk) {
+      const doc = state.docs.find(d => d.id === chk.getAttribute('data-docid'));
+      if (doc) doc.selected = chk.checked;
+      renderRedactUI();
+      return;
+    }
+    const item = e.target.closest('.queue-item');
+    if (item) {
+      state.activeDocId = item.getAttribute('data-docid');
+      $('tokenInspector').classList.remove('visible');
+      renderRedactUI();
+    }
+  });
+
+  $('btnSelectAll').addEventListener('click', () => {
+    const allChecked = state.docs.every(d => d.selected);
+    state.docs.forEach(d => d.selected = !allChecked);
+    renderRedactUI();
+  });
+
+  $('btnNewPasteDoc').addEventListener('click', () => {
+    const id = 'd' + Date.now();
+    state.docs.unshift({ id, name: `剪贴板文本_${state.docs.length + 1}.txt`, ext: 'txt', selected: true, content: '' });
+    state.activeDocId = id;
+    runBatchRedaction();
+    $('sourceInput').focus();
+  });
+
+  // Real local file addition + simulated docx/xlsx addition
+  function handleFiles(fileList) {
+    Array.from(fileList).forEach(file => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const ext = (file.name.split('.').pop() || 'txt').toLowerCase();
+        const id = 'f' + Date.now() + Math.random().toString(16).slice(2, 6);
+        state.docs.push({
+          id,
+          name: file.name,
+          ext: ['doc', 'docx', 'xls', 'xlsx', 'csv', 'pdf', 'md', 'txt'].includes(ext) ? ext : 'txt',
+          selected: true,
+          content: String(ev.target.result || '')
+        });
+        state.activeDocId = id;
+        runBatchRedaction();
+      };
+      reader.readAsText(file);
+    });
+    showToast(`已加入 ${fileList.length} 份文档到队列`);
+  }
+
+  $('btnAddFiles').addEventListener('click', () => {
+    // Quick demo: add a realistic mock docx right away so user sees batch scaling immediately
+    const id = 'm' + Date.now();
+    const num = state.docs.length + 1;
+    state.docs.push({
+      id,
+      name: `新增合作协议补充条款_${num}.docx`,
+      ext: 'docx',
+      selected: true,
+      content: `补充协议（第 ${num} 稿）\n甲方：华东能源集团有限公司\n乙方：江苏绿电装备有限公司\n项目负责人：张建国（13812345678），补充结算金额：680万元。`
+    });
+    state.activeDocId = id;
+    runBatchRedaction();
+    showToast(`已添加新文档到批量队列（共 ${state.docs.length} 份）`);
+  });
+
+  $('queueDropzone').addEventListener('click', () => $('hiddenFileInput').click());
+  $('hiddenFileInput').addEventListener('change', e => {
+    if (e.target.files?.length) handleFiles(e.target.files);
+    e.target.value = '';
+  });
+  $('queueDropzone').addEventListener('dragover', e => { e.preventDefault(); $('queueDropzone').classList.add('dragover'); });
+  $('queueDropzone').addEventListener('dragleave', () => $('queueDropzone').classList.remove('dragover'));
+  $('queueDropzone').addEventListener('drop', e => {
+    e.preventDefault();
+    $('queueDropzone').classList.remove('dragover');
+    if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files);
+  });
+
+  // Live editing active doc
+  $('sourceInput').addEventListener('input', e => {
+    const doc = state.docs.find(d => d.id === state.activeDocId);
+    if (!doc) return;
+    doc.content = e.target.value;
+    state.dismissedSecrets[doc.id] = false;
+    runBatchRedaction();
+  });
+  $('btnDismissSecret').addEventListener('click', () => {
+    state.dismissedSecrets[state.activeDocId] = true;
+    $('secretBanner').classList.remove('visible');
+  });
+  $('btnCopySingleOrig').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('sourceInput').value); } catch {}
+    showToast('已复制当前原文');
+  });
+  $('btnCopyRedacted').addEventListener('click', async () => {
+    const res = state.docResults[state.activeDocId];
+    if (!res) return;
+    let out = res.plainRedacted;
+    if ($('chkAppendGuard').checked) out += '\n\n注：请原样保留文中所有〔...〕标记，不要修改或删除。';
+    try { await navigator.clipboard.writeText(out); } catch {}
+    showToast('已复制当前文档脱敏结果');
+  });
+
+  // Token Inspector
+  $('redactedPreview').addEventListener('click', e => {
+    const tok = e.target.closest('.tok');
+    document.querySelectorAll('.tok.selected').forEach(el => el.classList.remove('selected'));
+    if (!tok) { $('tokenInspector').classList.remove('visible'); return; }
+    tok.classList.add('selected');
+    const token = tok.getAttribute('data-token');
+    const orig = tok.getAttribute('data-orig');
+    const source = tok.getAttribute('data-source');
+    const cat = tok.getAttribute('data-cat');
+    state.selectedMapping = { token, orig, source, cat };
+
+    $('insToken').textContent = token;
+    $('insOrig').textContent = orig;
+    const tag = $('insSourceTag');
+    if (source === 'dict') {
+      tag.textContent = '自定义词库'; tag.style.background = 'var(--accent-soft)'; tag.style.color = 'var(--accent)';
+      $('insBtnToDict').style.display = 'none';
+    } else if (source === 'regex') {
+      tag.textContent = '确定性正则'; tag.style.background = 'var(--accent-soft)'; tag.style.color = 'var(--accent)';
+      $('insBtnToDict').style.display = 'none';
+    } else {
+      tag.textContent = '本地模型建议'; tag.style.background = 'var(--amber-bg)'; tag.style.color = 'var(--amber-ink)';
+      $('insBtnToDict').style.display = 'inline-flex';
+    }
+    $('insReason').textContent = state.sharedMapping ? '跨所有文档保持同一编号' : '仅当前文档独立编号';
+    $('tokenInspector').classList.add('visible');
+  });
+  $('insBtnClose').addEventListener('click', () => $('tokenInspector').classList.remove('visible'));
+  $('insBtnWhitelist').addEventListener('click', () => {
+    if (!state.selectedMapping) return;
+    const { orig } = state.selectedMapping;
+    if (!state.whitelist.includes(orig)) { state.whitelist.push(orig); renderWhitelist(); }
+    $('tokenInspector').classList.remove('visible');
+    runBatchRedaction();
+    showToast(`已将“${orig}”加入白名单，全部文档已重扫`);
+  });
+  $('insBtnToDict').addEventListener('click', () => {
+    if (!state.selectedMapping) return;
+    const { orig, cat } = state.selectedMapping;
+    const groups = parseDictGroups(state.dictRaw);
+    if (!groups.some(g => g.primary === orig || g.aliases.includes(orig))) {
+      groups.unshift({ idx: 0, primary: orig, aliases: [], cat: CAT_LABELS[cat] ? cat : '词' });
+    }
+    $('tokenInspector').classList.remove('visible');
+    updateDictFromGroups(groups, `已将“${orig}”存入常用词库`);
+  });
+
+  // Batch Export Sheet
+  $('btnBatchExport').addEventListener('click', () => {
+    const selected = state.docs.filter(d => d.selected);
+    if (selected.length === 0) { showToast('请先在左侧队列勾选至少 1 份文档'); return; }
+    const skippedSecrets = state.docs.filter(d => !d.selected && (state.docResults[d.id]?.secretHits.length > 0));
+
+    $('sheetTitle').textContent = `批量脱敏导出完成（共 ${selected.length} 份）`;
+    $('sheetDesc').textContent = `全部文档均已保留原格式，并共享同一套映射表（${state.globalMappings.length} 个唯一实体）：`;
+    $('sheetFileList').innerHTML = selected.map(d => {
+      const outName = d.name.replace(/(\.[^.]+)$/, '_已脱敏$1');
+      const count = state.docResults[d.id]?.accepted.length || 0;
+      return `<div class="sheet-file-row"><span>${escapeHtml(outName)}</span><span style="color:var(--green-ink);">脱敏 ${count} 处</span></div>`;
+    }).join('');
+
+    if (skippedSecrets.length > 0) {
+      $('sheetExtra').style.display = 'block';
+      $('sheetExtra').textContent = `安全提示：已自动跳过 ${skippedSecrets.length} 份含密级标识的未勾选文档（${skippedSecrets.map(d => d.name).join('、')}）。`;
+    } else {
+      $('sheetExtra').style.display = 'none';
+    }
+    $('exportSheet').classList.add('visible');
+  });
+  $('btnCloseSheet').addEventListener('click', () => $('exportSheet').classList.remove('visible'));
+  function revealExportedFile(filename) {
+    const autoOpen = $('chkAutoOpenFolder') ? $('chkAutoOpenFolder').checked : true;
+    const isMac = state.os === 'mac';
+    const fullPath = isMac
+      ? `~/Documents/悟鸣文档脱敏专家/导出/${filename}`
+      : `C:\\Users\\员工\\Documents\\悟鸣文档脱敏专家\\导出\\${filename}`;
+    if (autoOpen) {
+      const explorer = isMac ? 'Finder' : '文件资源管理器';
+      showToast(`已导出 ${filename}，并自动在 ${explorer} 中打开并高亮该文件（${fullPath}）`);
+    } else {
+      showToast(`已导出 ${filename} 至 ${fullPath}`);
+    }
+  }
+
+  $('btnSheetSaveKey').addEventListener('click', () => {
+    revealExportedFile(`批量任务_${state.globalMappings.length}条.wmap`);
+  });
+  $('btnSheetGoRestore').addEventListener('click', () => {
+    $('exportSheet').classList.remove('visible');
+    buildBatchRestoreDemo();
+    document.querySelector('.seg-btn[data-tab="restore"]').click();
+  });
+
+  // Restore Queue interactions
+  $('restoreQueueList').addEventListener('click', e => {
+    const item = e.target.closest('.queue-item');
+    if (!item) return;
+    state.activeRestoreId = item.getAttribute('data-rdocid');
+    runBatchRestore();
+  });
+  $('restoreInput').addEventListener('input', e => {
+    const rd = state.restoreDocs.find(r => r.id === state.activeRestoreId);
+    if (!rd) return;
+    rd.aiText = e.target.value;
+    rd.fuzzyConfirmed = false;
+    runBatchRestore();
+  });
+  $('chkHighlightRestored').addEventListener('change', runBatchRestore);
+  $('btnResetAiDemo').addEventListener('click', () => { buildBatchRestoreDemo(); showToast('已重置批量 AI 润色演示稿'); });
+  $('btnFixFuzzyCurrent').addEventListener('click', () => {
+    const rd = state.restoreDocs.find(r => r.id === state.activeRestoreId);
+    if (rd) rd.fuzzyConfirmed = true;
+    runBatchRestore();
+    showToast('已确认当前文档疑似改写标记');
+  });
+  $('btnFixFuzzyAll').addEventListener('click', () => {
+    state.restoreDocs.forEach(r => r.fuzzyConfirmed = true);
+    runBatchRestore();
+    showToast('已全部确认并还原疑似标记');
+  });
+  $('btnCopyRestored').addEventListener('click', async () => {
+    const rd = state.restoreDocs.find(r => r.id === state.activeRestoreId);
+    if (!rd) return;
+    try { await navigator.clipboard.writeText(rd.plainRestored); } catch {}
+    showToast('已复制当前还原终稿');
+  });
+  $('btnBatchRestoreExport').addEventListener('click', () => {
+    const hasWarn = state.restoreDocs.some(r => r.fuzzyCount > 0);
+    if (hasWarn) {
+      showToast('仍有未确认的疑似改写标记，请先确认后再批量导出');
+      return;
+    }
+    showToast(`已批量导出 ${state.restoreDocs.length} 份还原终稿（全部零残留）`);
+  });
+  $('btnExportKey').addEventListener('click', () => revealExportedFile(`批量任务_${state.globalMappings.length}条.wmap`));
+  $('btnImportKey').addEventListener('click', () => showToast('原型演示：可选择昨天导出的 .wmap 钥匙文件并输入口令'));
+
+  // Dictionary & Whitelist
+  function addDictItemFromBar() {
+    const primary = $('newDictPrimary').value.trim();
+    if (!primary) { $('newDictPrimary').focus(); return; }
+    const cat = $('newDictCat').value;
+    const aliasesRaw = $('newDictAliases').value.trim();
+    const aliases = aliasesRaw ? aliasesRaw.split(/[,，、|]/).map(s => s.trim()).filter(Boolean) : [];
+    const groups = parseDictGroups(state.dictRaw);
+    groups.unshift({ idx: 0, primary, aliases, cat });
+    $('newDictPrimary').value = '';
+    $('newDictAliases').value = '';
+    updateDictFromGroups(groups, `已添加词条：${primary}`);
+  }
+  $('btnAddDictItem').addEventListener('click', addDictItemFromBar);
+  $('newDictPrimary').addEventListener('keydown', e => { if (e.key === 'Enter') addDictItemFromBar(); });
+  $('newDictAliases').addEventListener('keydown', e => { if (e.key === 'Enter') addDictItemFromBar(); });
+
+  // Category filter & search
+  $('dictFilterPills').addEventListener('click', e => {
+    const btn = e.target.closest('.filter-pill');
+    if (!btn) return;
+    state.dictFilterCat = btn.getAttribute('data-cat');
+    renderDictVisual();
+  });
+  $('dictSearchInput').addEventListener('input', e => {
+    state.dictSearch = e.target.value;
+    renderDictVisual();
+  });
+
+  // Visual list inline actions (delete row, remove alias, inline + alias)
+  $('dictVisualList').addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.getAttribute('data-act');
+    const gIdx = Number(el.getAttribute('data-gidx'));
+    const groups = parseDictGroups(state.dictRaw);
+
+    if (act === 'del-group') {
+      const removed = groups.splice(gIdx, 1)[0];
+      state.addingAliasIdx = null;
+      updateDictFromGroups(groups, removed ? `已删除：${removed.primary}` : '');
+    } else if (act === 'rm-alias') {
+      const aIdx = Number(el.getAttribute('data-aidx'));
+      if (groups[gIdx]) groups[gIdx].aliases.splice(aIdx, 1);
+      updateDictFromGroups(groups, '已移除简称');
+    } else if (act === 'open-alias') {
+      state.addingAliasIdx = gIdx;
+      renderDictVisual();
+    }
+  });
+  $('dictVisualList').addEventListener('keydown', e => {
+    if (e.target.id !== 'inlineAliasInput') return;
+    if (e.key === 'Escape') { state.addingAliasIdx = null; renderDictVisual(); return; }
+    if (e.key === 'Enter') {
+      const val = e.target.value.trim();
+      const gIdx = Number(e.target.getAttribute('data-gidx'));
+      state.addingAliasIdx = null;
+      if (val) {
+        const groups = parseDictGroups(state.dictRaw);
+        if (groups[gIdx] && !groups[gIdx].aliases.includes(val)) {
+          groups[gIdx].aliases.push(val);
+          updateDictFromGroups(groups, `已添加简称：${val}`);
+          return;
+        }
+      }
+      renderDictVisual();
+    }
+  });
+  $('dictVisualList').addEventListener('focusout', e => {
+    if (e.target.id === 'inlineAliasInput') {
+      state.addingAliasIdx = null;
+      renderDictVisual();
+    }
+  });
+
+  // Batch Paste Importer
+  $('btnToggleBatchPaste').addEventListener('click', () => {
+    if (state.dictMode === 'text') $('btnToggleDictMode').click();
+    $('batchPasteBox').classList.toggle('visible');
+    if ($('batchPasteBox').classList.contains('visible')) $('batchPasteInput').focus();
+  });
+  $('btnCancelBatchPaste').addEventListener('click', () => $('batchPasteBox').classList.remove('visible'));
+  $('btnConfirmBatchPaste').addEventListener('click', () => {
+    const raw = $('batchPasteInput').value.trim();
+    if (!raw) { $('batchPasteBox').classList.remove('visible'); return; }
+    const cat = $('batchPasteCat').value;
+    const groups = parseDictGroups(state.dictRaw);
+    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+    let added = 0;
+    lines.forEach(line => {
+      const parts = line.split(/[\t,，、|\s]+/).map(s => s.trim()).filter(Boolean);
+      if (parts.length === 0) return;
+      const [primary, ...aliases] = parts;
+      if (!groups.some(g => g.primary === primary)) {
+        groups.unshift({ idx: 0, primary, aliases, cat });
+        added++;
+      }
+    });
+    $('batchPasteInput').value = '';
+    $('batchPasteBox').classList.remove('visible');
+    updateDictFromGroups(groups, `已批量导入 ${added} 条词库并重新扫描`);
+  });
+
+  // Toggle Visual <-> Text Mode
+  $('btnToggleDictMode').addEventListener('click', () => {
+    if (state.dictMode === 'visual') {
+      state.dictMode = 'text';
+      $('dictEditor').value = state.dictRaw;
+      $('dictVisualPanel').style.display = 'none';
+      $('dictTextPanel').style.display = 'flex';
+      $('btnToggleDictMode').textContent = '返回列表模式';
+    } else {
+      state.dictRaw = $('dictEditor').value;
+      state.dictMode = 'visual';
+      $('dictTextPanel').style.display = 'none';
+      $('dictVisualPanel').style.display = 'flex';
+      $('btnToggleDictMode').textContent = '文本模式';
+      renderDictVisual();
+      runBatchRedaction();
+    }
+  });
+
+  $('btnApplyDict').addEventListener('click', () => {
+    state.dictRaw = $('dictEditor').value;
+    renderDictVisual();
+    runBatchRedaction();
+    showToast('词库已更新，队列中全部文档已重扫');
+  });
+  $('btnExportDict').addEventListener('click', () => revealExportedFile('处室共享词库.toml'));
+  function addWl() {
+    const val = $('wlInput').value.trim();
+    if (!val) return;
+    if (!state.whitelist.includes(val)) {
+      state.whitelist.push(val);
+      renderWhitelist();
+      runBatchRedaction();
+      showToast(`已添加白名单：${val}`);
+    }
+    $('wlInput').value = '';
+  }
+  $('btnAddWl').addEventListener('click', addWl);
+  $('wlInput').addEventListener('keydown', e => { if (e.key === 'Enter') addWl(); });
+  $('wlContainer').addEventListener('click', e => {
+    const btn = e.target.closest('.wl-remove');
+    if (!btn) return;
+    state.whitelist.splice(Number(btn.getAttribute('data-widx')), 1);
+    renderWhitelist();
+    runBatchRedaction();
+  });
+
+  // --- Settings & Offline Models UI ---
+  function updateModelStatusPill() {
+    const activeModels = state.models.filter(m => m.installed && m.enabled);
+    const dot = $('modelStatusDot');
+    const txt = $('modelStatusText');
+    if (!state.offlineModelEnabled || activeModels.length === 0) {
+      dot.classList.add('off');
+      txt.textContent = '离线模型：已关闭（仅词库+正则）';
+    } else if (activeModels.length === 1) {
+      dot.classList.remove('off');
+      txt.textContent = `本地模型：${activeModels[0].name} (${activeModels[0].size})`;
+    } else {
+      dot.classList.remove('off');
+      txt.textContent = `本地模型：已融合 ${activeModels.length} 个模型`;
+    }
+  }
+
+  function renderSettingsModels() {
+    $('chkEnableOfflineModel').checked = state.offlineModelEnabled;
+    document.querySelectorAll('input[name="modelSelectMode"]').forEach(r => {
+      r.checked = r.value === state.modelSelectMode;
+    });
+
+    const activeModels = state.offlineModelEnabled ? state.models.filter(m => m.installed && m.enabled) : [];
+    const totalRam = activeModels.reduce((sum, m) => sum + m.ramMB, 0);
+    $('modelMemEstimate').textContent = state.offlineModelEnabled
+      ? `预计内存：~${totalRam} MB`
+      : '离线模型已关闭（0 MB）';
+
+    const inputType = state.modelSelectMode === 'single' ? 'radio' : 'checkbox';
+    $('settingsModelList').innerHTML = state.models.map(m => {
+      const isChecked = m.installed && m.enabled && state.offlineModelEnabled;
+      const disabledInput = !state.offlineModelEnabled || !m.installed;
+      let actionHtml = '';
+      if (m.installed) {
+        actionHtml = `<span style="font-size:13px; color:var(--green-ink); font-weight:500;">已安装</span>`;
+        if (m.id !== 'astrlink') {
+          actionHtml += `<button class="btn-danger-ghost" style="padding:2px 6px; font-size:12.5px;" data-mact="uninstall" data-mid="${m.id}">卸载</button>`;
+        }
+      } else if (m.installing) {
+        actionHtml = `
+          <span style="font-size:12.5px; color:var(--accent);">安装中 ${m.progress}%</span>
+          <div class="progress-track"><div class="progress-fill" style="width:${m.progress}%"></div></div>
+        `;
+      } else {
+        actionHtml = `
+          <button class="btn btn-sm" data-mact="install" data-mid="${m.id}">在线安装</button>
+          <button class="btn-ghost btn-sm" style="font-size:12.5px; padding:2px 6px;" data-mact="offline-pkg" data-mid="${m.id}">导入离线包</button>
+        `;
+      }
+
+      return `
+        <div class="model-card ${isChecked ? 'enabled' : ''} ${!state.offlineModelEnabled ? 'disabled-all' : ''}">
+          <input type="${inputType}" name="activeLocalModel" data-mid="${m.id}" ${isChecked ? 'checked' : ''} ${disabledInput ? 'disabled' : ''} />
+          <div class="model-info">
+            <div class="model-head">
+              <span class="model-name">${escapeHtml(m.name)}</span>
+              <span class="model-tag ${m.badgeRec ? 'rec' : ''}">${escapeHtml(m.badge)}</span>
+              <span class="model-meta">${escapeHtml(m.size)} · ${escapeHtml(m.runtime)}</span>
+            </div>
+            <div class="model-desc">${escapeHtml(m.desc)}</div>
+          </div>
+          <div class="model-actions">${actionHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    updateModelStatusPill();
+  }
+
+  function simulateModelInstall(modelId, instantOffline = false) {
+    const m = state.models.find(x => x.id === modelId);
+    if (!m || m.installed || m.installing) return;
+    if (instantOffline) {
+      m.installed = true;
+      m.progress = 100;
+      if (state.modelSelectMode === 'single') {
+        state.models.forEach(x => x.enabled = (x.id === m.id));
+      } else {
+        m.enabled = true;
+      }
+      renderSettingsModels();
+      runBatchRedaction();
+      showToast(`已从离线包导入并启用：${m.name}`);
+      return;
+    }
+    m.installing = true;
+    m.progress = 15;
+    renderSettingsModels();
+    const timer = setInterval(() => {
+      m.progress = Math.min(100, m.progress + 28);
+      if (m.progress >= 100) {
+        clearInterval(timer);
+        m.installing = false;
+        m.installed = true;
+        if (state.modelSelectMode === 'single') {
+          state.models.forEach(x => x.enabled = (x.id === m.id));
+        } else {
+          m.enabled = true;
+        }
+        renderSettingsModels();
+        runBatchRedaction();
+        showToast(`安装完成并已启用：${m.name}`);
+      } else {
+        renderSettingsModels();
+      }
+    }, 180);
+  }
+
+  function openSettingsModal(tabName = 'models') {
+    document.querySelectorAll('.snav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-stab') === tabName));
+    document.querySelectorAll('.setting-section').forEach(s => s.classList.toggle('active', s.id === `stab-${tabName}`));
+    renderSettingsModels();
+    $('settingsSheet').classList.add('visible');
+  }
+
+  $('btnOpenSettings').addEventListener('click', () => openSettingsModal('models'));
+  $('modelStatusPill').addEventListener('click', () => openSettingsModal('models'));
+  $('btnCloseSettings').addEventListener('click', () => $('settingsSheet').classList.remove('visible'));
+  $('btnDoneSettings').addEventListener('click', () => $('settingsSheet').classList.remove('visible'));
+
+  document.querySelectorAll('.snav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const stab = btn.getAttribute('data-stab');
+      document.querySelectorAll('.snav-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.setting-section').forEach(s => s.classList.toggle('active', s.id === `stab-${stab}`));
+    });
+  });
+
+  $('chkEnableOfflineModel').addEventListener('change', e => {
+    state.offlineModelEnabled = e.target.checked;
+    renderSettingsModels();
+    runBatchRedaction();
+    showToast(state.offlineModelEnabled ? '已开启本地离线模型识别' : '已关闭离线模型，当前仅使用词库与正则');
+  });
+
+  document.querySelectorAll('input[name="modelSelectMode"]').forEach(r => {
+    r.addEventListener('change', e => {
+      state.modelSelectMode = e.target.value;
+      if (state.modelSelectMode === 'single') {
+        const firstActive = state.models.find(m => m.installed && m.enabled) || state.models.find(m => m.installed);
+        state.models.forEach(m => m.enabled = (firstActive && m.id === firstActive.id));
+      }
+      renderSettingsModels();
+      runBatchRedaction();
+    });
+  });
+
+  $('settingsModelList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-mact]');
+    if (btn) {
+      const act = btn.getAttribute('data-mact');
+      const mid = btn.getAttribute('data-mid');
+      if (act === 'install') simulateModelInstall(mid, false);
+      else if (act === 'offline-pkg') simulateModelInstall(mid, true);
+      else if (act === 'uninstall') {
+        const m = state.models.find(x => x.id === mid);
+        if (m) { m.installed = false; m.enabled = false; m.progress = 0; }
+        renderSettingsModels();
+        runBatchRedaction();
+        showToast(`已卸载模型：${m.name}`);
+      }
+    }
+  });
+
+  $('settingsModelList').addEventListener('change', e => {
+    const inp = e.target.closest('input[name="activeLocalModel"]');
+    if (!inp) return;
+    const mid = inp.getAttribute('data-mid');
+    if (state.modelSelectMode === 'single') {
+      state.models.forEach(m => m.enabled = (m.id === mid));
+    } else {
+      const m = state.models.find(x => x.id === mid);
+      if (m) m.enabled = inp.checked;
+    }
+    renderSettingsModels();
+    runBatchRedaction();
+  });
+
+  $('selPlaceholderStyle').addEventListener('change', e => {
+    state.placeholderStyle = e.target.value;
+    runBatchRedaction();
+    showToast(`占位符已切换为 ${state.placeholderStyle === 'hex' ? '〔企01〕' : '【企01】'}`);
+  });
+  $('chkAutoAddModelTerms').addEventListener('change', e => {
+    state.autoAddModelTerms = e.target.checked;
+    runBatchRedaction();
+    showToast(state.autoAddModelTerms ? '已开启模型新词自动入库（带“模型自动”标记）' : '已切回人工确认收纳模式');
+  });
+
+  // Model Newly Discovered Absorption Controls
+  function absorbTermsToDict(items, markAsAuto = false) {
+    const groups = parseDictGroups(state.dictRaw);
+    let added = 0;
+    items.forEach(item => {
+      if (!groups.some(g => g.primary === item.text || g.aliases.includes(item.text))) {
+        groups.unshift({ idx: 0, primary: item.text, aliases: [], cat: CAT_LABELS[item.cat] ? item.cat : '词' });
+        if (markAsAuto) state.autoDictTerms.add(item.text);
+        added++;
+      }
+    });
+    if (added > 0) {
+      updateDictFromGroups(groups, `已将 ${added} 个新词收入必脱词库并重扫全队列`);
+    }
+  }
+
+  $('btnAcceptAllDiscover').addEventListener('click', () => {
+    absorbTermsToDict(state.modelDiscovered, false);
+  });
+  $('btnOpenDiscoverSheet').addEventListener('click', () => {
+    $('discoverSheetList').innerHTML = state.modelDiscovered.map((item, idx) => `
+      <label class="discover-item">
+        <span style="display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" class="disc-chk" data-didx="${idx}" checked style="accent-color:var(--accent);" />
+          <strong>${escapeHtml(item.text)}</strong>
+        </span>
+        <span class="cat-tag cat-${item.cat}">${CAT_LABELS[item.cat] || '其他'}</span>
+      </label>
+    `).join('');
+    $('discoverSheet').classList.add('visible');
+  });
+  $('btnCloseDiscover').addEventListener('click', () => $('discoverSheet').classList.remove('visible'));
+  $('btnCancelDiscover').addEventListener('click', () => $('discoverSheet').classList.remove('visible'));
+  $('btnConfirmDiscover').addEventListener('click', () => {
+    const picked = [];
+    document.querySelectorAll('.disc-chk').forEach(chk => {
+      if (chk.checked) {
+        const item = state.modelDiscovered[Number(chk.getAttribute('data-didx'))];
+        if (item) picked.push(item);
+      }
+    });
+    $('discoverSheet').classList.remove('visible');
+    if (picked.length > 0) absorbTermsToDict(picked, false);
+  });
+
+  $('btnClearAutoDict').addEventListener('click', () => {
+    const groups = parseDictGroups(state.dictRaw).filter(g => !state.autoDictTerms.has(g.primary));
+    state.autoDictTerms.clear();
+    updateDictFromGroups(groups, '已一键清理所有模型自动入库词条');
+  });
+  $('chkSettingGuard').addEventListener('change', e => {
+    $('chkAppendGuard').checked = e.target.checked;
+  });
+  $('btnOpenModelDir').addEventListener('click', () => showToast('原型演示：已打开本机模型目录 ~/.wredaction/models'));
+  $('btnBackupAll').addEventListener('click', () => revealExportedFile('悟鸣文档脱敏专家_处室配置.toml'));
+
+  // Trust, Disclaimer & Burn
+  $('btnFullDisclaimer').addEventListener('click', () => $('disclaimerSheet').classList.add('visible'));
+  $('btnCloseDisclaimer').addEventListener('click', () => $('disclaimerSheet').classList.remove('visible'));
+  $('btnAckDisclaimer').addEventListener('click', () => $('disclaimerSheet').classList.remove('visible'));
+  $('btnTrustInfo').addEventListener('click', () => $('trustCard').classList.toggle('visible'));
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#trustCard') && !e.target.closest('#btnTrustInfo')) {
+      $('trustCard').classList.remove('visible');
+    }
+  });
+  $('btnBurn').addEventListener('click', () => {
+    state.docs = [];
+    state.restoreDocs = [];
+    state.globalMappings = [];
+    state.activeDocId = null;
+    state.activeRestoreId = null;
+    $('tokenInspector').classList.remove('visible');
+    runBatchRedaction();
+    runBatchRestore();
+    showToast('已清空队列与所有内存映射');
+  });
+
+  // Boot
+  $('dictEditor').value = state.dictRaw;
+  renderDictVisual();
+  renderWhitelist();
+  updateModelStatusPill();
+  setOS('mac');
+  runBatchRedaction();
+</script>
+</body>
+</html>
