@@ -199,14 +199,14 @@ fn resolve_download_plan_handles_custom_manifest_override_and_convention_fallbac
         "https://cdn.intranet.corp/assets/uie-custom.onnx"
     );
 
-    // 2. Relative URL in manifest.json resolves against normalized base URL
+    // 2. Relative URL in manifest.json resolves against normalized base URL and infers .zip filename
     let aiguard_plan = resolve_download_plan(
         &aiguard,
         Some("https://intranet.corp/wredaction-models/"),
         Some(&manifest),
     )
     .unwrap();
-    assert_eq!(aiguard_plan.artifact_filename, "aiguard-0.6b-pii-q4.gguf");
+    assert_eq!(aiguard_plan.artifact_filename, "aiguard-q4.zip");
     assert_eq!(aiguard_plan.expected_bytes, Some(420_000_000));
     assert_eq!(
         aiguard_plan.candidates[0].url,
@@ -354,4 +354,57 @@ fn custom_source_enables_download_available_for_non_builtin_catalog_models() {
     for model in &catalog {
         assert!(!model.download_available);
     }
+}
+
+#[test]
+fn resolve_download_plan_infers_filename_from_url_stripping_query_and_fragment() {
+    let uie = builtin_model_download_spec("uie").unwrap();
+    let aiguard = builtin_model_download_spec("aiguard").unwrap();
+    let lfm25 = builtin_model_download_spec("lfm25").unwrap();
+
+    let manifest = parse_remote_manifest(
+        r#"{
+            "version": 1,
+            "models": {
+                "aiguard": {
+                    "url": "https://cdn.intranet.corp/packages/aiguard-bundle.zip?token=abc123#v2"
+                },
+                "uie": {
+                    "url": "https://cdn.intranet.corp/api/download?model=uie"
+                },
+                "lfm25": {
+                    "url": "https://cdn.intranet.corp/packages/lfm25-archive.zip",
+                    "filename": "custom-name.zip"
+                }
+            }
+        }"#,
+    )
+    .unwrap();
+
+    // 1. Query/fragment stripped -> inferred as aiguard-bundle.zip
+    let aiguard_plan = resolve_download_plan(
+        &aiguard,
+        Some("https://intranet.corp/models"),
+        Some(&manifest),
+    )
+    .unwrap();
+    assert_eq!(aiguard_plan.artifact_filename, "aiguard-bundle.zip");
+
+    // 2. Non-model final path segment ("download") falls back to spec.artifact_filename
+    let uie_plan = resolve_download_plan(
+        &uie,
+        Some("https://intranet.corp/models"),
+        Some(&manifest),
+    )
+    .unwrap();
+    assert_eq!(uie_plan.artifact_filename, "uie-nano-int8.onnx");
+
+    // 3. Explicit filename takes precedence over URL segment
+    let lfm_plan = resolve_download_plan(
+        &lfm25,
+        Some("https://intranet.corp/models"),
+        Some(&manifest),
+    )
+    .unwrap();
+    assert_eq!(lfm_plan.artifact_filename, "custom-name.zip");
 }

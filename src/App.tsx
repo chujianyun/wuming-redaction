@@ -112,6 +112,11 @@ export const App: React.FC = () => {
   >({});
 
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
+  const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
+  useEffect(() => {
+    downloadProgressMapRef.current = downloadProgressMap;
+  }, [downloadProgressMap]);
   useEffect(() => {
     settingsRef.current = {
       version: 1,
@@ -151,18 +156,24 @@ export const App: React.FC = () => {
   }, []);
 
   const persistSettings = useCallback(
-    async (overrides: Partial<AppSettings>) => {
+    (overrides: Partial<AppSettings>): Promise<void> => {
       const next: AppSettings = {
         ...settingsRef.current,
         ...overrides,
         version: 1,
       };
       settingsRef.current = next;
-      try {
-        await saveSettingsApi(next);
-      } catch (e) {
-        showToast(`保存偏好设置失败：${String(e)}`);
-      }
+      const queued = settingsSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            await saveSettingsApi(next);
+          } catch (e) {
+            showToast(`保存偏好设置失败：${String(e)}`);
+          }
+        });
+      settingsSaveQueueRef.current = queued;
+      return queued;
     },
     [showToast]
   );
@@ -820,6 +831,20 @@ export const App: React.FC = () => {
         onToggleStrictOffline={(enabled) => {
           setStrictOfflineMode(enabled);
           void persistSettings({ strictOfflineMode: enabled });
+          if (enabled) {
+            const activeIds = Object.values(downloadProgressMapRef.current)
+              .filter(
+                (p) =>
+                  p.stage === "downloading" ||
+                  p.stage === "verifying" ||
+                  p.stage === "extracting"
+              )
+              .map((p) => p.modelId);
+            setDownloadProgressMap({});
+            if (activeIds.length > 0) {
+              void Promise.allSettled(activeIds.map((id) => cancelModelDownloadApi(id)));
+            }
+          }
           showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
         }}
         onSaveCustomModelSource={(url) => {
@@ -829,6 +854,7 @@ export const App: React.FC = () => {
           showToast(normalized ? "已保存自定义模型下载源" : "已重置为默认下载源");
         }}
         onRescanModels={async () => {
+          await settingsSaveQueueRef.current;
           const list = await rescanModelsApi();
           if (list && list.length > 0) {
             setModels(
@@ -881,6 +907,7 @@ export const App: React.FC = () => {
             return next;
           });
           try {
+            await settingsSaveQueueRef.current;
             await downloadModelApi(id);
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);

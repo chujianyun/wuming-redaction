@@ -965,19 +965,218 @@ async fn download_model_resolves_custom_manifest_and_falls_back_to_convention_ur
         ..AppSettings::default()
     };
 
-    // 1. Model listed in manifest.json uses manifest URL, filename, and SHA-256
+    // 1. Model listed in manifest.json uses manifest URL, filename, and SHA-256 -> Verified
     let uie_outcome = manager
         .download_model(&models_dir, "uie", &settings, |_| {})
         .await
         .expect("uie download via custom manifest.json should succeed");
     assert_eq!(uie_outcome.metadata.primary_file, "uie-v2.onnx");
+    assert_eq!(
+        uie_outcome.metadata.verification_status,
+        VerificationStatus::Verified
+    );
     assert_eq!(std::fs::read(&uie_outcome.primary_file_path).unwrap(), uie_payload);
 
     // 2. Model absent from manifest.json falls back to <base>/<model_id>/<artifactFilename>
+    //    and has no expected_sha256 -> UnverifiedCustom
     let lfm_outcome = manager
         .download_model(&models_dir, "lfm25", &settings, |_| {})
         .await
         .expect("lfm25 download via convention URL should succeed");
     assert_eq!(lfm_outcome.metadata.primary_file, "lfm25-encoder-350m.onnx");
+    assert_eq!(
+        lfm_outcome.metadata.verification_status,
+        VerificationStatus::UnverifiedCustom
+    );
     assert_eq!(std::fs::read(&lfm_outcome.primary_file_path).unwrap(), lfm_payload);
+}
+
+#[tokio::test]
+async fn manifest_without_sha256_marks_unverified_and_zip_is_extracted_by_url_or_magic() {
+    let zip_payload = build_zip_bytes(&[
+        ("bundle/model.onnx", b"extracted-onnx-weights-from-zip"),
+        ("bundle/vocab.txt", b"hello\nworld"),
+    ]);
+    let zip_sha = sha256_hex(&zip_payload);
+
+    // manifest.json has:
+    // - uie: .zip URL without filename and without sha256 -> inferred .zip, extracted, UnverifiedCustom
+    // - lfm25: extensionless /download URL without filename, WITH sha256 -> zip magic PK\x03\x04
+    //          detected and extracted instead of copying raw zip bytes as .onnx, Verified
+    let manifest_json = format!(
+        r#"{{
+            "version": 1,
+            "models": {{
+                "uie": {{
+                    "url": "packages/uie-bundle.zip"
+                }},
+                "lfm25": {{
+                    "url": "download-lfm",
+                    "sha256": "{zip_sha}"
+                }}
+            }}
+        }}"#
+    );
+
+    let mut routes = HashMap::new();
+    routes.insert(
+        "/manifest.json".to_string(),
+        MockRoute::Static {
+            body: manifest_json.into_bytes(),
+            support_range: false,
+            content_type: "application/json",
+        },
+    );
+    routes.insert(
+        "/packages/uie-bundle.zip".to_string(),
+        MockRoute::Static {
+            body: zip_payload.clone(),
+            support_range: true,
+            content_type: "application/zip",
+        },
+    );
+    routes.insert(
+        "/download-lfm".to_string(),
+        MockRoute::Static {
+            body: zip_payload.clone(),
+            support_range: true,
+            content_type: "application/octet-stream",
+        },
+    );
+    let server = MockHttpServer::start(routes).await;
+
+    let temp = TempDir::new().unwrap();
+    let models_dir = temp.path().join("models");
+    let manager = ModelDownloadManager::new();
+    let settings = AppSettings {
+        strict_offline_mode: false,
+        custom_model_source_url: Some(server.base_url.clone()),
+        ..AppSettings::default()
+    };
+
+    // 1. .zip URL without filename & without sha256
+    let uie_outcome = manager
+        .download_model(&models_dir, "uie", &settings, |_| {})
+        .await
+        .expect("zip download without filename should extract cleanly");
+    assert_eq!(uie_outcome.metadata.primary_file, "bundle/model.onnx");
+    assert_eq!(
+        uie_outcome.metadata.verification_status,
+        VerificationStatus::UnverifiedCustom
+    );
+    assert_eq!(
+        std::fs::read(models_dir.join("uie/bundle/model.onnx")).unwrap(),
+        b"extracted-onnx-weights-from-zip"
+    );
+    assert!(!models_dir.join("uie/uie-nano-int8.onnx").exists());
+
+    // 2. Extensionless URL serving zip payload -> magic bytes trigger extraction, not raw copy
+    let lfm_outcome = manager
+        .download_model(&models_dir, "lfm25", &settings, |_| {})
+        .await
+        .expect("zip payload with .onnx fallback filename must still be extracted via PK magic");
+    assert_eq!(lfm_outcome.metadata.primary_file, "bundle/model.onnx");
+    assert_eq!(
+        lfm_outcome.metadata.verification_status,
+        VerificationStatus::Verified
+    );
+    assert_eq!(
+        std::fs::read(models_dir.join("lfm25/bundle/model.onnx")).unwrap(),
+        b"extracted-onnx-weights-from-zip"
+    );
+    assert!(
+        !models_dir.join("lfm25/lfm25-encoder-350m.onnx").exists(),
+        "zip archive must never be copied raw as .onnx"
+    );
+}
+
+#[tokio::test]
+async fn cancel_all_stops_all_active_downloads_and_releases_slots() {
+    let sent1 = Arc::new(Notify::new());
+    let release1 = Arc::new(Notify::new());
+    let sent2 = Arc::new(Notify::new());
+    let release2 = Arc::new(Notify::new());
+
+    let mut routes = HashMap::new();
+    routes.insert(
+        "/c1/uie.onnx".to_string(),
+        MockRoute::GatedStream {
+            first_chunk: vec![0x11u8; 1024],
+            rest: vec![0x22u8; 1024],
+            chunk_sent: Arc::clone(&sent1),
+            release: Arc::clone(&release1),
+        },
+    );
+    routes.insert(
+        "/c2/aiguard.onnx".to_string(),
+        MockRoute::GatedStream {
+            first_chunk: vec![0x33u8; 1024],
+            rest: vec![0x44u8; 1024],
+            chunk_sent: Arc::clone(&sent2),
+            release: Arc::clone(&release2),
+        },
+    );
+    let server = MockHttpServer::start(routes).await;
+
+    let temp = TempDir::new().unwrap();
+    let models_dir = temp.path().join("models");
+    let manager = Arc::new(ModelDownloadManager::new());
+
+    let plan1 = ResolvedDownloadPlan {
+        model_id: "uie".into(),
+        artifact_filename: "uie.onnx".into(),
+        expected_bytes: Some(2048),
+        expected_sha256: None,
+        candidates: vec![ModelDownloadSource {
+            name: "C1".into(),
+            url: format!("{}/c1/uie.onnx", server.base_url),
+            priority: 1,
+        }],
+    };
+    let plan2 = ResolvedDownloadPlan {
+        model_id: "aiguard".into(),
+        artifact_filename: "aiguard.onnx".into(),
+        expected_bytes: Some(2048),
+        expected_sha256: None,
+        candidates: vec![ModelDownloadSource {
+            name: "C2".into(),
+            url: format!("{}/c2/aiguard.onnx", server.base_url),
+            priority: 1,
+        }],
+    };
+
+    let m1 = Arc::clone(&manager);
+    let d1 = models_dir.clone();
+    let t1 = tokio::spawn(async move { m1.download_with_plan(&d1, &plan1, false, |_| {}).await });
+
+    let m2 = Arc::clone(&manager);
+    let d2 = models_dir.clone();
+    let t2 = tokio::spawn(async move { m2.download_with_plan(&d2, &plan2, false, |_| {}).await });
+
+    tokio::time::timeout(Duration::from_secs(5), sent1.notified())
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), sent2.notified())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    assert_eq!(manager.active_count(), 2);
+    assert_eq!(manager.cancel_all(), 2);
+
+    let r1 = tokio::time::timeout(Duration::from_secs(5), t1)
+        .await
+        .unwrap()
+        .unwrap();
+    let r2 = tokio::time::timeout(Duration::from_secs(5), t2)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(r1.unwrap_err().contains("取消"));
+    assert!(r2.unwrap_err().contains("取消"));
+    assert_eq!(manager.active_count(), 0);
+
+    release1.notify_waiters();
+    release2.notify_waiters();
 }
