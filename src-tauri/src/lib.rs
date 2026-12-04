@@ -4,6 +4,7 @@ pub mod domain;
 pub mod formats;
 pub mod redactor;
 pub mod restore;
+pub mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,6 +20,10 @@ pub fn run() {
             commands::cmd_import_wmap,
             commands::cmd_export_department_toml,
             commands::cmd_list_models,
+            commands::cmd_rescan_models,
+            commands::cmd_uninstall_model,
+            commands::cmd_get_settings,
+            commands::cmd_save_settings,
             commands::cmd_open_models_dir,
             commands::cmd_import_offline_model,
             commands::cmd_reveal_path,

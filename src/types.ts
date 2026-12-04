@@ -123,6 +123,16 @@ export interface DocRestoreResult {
   fuzzyCount: number;
 }
 
+export type InstallOrigin =
+  | "builtin"
+  | "downloaded"
+  | "manual_import"
+  | "local_scan";
+
+export type VerificationStatus = "verified" | "unverified_custom" | "builtin";
+
+export type ModelSelectMode = "single" | "multi";
+
 export interface OfflineModelInfo {
   id: string;
   name: string;
@@ -135,6 +145,22 @@ export interface OfflineModelInfo {
   installed: boolean;
   enabled: boolean;
   localPath: string | null;
+  installOrigin: InstallOrigin | null;
+  verificationStatus: VerificationStatus | null;
+  downloadAvailable: boolean;
+  artifactFilename: string | null;
+  expectedBytes: number | null;
+  expectedSha256: string | null;
+  installedAt: string | null;
+}
+
+export interface AppSettings {
+  version: number;
+  strictOfflineMode: boolean;
+  customModelSourceUrl: string | null;
+  offlineModelEnabled: boolean;
+  modelSelectMode: ModelSelectMode;
+  enabledModelIds: string[];
 }
 
 export interface QueueDoc {
