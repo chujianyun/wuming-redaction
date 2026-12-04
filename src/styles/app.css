@@ -529,27 +529,28 @@ textarea {
   color: #525866;
 }
 
-.pill-secret {
+.pill-secret,
+.pill-fuzzy,
+.pill-ok {
   font-size: 11px;
-  padding: 0 5px;
+  padding: 1px 6px;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill-secret {
   background: var(--amber-bg);
   color: var(--amber-ink);
   border: 1px solid var(--amber-border);
 }
 
 .pill-fuzzy {
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 4px;
   background: var(--amber-bg);
   color: var(--amber-ink);
 }
 
 .pill-ok {
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 4px;
   background: var(--green-bg);
   color: var(--green-ink);
 }
@@ -591,6 +592,7 @@ textarea {
   color: var(--ink-secondary);
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
 }
 
 .checkbox-row input {
@@ -621,13 +623,15 @@ textarea {
 }
 
 .tok {
-  display: inline;
+  display: inline-block;
   font-family: var(--font-mono);
   font-size: 14.5px;
-  padding: 1px 5px;
+  line-height: 1.35;
+  padding: 0 5px;
   border-radius: 4px;
   cursor: pointer;
   border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .tok.source-dict,
