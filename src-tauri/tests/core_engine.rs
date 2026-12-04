@@ -1,0 +1,190 @@
+use std::collections::HashSet;
+use wuming_redaction_lib::crypto::{decrypt_wmap, encrypt_wmap};
+use wuming_redaction_lib::domain::{
+    DocInput, EntityCategory, MappingEntry, MatchSource, PlaceholderStyle, RuleConfig,
+};
+use wuming_redaction_lib::redactor::dictionary::{
+    parse_dict_dsl, serialize_dict_dsl, DepartmentConfig,
+};
+use wuming_redaction_lib::redactor::engine::redact_batch;
+use wuming_redaction_lib::redactor::rules::{is_valid_cn_id_card, is_valid_luhn, is_valid_uscc};
+use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
+
+#[test]
+fn whitelist_blocks_dict_and_regex_matches() {
+    let whitelist = vec!["国务院".into(), "国资委".into(), "国家发改委".into()];
+    let dict = parse_dict_dsl("国务院 | 华东能源集团有限公司 | 华东能源 => 企", &HashSet::new());
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "请示.docx".into(),
+        content: "根据国务院及国资委部署，华东能源集团有限公司与华东能源推进项目。".into(),
+    }];
+
+    let out = redact_batch(&docs, &whitelist, &dict, &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(redacted.contains("国务院"), "whitelisted term must stay intact");
+    assert!(redacted.contains("国资委"), "whitelisted term must stay intact");
+    assert!(!redacted.contains("华东能源"));
+    assert!(redacted.contains("〔企01〕"));
+    assert!(redacted.contains("〔企02〕"));
+}
+
+#[test]
+fn aho_corasick_longest_match_beats_shorter_alias() {
+    let dict = parse_dict_dsl("华东能源 | 华东能源集团有限公司 => 企", &HashSet::new());
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "合同.docx".into(),
+        content: "甲方：华东能源集团有限公司，简称华东能源。".into(),
+    }];
+
+    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
+    assert_eq!(out.results[0].redacted_text, "甲方：〔企01〕，简称〔企02〕。");
+    assert_eq!(out.global_mappings[0].orig, "华东能源集团有限公司");
+    assert_eq!(out.global_mappings[1].orig, "华东能源");
+}
+
+#[test]
+fn deterministic_checksums_and_amount_unit_preservation() {
+    assert!(is_valid_cn_id_card("11010519491231002X"));
+    assert!(!is_valid_cn_id_card("110105194912310021"));
+    assert!(is_valid_luhn("6222020200012345670"));
+    assert!(!is_valid_luhn("6222020200012345675"));
+    assert!(is_valid_uscc("91310000MA1FL3B26F"));
+    assert!(!is_valid_uscc("91310000MA1FL3B26A"));
+
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "台账.xlsx".into(),
+        content: "预算总额4850.5万元，文号华东能发〔2026〕18号，手机13812345678，身份证11010519491231002X，卡号6222020200012345670，信用代码91310000MA1FL3B26F，邮箱zhang@corp.cn，密钥sk-prod-9876543210abcd，内网10.24.8.15及oa.hz.internal。".into(),
+    }];
+
+    let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(redacted.contains("〔金01〕万元"), "amount unit must stay outside placeholder");
+    assert!(redacted.contains("〔文01〕"));
+    assert!(redacted.contains("〔号01〕"));
+    assert!(redacted.contains("〔证01〕"));
+    assert!(redacted.contains("〔卡01〕"));
+    assert!(redacted.contains("〔码01〕"));
+    assert!(redacted.contains("〔邮01〕"));
+    assert!(redacted.contains("〔密01〕"));
+    assert!(redacted.contains("〔网01〕"));
+    assert!(redacted.contains("〔域01〕"));
+}
+
+#[test]
+fn cross_doc_shared_mapping_and_secret_marker_detection() {
+    let dict = parse_dict_dsl("海湾二期风电项目 => 项", &HashSet::new());
+    let docs = vec![
+        DocInput {
+            id: "d1".into(),
+            name: "请示.docx".into(),
+            content: "海湾二期风电项目拟追加投资。".into(),
+        },
+        DocInput {
+            id: "d2".into(),
+            name: "纪要.docx".into(),
+            content: "【内部资料】海湾二期风电项目属于工作秘密范畴。".into(),
+        },
+    ];
+
+    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
+    assert_eq!(out.results[0].redacted_text, "〔项01〕拟追加投资。");
+    assert_eq!(out.results[1].redacted_text, "【内部资料】〔项01〕属于工作秘密范畴。");
+    assert!(out.results[0].secret_hits.is_empty());
+    assert_eq!(out.results[1].secret_hits, vec!["内部资料", "工作秘密"]);
+}
+
+#[test]
+fn single_pass_restore_prevents_chained_pollution_and_enforces_fuzzy_gate() {
+    // orig of 〔企01〕 literally contains 〔企02〕 to prove single-pass never re-expands replaced text.
+    let mappings = vec![
+        MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "甲公司(含〔企02〕字样)".into(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+        },
+        MappingEntry {
+            token: "〔企02〕".into(),
+            orig: "乙公司".into(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+        },
+    ];
+
+    let ai_text = "请〔企01〕与 [企 02] 签署补充协议。";
+    let unconfirmed = restore_document("d1", ai_text, &mappings, false);
+    assert_eq!(unconfirmed.exact_count, 1);
+    assert_eq!(unconfirmed.fuzzy_count, 1);
+    assert_eq!(
+        unconfirmed.restored_text,
+        "请甲公司(含〔企02〕字样)与 [企 02] 签署补充协议。"
+    );
+    assert!(!zero_residual_gate_passes(&[unconfirmed]));
+
+    let confirmed = restore_document("d1", ai_text, &mappings, true);
+    assert_eq!(confirmed.exact_count, 2);
+    assert_eq!(confirmed.fuzzy_count, 0);
+    assert_eq!(
+        confirmed.restored_text,
+        "请甲公司(含〔企02〕字样)与 乙公司 签署补充协议。"
+    );
+    assert!(zero_residual_gate_passes(&[confirmed]));
+}
+
+#[test]
+fn lenticular_placeholder_style_round_trips() {
+    let dict = parse_dict_dsl("华东能源 => 企", &HashSet::new());
+    let mut cfg = RuleConfig::default();
+    cfg.placeholder_style = PlaceholderStyle::Lenticular;
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "test.txt".into(),
+        content: "华东能源汇报材料".into(),
+    }];
+
+    let out = redact_batch(&docs, &[], &dict, &cfg, false);
+    assert_eq!(out.results[0].redacted_text, "【企01】汇报材料");
+
+    let restored = restore_document("d1", &out.results[0].redacted_text, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, "华东能源汇报材料");
+}
+
+#[test]
+fn wmap_aes256_gcm_round_trip_and_wrong_passphrase() {
+    let mappings = vec![MappingEntry {
+        token: "〔企01〕".into(),
+        orig: "华东能源集团有限公司".into(),
+        category: EntityCategory::Org,
+        source: MatchSource::Dict,
+    }];
+
+    let encrypted = encrypt_wmap(&mappings, "Soe@2026!").expect("encrypt should succeed");
+    assert!(!encrypted.contains("华东能源"));
+
+    let decrypted = decrypt_wmap(&encrypted, "Soe@2026!").expect("decrypt should succeed");
+    assert_eq!(decrypted, mappings);
+
+    assert!(decrypt_wmap(&encrypted, "wrong-pass").is_err());
+}
+
+#[test]
+fn department_toml_and_dsl_round_trip() {
+    let raw = "华东能源集团有限公司 | 华东能源 => 企\n海湾二期风电项目 => 项";
+    let groups = parse_dict_dsl(raw, &HashSet::new());
+    assert_eq!(serialize_dict_dsl(&groups), raw);
+
+    let cfg = DepartmentConfig {
+        version: 1,
+        whitelist: vec!["国务院".into(), "国资委".into()],
+        dictionary: groups.clone(),
+    };
+    let toml_str = cfg.to_toml().expect("serialize toml");
+    let parsed = DepartmentConfig::from_toml(&toml_str).expect("parse toml");
+    assert_eq!(parsed.whitelist, cfg.whitelist);
+    assert_eq!(parsed.dictionary, groups);
+}

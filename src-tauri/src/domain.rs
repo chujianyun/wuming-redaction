@@ -1,0 +1,246 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntityCategory {
+    Org,
+    Person,
+    Project,
+    Term,
+    Phone,
+    IdCard,
+    BankCard,
+    CreditCode,
+    Email,
+    Address,
+    Amount,
+    DocNo,
+    Secret,
+    Ip,
+    Domain,
+}
+
+impl EntityCategory {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Org => "企",
+            Self::Person => "人",
+            Self::Project => "项",
+            Self::Term => "词",
+            Self::Phone => "号",
+            Self::IdCard => "证",
+            Self::BankCard => "卡",
+            Self::CreditCode => "码",
+            Self::Email => "邮",
+            Self::Address => "址",
+            Self::Amount => "金",
+            Self::DocNo => "文",
+            Self::Secret => "密",
+            Self::Ip => "网",
+            Self::Domain => "域",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code.trim() {
+            "企" => Some(Self::Org),
+            "人" => Some(Self::Person),
+            "项" => Some(Self::Project),
+            "词" => Some(Self::Term),
+            "号" => Some(Self::Phone),
+            "证" => Some(Self::IdCard),
+            "卡" => Some(Self::BankCard),
+            "码" => Some(Self::CreditCode),
+            "邮" => Some(Self::Email),
+            "址" => Some(Self::Address),
+            "金" => Some(Self::Amount),
+            "文" => Some(Self::DocNo),
+            "密" => Some(Self::Secret),
+            "网" => Some(Self::Ip),
+            "域" => Some(Self::Domain),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchSource {
+    Model = 1,
+    Regex = 2,
+    Dict = 3,
+}
+
+impl MatchSource {
+    pub fn priority(self) -> u8 {
+        self as u8
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaceholderStyle {
+    #[default]
+    Hex,
+    Lenticular,
+}
+
+impl PlaceholderStyle {
+    pub fn brackets(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Hex => ("〔", "〕"),
+            Self::Lenticular => ("【", "】"),
+        }
+    }
+
+    pub fn format_token(self, category: EntityCategory, index: usize) -> String {
+        let (lb, rb) = self.brackets();
+        format!("{lb}{}{index:02}{rb}", category.code())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleConfig {
+    pub org_person: bool,
+    pub contact: bool,
+    pub amount: bool,
+    pub tech: bool,
+    pub shared_mapping: bool,
+    pub placeholder_style: PlaceholderStyle,
+    pub keep_amount_unit: bool,
+}
+
+impl Default for RuleConfig {
+    fn default() -> Self {
+        Self {
+            org_person: true,
+            contact: true,
+            amount: true,
+            tech: true,
+            shared_mapping: true,
+            placeholder_style: PlaceholderStyle::Hex,
+            keep_amount_unit: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictGroup {
+    pub primary: String,
+    pub aliases: Vec<String>,
+    pub category: EntityCategory,
+    #[serde(default)]
+    pub auto_added: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+    pub category: EntityCategory,
+    pub source: MatchSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MappingEntry {
+    pub token: String,
+    pub orig: String,
+    pub category: EntityCategory,
+    pub source: MatchSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredTerm {
+    pub text: String,
+    pub category: EntityCategory,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocInput {
+    pub id: String,
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RedactedSegment {
+    Plain {
+        text: String,
+    },
+    Token {
+        token: String,
+        orig: String,
+        category: EntityCategory,
+        source: MatchSource,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocRedactionResult {
+    pub doc_id: String,
+    pub redacted_text: String,
+    pub segments: Vec<RedactedSegment>,
+    pub mappings: Vec<MappingEntry>,
+    pub secret_hits: Vec<String>,
+    pub discovered_terms: Vec<DiscoveredTerm>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchRedactionOutput {
+    pub results: Vec<DocRedactionResult>,
+    pub global_mappings: Vec<MappingEntry>,
+    pub discovered_terms: Vec<DiscoveredTerm>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RestoreSegment {
+    Plain {
+        text: String,
+    },
+    Restored {
+        token: String,
+        orig: String,
+    },
+    Fuzzy {
+        raw: String,
+        expected_token: String,
+        orig: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocRestoreResult {
+    pub doc_id: String,
+    pub restored_text: String,
+    pub segments: Vec<RestoreSegment>,
+    pub exact_count: usize,
+    pub fuzzy_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfflineModelInfo {
+    pub id: String,
+    pub name: String,
+    pub size: String,
+    pub ram_mb: u32,
+    pub runtime: String,
+    pub badge: String,
+    pub badge_rec: bool,
+    pub desc: String,
+    pub installed: bool,
+    pub enabled: bool,
+    pub local_path: Option<String>,
+}
