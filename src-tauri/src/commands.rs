@@ -1,0 +1,300 @@
+use crate::crypto::{decrypt_wmap, encrypt_wmap};
+use crate::domain::{
+    BatchRedactionOutput, DictGroup, DocInput, DocRestoreResult, MappingEntry, OfflineModelInfo,
+    RuleConfig,
+};
+use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
+use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
+use crate::redactor::engine::redact_batch;
+use crate::redactor::model_adapter::{builtin_model_catalog, default_models_dir};
+use crate::restore::{restore_document, zero_residual_gate_passes};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn default_export_dir() -> PathBuf {
+    dirs::document_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("悟鸣文档脱敏专家")
+        .join("导出")
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactBatchRequest {
+    pub docs: Vec<DocInput>,
+    pub whitelist: Vec<String>,
+    pub dict_raw: String,
+    pub auto_dict_terms: Vec<String>,
+    pub rules: RuleConfig,
+    pub offline_model_enabled: bool,
+}
+
+#[tauri::command]
+pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
+    let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
+    let groups = parse_dict_dsl(&req.dict_raw, &auto_set);
+    redact_batch(
+        &req.docs,
+        &req.whitelist,
+        &groups,
+        &req.rules,
+        req.offline_model_enabled,
+    )
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreDocRequest {
+    pub doc_id: String,
+    pub ai_text: String,
+    pub mappings: Vec<MappingEntry>,
+    pub fuzzy_confirmed: bool,
+}
+
+#[tauri::command]
+pub fn cmd_restore_batch(
+    docs: Vec<RestoreDocRequest>,
+) -> Vec<DocRestoreResult> {
+    docs.iter()
+        .map(|d| restore_document(&d.doc_id, &d.ai_text, &d.mappings, d.fuzzy_confirmed))
+        .collect()
+}
+
+#[tauri::command]
+pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
+    paths.iter().map(|p| load_document(Path::new(p))).collect()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRedactedItem {
+    pub name: String,
+    pub ext: String,
+    pub source_path: Option<String>,
+    pub redacted_text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRedactedRequest {
+    pub items: Vec<ExportRedactedItem>,
+    pub mappings: Vec<MappingEntry>,
+    pub auto_open_folder: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSummary {
+    pub output_dir: String,
+    pub exported_paths: Vec<String>,
+}
+
+#[tauri::command]
+pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, String> {
+    let out_dir = default_export_dir();
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+
+    // Build deterministic longest-first replacer from active mappings so DOCX/XLSX XML
+    // transforms use the exact same tokens as the preview.
+    let mut pairs: Vec<(&str, &str)> = req
+        .mappings
+        .iter()
+        .map(|m| (m.orig.as_str(), m.token.as_str()))
+        .collect();
+    pairs.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+
+    let replacer = |text: &str| -> String {
+        let mut s = text.to_string();
+        for (orig, token) in &pairs {
+            if !orig.is_empty() && s.contains(orig) {
+                s = s.replace(orig, token);
+            }
+        }
+        s
+    };
+
+    let mut exported_paths = Vec::new();
+    for item in &req.items {
+        let stem = Path::new(&item.name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("文档");
+        let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
+        let out_path = out_dir.join(format!("{stem}_已脱敏.{target_ext}"));
+        export_document(
+            item.source_path.as_deref().map(Path::new),
+            &item.ext,
+            &item.redacted_text,
+            &replacer,
+            &out_path,
+        )?;
+        exported_paths.push(out_path.to_string_lossy().to_string());
+    }
+
+    if req.auto_open_folder {
+        if let Some(first) = exported_paths.first() {
+            let _ = reveal_in_file_manager(Path::new(first));
+        }
+    }
+
+    Ok(ExportSummary {
+        output_dir: out_dir.to_string_lossy().to_string(),
+        exported_paths,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRestoredItem {
+    pub doc_id: String,
+    pub name: String,
+    pub ext: String,
+    pub source_path: Option<String>,
+    pub ai_text: String,
+    pub fuzzy_confirmed: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRestoredRequest {
+    pub items: Vec<ExportRestoredItem>,
+    pub mappings: Vec<MappingEntry>,
+    pub auto_open_folder: bool,
+}
+
+#[tauri::command]
+pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, String> {
+    let results: Vec<DocRestoreResult> = req
+        .items
+        .iter()
+        .map(|i| restore_document(&i.doc_id, &i.ai_text, &req.mappings, i.fuzzy_confirmed))
+        .collect();
+
+    if !zero_residual_gate_passes(&results) {
+        return Err("存在未确认的疑似被 AI 改写标记，已拦截批量导出，请先复核确认。".into());
+    }
+
+    let out_dir = default_export_dir();
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+
+    let mut exported_paths = Vec::new();
+    for (item, res) in req.items.iter().zip(results.iter()) {
+        let stem = Path::new(&item.name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("文档");
+        let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
+        let out_path = out_dir.join(format!("{stem}_已还原.{target_ext}"));
+        let mappings_ref = &req.mappings;
+        let confirmed = item.fuzzy_confirmed;
+        let restore_fn = |chunk: &str| -> String {
+            restore_document(&item.doc_id, chunk, mappings_ref, confirmed).restored_text
+        };
+        export_document(
+            item.source_path.as_deref().map(Path::new),
+            &item.ext,
+            &res.restored_text,
+            &restore_fn,
+            &out_path,
+        )?;
+        exported_paths.push(out_path.to_string_lossy().to_string());
+    }
+
+    if req.auto_open_folder {
+        if let Some(first) = exported_paths.first() {
+            let _ = reveal_in_file_manager(Path::new(first));
+        }
+    }
+
+    Ok(ExportSummary {
+        output_dir: out_dir.to_string_lossy().to_string(),
+        exported_paths,
+    })
+}
+
+#[tauri::command]
+pub fn cmd_export_wmap(
+    mappings: Vec<MappingEntry>,
+    passphrase: String,
+    auto_open_folder: bool,
+) -> Result<String, String> {
+    let encrypted = encrypt_wmap(&mappings, &passphrase).map_err(|e| e.to_string())?;
+    let out_dir = default_export_dir();
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    let path = out_dir.join(format!("批量任务_{}条.wmap", mappings.len()));
+    fs::write(&path, encrypted.as_bytes()).map_err(|e| format!("保存 .wmap 失败: {e}"))?;
+    if auto_open_folder {
+        let _ = reveal_in_file_manager(&path);
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_import_wmap(path: String, passphrase: String) -> Result<Vec<MappingEntry>, String> {
+    let raw = fs::read_to_string(&path).map_err(|e| format!("读取 .wmap 失败: {e}"))?;
+    decrypt_wmap(&raw, &passphrase).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn cmd_export_department_toml(
+    whitelist: Vec<String>,
+    dict_raw: String,
+    auto_dict_terms: Vec<String>,
+    filename: Option<String>,
+    auto_open_folder: bool,
+) -> Result<String, String> {
+    let auto_set: HashSet<String> = auto_dict_terms.into_iter().collect();
+    let groups: Vec<DictGroup> = parse_dict_dsl(&dict_raw, &auto_set);
+    let cfg = DepartmentConfig {
+        version: 1,
+        whitelist,
+        dictionary: groups,
+    };
+    let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
+    let out_dir = default_export_dir();
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    let path = out_dir.join(filename.unwrap_or_else(|| "处室共享词库.toml".into()));
+    fs::write(&path, toml_str.as_bytes()).map_err(|e| format!("保存配置失败: {e}"))?;
+    if auto_open_folder {
+        let _ = reveal_in_file_manager(&path);
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_list_models() -> Vec<OfflineModelInfo> {
+    builtin_model_catalog()
+}
+
+#[tauri::command]
+pub fn cmd_open_models_dir() -> Result<String, String> {
+    let dir = default_models_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("创建模型目录失败: {e}"))?;
+    reveal_in_file_manager(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
+    let src = Path::new(&source_path);
+    if !src.exists() {
+        return Err("所选离线模型文件不存在".into());
+    }
+    let dest_dir = default_models_dir().join(&model_id);
+    fs::create_dir_all(&dest_dir).map_err(|e| format!("创建模型目录失败: {e}"))?;
+    let file_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("model.onnx");
+    let dest = dest_dir.join(file_name);
+    fs::copy(src, &dest).map_err(|e| format!("导入离线模型包失败: {e}"))?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_reveal_path(path: String) -> Result<(), String> {
+    reveal_in_file_manager(Path::new(&path))
+}

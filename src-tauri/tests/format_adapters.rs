@@ -1,0 +1,133 @@
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use tempfile::tempdir;
+use wuming_redaction_lib::domain::{EntityCategory, MappingEntry, MatchSource};
+use wuming_redaction_lib::formats::docx::{read_docx_text, transform_docx_file};
+use wuming_redaction_lib::formats::txt::read_text_with_fallback;
+use wuming_redaction_lib::formats::xlsx::{read_xlsx_text, transform_xlsx_file};
+use wuming_redaction_lib::restore::restore_document;
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+fn create_minimal_docx(path: &std::path::Path, document_xml: &str) {
+    let file = File::create(path).unwrap();
+    let mut zip = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default();
+    zip.start_file("word/document.xml", opts).unwrap();
+    zip.write_all(document_xml.as_bytes()).unwrap();
+    zip.start_file("word/styles.xml", opts).unwrap();
+    zip.write_all(b"<w:styles><w:style w:styleId=\"RedHeader\"/></w:styles>").unwrap();
+    zip.finish().unwrap();
+}
+
+#[test]
+fn docx_cross_run_redaction_and_restoration_preserves_styles() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("source.docx");
+    let redacted = dir.path().join("redacted.docx");
+    let restored = dir.path().join("restored.docx");
+
+    // Simulate Word splitting "华东能源集团有限公司" across two <w:t> runs.
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>甲方：</w:t></w:r><w:r><w:t>华东</w:t></w:r><w:r><w:t>能源集团有限公司</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>未变更红头段落</w:t></w:r></w:p>
+  </w:body>
+</w:document>"#;
+    create_minimal_docx(&src, xml);
+
+    let extracted = read_docx_text(&src).unwrap();
+    assert!(extracted.contains("甲方：华东能源集团有限公司"));
+
+    transform_docx_file(&src, &redacted, &|s| s.replace("华东能源集团有限公司", "〔企01〕")).unwrap();
+    let redacted_text = read_docx_text(&redacted).unwrap();
+    assert!(redacted_text.contains("甲方：〔企01〕"));
+    assert!(!redacted_text.contains("华东能源"));
+
+    // Simulate AI splitting placeholder 〔企01〕 across runs when saving back to docx.
+    let ai_split = dir.path().join("ai_split.docx");
+    let ai_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>甲方：</w:t></w:r><w:r><w:t>〔企</w:t></w:r><w:r><w:t>01〕</w:t></w:r></w:p>
+  </w:body>
+</w:document>"#;
+    create_minimal_docx(&ai_split, ai_xml);
+
+    let mappings = vec![MappingEntry {
+        token: "〔企01〕".into(),
+        orig: "华东能源集团有限公司".into(),
+        category: EntityCategory::Org,
+        source: MatchSource::Dict,
+    }];
+    transform_docx_file(&ai_split, &restored, &|s| {
+        restore_document("d1", s, &mappings, false).restored_text
+    })
+    .unwrap();
+
+    let restored_text = read_docx_text(&restored).unwrap();
+    assert_eq!(restored_text.trim(), "甲方：华东能源集团有限公司");
+
+    // Verify word/styles.xml was preserved intact.
+    let mut archive = ZipArchive::new(File::open(&restored).unwrap()).unwrap();
+    let mut styles = String::new();
+    archive.by_name("word/styles.xml").unwrap().read_to_string(&mut styles).unwrap();
+    assert!(styles.contains("RedHeader"));
+}
+
+#[test]
+fn xlsx_transform_preserves_formulas_and_redacts_shared_strings() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("sheet.xlsx");
+    let out = dir.path().join("sheet_redacted.xlsx");
+
+    let file = File::create(&src).unwrap();
+    let mut zip = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default();
+    zip.start_file("xl/sharedStrings.xml", opts).unwrap();
+    zip.write_all(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <si><t>华东能源集团有限公司</t></si>
+  <si><t>合计</t></si>
+</sst>"#.as_bytes(),
+    )
+    .unwrap();
+    zip.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+    zip.write_all(
+        br#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><f>SUM(C1:C10)</f><v>4850</v></c></row>
+  </sheetData>
+</worksheet>"#,
+    )
+    .unwrap();
+    zip.finish().unwrap();
+
+    assert!(read_xlsx_text(&src).unwrap().contains("华东能源集团有限公司"));
+
+    transform_xlsx_file(&src, &out, &|s| s.replace("华东能源集团有限公司", "〔企01〕")).unwrap();
+    assert!(read_xlsx_text(&out).unwrap().contains("〔企01〕"));
+
+    let mut archive = ZipArchive::new(File::open(&out).unwrap()).unwrap();
+    let mut sheet_xml = String::new();
+    archive
+        .by_name("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .read_to_string(&mut sheet_xml)
+        .unwrap();
+    assert!(sheet_xml.contains("<f>SUM(C1:C10)</f>"), "formulas must remain intact");
+}
+
+#[test]
+fn txt_reader_falls_back_to_gb18030_for_legacy_windows_files() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("legacy_gbk.txt");
+    let (encoded, _, _) = encoding_rs::GB18030.encode("华东能源集团请示文件");
+    fs::write(&path, encoded.as_ref()).unwrap();
+
+    let text = read_text_with_fallback(&path).unwrap();
+    assert_eq!(text, "华东能源集团请示文件");
+}

@@ -1,5 +1,7 @@
+pub mod commands;
 pub mod crypto;
 pub mod domain;
+pub mod formats;
 pub mod redactor;
 pub mod restore;
 
@@ -7,6 +9,20 @@ pub mod restore;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::cmd_redact_batch,
+            commands::cmd_restore_batch,
+            commands::cmd_load_files,
+            commands::cmd_export_redacted,
+            commands::cmd_export_restored,
+            commands::cmd_export_wmap,
+            commands::cmd_import_wmap,
+            commands::cmd_export_department_toml,
+            commands::cmd_list_models,
+            commands::cmd_open_models_dir,
+            commands::cmd_import_offline_model,
+            commands::cmd_reveal_path,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
