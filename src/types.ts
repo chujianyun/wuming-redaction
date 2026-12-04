@@ -1,0 +1,165 @@
+export type EntityCategory =
+  | "org"
+  | "person"
+  | "project"
+  | "term"
+  | "phone"
+  | "id_card"
+  | "bank_card"
+  | "credit_code"
+  | "email"
+  | "address"
+  | "amount"
+  | "doc_no"
+  | "secret"
+  | "ip"
+  | "domain";
+
+export const CATEGORY_CODE: Record<EntityCategory, string> = {
+  org: "企",
+  person: "人",
+  project: "项",
+  term: "词",
+  phone: "号",
+  id_card: "证",
+  bank_card: "卡",
+  credit_code: "码",
+  email: "邮",
+  address: "址",
+  amount: "金",
+  doc_no: "文",
+  secret: "密",
+  ip: "网",
+  domain: "域",
+};
+
+export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
+  企: "org",
+  人: "person",
+  项: "project",
+  词: "term",
+  号: "phone",
+  证: "id_card",
+  卡: "bank_card",
+  码: "credit_code",
+  邮: "email",
+  址: "address",
+  金: "amount",
+  文: "doc_no",
+  密: "secret",
+  网: "ip",
+  域: "domain",
+};
+
+export type MatchSource = "dict" | "regex" | "model";
+export type PlaceholderStyle = "hex" | "lenticular";
+export type AppTab = "redact" | "restore" | "dict";
+export type PlatformOs = "mac" | "win";
+
+export interface RuleConfig {
+  orgPerson: boolean;
+  contact: boolean;
+  amount: boolean;
+  tech: boolean;
+  sharedMapping: boolean;
+  placeholderStyle: PlaceholderStyle;
+  keepAmountUnit: boolean;
+}
+
+export interface DictGroup {
+  primary: string;
+  aliases: string[];
+  category: EntityCategory;
+  autoAdded: boolean;
+}
+
+export interface MappingEntry {
+  token: string;
+  orig: string;
+  category: EntityCategory;
+  source: MatchSource;
+}
+
+export interface DiscoveredTerm {
+  text: string;
+  category: EntityCategory;
+}
+
+export type RedactedSegment =
+  | { kind: "plain"; text: string }
+  | {
+      kind: "token";
+      token: string;
+      orig: string;
+      category: EntityCategory;
+      source: MatchSource;
+    };
+
+export interface DocRedactionResult {
+  docId: string;
+  redactedText: string;
+  segments: RedactedSegment[];
+  mappings: MappingEntry[];
+  secretHits: string[];
+  discoveredTerms: DiscoveredTerm[];
+}
+
+export interface BatchRedactionOutput {
+  results: DocRedactionResult[];
+  globalMappings: MappingEntry[];
+  discoveredTerms: DiscoveredTerm[];
+}
+
+export type RestoreSegment =
+  | { kind: "plain"; text: string }
+  | { kind: "restored"; token: string; orig: string }
+  | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string };
+
+export interface DocRestoreResult {
+  docId: string;
+  restoredText: string;
+  segments: RestoreSegment[];
+  exactCount: number;
+  fuzzyCount: number;
+}
+
+export interface OfflineModelInfo {
+  id: string;
+  name: string;
+  size: string;
+  ramMb: number;
+  runtime: string;
+  badge: string;
+  badgeRec: boolean;
+  desc: string;
+  installed: boolean;
+  enabled: boolean;
+  localPath: string | null;
+}
+
+export interface QueueDoc {
+  id: string;
+  name: string;
+  ext: string;
+  sourcePath?: string;
+  selected: boolean;
+  content: string;
+  warning?: string;
+}
+
+export interface RestoreDoc {
+  id: string;
+  name: string;
+  ext: string;
+  sourcePath?: string;
+  aiText: string;
+  fuzzyConfirmed: boolean;
+}
+
+export interface LoadedFile {
+  name: string;
+  ext: string;
+  path: string;
+  content: string;
+  warning?: string | null;
+}

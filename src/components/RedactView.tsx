@@ -1,0 +1,418 @@
+import React, { useRef } from "react";
+import {
+  DiscoveredTerm,
+  DocRedactionResult,
+  MappingEntry,
+  OfflineModelInfo,
+  QueueDoc,
+  RuleConfig,
+} from "../types";
+
+interface RedactViewProps {
+  docs: QueueDoc[];
+  activeDocId: string | null;
+  resultsMap: Record<string, DocRedactionResult>;
+  rules: RuleConfig;
+  offlineModelEnabled: boolean;
+  models: OfflineModelInfo[];
+  dismissedSecrets: Record<string, boolean>;
+  selectedMapping: MappingEntry | null;
+  discoveredTerms: DiscoveredTerm[];
+  autoAddModelTerms: boolean;
+  appendGuardPrompt: boolean;
+  onToggleRule: (key: "orgPerson" | "contact" | "amount" | "tech" | "sharedMapping") => void;
+  onOpenModelSettings: () => void;
+  onSelectDoc: (id: string) => void;
+  onToggleDocSelected: (id: string) => void;
+  onToggleSelectAll: () => void;
+  onAddBlankDoc: () => void;
+  onAddFiles: () => void;
+  onDropLocalFiles: (files: FileList) => void;
+  onRemoveDoc: (id: string) => void;
+  onUpdateDocContent: (id: string, content: string) => void;
+  onDismissSecret: (id: string) => void;
+  onSelectToken: (entry: MappingEntry | null) => void;
+  onAddToWhitelist: (term: string) => void;
+  onSaveModelTermToDict: (term: string, catCode: string) => void;
+  onOpenDiscoverSheet: () => void;
+  onAddAllDiscovered: () => void;
+  onToggleAppendGuard: (checked: boolean) => void;
+  onCopyOriginal: () => void;
+  onCopyRedacted: () => void;
+  onOpenBatchExport: () => void;
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  dict: "自定义词库",
+  regex: "确定性正则",
+  model: "本地模型建议",
+};
+
+export const RedactView: React.FC<RedactViewProps> = ({
+  docs,
+  activeDocId,
+  resultsMap,
+  rules,
+  offlineModelEnabled,
+  models,
+  dismissedSecrets,
+  selectedMapping,
+  discoveredTerms,
+  autoAddModelTerms,
+  appendGuardPrompt,
+  onToggleRule,
+  onOpenModelSettings,
+  onSelectDoc,
+  onToggleDocSelected,
+  onToggleSelectAll,
+  onAddBlankDoc,
+  onAddFiles,
+  onDropLocalFiles,
+  onRemoveDoc,
+  onUpdateDocContent,
+  onDismissSecret,
+  onSelectToken,
+  onAddToWhitelist,
+  onSaveModelTermToDict,
+  onOpenDiscoverSheet,
+  onAddAllDiscovered,
+  onToggleAppendGuard,
+  onCopyOriginal,
+  onCopyRedacted,
+  onOpenBatchExport,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
+  const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
+  const selectedCount = docs.filter((d) => d.selected).length;
+  const enabledModels = models.filter((m) => m.installed && m.enabled);
+
+  const modelPillText = !offlineModelEnabled
+    ? "离线模型：已关闭（仅词库+正则）"
+    : enabledModels.length > 1
+    ? `本地模型：已融合 ${enabledModels.length} 个模型`
+    : enabledModels.length === 1
+    ? `本地模型：${enabledModels[0].name} (${enabledModels[0].size})`
+    : "离线模型：未启用模型";
+
+  const showSecretBanner =
+    activeDoc &&
+    activeRes &&
+    activeRes.secretHits.length > 0 &&
+    !dismissedSecrets[activeDoc.id];
+
+  return (
+    <div className="main-area">
+      <div className="rule-bar">
+        <div className="rule-switches">
+          <label className="rule-chip">
+            <input
+              type="checkbox"
+              checked={rules.orgPerson}
+              onChange={() => onToggleRule("orgPerson")}
+            />
+            <span>人名与单位</span>
+            <span className="rule-sub">词库 + 本地模型</span>
+          </label>
+          <label className="rule-chip">
+            <input
+              type="checkbox"
+              checked={rules.contact}
+              onChange={() => onToggleRule("contact")}
+            />
+            <span>证件与联系</span>
+            <span className="rule-sub">手机/身份证/账号</span>
+          </label>
+          <label className="rule-chip">
+            <input
+              type="checkbox"
+              checked={rules.amount}
+              onChange={() => onToggleRule("amount")}
+            />
+            <span>金额与文号</span>
+            <span className="rule-sub">合同价/发文字号</span>
+          </label>
+          <label className="rule-chip">
+            <input
+              type="checkbox"
+              checked={rules.tech}
+              onChange={() => onToggleRule("tech")}
+            />
+            <span>技术与内网</span>
+            <span className="rule-sub">Key/内网IP</span>
+          </label>
+        </div>
+
+        <button className="model-pill" onClick={onOpenModelSettings} title="管理本地离线模型">
+          <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
+          <span>{modelPillText}</span>
+        </button>
+      </div>
+
+      {showSecretBanner && activeDoc && activeRes && (
+        <div className="secret-banner">
+          <span>
+            当前文档含密级标识（{activeRes.secretHits.join("、")}）：已默认移出批量导出勾选，此类资料不推荐使用本工具，按规定不应发送至外部 AI。
+          </span>
+          <button className="btn btn-sm" onClick={() => onDismissSecret(activeDoc.id)}>
+            知道了
+          </button>
+        </div>
+      )}
+
+      <div className="batch-shell">
+        <aside className="pane queue-pane">
+          <div className="pane-header">
+            <span className="pane-title">待处理队列 ({docs.length})</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button className="btn btn-sm btn-ghost" onClick={onToggleSelectAll}>
+                全选
+              </button>
+              <button className="btn btn-sm" onClick={onAddBlankDoc}>
+                + 空白
+              </button>
+            </div>
+          </div>
+
+          <div className="pane-body">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".doc,.docx,.xls,.xlsx,.csv,.pdf,.md,.markdown,.txt"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onDropLocalFiles(e.target.files);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <div
+              className="dropzone"
+              onClick={() => {
+                if ("__TAURI_INTERNALS__" in window) {
+                  onAddFiles();
+                } else {
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                  onDropLocalFiles(e.dataTransfer.files);
+                }
+              }}
+            >
+              拖入或点此添加：.doc / .docx / .xls / .xlsx / .csv / 文字版 .pdf / .md / .txt
+            </div>
+
+            <div className="queue-list">
+              {docs.map((doc) => {
+                const res = resultsMap[doc.id];
+                const hitCount = res ? res.mappings.length : 0;
+                const hasSecret = res && res.secretHits.length > 0;
+                return (
+                  <div
+                    key={doc.id}
+                    className={`queue-item ${doc.id === activeDocId ? "active" : ""}`}
+                    onClick={() => onSelectDoc(doc.id)}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={doc.selected}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => onToggleDocSelected(doc.id)}
+                    />
+                    <div className="queue-item-main">
+                      <div className="queue-item-name" title={doc.name}>
+                        {doc.name}
+                      </div>
+                      <div className="queue-item-sub">
+                        <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
+                        <span>{hitCount} 处</span>
+                        {hasSecret && <span className="pill-secret">含密级</span>}
+                      </div>
+                    </div>
+                    <button
+                      className="queue-remove"
+                      title="移出队列"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveDoc(doc.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="queue-footer-stack">
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={rules.sharedMapping}
+                onChange={() => onToggleRule("sharedMapping")}
+              />
+              <span>跨文档统一编号（共享映射表）</span>
+            </label>
+            <button
+              className="btn btn-primary"
+              disabled={selectedCount === 0}
+              onClick={onOpenBatchExport}
+            >
+              批量脱敏导出 ({selectedCount} 份)
+            </button>
+          </div>
+        </aside>
+
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">
+              原文 · {activeDoc ? activeDoc.name : "未选择文档"}
+            </span>
+            <span className="pane-meta">
+              {activeDoc ? `${activeDoc.content.length} 字` : ""}
+            </span>
+          </div>
+          <div className="pane-body">
+            <textarea
+              className="editor-textarea"
+              placeholder="编辑或粘贴当前文档内容..."
+              value={activeDoc?.content ?? ""}
+              disabled={!activeDoc}
+              onChange={(e) => activeDoc && onUpdateDocContent(activeDoc.id, e.target.value)}
+            />
+          </div>
+          <div className="pane-footer">
+            <span className="pane-meta">原格式（红头/公式/样式）导出时无损保留</span>
+            <button className="btn btn-sm" disabled={!activeDoc} onClick={onCopyOriginal}>
+              复制原文
+            </button>
+          </div>
+        </section>
+
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">脱敏预览（点击标记可核对）</span>
+            <span className="pane-meta">
+              本份识别 {activeRes ? activeRes.mappings.length : 0} 处
+            </span>
+          </div>
+
+          <div className="pane-body" onClick={() => onSelectToken(null)}>
+            <div className="preview-surface">
+              {activeRes ? (
+                activeRes.segments.map((seg, idx) => {
+                  if (seg.kind === "plain") {
+                    return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                  }
+                  const isSelected = selectedMapping?.token === seg.token;
+                  return (
+                    <span
+                      key={idx}
+                      className={`tok source-${seg.source} ${isSelected ? "selected" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectToken({
+                          token: seg.token,
+                          orig: seg.orig,
+                          category: seg.category,
+                          source: seg.source,
+                        });
+                      }}
+                    >
+                      {seg.token}
+                    </span>
+                  );
+                })
+              ) : (
+                <span style={{ color: "var(--ink-muted)" }}>请在左侧选择或添加文档。</span>
+              )}
+            </div>
+          </div>
+
+          {selectedMapping && (
+            <div className="token-inspector" onClick={(e) => e.stopPropagation()}>
+              <div className="inspector-head">
+                <span className={`tok source-${selectedMapping.source}`}>
+                  {selectedMapping.token}
+                </span>
+                <span className="pane-meta">{SOURCE_LABEL[selectedMapping.source]}</span>
+              </div>
+              <div className="inspector-orig">{selectedMapping.orig}</div>
+              <div className="inspector-meta">
+                作用域：{rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}
+              </div>
+              <div className="inspector-actions">
+                <button
+                  className="btn btn-sm"
+                  onClick={() => onAddToWhitelist(selectedMapping.orig)}
+                >
+                  加入白名单
+                </button>
+                {selectedMapping.source === "model" && (
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => onSaveModelTermToDict(selectedMapping.orig, "人")}
+                  >
+                    存为词库
+                  </button>
+                )}
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => onSelectToken(null)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+          )}
+
+          {discoveredTerms.length > 0 && !autoAddModelTerms && (
+            <div className="model-discover-bar">
+              <span>
+                本地模型新发现 {discoveredTerms.length} 个词（
+                {discoveredTerms
+                  .slice(0, 3)
+                  .map((t) => t.text)
+                  .join("、")}
+                {discoveredTerms.length > 3 ? " 等" : ""}），尚未入库
+              </span>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button className="btn btn-sm" onClick={onOpenDiscoverSheet}>
+                  勾选收纳
+                </button>
+                <button className="btn btn-sm btn-primary" onClick={onAddAllDiscovered}>
+                  全部收入词库
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="pane-footer">
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={appendGuardPrompt}
+                onChange={(e) => onToggleAppendGuard(e.target.checked)}
+              />
+              <span>复制附带防改写提示</span>
+            </label>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!activeRes}
+              onClick={onCopyRedacted}
+            >
+              复制当前份
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

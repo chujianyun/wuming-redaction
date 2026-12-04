@@ -1,0 +1,381 @@
+import React, { useState } from "react";
+import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
+import { CATEGORY_CODE, EntityCategory, PlaceholderStyle } from "../types";
+
+interface DictViewProps {
+  dictRaw: string;
+  autoDictTerms: Set<string>;
+  whitelist: string[];
+  placeholderStyle: PlaceholderStyle;
+  onChangeDictRaw: (nextRaw: string) => void;
+  onClearAutoDictTerms: () => void;
+  onExportToml: () => void;
+  onAddWhitelist: (term: string) => void;
+  onRemoveWhitelist: (term: string) => void;
+}
+
+const CAT_OPTIONS: Array<{ value: EntityCategory; label: string; code: string }> = [
+  { value: "org", label: "单位", code: "企" },
+  { value: "person", label: "人员", code: "人" },
+  { value: "project", label: "项目", code: "项" },
+  { value: "term", label: "其他", code: "词" },
+];
+
+export const DictView: React.FC<DictViewProps> = ({
+  dictRaw,
+  autoDictTerms,
+  whitelist,
+  placeholderStyle,
+  onChangeDictRaw,
+  onClearAutoDictTerms,
+  onExportToml,
+  onAddWhitelist,
+  onRemoveWhitelist,
+}) => {
+  const [mode, setMode] = useState<"visual" | "text">("visual");
+  const [filterCat, setFilterCat] = useState<"all" | EntityCategory>("all");
+  const [search, setSearch] = useState("");
+  const [newCat, setNewCat] = useState<EntityCategory>("org");
+  const [newPrimary, setNewPrimary] = useState("");
+  const [newAliases, setNewAliases] = useState("");
+  const [showBatchPaste, setShowBatchPaste] = useState(false);
+  const [batchPasteText, setBatchPasteText] = useState("");
+  const [batchPasteCat, setBatchPasteCat] = useState<EntityCategory>("org");
+  const [addingAliasIdx, setAddingAliasIdx] = useState<number | null>(null);
+  const [inlineAliasVal, setInlineAliasVal] = useState("");
+  const [wlInput, setWlInput] = useState("");
+
+  const groups = parseDictDsl(dictRaw, autoDictTerms);
+  const [lb, rb] = bracketsForStyle(placeholderStyle);
+
+  const filtered = groups
+    .map((g, idx) => ({ ...g, idx }))
+    .filter((g) => (filterCat === "all" ? true : g.category === filterCat))
+    .filter((g) => {
+      if (!search.trim()) return true;
+      const q = search.trim().toLowerCase();
+      return (
+        g.primary.toLowerCase().includes(q) ||
+        g.aliases.some((a) => a.toLowerCase().includes(q))
+      );
+    });
+
+  const handleQuickAdd = () => {
+    const primary = newPrimary.trim();
+    if (!primary) return;
+    const aliases = newAliases
+      .split(/[,，|、]/)
+      .map((s) => s.trim())
+      .filter((s) => s && s !== primary);
+    const nextGroups = [{ primary, aliases, category: newCat, autoAdded: false }, ...groups];
+    onChangeDictRaw(serializeDictDsl(nextGroups));
+    setNewPrimary("");
+    setNewAliases("");
+  };
+
+  const handleBatchPaste = () => {
+    const lines = batchPasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return;
+    const additions = lines
+      .map((line) => {
+        const cols = line
+          .split(/[\t,，|]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return cols.length > 0
+          ? { primary: cols[0], aliases: cols.slice(1), category: batchPasteCat, autoAdded: false }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    onChangeDictRaw(serializeDictDsl([...additions, ...groups]));
+    setBatchPasteText("");
+    setShowBatchPaste(false);
+  };
+
+  const handleAddInlineAlias = (groupIdx: number) => {
+    const alias = inlineAliasVal.trim();
+    if (alias) {
+      const next = groups.map((g, i) =>
+        i === groupIdx && !g.aliases.includes(alias) && g.primary !== alias
+          ? { ...g, aliases: [...g.aliases, alias] }
+          : g
+      );
+      onChangeDictRaw(serializeDictDsl(next));
+    }
+    setAddingAliasIdx(null);
+    setInlineAliasVal("");
+  };
+
+  const handleRemoveAlias = (groupIdx: number, alias: string) => {
+    const next = groups.map((g, i) =>
+      i === groupIdx ? { ...g, aliases: g.aliases.filter((a) => a !== alias) } : g
+    );
+    onChangeDictRaw(serializeDictDsl(next));
+  };
+
+  const handleDeleteGroup = (groupIdx: number) => {
+    onChangeDictRaw(serializeDictDsl(groups.filter((_, i) => i !== groupIdx)));
+  };
+
+  return (
+    <div className="main-area">
+      <div className="dict-grid">
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">本单位必脱词库（最高优先级 · 全队列实时生效）</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              {mode === "visual" && (
+                <button
+                  className="btn btn-sm"
+                  onClick={() => setShowBatchPaste((v) => !v)}
+                >
+                  批量粘贴导入
+                </button>
+              )}
+              <button
+                className="btn btn-sm"
+                onClick={() => setMode((m) => (m === "visual" ? "text" : "visual"))}
+              >
+                {mode === "visual" ? "文本模式" : "返回列表模式"}
+              </button>
+              <button className="btn btn-sm" onClick={onExportToml}>
+                导出配置
+              </button>
+            </div>
+          </div>
+
+          {mode === "visual" ? (
+            <>
+              <div className="dict-add-row">
+                <select
+                  className="select"
+                  value={newCat}
+                  onChange={(e) => setNewCat(e.target.value as EntityCategory)}
+                >
+                  {CAT_OPTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="input"
+                  style={{ flex: 1.4 }}
+                  placeholder="输入全称或姓名（如：华东能源集团有限公司）"
+                  value={newPrimary}
+                  onChange={(e) => setNewPrimary(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                />
+                <input
+                  className="input"
+                  style={{ flex: 1 }}
+                  placeholder="简称/别称（选填，逗号隔开）"
+                  value={newAliases}
+                  onChange={(e) => setNewAliases(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                />
+                <button className="btn btn-primary" onClick={handleQuickAdd}>
+                  添加
+                </button>
+              </div>
+
+              {showBatchPaste && (
+                <div className="batch-paste-box">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span className="pane-meta">
+                      每行一条，支持直接粘贴 Excel 多列（第一列为全称，后续列为简称）
+                    </span>
+                    <select
+                      className="select"
+                      value={batchPasteCat}
+                      onChange={(e) => setBatchPasteCat(e.target.value as EntityCategory)}
+                    >
+                      {CAT_OPTIONS.map((c) => (
+                        <option key={c.value} value={c.value}>
+                          导入为：{c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <textarea
+                    className="input"
+                    rows={4}
+                    placeholder={"示例：\n华南电网建设公司\t华南电网\n李四\t李总"}
+                    value={batchPasteText}
+                    onChange={(e) => setBatchPasteText(e.target.value)}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
+                    <button className="btn btn-sm" onClick={() => setShowBatchPaste(false)}>
+                      取消
+                    </button>
+                    <button className="btn btn-sm btn-primary" onClick={handleBatchPaste}>
+                      确认导入
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="dict-toolbar">
+                <div className="filter-pills">
+                  <button
+                    className={`filter-pill ${filterCat === "all" ? "active" : ""}`}
+                    onClick={() => setFilterCat("all")}
+                  >
+                    全部 ({groups.length})
+                  </button>
+                  {CAT_OPTIONS.map((c) => {
+                    const count = groups.filter((g) => g.category === c.value).length;
+                    return (
+                      <button
+                        key={c.value}
+                        className={`filter-pill ${filterCat === c.value ? "active" : ""}`}
+                        onClick={() => setFilterCat(c.value)}
+                      >
+                        {c.label} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {autoDictTerms.size > 0 && (
+                    <button className="btn btn-sm btn-danger-ghost" onClick={onClearAutoDictTerms}>
+                      清理自动词条 ({autoDictTerms.size})
+                    </button>
+                  )}
+                  <input
+                    className="input"
+                    style={{ width: 170 }}
+                    placeholder="搜索词条..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="pane-body">
+                <div className="dict-list">
+                  {filtered.map((g) => (
+                    <div key={g.idx} className="dict-row">
+                      <div className="dict-row-left">
+                        <span className={`cat-tag cat-${g.category}`}>
+                          {CATEGORY_CODE[g.category]}
+                        </span>
+                        <strong style={{ fontSize: 14 }}>{g.primary}</strong>
+                        {g.autoAdded && <span className="auto-tag">模型自动</span>}
+                        {g.aliases.map((a) => (
+                          <span key={a} className="alias-chip">
+                            {a}
+                            <button onClick={() => handleRemoveAlias(g.idx, a)}>×</button>
+                          </span>
+                        ))}
+                        {addingAliasIdx === g.idx ? (
+                          <input
+                            autoFocus
+                            className="input"
+                            style={{ width: 110, padding: "2px 6px", fontSize: 12.5 }}
+                            placeholder="输入简称回车"
+                            value={inlineAliasVal}
+                            onChange={(e) => setInlineAliasVal(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleAddInlineAlias(g.idx);
+                              if (e.key === "Escape") {
+                                setAddingAliasIdx(null);
+                                setInlineAliasVal("");
+                              }
+                            }}
+                            onBlur={() => {
+                              setAddingAliasIdx(null);
+                              setInlineAliasVal("");
+                            }}
+                          />
+                        ) : (
+                          <button
+                            className="btn btn-sm btn-ghost"
+                            onClick={() => {
+                              setAddingAliasIdx(g.idx);
+                              setInlineAliasVal("");
+                            }}
+                          >
+                            + 简称
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span className="pane-meta" style={{ fontFamily: "var(--font-mono)" }}>
+                          → {lb}
+                          {CATEGORY_CODE[g.category]}
+                          {rb}
+                        </span>
+                        <button
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => handleDeleteGroup(g.idx)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="pane-body">
+              <textarea
+                className="editor-textarea"
+                style={{ fontFamily: "var(--font-mono)", fontSize: 14 }}
+                value={dictRaw}
+                onChange={(e) => onChangeDictRaw(e.target.value)}
+              />
+            </div>
+          )}
+        </section>
+
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+            <span className="pane-meta">{whitelist.length} 条</span>
+          </div>
+          <div className="dict-add-row">
+            <input
+              className="input"
+              style={{ flex: 1 }}
+              placeholder="输入机构或专有名词，回车添加..."
+              value={wlInput}
+              onChange={(e) => setWlInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && wlInput.trim()) {
+                  onAddWhitelist(wlInput.trim());
+                  setWlInput("");
+                }
+              }}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                if (wlInput.trim()) {
+                  onAddWhitelist(wlInput.trim());
+                  setWlInput("");
+                }
+              }}
+            >
+              添加
+            </button>
+          </div>
+          <div className="pane-body">
+            <div className="whitelist-tags">
+              {whitelist.map((term) => (
+                <span key={term} className="wl-tag">
+                  <span>{term}</span>
+                  <button onClick={() => onRemoveWhitelist(term)}>×</button>
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,225 @@
+import React from "react";
+import { DocRestoreResult, RestoreDoc } from "../types";
+
+interface RestoreViewProps {
+  restoreDocs: RestoreDoc[];
+  activeRestoreId: string | null;
+  restoreResultsMap: Record<string, DocRestoreResult>;
+  globalMappingCount: number;
+  highlightRestored: boolean;
+  onSelectRestoreDoc: (id: string) => void;
+  onUpdateAiText: (id: string, text: string) => void;
+  onConfirmCurrentFuzzy: () => void;
+  onConfirmAllFuzzy: () => void;
+  onResetDemoDocs: () => void;
+  onImportKey: () => void;
+  onExportKey: () => void;
+  onToggleHighlightRestored: (checked: boolean) => void;
+  onCopyRestored: () => void;
+  onBatchRestoreExport: () => void;
+}
+
+export const RestoreView: React.FC<RestoreViewProps> = ({
+  restoreDocs,
+  activeRestoreId,
+  restoreResultsMap,
+  globalMappingCount,
+  highlightRestored,
+  onSelectRestoreDoc,
+  onUpdateAiText,
+  onConfirmCurrentFuzzy,
+  onConfirmAllFuzzy,
+  onResetDemoDocs,
+  onImportKey,
+  onExportKey,
+  onToggleHighlightRestored,
+  onCopyRestored,
+  onBatchRestoreExport,
+}) => {
+  const activeDoc = restoreDocs.find((d) => d.id === activeRestoreId) ?? null;
+  const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
+
+  let totalExact = 0;
+  let totalFuzzy = 0;
+  for (const d of restoreDocs) {
+    const r = restoreResultsMap[d.id];
+    if (r) {
+      totalExact += r.exactCount;
+      totalFuzzy += r.fuzzyCount;
+    }
+  }
+
+  return (
+    <div className="main-area">
+      <div className={`gate-bar ${totalFuzzy === 0 ? "ok" : ""}`}>
+        {totalFuzzy > 0 ? (
+          <>
+            <span>
+              共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 发现 {totalFuzzy} 处疑似被 AI 改写标记
+            </span>
+            <div className="gate-actions">
+              {activeRes && activeRes.fuzzyCount > 0 && (
+                <button className="btn btn-sm" onClick={onConfirmCurrentFuzzy}>
+                  确认当前文档疑似项
+                </button>
+              )}
+              <button className="btn btn-sm btn-primary" onClick={onConfirmAllFuzzy}>
+                全部文档一键确认
+              </button>
+              <button className="btn btn-sm" onClick={onExportKey}>
+                导出统一还原钥匙 (.wmap)
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span>
+              共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 全部零残留 · 可放心批量发稿
+            </span>
+            <div className="gate-actions">
+              <button className="btn btn-sm" onClick={onExportKey}>
+                导出统一还原钥匙 (.wmap)
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="batch-shell">
+        <aside className="pane queue-pane">
+          <div className="pane-header">
+            <span className="pane-title">待还原队列 ({restoreDocs.length})</span>
+            <button className="btn btn-sm" onClick={onImportKey}>
+              导入钥匙
+            </button>
+          </div>
+          <div className="pane-body">
+            <div className="queue-list">
+              {restoreDocs.map((doc) => {
+                const res = restoreResultsMap[doc.id];
+                return (
+                  <div
+                    key={doc.id}
+                    className={`queue-item ${doc.id === activeRestoreId ? "active" : ""}`}
+                    onClick={() => onSelectRestoreDoc(doc.id)}
+                  >
+                    <div className="queue-item-main">
+                      <div className="queue-item-name" title={doc.name}>
+                        {doc.name}
+                      </div>
+                      <div className="queue-item-sub">
+                        <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
+                        <span>还原 {res?.exactCount ?? 0} 处</span>
+                        {res && res.fuzzyCount > 0 ? (
+                          <span className="pill-fuzzy">{res.fuzzyCount} 疑似</span>
+                        ) : (
+                          <span className="pill-ok">零残留</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="queue-footer-stack">
+            <span className="pane-meta">已自动匹配共享映射表（{globalMappingCount} 条）</span>
+            <button
+              className="btn btn-primary"
+              disabled={restoreDocs.length === 0}
+              onClick={onBatchRestoreExport}
+            >
+              批量导出还原终稿 ({restoreDocs.length} 份)
+            </button>
+          </div>
+        </aside>
+
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">
+              AI 返回稿 · {activeDoc ? activeDoc.name : "暂无文档"}
+            </span>
+            <span className="pane-meta">可编辑测试容错</span>
+          </div>
+          <div className="pane-body">
+            <textarea
+              className="editor-textarea"
+              placeholder="粘贴或拖入外部 AI 修改后的文档..."
+              value={activeDoc?.aiText ?? ""}
+              disabled={!activeDoc}
+              onChange={(e) => activeDoc && onUpdateAiText(activeDoc.id, e.target.value)}
+            />
+          </div>
+          <div className="pane-footer">
+            <span className="pane-meta">尝试把任意 〔企01〕 改成 [企01] 查看自动召回</span>
+            <button className="btn btn-sm" onClick={onResetDemoDocs}>
+              重置演示稿
+            </button>
+          </div>
+        </section>
+
+        <section className="pane">
+          <div className="pane-header">
+            <span className="pane-title">还原终稿（绿色为已回填原词）</span>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={highlightRestored}
+                onChange={(e) => onToggleHighlightRestored(e.target.checked)}
+              />
+              <span>高亮原词</span>
+            </label>
+          </div>
+          <div className="pane-body">
+            <div className="preview-surface">
+              {activeRes ? (
+                activeRes.segments.map((seg, idx) => {
+                  if (seg.kind === "plain") {
+                    return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                  }
+                  if (seg.kind === "restored") {
+                    return highlightRestored ? (
+                      <span
+                        key={idx}
+                        className="tok-restored"
+                        title={`由 ${seg.token} 精准还原`}
+                      >
+                        {seg.orig}
+                      </span>
+                    ) : (
+                      <React.Fragment key={idx}>{seg.orig}</React.Fragment>
+                    );
+                  }
+                  return (
+                    <span
+                      key={idx}
+                      className="tok-fuzzy"
+                      title={`疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
+                    >
+                      {seg.raw}
+                    </span>
+                  );
+                })
+              ) : (
+                <span style={{ color: "var(--ink-muted)" }}>请先在「批量脱敏」中处理文档或导入 .wmap 钥匙。</span>
+              )}
+            </div>
+          </div>
+          <div className="pane-footer">
+            <div style={{ display: "flex", gap: 10, fontSize: 12.5 }}>
+              <span className="tok-restored">已精准还原</span>
+              <span className="tok-fuzzy">疑似被 AI 改写</span>
+            </div>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!activeRes}
+              onClick={onCopyRestored}
+            >
+              复制当前终稿
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

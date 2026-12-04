@@ -1,0 +1,749 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  bracketsForStyle,
+  exportDepartmentTomlApi,
+  exportRedactedApi,
+  exportRestoredApi,
+  exportWmapApi,
+  importOfflineModelPackageApi,
+  importWmapApi,
+  listModelsApi,
+  openModelsDirApi,
+  pickAndLoadDocuments,
+  redactBatchApi,
+  restoreBatchApi,
+} from "./api";
+import { DictView } from "./components/DictView";
+import {
+  DisclaimerSheet,
+  DiscoverSheet,
+  ExportSheet,
+  SettingsSheet,
+} from "./components/Modals";
+import { RedactView } from "./components/RedactView";
+import { RestoreView } from "./components/RestoreView";
+import {
+  DEFAULT_DICT_RAW,
+  DEFAULT_MODELS,
+  DEFAULT_WHITELIST,
+  INITIAL_DOCS,
+} from "./seedData";
+import {
+  AppTab,
+  CATEGORY_CODE,
+  DiscoveredTerm,
+  DocRedactionResult,
+  DocRestoreResult,
+  MappingEntry,
+  OfflineModelInfo,
+  QueueDoc,
+  RestoreDoc,
+  RuleConfig,
+} from "./types";
+
+const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
+
+export const App: React.FC = () => {
+  const [tab, setTab] = useState<AppTab>("redact");
+  const [docs, setDocs] = useState<QueueDoc[]>(INITIAL_DOCS);
+  const [activeDocId, setActiveDocId] = useState<string | null>(INITIAL_DOCS[0].id);
+
+  const [rules, setRules] = useState<RuleConfig>({
+    orgPerson: true,
+    contact: true,
+    amount: true,
+    tech: true,
+    sharedMapping: true,
+    placeholderStyle: "hex",
+    keepAmountUnit: true,
+  });
+
+  const [whitelist, setWhitelist] = useState<string[]>(DEFAULT_WHITELIST);
+  const [dictRaw, setDictRaw] = useState<string>(DEFAULT_DICT_RAW);
+  const [autoDictTerms, setAutoDictTerms] = useState<Set<string>>(() => new Set());
+  const [autoAddModelTerms, setAutoAddModelTerms] = useState(false);
+
+  const [offlineModelEnabled, setOfflineModelEnabled] = useState(true);
+  const [modelSelectMode, setModelSelectMode] = useState<"single" | "multi">("single");
+  const [models, setModels] = useState<OfflineModelInfo[]>(DEFAULT_MODELS);
+
+  const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
+  const [highlightRestored, setHighlightRestored] = useState(true);
+  const [burnOnClose, setBurnOnClose] = useState(true);
+  const [autoOpenFolder, setAutoOpenFolder] = useState(true);
+
+  const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
+  const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
+  const [discoveredTerms, setDiscoveredTerms] = useState<DiscoveredTerm[]>([]);
+  const [selectedMapping, setSelectedMapping] = useState<MappingEntry | null>(null);
+  const [dismissedSecrets, setDismissedSecrets] = useState<Record<string, boolean>>({});
+
+  const [restoreDocs, setRestoreDocs] = useState<RestoreDoc[]>([]);
+  const [activeRestoreId, setActiveRestoreId] = useState<string | null>(null);
+  const [restoreResultsMap, setRestoreResultsMap] = useState<Record<string, DocRestoreResult>>({});
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const [trustOpen, setTrustOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Detect Windows vs macOS styling tokens once on mount.
+  useEffect(() => {
+    const isWin = navigator.userAgent.toLowerCase().includes("windows");
+    document.body.setAttribute("data-os", isWin ? "win" : "mac");
+    listModelsApi().then((list) => {
+      if (list && list.length > 0) setModels(list);
+    });
+  }, []);
+
+  const hasEnabledModel = useMemo(
+    () => offlineModelEnabled && models.some((m) => m.installed && m.enabled),
+    [offlineModelEnabled, models]
+  );
+
+  // Re-run redaction whenever inputs, dictionary, whitelist, rules, or model state change.
+  useEffect(() => {
+    let cancelled = false;
+    redactBatchApi({
+      docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
+      whitelist,
+      dictRaw,
+      autoDictTerms: Array.from(autoDictTerms),
+      rules,
+      offlineModelEnabled: hasEnabledModel,
+    }).then((out) => {
+      if (cancelled) return;
+      const map: Record<string, DocRedactionResult> = {};
+      for (const r of out.results) {
+        map[r.docId] = r;
+      }
+      setResultsMap(map);
+      setGlobalMappings(out.globalMappings);
+      setDiscoveredTerms(out.discoveredTerms);
+
+      if (autoAddModelTerms && out.discoveredTerms.length > 0) {
+        const linesToAdd = out.discoveredTerms.map(
+          (t) => `${t.text} => ${CATEGORY_CODE[t.category]}`
+        );
+        setAutoDictTerms((prev) => {
+          const next = new Set(prev);
+          out.discoveredTerms.forEach((t) => next.add(t.text));
+          return next;
+        });
+        setDictRaw((prev) => `${linesToAdd.join("\n")}\n${prev}`);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [docs, whitelist, dictRaw, autoDictTerms, rules, hasEnabledModel, autoAddModelTerms]);
+
+  // Re-run restore whenever restoreDocs or globalMappings change.
+  useEffect(() => {
+    let cancelled = false;
+    if (restoreDocs.length === 0) {
+      setRestoreResultsMap({});
+      return;
+    }
+    restoreBatchApi(
+      restoreDocs.map((d) => ({
+        docId: d.id,
+        aiText: d.aiText,
+        mappings: globalMappings,
+        fuzzyConfirmed: d.fuzzyConfirmed,
+      }))
+    ).then((resList) => {
+      if (cancelled) return;
+      const map: Record<string, DocRestoreResult> = {};
+      for (const r of resList) {
+        map[r.docId] = r;
+      }
+      setRestoreResultsMap(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restoreDocs, globalMappings]);
+
+  const buildRestoreDemoFromSelected = useCallback(() => {
+    const selectedDocs = docs.filter((d) => d.selected);
+    const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
+    const firstTokenRe = new RegExp(`\\${lb}([^\\${rb}]+)\\${rb}`);
+
+    const built: RestoreDoc[] = selectedDocs.map((d, idx) => {
+      const base = resultsMap[d.id]?.redactedText ?? d.content;
+      const aiText = idx === 0 ? base.replace(firstTokenRe, "[$1]") : base;
+      return {
+        id: `r_${d.id}`,
+        name: d.name.replace(/(\.[^.]+)$/, "_AI润色$1"),
+        ext: d.ext,
+        sourcePath: d.sourcePath,
+        aiText,
+        fuzzyConfirmed: false,
+      };
+    });
+    setRestoreDocs(built);
+    setActiveRestoreId(built[0]?.id ?? null);
+  }, [docs, resultsMap, rules.placeholderStyle]);
+
+  const handleSwitchTab = (next: AppTab) => {
+    setTab(next);
+    if (next === "restore" && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
+      buildRestoreDemoFromSelected();
+    }
+  };
+
+  const handleAddFiles = async () => {
+    const loaded = await pickAndLoadDocuments();
+    if (loaded.length === 0) return;
+    const added: QueueDoc[] = [];
+    for (const item of loaded) {
+      if (item.err) {
+        showToast(item.err);
+      } else if (item.ok) {
+        const hasSecret = SECRET_RE.test(item.ok.content);
+        added.push({
+          id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: item.ok.name,
+          ext: item.ok.ext,
+          sourcePath: item.ok.path,
+          selected: !hasSecret,
+          content: item.ok.content,
+          warning: item.ok.warning ?? undefined,
+        });
+        if (item.ok.warning) showToast(item.ok.warning);
+      }
+    }
+    if (added.length > 0) {
+      setDocs((prev) => [...added, ...prev]);
+      setActiveDocId(added[0].id);
+      showToast(`已导入 ${added.length} 份文档`);
+    }
+  };
+
+  const handleDropBrowserFiles = async (fileList: FileList) => {
+    const added: QueueDoc[] = [];
+    for (const file of Array.from(fileList)) {
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
+      const content = await file.text();
+      const hasSecret = SECRET_RE.test(content);
+      added.push({
+        id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        ext,
+        selected: !hasSecret,
+        content,
+      });
+    }
+    if (added.length > 0) {
+      setDocs((prev) => [...added, ...prev]);
+      setActiveDocId(added[0].id);
+      showToast(`已添加 ${added.length} 份文档`);
+    }
+  };
+
+  const handleAddBlankDoc = () => {
+    const id = `paste_${Date.now()}`;
+    const doc: QueueDoc = {
+      id,
+      name: `剪贴板文本_${docs.length + 1}.txt`,
+      ext: "txt",
+      selected: true,
+      content: "",
+    };
+    setDocs((prev) => [doc, ...prev]);
+    setActiveDocId(id);
+  };
+
+  const handleCopyRedacted = async () => {
+    const activeRes = activeDocId ? resultsMap[activeDocId] : undefined;
+    if (!activeRes) return;
+    const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
+    const guard = appendGuardPrompt
+      ? `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。`
+      : "";
+    await navigator.clipboard.writeText(activeRes.redactedText + guard);
+    showToast(appendGuardPrompt ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本");
+  };
+
+  const handleCopyOriginal = async () => {
+    const active = docs.find((d) => d.id === activeDocId);
+    if (!active) return;
+    await navigator.clipboard.writeText(active.content);
+    showToast("已复制当前文档原文");
+  };
+
+  const handleConfirmBatchExport = async (alsoWmap: boolean, passphrase: string) => {
+    const selected = docs.filter((d) => d.selected);
+    try {
+      const summary = await exportRedactedApi({
+        items: selected.map((d) => ({
+          name: d.name,
+          ext: d.ext,
+          sourcePath: d.sourcePath,
+          redactedText: resultsMap[d.id]?.redactedText ?? d.content,
+        })),
+        mappings: globalMappings,
+        autoOpenFolder,
+      });
+      if (alsoWmap && passphrase) {
+        await exportWmapApi(globalMappings, passphrase, false);
+      }
+      setExportOpen(false);
+      showToast(`已导出 ${summary.exportedPaths.length} 份脱敏文档至 ${summary.outputDir}`);
+    } catch (e) {
+      showToast(String(e));
+    }
+  };
+
+  const handleExportWmapInteractive = async () => {
+    const pass = window.prompt("请设置 .wmap 还原钥匙口令（AES-256-GCM 本地加密）：");
+    if (!pass || !pass.trim()) return;
+    try {
+      const path = await exportWmapApi(globalMappings, pass.trim(), autoOpenFolder);
+      showToast(`已保存加密还原钥匙：${path}`);
+    } catch (e) {
+      showToast(String(e));
+    }
+  };
+
+  const handleImportWmapInteractive = async () => {
+    const pass = window.prompt("请输入 .wmap 还原钥匙口令：");
+    if (!pass || !pass.trim()) return;
+    try {
+      const loaded = await importWmapApi(pass.trim());
+      if (loaded) {
+        setGlobalMappings(loaded);
+        showToast(`已导入 ${loaded.length} 条还原映射`);
+      } else {
+        showToast("请在桌面端窗口中导入本地 .wmap 文件");
+      }
+    } catch (e) {
+      showToast(String(e));
+    }
+  };
+
+  const handleBatchRestoreExport = async () => {
+    const totalFuzzy = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
+    if (totalFuzzy > 0) {
+      showToast(`仍有 ${totalFuzzy} 处疑似被 AI 改写标记未确认，已拦截批量导出`);
+      return;
+    }
+    try {
+      const summary = await exportRestoredApi({
+        items: restoreDocs.map((d) => ({
+          docId: d.id,
+          name: d.name,
+          ext: d.ext,
+          sourcePath: d.sourcePath,
+          aiText: d.aiText,
+          fuzzyConfirmed: d.fuzzyConfirmed,
+        })),
+        mappings: globalMappings,
+        autoOpenFolder,
+      });
+      showToast(`已批量导出 ${summary.exportedPaths.length} 份还原终稿`);
+    } catch (e) {
+      showToast(String(e));
+    }
+  };
+
+  const handleBurn = () => {
+    setDocs([]);
+    setRestoreDocs([]);
+    setGlobalMappings([]);
+    setResultsMap({});
+    setRestoreResultsMap({});
+    setActiveDocId(null);
+    setActiveRestoreId(null);
+    setSelectedMapping(null);
+    setDismissedSecrets({});
+    showToast("已清空队列与所有内存映射");
+  };
+
+  const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
+
+  return (
+    <div className="app-shell" onClick={() => trustOpen && setTrustOpen(false)}>
+      {toast && <div className="toast">{toast}</div>}
+
+      <header className="titlebar">
+        <div className="titlebar-left">
+          <span className="brand-mark">悟</span>
+          <span className="app-title">悟鸣文档脱敏专家</span>
+        </div>
+
+        <nav className="segmented" aria-label="主功能切换">
+          <button
+            className={`seg-btn ${tab === "redact" ? "active" : ""}`}
+            onClick={() => handleSwitchTab("redact")}
+          >
+            <span>批量脱敏</span>
+            <span className="seg-badge">{docs.length} 份</span>
+          </button>
+          <button
+            className={`seg-btn ${tab === "restore" ? "active" : ""}`}
+            onClick={() => handleSwitchTab("restore")}
+          >
+            <span>批量还原</span>
+            {restoreDocs.length > 0 && (
+              <span className={`seg-badge ${totalFuzzyCount > 0 ? "warn" : "ok"}`}>
+                {totalFuzzyCount > 0 ? `${totalFuzzyCount} 疑似` : "零残留"}
+              </span>
+            )}
+          </button>
+          <button
+            className={`seg-btn ${tab === "dict" ? "active" : ""}`}
+            onClick={() => handleSwitchTab("dict")}
+          >
+            <span>词库与白名单</span>
+          </button>
+        </nav>
+
+        <div className="titlebar-right">
+          <button className="btn" onClick={handleAddFiles}>
+            添加文档
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              setSettingsTab("models");
+              setSettingsOpen(true);
+            }}
+          >
+            设置
+          </button>
+        </div>
+      </header>
+
+      {tab === "redact" && (
+        <RedactView
+          docs={docs}
+          activeDocId={activeDocId}
+          resultsMap={resultsMap}
+          rules={rules}
+          offlineModelEnabled={offlineModelEnabled}
+          models={models}
+          dismissedSecrets={dismissedSecrets}
+          selectedMapping={selectedMapping}
+          discoveredTerms={discoveredTerms}
+          autoAddModelTerms={autoAddModelTerms}
+          appendGuardPrompt={appendGuardPrompt}
+          onToggleRule={(key) => setRules((prev) => ({ ...prev, [key]: !prev[key] }))}
+          onOpenModelSettings={() => {
+            setSettingsTab("models");
+            setSettingsOpen(true);
+          }}
+          onSelectDoc={(id) => {
+            setActiveDocId(id);
+            setSelectedMapping(null);
+          }}
+          onToggleDocSelected={(id) =>
+            setDocs((prev) =>
+              prev.map((d) => (d.id === id ? { ...d, selected: !d.selected } : d))
+            )
+          }
+          onToggleSelectAll={() => {
+            const allSelected = docs.every((d) => d.selected);
+            setDocs((prev) => prev.map((d) => ({ ...d, selected: !allSelected })));
+          }}
+          onAddBlankDoc={handleAddBlankDoc}
+          onAddFiles={handleAddFiles}
+          onDropLocalFiles={handleDropBrowserFiles}
+          onRemoveDoc={(id) => {
+            setDocs((prev) => {
+              const next = prev.filter((d) => d.id !== id);
+              if (activeDocId === id) setActiveDocId(next[0]?.id ?? null);
+              return next;
+            });
+          }}
+          onUpdateDocContent={(id, content) => {
+            setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, content } : d)));
+            setDismissedSecrets((prev) => ({ ...prev, [id]: false }));
+          }}
+          onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
+          onSelectToken={setSelectedMapping}
+          onAddToWhitelist={(term) => {
+            if (!whitelist.includes(term)) {
+              setWhitelist((prev) => [...prev, term]);
+              showToast(`已将「${term}」加入永不脱敏白名单`);
+            }
+            setSelectedMapping(null);
+          }}
+          onSaveModelTermToDict={(term, catCode) => {
+            setDictRaw((prev) => `${term} => ${catCode}\n${prev}`);
+            setSelectedMapping(null);
+            showToast(`已将「${term}」收入本单位必脱词库`);
+          }}
+          onOpenDiscoverSheet={() => setDiscoverOpen(true)}
+          onAddAllDiscovered={() => {
+            if (discoveredTerms.length === 0) return;
+            const lines = discoveredTerms.map(
+              (t) => `${t.text} => ${CATEGORY_CODE[t.category]}`
+            );
+            setDictRaw((prev) => `${lines.join("\n")}\n${prev}`);
+            showToast(`已收纳 ${discoveredTerms.length} 个词到必脱词库`);
+          }}
+          onToggleAppendGuard={setAppendGuardPrompt}
+          onCopyOriginal={handleCopyOriginal}
+          onCopyRedacted={handleCopyRedacted}
+          onOpenBatchExport={() => setExportOpen(true)}
+        />
+      )}
+
+      {tab === "restore" && (
+        <RestoreView
+          restoreDocs={restoreDocs}
+          activeRestoreId={activeRestoreId}
+          restoreResultsMap={restoreResultsMap}
+          globalMappingCount={globalMappings.length}
+          highlightRestored={highlightRestored}
+          onSelectRestoreDoc={setActiveRestoreId}
+          onUpdateAiText={(id, aiText) =>
+            setRestoreDocs((prev) =>
+              prev.map((d) => (d.id === id ? { ...d, aiText, fuzzyConfirmed: false } : d))
+            )
+          }
+          onConfirmCurrentFuzzy={() => {
+            if (!activeRestoreId) return;
+            setRestoreDocs((prev) =>
+              prev.map((d) => (d.id === activeRestoreId ? { ...d, fuzzyConfirmed: true } : d))
+            );
+            showToast("已确认当前文档疑似标记");
+          }}
+          onConfirmAllFuzzy={() => {
+            setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
+            showToast("已确认全部文档疑似标记，达到零残留状态");
+          }}
+          onResetDemoDocs={() => {
+            buildRestoreDemoFromSelected();
+            showToast("已重置 AI 润色演示稿");
+          }}
+          onImportKey={handleImportWmapInteractive}
+          onExportKey={handleExportWmapInteractive}
+          onToggleHighlightRestored={setHighlightRestored}
+          onCopyRestored={async () => {
+            const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
+            if (!active) return;
+            await navigator.clipboard.writeText(active.restoredText);
+            showToast("已复制当前还原终稿");
+          }}
+          onBatchRestoreExport={handleBatchRestoreExport}
+        />
+      )}
+
+      {tab === "dict" && (
+        <DictView
+          dictRaw={dictRaw}
+          autoDictTerms={autoDictTerms}
+          whitelist={whitelist}
+          placeholderStyle={rules.placeholderStyle}
+          onChangeDictRaw={setDictRaw}
+          onClearAutoDictTerms={() => {
+            const filtered = dictRaw
+              .split(/\r?\n/)
+              .filter((line) => {
+                const primary = line.split("=>")[0]?.split("|")[0]?.trim();
+                return !primary || !autoDictTerms.has(primary);
+              })
+              .join("\n");
+            setDictRaw(filtered);
+            setAutoDictTerms(new Set());
+            showToast("已清理全部模型自动词条");
+          }}
+          onExportToml={async () => {
+            const path = await exportDepartmentTomlApi({
+              whitelist,
+              dictRaw,
+              autoDictTerms: Array.from(autoDictTerms),
+              filename: "处室共享词库.toml",
+              autoOpenFolder,
+            });
+            showToast(`已导出处室共享配置：${path}`);
+          }}
+          onAddWhitelist={(term) => {
+            if (!whitelist.includes(term)) {
+              setWhitelist((prev) => [...prev, term]);
+            }
+          }}
+          onRemoveWhitelist={(term) =>
+            setWhitelist((prev) => prev.filter((item) => item !== term))
+          }
+        />
+      )}
+
+      <div className="disclaimer-bar">
+        <div className="disclaimer-left">
+          <span className="disclaimer-badge">免责声明</span>
+          <span>
+            本工具仅作本地辅助脱敏，无法保证 100% 识别；外发或提交外部 AI 前请务必人工复核；涉密及禁出网资料不推荐使用本工具。
+          </span>
+        </div>
+        <button className="btn btn-sm btn-ghost" onClick={() => setDisclaimerOpen(true)}>
+          查看完整声明
+        </button>
+      </div>
+
+      <footer className="statusbar">
+        <div className="status-left">
+          <button
+            className="trust-trigger"
+            onClick={(e) => {
+              e.stopPropagation();
+              setTrustOpen((v) => !v);
+            }}
+          >
+            <span className="status-dot" />
+            <span>零网络权限 · 纯本机离线</span>
+          </button>
+          <span>批量跨文档一致 · 单遍无损替换</span>
+        </div>
+
+        <div className="status-right">
+          <span>
+            {rules.sharedMapping ? "共享映射" : "独立映射"}：{globalMappings.length} 条
+          </span>
+          <button className="btn btn-sm btn-danger-ghost" onClick={handleBurn}>
+            阅后即焚
+          </button>
+        </div>
+      </footer>
+
+      {trustOpen && (
+        <div className="trust-card" onClick={(e) => e.stopPropagation()}>
+          <div className="setting-title" style={{ marginBottom: 6 }}>
+            纯本机离线运行保障
+          </div>
+          <div className="setting-desc">
+            • 无账号登录、无云端同步、无遥测上报
+            <br />
+            • 文档解析、正则校验与映射表全部在本地内存完成
+            <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
+          </div>
+        </div>
+      )}
+
+      <SettingsSheet
+        open={settingsOpen}
+        initialTab={settingsTab}
+        offlineModelEnabled={offlineModelEnabled}
+        modelSelectMode={modelSelectMode}
+        models={models}
+        placeholderStyle={rules.placeholderStyle}
+        autoAddModelTerms={autoAddModelTerms}
+        appendGuardPrompt={appendGuardPrompt}
+        burnOnClose={burnOnClose}
+        autoOpenFolder={autoOpenFolder}
+        onClose={() => setSettingsOpen(false)}
+        onToggleOfflineModel={setOfflineModelEnabled}
+        onChangeModelSelectMode={(mode) => {
+          setModelSelectMode(mode);
+          if (mode === "single") {
+            let keptFirst = false;
+            setModels((prev) =>
+              prev.map((m) => {
+                if (m.installed && m.enabled && !keptFirst) {
+                  keptFirst = true;
+                  return m;
+                }
+                return { ...m, enabled: false };
+              })
+            );
+          }
+        }}
+        onToggleModelEnabled={(id) => {
+          setModels((prev) =>
+            prev.map((m) => {
+              if (modelSelectMode === "single") {
+                return { ...m, enabled: m.id === id };
+              }
+              return m.id === id ? { ...m, enabled: !m.enabled } : m;
+            })
+          );
+        }}
+        onInstallModelOffline={async (id) => {
+          try {
+            const path = await importOfflineModelPackageApi(id);
+            if (!path) return;
+            setModels((prev) =>
+              prev.map((m) => (m.id === id ? { ...m, installed: true, localPath: path } : m))
+            );
+            showToast(`已导入离线模型包：${path}`);
+          } catch (e) {
+            showToast(String(e));
+          }
+        }}
+        onUninstallModel={(id) => {
+          if (id === "astrlink") return;
+          setModels((prev) =>
+            prev.map((m) => (m.id === id ? { ...m, installed: false, enabled: false } : m))
+          );
+          showToast("已卸载本地模型");
+        }}
+        onChangePlaceholderStyle={(style) =>
+          setRules((prev) => ({ ...prev, placeholderStyle: style }))
+        }
+        onToggleAutoAddModelTerms={setAutoAddModelTerms}
+        onToggleAppendGuard={setAppendGuardPrompt}
+        onToggleBurnOnClose={setBurnOnClose}
+        onToggleAutoOpenFolder={setAutoOpenFolder}
+        onOpenModelsDir={async () => {
+          const dir = await openModelsDirApi();
+          showToast(`已打开模型目录：${dir}`);
+        }}
+        onExportDepartmentToml={async () => {
+          const path = await exportDepartmentTomlApi({
+            whitelist,
+            dictRaw,
+            autoDictTerms: Array.from(autoDictTerms),
+            filename: "悟鸣文档脱敏专家_处室配置.toml",
+            autoOpenFolder,
+          });
+          showToast(`已导出配置包：${path}`);
+        }}
+      />
+
+      <ExportSheet
+        open={exportOpen}
+        docs={docs}
+        resultsMap={resultsMap}
+        onClose={() => setExportOpen(false)}
+        onConfirmExport={handleConfirmBatchExport}
+        onGoToRestoreDemo={() => {
+          setExportOpen(false);
+          buildRestoreDemoFromSelected();
+          setTab("restore");
+        }}
+      />
+
+      <DiscoverSheet
+        open={discoverOpen}
+        terms={discoveredTerms}
+        onClose={() => setDiscoverOpen(false)}
+        onConfirmAdd={(selected) => {
+          if (selected.length > 0) {
+            const lines = selected.map((t) => `${t.text} => ${CATEGORY_CODE[t.category]}`);
+            setDictRaw((prev) => `${lines.join("\n")}\n${prev}`);
+            showToast(`已收纳 ${selected.length} 个词到必脱词库`);
+          }
+          setDiscoverOpen(false);
+        }}
+      />
+
+      <DisclaimerSheet open={disclaimerOpen} onClose={() => setDisclaimerOpen(false)} />
+    </div>
+  );
+};
