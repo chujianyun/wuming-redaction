@@ -289,6 +289,37 @@ pub enum ModelSelectMode {
     Multi,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputePreference {
+    #[default]
+    Auto,
+    CpuOnly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecutionProviderKind {
+    Coreml,
+    Metal,
+    Directml,
+    Cuda,
+    Cpu,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareAccelerationInfo {
+    pub os: String,
+    pub arch: String,
+    pub gpu_available: bool,
+    pub gpu_name: Option<String>,
+    pub compute_preference: ComputePreference,
+    pub onnx_provider_chain: Vec<ExecutionProviderKind>,
+    pub gguf_provider_chain: Vec<ExecutionProviderKind>,
+    pub active_summary: String,
+}
+
 fn default_settings_version() -> u32 {
     1
 }
@@ -316,6 +347,8 @@ pub struct AppSettings {
     pub model_select_mode: ModelSelectMode,
     #[serde(default = "default_enabled_model_ids")]
     pub enabled_model_ids: Vec<String>,
+    #[serde(default)]
+    pub compute_preference: ComputePreference,
 }
 
 impl Default for AppSettings {
@@ -327,6 +360,7 @@ impl Default for AppSettings {
             offline_model_enabled: true,
             model_select_mode: ModelSelectMode::Single,
             enabled_model_ids: default_enabled_model_ids(),
+            compute_preference: ComputePreference::Auto,
         }
     }
 }

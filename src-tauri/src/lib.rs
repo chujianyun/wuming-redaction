@@ -26,6 +26,7 @@ pub fn run() {
             commands::cmd_cancel_model_download,
             commands::cmd_get_settings,
             commands::cmd_save_settings,
+            commands::cmd_get_hardware_info,
             commands::cmd_open_models_dir,
             commands::cmd_import_offline_model,
             commands::cmd_reveal_path,

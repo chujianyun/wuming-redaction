@@ -8,6 +8,7 @@ import {
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
+  getHardwareInfoApi,
   getSettingsApi,
   importOfflineModelPackageApi,
   importWmapApi,
@@ -40,9 +41,11 @@ import {
   AppSettings,
   AppTab,
   CATEGORY_CODE,
+  ComputePreference,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  HardwareAccelerationInfo,
   MappingEntry,
   ModelDownloadProgress,
   ModelSelectMode,
@@ -106,6 +109,10 @@ export const App: React.FC = () => {
   const [modelSelectMode, setModelSelectMode] = useState<ModelSelectMode>(
     DEFAULT_APP_SETTINGS.modelSelectMode
   );
+  const [computePreference, setComputePreference] = useState<ComputePreference>(
+    DEFAULT_APP_SETTINGS.computePreference
+  );
+  const [hardwareInfo, setHardwareInfo] = useState<HardwareAccelerationInfo | null>(null);
   const [models, setModels] = useState<OfflineModelInfo[]>(DEFAULT_MODELS);
   const [downloadProgressMap, setDownloadProgressMap] = useState<
     Record<string, ModelDownloadProgress>
@@ -125,8 +132,16 @@ export const App: React.FC = () => {
       offlineModelEnabled,
       modelSelectMode,
       enabledModelIds: models.filter((m) => m.installed && m.enabled).map((m) => m.id),
+      computePreference,
     };
-  }, [strictOfflineMode, customModelSourceUrl, offlineModelEnabled, modelSelectMode, models]);
+  }, [
+    strictOfflineMode,
+    customModelSourceUrl,
+    offlineModelEnabled,
+    modelSelectMode,
+    computePreference,
+    models,
+  ]);
 
   const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
   const [highlightRestored, setHighlightRestored] = useState(true);
@@ -196,7 +211,11 @@ export const App: React.FC = () => {
       setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
       setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
       setModelSelectMode(loadedSettings.modelSelectMode);
+      setComputePreference(loadedSettings.computePreference);
       settingsRef.current = loadedSettings;
+      getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
+        if (!cancelled) setHardwareInfo(hw);
+      });
       if (loadedModels && loadedModels.length > 0) {
         setModels(
           mergeModelsWithEnabled(
@@ -820,6 +839,8 @@ export const App: React.FC = () => {
         customModelSourceUrl={customModelSourceUrl}
         offlineModelEnabled={offlineModelEnabled}
         modelSelectMode={modelSelectMode}
+        computePreference={computePreference}
+        hardwareInfo={hardwareInfo}
         models={models}
         downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
@@ -887,6 +908,16 @@ export const App: React.FC = () => {
             nextEnabledIds = nextModels.filter((m) => m.installed && m.enabled).map((m) => m.id);
           }
           void persistSettings({ modelSelectMode: mode, enabledModelIds: nextEnabledIds });
+        }}
+        onChangeComputePreference={(pref) => {
+          setComputePreference(pref);
+          void persistSettings({ computePreference: pref });
+          void getHardwareInfoApi(pref).then((hw) => setHardwareInfo(hw));
+          showToast(
+            pref === "auto"
+              ? "已切换为自动加速（优先 GPU，不可用时回退 CPU）"
+              : "已切换为仅 CPU 推理模式"
+          );
         }}
         onToggleModelEnabled={(id) => {
           const nextModels = models.map((m) => {

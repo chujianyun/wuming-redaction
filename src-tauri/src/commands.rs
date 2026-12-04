@@ -1,11 +1,12 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap};
 use crate::domain::{
-    AppSettings, BatchRedactionOutput, DictGroup, DocInput, DocRestoreResult, MappingEntry,
-    OfflineModelInfo, RuleConfig,
+    AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DocInput, DocRestoreResult,
+    HardwareAccelerationInfo, MappingEntry, OfflineModelInfo, RuleConfig,
 };
 use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
 use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
 use crate::redactor::engine::redact_batch;
+use crate::redactor::hardware::detect_hardware_acceleration;
 use crate::redactor::model_adapter::{
     builtin_model_catalog, catalog_definitions_with_manifest, default_models_dir,
     uninstall_model_in_dir, validate_model_id,
@@ -340,6 +341,16 @@ pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result
         &definitions,
     )?;
     Ok(outcome.model_dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_get_hardware_info(
+    compute_preference: Option<ComputePreference>,
+) -> HardwareAccelerationInfo {
+    let pref = compute_preference
+        .or_else(|| load_settings().ok().map(|s| s.compute_preference))
+        .unwrap_or_default();
+    detect_hardware_acceleration(pref)
 }
 
 #[tauri::command]

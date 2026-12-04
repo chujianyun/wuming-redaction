@@ -133,6 +133,21 @@ export type VerificationStatus = "verified" | "unverified_custom" | "builtin";
 
 export type ModelSelectMode = "single" | "multi";
 
+export type ComputePreference = "auto" | "cpu_only";
+
+export type ExecutionProviderKind = "coreml" | "metal" | "directml" | "cuda" | "cpu";
+
+export interface HardwareAccelerationInfo {
+  os: string;
+  arch: string;
+  gpuAvailable: boolean;
+  gpuName: string | null;
+  computePreference: ComputePreference;
+  onnxProviderChain: ExecutionProviderKind[];
+  ggufProviderChain: ExecutionProviderKind[];
+  activeSummary: string;
+}
+
 export type DownloadStage =
   | "downloading"
   | "verifying"
@@ -178,6 +193,7 @@ export interface AppSettings {
   offlineModelEnabled: boolean;
   modelSelectMode: ModelSelectMode;
   enabledModelIds: string[];
+  computePreference: ComputePreference;
 }
 
 export interface QueueDoc {

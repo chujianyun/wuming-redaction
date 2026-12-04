@@ -1,12 +1,34 @@
 import React, { useEffect, useState } from "react";
 import {
+  ComputePreference,
   DiscoveredTerm,
   DocRedactionResult,
+  ExecutionProviderKind,
+  HardwareAccelerationInfo,
   ModelDownloadProgress,
   OfflineModelInfo,
   PlaceholderStyle,
   QueueDoc,
 } from "../types";
+
+function formatProviderLabel(kind: ExecutionProviderKind): string {
+  switch (kind) {
+    case "coreml":
+      return "CoreML";
+    case "metal":
+      return "Metal";
+    case "directml":
+      return "DirectML";
+    case "cuda":
+      return "CUDA";
+    default:
+      return "CPU";
+  }
+}
+
+function formatProviderChain(chain: ExecutionProviderKind[]): string {
+  return chain.map(formatProviderLabel).join(" → ");
+}
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -57,6 +79,8 @@ interface SettingsSheetProps {
   customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
   modelSelectMode: "single" | "multi";
+  computePreference: ComputePreference;
+  hardwareInfo: HardwareAccelerationInfo | null;
   models: OfflineModelInfo[];
   downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
@@ -70,6 +94,7 @@ interface SettingsSheetProps {
   onRescanModels: () => void;
   onToggleOfflineModel: (enabled: boolean) => void;
   onChangeModelSelectMode: (mode: "single" | "multi") => void;
+  onChangeComputePreference: (pref: ComputePreference) => void;
   onToggleModelEnabled: (id: string) => void;
   onDownloadModel: (id: string) => void;
   onCancelModelDownload: (id: string) => void;
@@ -91,6 +116,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   customModelSourceUrl,
   offlineModelEnabled,
   modelSelectMode,
+  computePreference,
+  hardwareInfo,
   models,
   downloadProgressMap,
   placeholderStyle,
@@ -104,6 +131,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onRescanModels,
   onToggleOfflineModel,
   onChangeModelSelectMode,
+  onChangeComputePreference,
   onToggleModelEnabled,
   onDownloadModel,
   onCancelModelDownload,
@@ -218,7 +246,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">运行策略与内存预算</div>
                     <div className="setting-desc">
-                      当前预计模型内存占用：{activeRamMb} MB（全部纯 CPU 运行，零 Python 依赖）
+                      当前预计模型内存占用：{activeRamMb} MB（支持 GPU / CPU 自动加速，零 Python/CUDA 依赖）
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
@@ -237,6 +265,39 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         onChange={() => onChangeModelSelectMode("multi")}
                       />
                       <span>多选融合（高召回）</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="setting-row" data-testid="gpu-acceleration-row">
+                  <div>
+                    <div className="setting-title">推理加速策略（GPU / CPU）</div>
+                    <div className="setting-desc" data-testid="hardware-summary">
+                      {hardwareInfo
+                        ? `${hardwareInfo.activeSummary} · ONNX: ${formatProviderChain(
+                            hardwareInfo.onnxProviderChain
+                          )} / GGUF: ${formatProviderChain(hardwareInfo.ggufProviderChain)}`
+                        : "正在检测本机 GPU / CPU 硬件加速能力…"}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
+                    <label className="checkbox-row">
+                      <input
+                        type="radio"
+                        data-testid="compute-auto-radio"
+                        checked={computePreference === "auto"}
+                        onChange={() => onChangeComputePreference("auto")}
+                      />
+                      <span>自动（优先 GPU）</span>
+                    </label>
+                    <label className="checkbox-row">
+                      <input
+                        type="radio"
+                        data-testid="compute-cpu-radio"
+                        checked={computePreference === "cpu_only"}
+                        onChange={() => onChangeComputePreference("cpu_only")}
+                      />
+                      <span>仅 CPU</span>
                     </label>
                   </div>
                 </div>

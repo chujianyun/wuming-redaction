@@ -320,6 +320,38 @@ async function run() {
       assert.ok(await page.locator('[data-testid="model-import-btn-lfm25"]').isVisible(), "uninstalled model should return to uninstalled state");
     });
 
+    await check("E2E-13", "GPU/CPU 推理加速策略展示、切换与持久化", "13-gpu-acceleration.png", async () => {
+      const hwRow = page.locator('[data-testid="gpu-acceleration-row"]');
+      await hwRow.waitFor({ state: "visible" });
+      const summary = await page.locator('[data-testid="hardware-summary"]').textContent();
+      assert.ok(summary.includes("CPU"), "hardware summary should include CPU fallback");
+      assert.ok(
+        summary.includes("Metal") || summary.includes("CoreML") || summary.includes("DirectML"),
+        "hardware summary should show GPU provider on macOS/Windows"
+      );
+
+      // Switch to CPU-only mode
+      await page.locator('[data-testid="compute-cpu-radio"]').check();
+      await page.waitForTimeout(100);
+      const cpuSummary = await page.locator('[data-testid="hardware-summary"]').textContent();
+      assert.ok(cpuSummary.includes("仅 CPU"), "should reflect CPU-only mode immediately");
+
+      // Reload and verify persistence
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await page.locator('[data-testid="gpu-acceleration-row"]').waitFor({ state: "visible" });
+      assert.ok(await page.locator('[data-testid="compute-cpu-radio"]').isChecked(), "cpu_only should persist across reload");
+
+      // Switch back to Auto (GPU-first) for clean screenshot
+      await page.locator('[data-testid="compute-auto-radio"]').check();
+      await page.waitForTimeout(100);
+      const autoSummary = await page.locator('[data-testid="hardware-summary"]').textContent();
+      assert.ok(
+        autoSummary.includes("Metal") || autoSummary.includes("CoreML") || autoSummary.includes("DirectML"),
+        "should switch back to GPU-first auto mode"
+      );
+    });
+
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);
 

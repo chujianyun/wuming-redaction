@@ -37,3 +37,11 @@ _Avoid_: 默认模型、兜底正则
 **校验状态 (Verification Status)**:
 标识本地已安装**模型包**的完整性来源，区分通过官方校验值核验的「已验证」与用户自备且未登记官方哈希的「未验证（自定义导入）」。
 _Avoid_: 信任等级、签名状态
+
+**计算后端 (Execution Backend)**:
+执行**离线模型**本地推理的硬件加速运行时通道（如 macOS 上的 CoreML / Metal、Windows 上的 DirectML，以及跨平台兜底的 CPU）。
+_Avoid_: 显卡驱动、推理框架
+
+**加速策略 (Acceleration Policy)**:
+用户选择**离线模型**运行设备的方式：默认「自动（优先 GPU，不可用时回退 CPU）」，也可切换为「仅 CPU」用于兼容或省电场景。
+_Avoid_: 硬件开关、CUDA 模式

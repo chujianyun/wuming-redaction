@@ -7,11 +7,13 @@ import {
   BatchRedactionOutput,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
+  ComputePreference,
   DictGroup,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
   EntityCategory,
+  HardwareAccelerationInfo,
   LoadedFile,
   MappingEntry,
   MatchSource,
@@ -443,6 +445,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   offlineModelEnabled: true,
   modelSelectMode: "single",
   enabledModelIds: ["astrlink"],
+  computePreference: "auto",
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -475,6 +478,7 @@ function loadBrowserSettings(): AppSettings {
       enabledModelIds: Array.isArray(parsed.enabledModelIds)
         ? parsed.enabledModelIds.filter((v): v is string => typeof v === "string")
         : ["astrlink"],
+      computePreference: parsed.computePreference === "cpu_only" ? "cpu_only" : "auto",
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS };
@@ -558,6 +562,66 @@ export async function saveSettingsApi(settings: AppSettings): Promise<void> {
     }
   }
   saveBrowserSettings(settings);
+}
+
+export async function getHardwareInfoApi(
+  computePreference?: ComputePreference
+): Promise<HardwareAccelerationInfo> {
+  if (isTauriRuntime()) {
+    return invoke<HardwareAccelerationInfo>("cmd_get_hardware_info", {
+      computePreference: computePreference ?? null,
+    });
+  }
+  const pref: ComputePreference = computePreference ?? loadBrowserSettings().computePreference;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+  const isWin = ua.includes("windows");
+  const isMac = !isWin && ua.includes("mac");
+  if (pref === "cpu_only") {
+    return {
+      os: isWin ? "windows" : isMac ? "macos" : "linux",
+      arch: isMac ? "aarch64" : "x86_64",
+      gpuAvailable: isMac || isWin,
+      gpuName: isMac ? "Apple Silicon" : isWin ? "DirectML GPU" : null,
+      computePreference: "cpu_only",
+      onnxProviderChain: ["cpu"],
+      ggufProviderChain: ["cpu"],
+      activeSummary: "仅 CPU 模式（已禁用 GPU 加速）",
+    };
+  }
+  if (isMac) {
+    return {
+      os: "macos",
+      arch: "aarch64",
+      gpuAvailable: true,
+      gpuName: "Apple Silicon",
+      computePreference: "auto",
+      onnxProviderChain: ["coreml", "cpu"],
+      ggufProviderChain: ["metal", "cpu"],
+      activeSummary: "Apple Silicon · Metal / CoreML 优先（自动回退 CPU）",
+    };
+  }
+  if (isWin) {
+    return {
+      os: "windows",
+      arch: "x86_64",
+      gpuAvailable: true,
+      gpuName: "DirectML GPU",
+      computePreference: "auto",
+      onnxProviderChain: ["directml", "cpu"],
+      ggufProviderChain: ["directml", "cpu"],
+      activeSummary: "DirectML GPU 优先（自动回退 CPU）",
+    };
+  }
+  return {
+    os: "linux",
+    arch: "x86_64",
+    gpuAvailable: false,
+    gpuName: null,
+    computePreference: "auto",
+    onnxProviderChain: ["cpu"],
+    ggufProviderChain: ["cpu"],
+    activeSummary: "未检测到可用 GPU 加速后端，已自动回退 CPU",
+  };
 }
 
 export async function listModelsApi(): Promise<OfflineModelInfo[]> {

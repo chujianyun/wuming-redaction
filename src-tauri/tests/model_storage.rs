@@ -222,6 +222,7 @@ fn settings_round_trip_with_defaults_atomic_write_and_json_contract() {
         offline_model_enabled: false,
         model_select_mode: ModelSelectMode::Multi,
         enabled_model_ids: vec!["astrlink".into(), "uie".into()],
+        ..AppSettings::default()
     };
     save_settings_to_path(&settings_path, &updated).unwrap();
 
