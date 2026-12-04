@@ -168,6 +168,120 @@ pub(crate) fn relative_unix_path(base: &Path, child: &Path) -> String {
         .join("/")
 }
 
+pub(crate) fn stage_and_install_artifact(
+    models_dir: &Path,
+    model_id: &str,
+    source_path: &Path,
+    artifact_filename: &str,
+    install_origin: InstallOrigin,
+    expected_sha256: Option<&str>,
+    precomputed_source_sha256: Option<String>,
+    source_url: Option<String>,
+) -> Result<ImportModelOutcome, String> {
+    let ext = Path::new(artifact_filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let magic = read_magic_bytes(source_path, 4)?;
+    let is_zip_magic = magic.len() >= 4 && &magic[..4] == b"PK\x03\x04";
+    let is_zip = ext == "zip" || is_zip_magic;
+
+    let staging_root = models_dir.join(STAGING_SUBDIR);
+    let staging_dir = staging_root.join(format!("{model_id}-{}", Uuid::new_v4()));
+    fs::create_dir_all(&staging_dir).map_err(|e| format!("创建临时暂存目录失败: {e}"))?;
+    let mut staging_guard = DirCleanupGuard::new(staging_dir.clone());
+
+    let (primary_file, sha256, verification_status) = if is_zip {
+        if ext == "zip" && !magic.starts_with(b"PK") {
+            return Err("无效的 ZIP 离线包：缺少 PK 文件头魔数".into());
+        }
+
+        extract_zip_safely(source_path, &staging_dir)?;
+
+        let weight_files = find_valid_weight_files(&staging_dir);
+        let Some(first_weight) = weight_files.first() else {
+            return Err(
+                "离线压缩包中未包含有效的非空模型包文件（.onnx / .gguf / .bin）".into(),
+            );
+        };
+        let primary_rel = relative_unix_path(&staging_dir, first_weight);
+
+        let archive_sha = match precomputed_source_sha256 {
+            Some(sha) => sha,
+            None => compute_file_sha256(source_path)?,
+        };
+        let (recorded_sha, status) = match expected_sha256 {
+            Some(expected) if archive_sha.eq_ignore_ascii_case(expected) => {
+                (archive_sha, VerificationStatus::Verified)
+            }
+            Some(expected) => {
+                let matched_weight_sha = weight_files.iter().find_map(|wf| {
+                    compute_file_sha256(wf)
+                        .ok()
+                        .filter(|h| h.eq_ignore_ascii_case(expected))
+                });
+                if let Some(weight_sha) = matched_weight_sha {
+                    (weight_sha, VerificationStatus::Verified)
+                } else {
+                    (archive_sha, VerificationStatus::UnverifiedCustom)
+                }
+            }
+            None => (archive_sha, VerificationStatus::UnverifiedCustom),
+        };
+
+        (primary_rel, recorded_sha, status)
+    } else if matches!(ext.as_str(), "onnx" | "gguf" | "bin") {
+        if ext == "gguf" && magic.as_slice() != b"GGUF" {
+            return Err("无效的 GGUF 模型包文件：缺少 GGUF 文件头魔数".into());
+        }
+
+        let staged_file = staging_dir.join(artifact_filename);
+        fs::copy(source_path, &staged_file)
+            .map_err(|e| format!("复制离线模型包文件失败: {e}"))?;
+
+        let digest = match precomputed_source_sha256 {
+            Some(sha) => sha,
+            None => compute_file_sha256(&staged_file)?,
+        };
+        let status = match expected_sha256 {
+            Some(expected) if digest.eq_ignore_ascii_case(expected) => {
+                VerificationStatus::Verified
+            }
+            _ => VerificationStatus::UnverifiedCustom,
+        };
+
+        (artifact_filename.to_string(), digest, status)
+    } else {
+        return Err(format!(
+            "不支持的模型包文件格式：{artifact_filename}（仅支持 .zip / .onnx / .gguf / .bin）"
+        ));
+    };
+
+    let metadata = InstalledModelMetadata {
+        model_id: model_id.to_string(),
+        install_origin,
+        verification_status,
+        sha256: Some(sha256),
+        primary_file: primary_file.clone(),
+        installed_at: current_utc_iso8601(),
+        source_url,
+    };
+    write_installed_metadata(&staging_dir, &metadata)?;
+
+    let target_dir = models_dir.join(model_id);
+    atomic_replace_dir(&staging_dir, &target_dir, &staging_root, model_id)?;
+    staging_guard.disarm();
+
+    let primary_file_path = target_dir.join(&primary_file);
+    Ok(ImportModelOutcome {
+        model_dir: target_dir,
+        primary_file_path,
+        metadata,
+    })
+}
+
 pub fn import_model_package_in_dir(
     models_dir: &Path,
     model_id: &str,
@@ -187,110 +301,22 @@ pub fn import_model_package_in_dir(
         return Err("所选离线模型文件为空".into());
     }
 
-    let ext = source_path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
+    let file_name = source_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| "无法识别导入文件名".to_string())?;
 
-    let staging_root = models_dir.join(STAGING_SUBDIR);
-    let staging_dir = staging_root.join(format!("{model_id}-{}", Uuid::new_v4()));
-    fs::create_dir_all(&staging_dir).map_err(|e| format!("创建临时暂存目录失败: {e}"))?;
-    let mut staging_guard = DirCleanupGuard::new(staging_dir.clone());
-
-    let (primary_file, sha256, verification_status) = match ext.as_str() {
-        "onnx" | "gguf" | "bin" => {
-            if ext == "gguf" {
-                let magic = read_magic_bytes(source_path, 4)?;
-                if magic.as_slice() != b"GGUF" {
-                    return Err("无效的 GGUF 模型文件：缺少 GGUF 文件头魔数".into());
-                }
-            }
-
-            let file_name = source_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .filter(|n| !n.is_empty())
-                .ok_or_else(|| "无法识别导入文件名".to_string())?;
-
-            let staged_file = staging_dir.join(file_name);
-            fs::copy(source_path, &staged_file)
-                .map_err(|e| format!("复制离线模型文件失败: {e}"))?;
-
-            let digest = compute_file_sha256(&staged_file)?;
-            let status = match expected_sha256 {
-                Some(expected) if digest.eq_ignore_ascii_case(expected) => {
-                    VerificationStatus::Verified
-                }
-                _ => VerificationStatus::UnverifiedCustom,
-            };
-
-            (file_name.to_string(), digest, status)
-        }
-        "zip" => {
-            let magic = read_magic_bytes(source_path, 2)?;
-            if magic.as_slice() != b"PK" {
-                return Err("无效的 ZIP 离线包：缺少 PK 文件头魔数".into());
-            }
-
-            extract_zip_safely(source_path, &staging_dir)?;
-
-            let weight_files = find_valid_weight_files(&staging_dir);
-            let Some(first_weight) = weight_files.first() else {
-                return Err(
-                    "离线压缩包中未包含有效的非空模型权重文件（.onnx / .gguf / .bin）".into(),
-                );
-            };
-            let primary_rel = relative_unix_path(&staging_dir, first_weight);
-
-            let archive_sha = compute_file_sha256(source_path)?;
-            let (recorded_sha, status) = match expected_sha256 {
-                Some(expected) if archive_sha.eq_ignore_ascii_case(expected) => {
-                    (archive_sha, VerificationStatus::Verified)
-                }
-                Some(expected) => {
-                    let matched_weight_sha = weight_files.iter().find_map(|wf| {
-                        compute_file_sha256(wf)
-                            .ok()
-                            .filter(|h| h.eq_ignore_ascii_case(expected))
-                    });
-                    if let Some(weight_sha) = matched_weight_sha {
-                        (weight_sha, VerificationStatus::Verified)
-                    } else {
-                        (archive_sha, VerificationStatus::UnverifiedCustom)
-                    }
-                }
-                None => (archive_sha, VerificationStatus::UnverifiedCustom),
-            };
-
-            (primary_rel, recorded_sha, status)
-        }
-        _ => {
-            return Err("不支持的模型文件格式，仅支持 .zip / .onnx / .gguf / .bin".into());
-        }
-    };
-
-    let metadata = InstalledModelMetadata {
-        model_id: model_id.to_string(),
-        install_origin: InstallOrigin::ManualImport,
-        verification_status,
-        sha256: Some(sha256),
-        primary_file: primary_file.clone(),
-        installed_at: current_utc_iso8601(),
-        source_url: None,
-    };
-    write_installed_metadata(&staging_dir, &metadata)?;
-
-    let target_dir = models_dir.join(model_id);
-    atomic_replace_dir(&staging_dir, &target_dir, &staging_root, model_id)?;
-    staging_guard.disarm();
-
-    let primary_file_path = target_dir.join(&primary_file);
-    Ok(ImportModelOutcome {
-        model_dir: target_dir,
-        primary_file_path,
-        metadata,
-    })
+    stage_and_install_artifact(
+        models_dir,
+        model_id,
+        source_path,
+        file_name,
+        InstallOrigin::ManualImport,
+        expected_sha256,
+        None,
+        None,
+    )
 }
 
 pub(crate) fn atomic_replace_dir(

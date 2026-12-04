@@ -184,13 +184,18 @@ fn valid_zip_package_extracts_generates_metadata_and_rejects_weightless_zip() {
     );
     assert_eq!(custom_outcome.metadata.primary_file, "weights.bin");
 
-    // 3. Zip without any non-empty valid weight file must be rejected
+    // 3. Zip without any non-empty valid model package file must be rejected with glossary-compliant text
     let weightless_zip = src_dir.join("no-weights.zip");
     build_zip(
         &weightless_zip,
         &[("README.txt", b"only docs"), ("empty.onnx", b"")],
     );
-    assert!(import_model_package_in_dir(&models_dir, "aiguard", &weightless_zip, None).is_err());
+    let weightless_err =
+        import_model_package_in_dir(&models_dir, "aiguard", &weightless_zip, None).unwrap_err();
+    assert!(
+        weightless_err.contains("模型包文件") && !weightless_err.contains("权重文件"),
+        "expected glossary term 模型包文件 (not 权重文件), got: {weightless_err}"
+    );
     assert!(!models_dir.join("aiguard").exists());
 }
 

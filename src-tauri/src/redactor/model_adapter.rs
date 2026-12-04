@@ -244,8 +244,19 @@ pub fn scan_catalog_in_dir(
     catalog
 }
 
+pub fn catalog_definitions_with_manifest(
+    custom_source_base_url: Option<&str>,
+) -> Vec<OfflineModelInfo> {
+    let mut catalog = default_model_definitions();
+    crate::redactor::model_sources::apply_download_manifest_to_catalog(
+        &mut catalog,
+        custom_source_base_url,
+    );
+    catalog
+}
+
 pub fn scan_models_in_dir(models_dir: &Path) -> Vec<OfflineModelInfo> {
-    scan_catalog_in_dir(models_dir, default_model_definitions())
+    scan_catalog_in_dir(models_dir, catalog_definitions_with_manifest(None))
 }
 
 pub fn validate_model_id(model_id: &str) -> Result<(), String> {
@@ -281,15 +292,11 @@ pub fn uninstall_model_in_dir(models_dir: &Path, model_id: &str) -> Result<(), S
 }
 
 pub fn builtin_model_catalog() -> Vec<OfflineModelInfo> {
-    let mut models = scan_models_in_dir(&default_models_dir());
     let custom_source_url = crate::settings::load_settings()
         .ok()
         .and_then(|s| s.custom_model_source_url);
-    crate::redactor::model_sources::apply_download_manifest_to_catalog(
-        &mut models,
-        custom_source_url.as_deref(),
-    );
-    models
+    let definitions = catalog_definitions_with_manifest(custom_source_url.as_deref());
+    scan_catalog_in_dir(&default_models_dir(), definitions)
 }
 
 pub trait ModelDetector {

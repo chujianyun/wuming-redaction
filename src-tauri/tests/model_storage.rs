@@ -4,8 +4,12 @@ use wuming_redaction_lib::domain::{
     AppSettings, InstallOrigin, InstalledModelMetadata, ModelSelectMode, VerificationStatus,
 };
 use wuming_redaction_lib::redactor::model_adapter::{
-    compute_file_sha256, default_model_definitions, scan_catalog_in_dir, scan_models_in_dir,
-    uninstall_model_in_dir, write_installed_metadata,
+    catalog_definitions_with_manifest, compute_file_sha256, default_model_definitions,
+    scan_catalog_in_dir, scan_models_in_dir, uninstall_model_in_dir, write_installed_metadata,
+};
+use wuming_redaction_lib::redactor::model_import::import_model_package_with_catalog;
+use wuming_redaction_lib::redactor::model_sources::{
+    apply_manifest_specs_to_catalog, ModelDownloadSpec,
 };
 use wuming_redaction_lib::settings::{load_settings_from_path, save_settings_to_path};
 
@@ -244,4 +248,67 @@ fn settings_round_trip_with_defaults_atomic_write_and_json_contract() {
 
     let loaded = load_settings_from_path(&settings_path).unwrap();
     assert_eq!(loaded, updated);
+}
+
+#[test]
+fn manifest_expected_sha256_reaches_both_local_scan_and_manual_import() {
+    let temp = TempDir::new().unwrap();
+    let models_dir = temp.path().join("models");
+    let incoming_dir = temp.path().join("incoming");
+    fs::create_dir_all(&incoming_dir).unwrap();
+
+    // 1. Place a local-scan file in models/uie/
+    let uie_dir = models_dir.join("uie");
+    fs::create_dir_all(&uie_dir).unwrap();
+    let uie_file = uie_dir.join("uie-nano-int8.onnx");
+    fs::write(&uie_file, b"official-uie-payload").unwrap();
+    let uie_sha = compute_file_sha256(&uie_file).unwrap();
+
+    // 2. Prepare a manual-import file for aiguard
+    let aiguard_src = incoming_dir.join("aiguard.gguf");
+    fs::write(&aiguard_src, b"GGUF\x03\x00\x00\x00official-aiguard-payload").unwrap();
+    let aiguard_sha = compute_file_sha256(&aiguard_src).unwrap();
+
+    // Simulate official manifest specs declaring expected_sha256 for uie & aiguard
+    let specs = vec![
+        ModelDownloadSpec {
+            model_id: "uie".into(),
+            artifact_filename: "uie-nano-int8.onnx".into(),
+            expected_bytes: Some(20),
+            expected_sha256: Some(uie_sha),
+            sources: Vec::new(),
+            download_available: false,
+        },
+        ModelDownloadSpec {
+            model_id: "aiguard".into(),
+            artifact_filename: "aiguard.gguf".into(),
+            expected_bytes: Some(32),
+            expected_sha256: Some(aiguard_sha),
+            sources: Vec::new(),
+            download_available: false,
+        },
+    ];
+
+    let mut defs = default_model_definitions();
+    apply_manifest_specs_to_catalog(&mut defs, &specs, None);
+
+    // Local scan with manifest-enriched definitions must mark uie as Verified
+    let scanned = scan_catalog_in_dir(&models_dir, defs.clone());
+    let uie = scanned.iter().find(|m| m.id == "uie").unwrap();
+    assert!(uie.installed);
+    assert_eq!(uie.install_origin, Some(InstallOrigin::LocalScan));
+    assert_eq!(uie.verification_status, Some(VerificationStatus::Verified));
+
+    // Manual import with manifest-enriched definitions must mark aiguard as Verified
+    let imported =
+        import_model_package_with_catalog(&models_dir, "aiguard", &aiguard_src, &defs).unwrap();
+    assert_eq!(
+        imported.metadata.verification_status,
+        VerificationStatus::Verified
+    );
+
+    // Also verify catalog_definitions_with_manifest applies custom_source_url cleanly
+    let enriched = catalog_definitions_with_manifest(Some("https://intranet.corp/models"));
+    let uie_def = enriched.iter().find(|m| m.id == "uie").unwrap();
+    assert!(uie_def.download_available);
 }

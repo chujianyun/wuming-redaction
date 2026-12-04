@@ -204,6 +204,27 @@ fn resolve_manifest_entry_url(normalized_base: &str, raw_url: &str) -> Result<St
     Ok(format!("{normalized_base}/{rel}"))
 }
 
+fn infer_filename_from_url(url: &str) -> Option<String> {
+    let without_query_or_frag = url.split(['?', '#']).next().unwrap_or(url);
+    let after_scheme = without_query_or_frag
+        .find("://")
+        .map(|idx| &without_query_or_frag[idx + 3..])
+        .unwrap_or(without_query_or_frag);
+    let slash_idx = after_scheme.find('/')?;
+    let path_part = &after_scheme[slash_idx + 1..];
+    let segment = path_part.rsplit('/').next()?;
+    let valid = validate_artifact_filename(segment).ok()?;
+    let ext = std::path::Path::new(valid)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())?;
+    if matches!(ext.as_str(), "zip" | "onnx" | "gguf" | "bin") {
+        Some(valid.to_string())
+    } else {
+        None
+    }
+}
+
 fn sorted_builtin_sources(spec: &ModelDownloadSpec) -> Vec<ModelDownloadSource> {
     if !spec.download_available {
         return Vec::new();
@@ -245,7 +266,15 @@ pub fn resolve_download_plan(
                 }
 
                 let url = match entry.url.as_deref() {
-                    Some(u) => resolve_manifest_entry_url(&normalized_base, u)?,
+                    Some(u) => {
+                        let resolved = resolve_manifest_entry_url(&normalized_base, u)?;
+                        if entry.filename.is_none() {
+                            if let Some(inferred) = infer_filename_from_url(&resolved) {
+                                artifact_filename = inferred;
+                            }
+                        }
+                        resolved
+                    }
                     None => custom_convention_artifact_url(
                         &normalized_base,
                         &spec.model_id,
@@ -309,17 +338,18 @@ pub fn effective_download_available(
         .unwrap_or(false)
 }
 
-pub fn apply_download_manifest_to_catalog(
+pub fn apply_manifest_specs_to_catalog(
     catalog: &mut [OfflineModelInfo],
+    specs: &[ModelDownloadSpec],
     custom_source_base_url: Option<&str>,
 ) {
-    let manifest: HashMap<String, ModelDownloadSpec> = builtin_model_download_manifest()
-        .into_iter()
-        .map(|spec| (spec.model_id.clone(), spec))
+    let manifest: HashMap<&str, &ModelDownloadSpec> = specs
+        .iter()
+        .map(|spec| (spec.model_id.as_str(), spec))
         .collect();
 
     for model in catalog.iter_mut() {
-        if let Some(spec) = manifest.get(&model.id) {
+        if let Some(spec) = manifest.get(model.id.as_str()) {
             model.artifact_filename = Some(spec.artifact_filename.clone());
             model.expected_bytes = spec.expected_bytes;
             model.expected_sha256 = spec.expected_sha256.clone();
@@ -327,4 +357,12 @@ pub fn apply_download_manifest_to_catalog(
                 effective_download_available(spec, custom_source_base_url);
         }
     }
+}
+
+pub fn apply_download_manifest_to_catalog(
+    catalog: &mut [OfflineModelInfo],
+    custom_source_base_url: Option<&str>,
+) {
+    let specs = builtin_model_download_manifest();
+    apply_manifest_specs_to_catalog(catalog, &specs, custom_source_base_url);
 }

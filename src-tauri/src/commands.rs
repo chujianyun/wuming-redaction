@@ -7,8 +7,8 @@ use crate::formats::{export_document, load_document, reveal_in_file_manager, Loa
 use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
 use crate::redactor::engine::redact_batch;
 use crate::redactor::model_adapter::{
-    builtin_model_catalog, default_model_definitions, default_models_dir, uninstall_model_in_dir,
-    validate_model_id,
+    builtin_model_catalog, catalog_definitions_with_manifest, default_models_dir,
+    uninstall_model_in_dir, validate_model_id,
 };
 use crate::redactor::model_downloader::{
     global_download_manager, MODEL_DOWNLOAD_PROGRESS_EVENT,
@@ -316,6 +316,9 @@ pub fn cmd_get_settings() -> Result<AppSettings, String> {
 
 #[tauri::command]
 pub fn cmd_save_settings(settings: AppSettings) -> Result<(), String> {
+    if settings.strict_offline_mode {
+        global_download_manager().cancel_all();
+    }
     save_settings(&settings)
 }
 
@@ -329,11 +332,12 @@ pub fn cmd_open_models_dir() -> Result<String, String> {
 
 #[tauri::command]
 pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
+    let definitions = catalog_definitions_with_manifest(None);
     let outcome = import_model_package_with_catalog(
         &default_models_dir(),
         &model_id,
         Path::new(&source_path),
-        &default_model_definitions(),
+        &definitions,
     )?;
     Ok(outcome.model_dir.to_string_lossy().to_string())
 }

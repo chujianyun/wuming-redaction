@@ -1,14 +1,8 @@
-use crate::domain::{
-    AppSettings, InstallOrigin, InstalledModelMetadata, VerificationStatus,
-};
+use crate::domain::{AppSettings, InstallOrigin, InstalledModelMetadata};
 use crate::redactor::model_adapter::{
-    compute_file_sha256, find_valid_weight_files, validate_model_id, write_installed_metadata,
-    BUILTIN_MODEL_ID, DOWNLOADS_SUBDIR,
+    compute_file_sha256, validate_model_id, BUILTIN_MODEL_ID, DOWNLOADS_SUBDIR,
 };
-use crate::redactor::model_import::{
-    atomic_replace_dir, current_utc_iso8601, extract_zip_safely, read_magic_bytes,
-    relative_unix_path, DirCleanupGuard, STAGING_SUBDIR,
-};
+use crate::redactor::model_import::stage_and_install_artifact;
 use crate::redactor::model_sources::{
     builtin_model_download_spec, custom_manifest_url, parse_remote_manifest, resolve_download_plan,
     ModelDownloadSpec, RemoteModelManifest, ResolvedDownloadPlan,
@@ -25,7 +19,6 @@ use std::time::{Duration, Instant};
 use tokio::fs::OpenOptions;
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
-use uuid::Uuid;
 
 pub const MODEL_DOWNLOAD_PROGRESS_EVENT: &str = "model-download-progress";
 pub const MAX_CONCURRENT_DOWNLOADS: usize = 2;
@@ -119,6 +112,18 @@ impl ModelDownloadManager {
             }
         }
         false
+    }
+
+    pub fn cancel_all(&self) -> usize {
+        if let Ok(guard) = self.active.lock() {
+            let mut cancelled = 0;
+            for token in guard.values() {
+                token.cancel();
+                cancelled += 1;
+            }
+            return cancelled;
+        }
+        0
     }
 
     fn acquire_slot(
@@ -408,7 +413,6 @@ where
         match download_from_source(
             client,
             &source.url,
-            &source.name,
             &part_path,
             plan,
             cancel_token,
@@ -569,7 +573,6 @@ where
 async fn download_from_source<F>(
     client: &Client,
     url: &str,
-    _source_name: &str,
     part_path: &Path,
     plan: &ResolvedDownloadPlan,
     cancel_token: &CancellationToken,
@@ -803,72 +806,19 @@ fn stage_and_install_downloaded_part(
     verified_sha: String,
     source_url: String,
 ) -> Result<DownloadModelOutcome, String> {
-    let ext = Path::new(&plan.artifact_filename)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
-
-    let staging_root = models_dir.join(STAGING_SUBDIR);
-    let staging_dir = staging_root.join(format!("{}-{}", plan.model_id, Uuid::new_v4()));
-    fs::create_dir_all(&staging_dir).map_err(|e| format!("创建临时暂存目录失败: {e}"))?;
-    let mut staging_guard = DirCleanupGuard::new(staging_dir.clone());
-
-    let primary_file = match ext.as_str() {
-        "zip" => {
-            let magic = read_magic_bytes(part_path, 2)?;
-            if magic.as_slice() != b"PK" {
-                return Err("下载的 ZIP 模型包无效：缺少 PK 文件头魔数".into());
-            }
-            extract_zip_safely(part_path, &staging_dir)?;
-            let weight_files = find_valid_weight_files(&staging_dir);
-            let Some(first_weight) = weight_files.first() else {
-                return Err(
-                    "下载的 ZIP 压缩包中未包含有效的非空模型权重文件（.onnx / .gguf / .bin）"
-                        .into(),
-                );
-            };
-            relative_unix_path(&staging_dir, first_weight)
-        }
-        "onnx" | "gguf" | "bin" => {
-            if ext == "gguf" {
-                let magic = read_magic_bytes(part_path, 4)?;
-                if magic.as_slice() != b"GGUF" {
-                    return Err("下载的 GGUF 模型文件无效：缺少 GGUF 文件头魔数".into());
-                }
-            }
-            let staged_file = staging_dir.join(&plan.artifact_filename);
-            fs::copy(part_path, &staged_file)
-                .map_err(|e| format!("写入暂存模型文件失败: {e}"))?;
-            plan.artifact_filename.clone()
-        }
-        _ => {
-            return Err(format!(
-                "不支持的模型文件格式：{}（仅支持 .zip / .onnx / .gguf / .bin）",
-                plan.artifact_filename
-            ));
-        }
-    };
-
-    let metadata = InstalledModelMetadata {
-        model_id: plan.model_id.clone(),
-        install_origin: InstallOrigin::Downloaded,
-        verification_status: VerificationStatus::Verified,
-        sha256: Some(verified_sha),
-        primary_file: primary_file.clone(),
-        installed_at: current_utc_iso8601(),
-        source_url: Some(source_url),
-    };
-    write_installed_metadata(&staging_dir, &metadata)?;
-
-    let target_dir = models_dir.join(&plan.model_id);
-    atomic_replace_dir(&staging_dir, &target_dir, &staging_root, &plan.model_id)?;
-    staging_guard.disarm();
-
-    let primary_file_path = target_dir.join(&primary_file);
+    let outcome = stage_and_install_artifact(
+        models_dir,
+        &plan.model_id,
+        part_path,
+        &plan.artifact_filename,
+        InstallOrigin::Downloaded,
+        plan.expected_sha256.as_deref(),
+        Some(verified_sha),
+        Some(source_url),
+    )?;
     Ok(DownloadModelOutcome {
-        model_dir: target_dir,
-        primary_file_path,
-        metadata,
+        model_dir: outcome.model_dir,
+        primary_file_path: outcome.primary_file_path,
+        metadata: outcome.metadata,
     })
 }

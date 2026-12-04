@@ -552,6 +552,11 @@ export async function saveSettingsApi(settings: AppSettings): Promise<void> {
   if (isTauriRuntime()) {
     return invoke<void>("cmd_save_settings", { settings });
   }
+  if (settings.strictOfflineMode) {
+    for (const modelId of Array.from(browserActiveDownloads.keys())) {
+      await cancelModelDownloadApi(modelId);
+    }
+  }
   saveBrowserSettings(settings);
 }
 
