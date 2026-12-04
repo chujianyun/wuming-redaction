@@ -21,17 +21,17 @@ pub struct ImportModelOutcome {
     pub metadata: InstalledModelMetadata,
 }
 
-struct DirCleanupGuard {
+pub(crate) struct DirCleanupGuard {
     path: PathBuf,
     armed: bool,
 }
 
 impl DirCleanupGuard {
-    fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
         Self { path, armed: true }
     }
 
-    fn disarm(&mut self) {
+    pub(crate) fn disarm(&mut self) {
         self.armed = false;
     }
 }
@@ -44,7 +44,7 @@ impl Drop for DirCleanupGuard {
     }
 }
 
-fn current_utc_iso8601() -> String {
+pub(crate) fn current_utc_iso8601() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -70,7 +70,7 @@ fn current_utc_iso8601() -> String {
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-fn read_magic_bytes(path: &Path, count: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn read_magic_bytes(path: &Path, count: usize) -> Result<Vec<u8>, String> {
     let mut file = File::open(path).map_err(|e| format!("打开离线模型文件失败: {e}"))?;
     let mut buf = vec![0u8; count];
     let n = file
@@ -110,7 +110,7 @@ fn validate_zip_entry_rel_path(raw_name: &str) -> Result<PathBuf, String> {
     Ok(rel)
 }
 
-fn extract_zip_safely(zip_path: &Path, staging_dir: &Path) -> Result<(), String> {
+pub(crate) fn extract_zip_safely(zip_path: &Path, staging_dir: &Path) -> Result<(), String> {
     let file = File::open(zip_path).map_err(|e| format!("打开 ZIP 离线包失败: {e}"))?;
     let mut archive =
         ZipArchive::new(file).map_err(|e| format!("解析 ZIP 离线包失败，文件可能已损坏: {e}"))?;
@@ -160,7 +160,7 @@ fn extract_zip_safely(zip_path: &Path, staging_dir: &Path) -> Result<(), String>
     Ok(())
 }
 
-fn relative_unix_path(base: &Path, child: &Path) -> String {
+pub(crate) fn relative_unix_path(base: &Path, child: &Path) -> String {
     let rel = child.strip_prefix(base).unwrap_or(child);
     rel.components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -293,7 +293,7 @@ pub fn import_model_package_in_dir(
     })
 }
 
-fn atomic_replace_dir(
+pub(crate) fn atomic_replace_dir(
     staging_dir: &Path,
     target_dir: &Path,
     staging_root: &Path,

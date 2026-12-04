@@ -22,6 +22,8 @@ pub fn run() {
             commands::cmd_list_models,
             commands::cmd_rescan_models,
             commands::cmd_uninstall_model,
+            commands::cmd_download_model,
+            commands::cmd_cancel_model_download,
             commands::cmd_get_settings,
             commands::cmd_save_settings,
             commands::cmd_open_models_dir,

@@ -8,6 +8,10 @@ use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
 use crate::redactor::engine::redact_batch;
 use crate::redactor::model_adapter::{
     builtin_model_catalog, default_model_definitions, default_models_dir, uninstall_model_in_dir,
+    validate_model_id,
+};
+use crate::redactor::model_downloader::{
+    global_download_manager, MODEL_DOWNLOAD_PROGRESS_EVENT,
 };
 use crate::redactor::model_import::import_model_package_with_catalog;
 use crate::restore::{restore_document, zero_residual_gate_passes};
@@ -16,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use tauri::Emitter;
 
 fn default_export_dir() -> PathBuf {
     dirs::document_dir()
@@ -280,7 +285,28 @@ pub fn cmd_rescan_models() -> Vec<OfflineModelInfo> {
 
 #[tauri::command]
 pub fn cmd_uninstall_model(model_id: String) -> Result<(), String> {
+    global_download_manager().cancel(&model_id);
     uninstall_model_in_dir(&default_models_dir(), &model_id)
+}
+
+#[tauri::command]
+pub async fn cmd_download_model(
+    app: tauri::AppHandle,
+    model_id: String,
+) -> Result<String, String> {
+    let settings = load_settings()?;
+    let outcome = global_download_manager()
+        .download_model(&default_models_dir(), &model_id, &settings, move |progress| {
+            let _ = app.emit(MODEL_DOWNLOAD_PROGRESS_EVENT, &progress);
+        })
+        .await?;
+    Ok(outcome.model_dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_cancel_model_download(model_id: String) -> Result<bool, String> {
+    validate_model_id(&model_id)?;
+    Ok(global_download_manager().cancel(&model_id))
 }
 
 #[tauri::command]
