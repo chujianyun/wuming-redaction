@@ -104,43 +104,51 @@ pub fn default_model_definitions() -> Vec<OfflineModelInfo> {
     vec![
         OfflineModelInfo {
             id: BUILTIN_MODEL_ID.into(),
-            name: "AstrLink Guard".into(),
-            size: "39 MB".into(),
-            ram_mb: 160,
-            runtime: "INT8 ONNX · GPU/CPU".into(),
+            name: "内置启发式基线".into(),
+            size: "0 MB".into(),
+            ram_mb: 0,
+            runtime: "本地启发式规则 · 即开即用".into(),
             badge: "默认内置".into(),
             badge_rec: false,
-            desc: "轻量级隐私 NER 基线，冷启动快，适合 8G 内存普通办公本。".into(),
+            desc: "随软件内置的零体积上下文规则补漏器，无需下载即可提供基础中文人名与称谓识别。"
+                .into(),
             installed: true,
             enabled: true,
             local_path: None,
             install_origin: Some(InstallOrigin::Builtin),
             verification_status: Some(VerificationStatus::Builtin),
             download_available: false,
-            artifact_filename: Some("astrlink-guard-int8.onnx".into()),
+            artifact_filename: Some("builtin-heuristic-baseline".into()),
             expected_bytes: None,
             expected_sha256: None,
             installed_at: None,
+            engine_ready: true,
+            engine_note: None,
         },
         OfflineModelInfo {
             id: "uie".into(),
-            name: "百度 PaddleNLP UIE-nano".into(),
-            size: "75 MB".into(),
-            ram_mb: 240,
+            name: "中文 RoBERTa-CLUENER NER (INT8)".into(),
+            size: "98 MB".into(),
+            ram_mb: 260,
             runtime: "ONNX INT8 · GPU/CPU".into(),
             badge: "中文机构推荐".into(),
             badge_rec: true,
-            desc: "中文命名实体抽取表现突出，擅长识别合作单位、下属子公司与项目名称。".into(),
+            desc: "标准中文命名实体识别模型包（CLUENER2020 INT8），擅长识别人名、公司、组织机构、政府部门与地址。"
+                .into(),
             installed: false,
             enabled: false,
             local_path: None,
             install_origin: None,
             verification_status: None,
-            download_available: false,
-            artifact_filename: Some("uie-nano-int8.onnx".into()),
-            expected_bytes: None,
-            expected_sha256: None,
+            download_available: true,
+            artifact_filename: Some("model.int8.onnx".into()),
+            expected_bytes: Some(102_899_812),
+            expected_sha256: Some(
+                "a6606dcc53bbec754287c4d3588e69f8b8644928a1dbb852a0dea04014154ff1".into(),
+            ),
             installed_at: None,
+            engine_ready: true,
+            engine_note: None,
         },
         OfflineModelInfo {
             id: "aiguard".into(),
@@ -161,26 +169,33 @@ pub fn default_model_definitions() -> Vec<OfflineModelInfo> {
             expected_bytes: None,
             expected_sha256: None,
             installed_at: None,
+            engine_ready: false,
+            engine_note: Some("GGUF 引擎即将支持，当前可预先导入管理".into()),
         },
         OfflineModelInfo {
             id: "lfm25".into(),
-            name: "Liquid AI LFM2.5-Encoder-350M".into(),
-            size: "350 MB".into(),
-            ram_mb: 520,
-            runtime: "ONNX · GPU/CPU".into(),
+            name: "多语言 BERT-NER (INT8)".into(),
+            size: "173 MB".into(),
+            ram_mb: 420,
+            runtime: "ONNX INT8 · GPU/CPU".into(),
             badge: "中英多语言".into(),
             badge_rec: false,
-            desc: "新一代轻量多语言编码器，中英混排、代码片段与 API 密钥召回均衡。".into(),
+            desc: "多语言命名实体识别模型包（mBERT-NER INT8），支持中英混排文档中的人名、机构与地点识别。"
+                .into(),
             installed: false,
             enabled: false,
             local_path: None,
             install_origin: None,
             verification_status: None,
-            download_available: false,
-            artifact_filename: Some("lfm25-encoder-350m.onnx".into()),
-            expected_bytes: None,
-            expected_sha256: None,
+            download_available: true,
+            artifact_filename: Some("model_quantized.onnx".into()),
+            expected_bytes: Some(181_371_912),
+            expected_sha256: Some(
+                "1213fdd405d295768b0d41d8214062f2f278f0e3acff6af67d8fd47360d2be0f".into(),
+            ),
             installed_at: None,
+            engine_ready: true,
+            engine_note: None,
         },
     ]
 }
@@ -286,6 +301,12 @@ pub fn uninstall_model_in_dir(models_dir: &Path, model_id: &str) -> Result<(), S
         .join(format!("{model_id}.part"));
     if part_file.exists() {
         fs::remove_file(&part_file).map_err(|e| format!("删除模型下载残留文件失败: {e}"))?;
+    }
+
+    let multi_dl_dir = models_dir.join(DOWNLOADS_SUBDIR).join(model_id);
+    if multi_dl_dir.exists() {
+        fs::remove_dir_all(&multi_dl_dir)
+            .map_err(|e| format!("删除模型包下载缓存目录失败: {e}"))?;
     }
 
     Ok(())
