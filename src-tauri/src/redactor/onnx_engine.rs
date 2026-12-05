@@ -502,7 +502,25 @@ fn split_overlapping_chunks(text: &str, chunk_chars: usize, overlap_chars: usize
     let mut start_char = 0usize;
 
     while start_char < total_chars {
-        let end_char = (start_char + effective_chunk).min(total_chars);
+        let max_end = (start_char + effective_chunk).min(total_chars);
+        let mut end_char = max_end;
+        // Prefer snapping to a paragraph/newline boundary in the trailing quarter of the window
+        // so entities are less likely to be split mid-sentence.
+        if max_end < total_chars && effective_chunk >= 16 {
+            let min_snap = start_char + (effective_chunk * 3 / 4).max(effective_overlap + 1);
+            if min_snap < max_end {
+                let slice_start = char_offsets[min_snap];
+                let slice_end = char_offsets[max_end];
+                if let Some(rel_nl) = text[slice_start..slice_end].rfind('\n') {
+                    let target_byte = slice_start + rel_nl + 1;
+                    if let Ok(snapped_idx) = char_offsets.binary_search(&target_byte) {
+                        if snapped_idx > start_char + effective_overlap {
+                            end_char = snapped_idx;
+                        }
+                    }
+                }
+            }
+        }
         let byte_start = char_offsets[start_char];
         let byte_end = if end_char < total_chars {
             char_offsets[end_char]
@@ -516,7 +534,12 @@ fn split_overlapping_chunks(text: &str, chunk_chars: usize, overlap_chars: usize
         if end_char == total_chars {
             break;
         }
-        start_char += step;
+        let next_start = end_char.saturating_sub(effective_overlap);
+        start_char = if next_start > start_char {
+            next_start
+        } else {
+            start_char + step
+        };
     }
 
     chunks
@@ -913,6 +936,10 @@ fn build_candidate_span(
     end = start + trimmed.len();
 
     if trimmed.is_empty() || whitelist.contains(trimmed) {
+        return None;
+    }
+    // Filter single-character noise person names (Spec §4.3).
+    if category == EntityCategory::Person && trimmed.chars().count() < 2 {
         return None;
     }
 

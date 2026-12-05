@@ -609,12 +609,11 @@ fn supports_bioes_tags_confidence_threshold_label_aliases_and_whitelist() {
     assert_eq!(
         summary,
         vec![
-            ("李", EntityCategory::Person),
             ("西湖", EntityCategory::Address),
             ("海关", EntityCategory::Org),
             ("盾", EntityCategory::Project),
         ],
-        "expected whitelisted 星辰厂, ignored 影, and low-confidence 弱 to be excluded"
+        "expected single-char noise person 李, whitelisted 星辰厂, ignored 影, and low-confidence 弱 to be excluded"
     );
 }
 

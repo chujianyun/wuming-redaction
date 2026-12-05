@@ -121,7 +121,15 @@ pub fn redact_batch_with_models(
                 continue;
             };
             if !model_info.engine_ready {
-                // E.g. GGUF slot marked engine_ready=false; skip without blocking.
+                degraded_to_baseline = true;
+                let note = model_info
+                    .engine_note
+                    .as_deref()
+                    .unwrap_or("当前版本暂未接入该模型推理引擎");
+                model_warnings.push(format!(
+                    "离线模型「{}」暂不可运行（{}），已自动降级为词库 + 正则 + 内置启发式基线，请人工复核。",
+                    model_info.name, note
+                ));
                 continue;
             }
 

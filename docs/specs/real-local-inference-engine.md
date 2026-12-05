@@ -33,7 +33,7 @@
 
 ### 3.1 标准 TokenClassification ONNX 模型包结构
 落盘于 `~/.wredaction/models/<model_id>/`，必须包含以下 3 个文件（支持单层子目录兼容）：
-- `model.onnx`（或任意单个 `*.onnx` 权重文件，如 `model_quantized.onnx`）；
+- `model.onnx`（或任意单个 `*.onnx` 模型包文件，如 `model_quantized.onnx`）；
 - `tokenizer.json`（HuggingFace Fast Tokenizer 格式，支持偏移映射 `offsets`）；
 - `config.json`（至少包含 `id2label: { "0": "O", "1": "B-PER", ... }`）。
 
