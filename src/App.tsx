@@ -38,6 +38,7 @@ import {
   INITIAL_DOCS,
 } from "./seedData";
 import {
+  ActiveModelBackendInfo,
   AppSettings,
   AppTab,
   CATEGORY_CODE,
@@ -65,7 +66,7 @@ function mergeModelsWithEnabled(
   const enabledSet = new Set(enabledModelIds);
   let keptSingle = false;
   return catalog.map((m) => {
-    const wantsEnabled = m.installed && enabledSet.has(m.id);
+    const wantsEnabled = m.installed && m.engineReady && enabledSet.has(m.id);
     if (selectMode === "single") {
       if (wantsEnabled && !keptSingle) {
         keptSingle = true;
@@ -151,6 +152,10 @@ export const App: React.FC = () => {
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
   const [discoveredTerms, setDiscoveredTerms] = useState<DiscoveredTerm[]>([]);
+  const [activeInferenceBackends, setActiveInferenceBackends] = useState<
+    ActiveModelBackendInfo[]
+  >([]);
+  const [modelWarnings, setModelWarnings] = useState<string[]>([]);
   const [selectedMapping, setSelectedMapping] = useState<MappingEntry | null>(null);
   const [dismissedSecrets, setDismissedSecrets] = useState<Record<string, boolean>>({});
 
@@ -288,9 +293,22 @@ export const App: React.FC = () => {
     };
   }, [showToast]);
 
+  const enabledModelIds = useMemo(
+    () => models.filter((m) => m.installed && m.enabled && m.engineReady).map((m) => m.id),
+    [models]
+  );
+  const enabledModelsSignature = useMemo(
+    () =>
+      models
+        .filter((m) => m.installed && m.enabled && m.engineReady)
+        .map((m) => `${m.id}:${m.localPath ?? ""}:${m.installedAt ?? ""}`)
+        .join("|"),
+    [models]
+  );
+
   const hasEnabledModel = useMemo(
-    () => offlineModelEnabled && models.some((m) => m.installed && m.enabled),
-    [offlineModelEnabled, models]
+    () => offlineModelEnabled && enabledModelIds.length > 0,
+    [offlineModelEnabled, enabledModelIds]
   );
 
   // Re-run redaction whenever inputs, dictionary, whitelist, rules, or model state change.
@@ -303,6 +321,8 @@ export const App: React.FC = () => {
       autoDictTerms: Array.from(autoDictTerms),
       rules,
       offlineModelEnabled: hasEnabledModel,
+      enabledModelIds,
+      computePreference,
     }).then((out) => {
       if (cancelled) return;
       const map: Record<string, DocRedactionResult> = {};
@@ -312,6 +332,8 @@ export const App: React.FC = () => {
       setResultsMap(map);
       setGlobalMappings(out.globalMappings);
       setDiscoveredTerms(out.discoveredTerms);
+      setActiveInferenceBackends(out.activeInferenceBackends ?? []);
+      setModelWarnings(out.modelWarnings ?? []);
 
       if (autoAddModelTerms && out.discoveredTerms.length > 0) {
         const linesToAdd = out.discoveredTerms.map(
@@ -328,7 +350,17 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [docs, whitelist, dictRaw, autoDictTerms, rules, hasEnabledModel, autoAddModelTerms]);
+  }, [
+    docs,
+    whitelist,
+    dictRaw,
+    autoDictTerms,
+    rules,
+    hasEnabledModel,
+    enabledModelsSignature,
+    computePreference,
+    autoAddModelTerms,
+  ]);
 
   // Re-run restore whenever restoreDocs or globalMappings change.
   useEffect(() => {
@@ -616,6 +648,8 @@ export const App: React.FC = () => {
           rules={rules}
           offlineModelEnabled={offlineModelEnabled}
           models={models}
+          activeInferenceBackends={activeInferenceBackends}
+          modelWarnings={modelWarnings}
           dismissedSecrets={dismissedSecrets}
           selectedMapping={selectedMapping}
           discoveredTerms={discoveredTerms}
@@ -842,6 +876,7 @@ export const App: React.FC = () => {
         computePreference={computePreference}
         hardwareInfo={hardwareInfo}
         models={models}
+        activeInferenceBackends={activeInferenceBackends}
         downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
         autoAddModelTerms={autoAddModelTerms}
@@ -920,15 +955,19 @@ export const App: React.FC = () => {
           );
         }}
         onToggleModelEnabled={(id) => {
+          const target = models.find((m) => m.id === id);
+          if (!target || !target.installed || !target.engineReady) return;
           const nextModels = models.map((m) => {
-            if (!m.installed) return m;
+            if (!m.installed || !m.engineReady) return m;
             if (modelSelectMode === "single") {
               return { ...m, enabled: m.id === id };
             }
             return m.id === id ? { ...m, enabled: !m.enabled } : m;
           });
           setModels(nextModels);
-          const nextEnabledIds = nextModels.filter((m) => m.installed && m.enabled).map((m) => m.id);
+          const nextEnabledIds = nextModels
+            .filter((m) => m.installed && m.enabled && m.engineReady)
+            .map((m) => m.id);
           void persistSettings({ enabledModelIds: nextEnabledIds });
         }}
         onDownloadModel={async (id) => {
