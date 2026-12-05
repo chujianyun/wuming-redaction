@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { DEFAULT_MODELS } from "./seedData";
 import {
+  ActiveModelBackendInfo,
   AppSettings,
   BatchRedactionOutput,
   CATEGORY_CODE,
@@ -13,6 +14,7 @@ import {
   DocRedactionResult,
   DocRestoreResult,
   EntityCategory,
+  ExecutionProviderKind,
   HardwareAccelerationInfo,
   LoadedFile,
   MappingEntry,
@@ -70,7 +72,9 @@ function browserFallbackRedactBatch(
   dictRaw: string,
   autoDictTerms: string[],
   rules: RuleConfig,
-  offlineModelEnabled: boolean
+  offlineModelEnabled: boolean,
+  enabledModelIds?: string[],
+  computePreference?: ComputePreference
 ): BatchRedactionOutput {
   const wl = new Set(whitelist.map((s) => s.trim()).filter(Boolean));
   const groups = parseDictDsl(dictRaw, new Set(autoDictTerms));
@@ -247,12 +251,79 @@ function browserFallbackRedactBatch(
     };
   });
 
+  const activeInferenceBackends: ActiveModelBackendInfo[] = [];
+  const modelWarnings: string[] = [];
+
+  if (offlineModelEnabled && rules.orgPerson) {
+    const settings = loadBrowserSettings();
+    const models = loadBrowserModels();
+    const effectiveIds = enabledModelIds ?? settings.enabledModelIds;
+    const effectivePref: ComputePreference = computePreference ?? settings.computePreference;
+
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+    const isWin = ua.includes("windows");
+    const isMac = !isWin && ua.includes("mac");
+    const defaultProvider: ExecutionProviderKind =
+      effectivePref === "cpu_only"
+        ? "cpu"
+        : isMac
+        ? "coreml"
+        : isWin
+        ? "directml"
+        : "cpu";
+
+    const seen = new Set<string>();
+    for (const rawId of effectiveIds) {
+      const modelId = rawId.trim();
+      if (!modelId || seen.has(modelId)) continue;
+      seen.add(modelId);
+      if (modelId === "astrlink") continue;
+
+      const model = models.find((m) => m.id === modelId);
+      if (!model) continue;
+
+      if (!model.engineReady) {
+        modelWarnings.push(
+          `离线模型「${model.name}」当前引擎尚未就绪，已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。`
+        );
+        continue;
+      }
+      if (!model.installed) continue;
+
+      if (model.localPath && /broken|corrupt|degraded|missing/i.test(model.localPath)) {
+        modelWarnings.push(
+          `离线模型「${model.name}」加载失败（模型包文件不完整，缺少 tokenizer.json 或 config.json），已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。`
+        );
+        continue;
+      }
+
+      if (effectivePref === "auto" && model.localPath && /fallback-cpu/i.test(model.localPath)) {
+        activeInferenceBackends.push({
+          modelId: model.id,
+          activeProvider: "cpu",
+          fellBackToCpu: true,
+          fallbackReason: "GPU 加速提供程序初始化失败，已自动回退 CPU",
+        });
+        continue;
+      }
+
+      activeInferenceBackends.push({
+        modelId: model.id,
+        activeProvider: defaultProvider,
+        fellBackToCpu: false,
+        fallbackReason: null,
+      });
+    }
+  }
+
   return {
     results,
     globalMappings: rules.sharedMapping
       ? sharedOrdered
       : results.flatMap((r) => r.mappings),
     discoveredTerms: globalDiscovered,
+    activeInferenceBackends,
+    modelWarnings,
   };
 }
 
@@ -321,6 +392,8 @@ export async function redactBatchApi(params: {
   autoDictTerms: string[];
   rules: RuleConfig;
   offlineModelEnabled: boolean;
+  enabledModelIds?: string[];
+  computePreference?: ComputePreference;
 }): Promise<BatchRedactionOutput> {
   if (isTauriRuntime()) {
     return invoke<BatchRedactionOutput>("cmd_redact_batch", { req: params });
@@ -331,7 +404,9 @@ export async function redactBatchApi(params: {
     params.dictRaw,
     params.autoDictTerms,
     params.rules,
-    params.offlineModelEnabled
+    params.offlineModelEnabled,
+    params.enabledModelIds,
+    params.computePreference
   );
 }
 

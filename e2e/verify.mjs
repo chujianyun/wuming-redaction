@@ -149,18 +149,20 @@ async function run() {
       assert.ok((await page.locator(".dict-list").innerText()).includes("华南新能"));
     });
 
-    await check("E2E-07", "偏好设置与 4 款纯 CPU 中文离线模型管理", "07-settings-models.png", async () => {
+    await check("E2E-07", "偏好设置与离线模型目录诚实展示", "07-settings-models.png", async () => {
       await page.locator(".titlebar-right button", { hasText: "设置" }).click();
       await page.waitForSelector(".settings-sheet");
       const sheetText = await page.locator(".settings-sheet").innerText();
       for (const modelName of [
-        "AstrLink Guard",
-        "百度 PaddleNLP UIE-nano",
+        "内置启发式基线",
+        "中文 RoBERTa-CLUENER NER (INT8)",
         "浙大 AIguard-0.6B-PII-Chinese",
-        "Liquid AI LFM2.5-Encoder-350M",
+        "多语言 BERT-NER (INT8)",
       ]) {
         assert.ok(sheetText.includes(modelName), `settings should list ${modelName}`);
       }
+      assert.ok(!sheetText.includes("39 MB"), "settings must not contain misleading 39 MB ONNX text");
+      assert.ok(!sheetText.includes("AstrLink Guard"), "settings must use honest 内置启发式基线 name");
     });
 
     await check("E2E-08", "完整安全合规与免责声明弹窗", "08-disclaimer-modal.png", async () => {
@@ -234,16 +236,22 @@ async function run() {
 
       const uieDownloadBtn = page.locator('[data-testid="model-download-btn-uie"]');
       const uieImportBtn = page.locator('[data-testid="model-import-btn-uie"]');
-      assert.ok(await uieDownloadBtn.isVisible(), "uninstalled model must show download button");
-      assert.ok(await uieDownloadBtn.isDisabled(), "download button must be disabled when downloadAvailable=false and no custom source");
+      const aiguardDownloadBtn = page.locator('[data-testid="model-download-btn-aiguard"]');
+      const aiguardImportBtn = page.locator('[data-testid="model-import-btn-aiguard"]');
+      assert.ok(await uieDownloadBtn.isVisible(), "uninstalled ONNX model must show download button");
+      assert.equal(await uieDownloadBtn.isDisabled(), false, "ONNX model with downloadAvailable=true must allow one-click download");
       assert.ok(await uieImportBtn.isVisible(), "uninstalled model must show manual import button");
-      assert.ok(await page.locator('[data-testid="model-unavailable-hint-uie"]').isVisible(), "hint must explain why download is disabled");
+      assert.ok(await aiguardDownloadBtn.isVisible(), "uninstalled GGUF model must show download button");
+      assert.ok(await aiguardDownloadBtn.isDisabled(), "download button must be disabled when downloadAvailable=false and no custom source");
+      assert.ok(await aiguardImportBtn.isVisible(), "uninstalled GGUF model must show manual import button");
+      assert.ok(await page.locator('[data-testid="model-unavailable-hint-aiguard"]').isVisible(), "hint must explain why download is disabled");
 
       // Turn on strict offline mode and verify download + source settings are hidden
       await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
       await page.locator('[data-testid="strict-offline-toggle"]').check();
       await page.locator(".settings-nav-btn", { hasText: "离线模型" }).click();
       assert.equal(await uieDownloadBtn.count(), 0, "download button must be hidden in strict offline mode");
+      assert.equal(await aiguardDownloadBtn.count(), 0, "GGUF download button must be hidden in strict offline mode");
       assert.equal(await page.locator('[data-testid="toggle-source-panel-btn"]').count(), 0, "source settings toggle must be hidden in strict offline mode");
       assert.ok(await uieImportBtn.isVisible(), "manual import must remain available in strict offline mode");
 
@@ -256,7 +264,7 @@ async function run() {
       await page.waitForSelector('[data-testid="source-config-panel"]');
       await page.fill('[data-testid="custom-source-url-input"]', "https://models.internal.corp/wredaction");
       await page.locator('[data-testid="save-source-url-btn"]').click();
-      assert.equal(await uieDownloadBtn.isDisabled(), false, "custom source URL should enable download button");
+      assert.equal(await aiguardDownloadBtn.isDisabled(), false, "custom source URL should enable download button");
 
       await page.locator('[data-testid="rescan-models-btn"]').click();
       await page.waitForSelector(".toast");
@@ -350,6 +358,107 @@ async function run() {
         autoSummary.includes("Metal") || autoSummary.includes("CoreML") || autoSummary.includes("DirectML"),
         "should switch back to GPU-first auto mode"
       );
+    });
+
+    await check("E2E-14", "真实 ONNX 推理后端状态、GGUF 待支持徽标与降级告警横幅", "14-real-onnx-inference-ui.png", async () => {
+      // 1) Verify honest Built-in Heuristic Baseline wording on astrlink
+      const astrlinkCardText = await page.locator('[data-testid="model-card-astrlink"]').innerText();
+      assert.ok(astrlinkCardText.includes("内置启发式基线"), "astrlink card must show 内置启发式基线");
+      assert.ok(
+        astrlinkCardText.includes("0 MB · 本地启发式规则 · 即开即用"),
+        "astrlink card must show zero-size heuristic runtime"
+      );
+      assert.ok(!astrlinkCardText.includes("39 MB"), "astrlink card must not mention 39 MB");
+
+      // 2) Verify GGUF engine pending badge & disabled enable input even after manual import
+      const ggufBadge = page.locator('[data-testid="model-engine-pending-aiguard"]');
+      await ggufBadge.waitFor({ state: "visible" });
+      assert.ok((await ggufBadge.innerText()).includes("GGUF 引擎即将支持"), "aiguard must show GGUF engine pending badge");
+      await page.locator('[data-testid="model-import-btn-aiguard"]').click();
+      await page.locator('[data-testid="model-verify-badge-aiguard"]').waitFor({ state: "visible" });
+      assert.equal(
+        await page.locator('[data-testid="model-enable-aiguard"]').isDisabled(),
+        true,
+        "GGUF model enable control must remain disabled while engineReady=false"
+      );
+
+      // 3) Reset custom source URL, one-click download lfm25, enable it, verify active backend badge
+      await page.locator('[data-testid="toggle-source-panel-btn"]').click();
+      await page.locator('[data-testid="reset-source-url-btn"]').click();
+      await page.locator('[data-testid="model-download-btn-lfm25"]').click();
+      await page.locator('[data-testid="model-verify-badge-lfm25"]').waitFor({ state: "visible", timeout: 5000 });
+      await page.locator('[data-testid="model-enable-lfm25"]').check();
+
+      const backendBadge = page.locator('[data-testid="model-backend-badge-lfm25"]');
+      await backendBadge.waitFor({ state: "visible" });
+      const autoBackendText = await backendBadge.innerText();
+      assert.ok(
+        autoBackendText.includes("CoreML") || autoBackendText.includes("DirectML") || autoBackendText.includes("CPU"),
+        `expected active backend badge to show CoreML/DirectML/CPU, got: ${autoBackendText}`
+      );
+
+      // Switch to CPU-only and confirm active backend badge updates to CPU
+      await page.locator('[data-testid="compute-cpu-radio"]').check();
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-testid="model-backend-badge-lfm25"]');
+        return el && el.textContent && el.textContent.includes("CPU");
+      });
+      await page.locator('[data-testid="compute-auto-radio"]').check();
+
+      // Close settings, go to redact tab, verify preview header neural backend indicator
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+      await page.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+      const previewNeural = page.locator('[data-testid="preview-neural-backend"]');
+      await previewNeural.waitFor({ state: "visible" });
+      const previewNeuralText = await previewNeural.innerText();
+      assert.ok(
+        previewNeuralText.includes("ONNX") &&
+          (previewNeuralText.includes("CoreML") || previewNeuralText.includes("DirectML") || previewNeuralText.includes("CPU")),
+        `expected preview neural backend indicator, got: ${previewNeuralText}`
+      );
+
+      // 4) Trigger simulated degraded ONNX model and verify non-blocking degradation warning banner
+      await page.evaluate(() => {
+        const modelsRaw = window.localStorage.getItem("wuming_redaction_models_v1");
+        const models = modelsRaw ? JSON.parse(modelsRaw) : [];
+        const updatedModels = models.map((m) =>
+          m.id === "uie"
+            ? {
+                ...m,
+                installed: true,
+                localPath: "~/.wredaction/models/uie/corrupt-missing-tokenizer.onnx",
+                installOrigin: "manual_import",
+                verificationStatus: "unverified_custom",
+              }
+            : m
+        );
+        window.localStorage.setItem("wuming_redaction_models_v1", JSON.stringify(updatedModels));
+
+        const settingsRaw = window.localStorage.getItem("wuming_redaction_settings_v1");
+        const settings = settingsRaw ? JSON.parse(settingsRaw) : {};
+        settings.modelSelectMode = "multi";
+        settings.enabledModelIds = ["lfm25", "uie"];
+        window.localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify(settings));
+      });
+
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector(".tok");
+
+      const warnBanner = page.locator('[data-testid="model-warning-banner"]');
+      await warnBanner.waitFor({ state: "visible" });
+      const warnText = await warnBanner.innerText();
+      assert.ok(warnText.includes("中文 RoBERTa-CLUENER NER (INT8)"), "warning banner must name the degraded model");
+      assert.ok(warnText.includes("人工复核"), "warning banner must remind user to review manually");
+      assert.ok(warnText.includes("前往设置检查模型"), "warning banner must include settings shortcut");
+
+      // Verify one-click shortcut opens Settings -> 离线模型 (after screenshot? no, screenshot captures banner)
+      // We verify the shortcut works and then close settings? Wait: check() takes screenshot at the end of fn!
+      // So let's test the shortcut, verify Settings opens, then close Settings so screenshot captures the banner cleanly!
+      await page.locator('[data-testid="model-warning-open-settings"]').click();
+      await page.waitForSelector(".settings-sheet");
+      assert.ok(await page.locator('[data-testid="model-card-uie"]').isVisible(), "shortcut must open Settings on 离线模型 tab");
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+      await warnBanner.waitFor({ state: "visible" });
     });
 
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);

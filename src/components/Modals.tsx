@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  ActiveModelBackendInfo,
   ComputePreference,
   DiscoveredTerm,
   DocRedactionResult,
@@ -82,6 +83,7 @@ interface SettingsSheetProps {
   computePreference: ComputePreference;
   hardwareInfo: HardwareAccelerationInfo | null;
   models: OfflineModelInfo[];
+  activeInferenceBackends: ActiveModelBackendInfo[];
   downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
   autoAddModelTerms: boolean;
@@ -119,6 +121,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   computePreference,
   hardwareInfo,
   models,
+  activeInferenceBackends,
   downloadProgressMap,
   placeholderStyle,
   autoAddModelTerms,
@@ -385,24 +388,41 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       ? Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100))
                       : null;
                   const originText = originLabel(m.installOrigin);
+                  const backendInfo = activeInferenceBackends.find((b) => b.modelId === m.id);
 
                   return (
                     <div
                       key={m.id}
                       data-testid={`model-card-${m.id}`}
-                      className={`model-card ${m.enabled && m.installed ? "enabled" : ""}`}
+                      className={`model-card ${m.enabled && m.installed && m.engineReady ? "enabled" : ""}`}
                     >
                       <div className="model-card-head">
                         <div className="model-card-title-group">
                           <input
                             type={modelSelectMode === "single" ? "radio" : "checkbox"}
                             data-testid={`model-enable-${m.id}`}
-                            disabled={!offlineModelEnabled || !m.installed}
-                            checked={m.installed && m.enabled}
+                            disabled={!offlineModelEnabled || !m.installed || !m.engineReady}
+                            title={
+                              !m.engineReady
+                                ? m.engineNote ?? "当前推理引擎尚未就绪"
+                                : undefined
+                            }
+                            checked={m.installed && m.enabled && m.engineReady}
                             onChange={() => onToggleModelEnabled(m.id)}
                           />
                           <strong style={{ fontSize: 14.5 }}>{m.name}</strong>
                           <span className={`pill-${m.badgeRec ? "ok" : "secret"}`}>{m.badge}</span>
+                          {!m.engineReady && (
+                            <span
+                              className="pill-engine-pending"
+                              data-testid={`model-engine-pending-${m.id}`}
+                              title={m.engineNote ?? "该推理引擎将在后续版本支持"}
+                            >
+                              {m.runtime.toUpperCase().includes("GGUF")
+                                ? "GGUF 引擎即将支持"
+                                : "引擎即将支持"}
+                            </span>
+                          )}
                           {m.installed && m.verificationStatus === "verified" && (
                             <span
                               className="pill-verified"
@@ -419,6 +439,34 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                               自定义导入·未验证
                             </span>
                           )}
+                          {m.installed &&
+                            m.enabled &&
+                            m.engineReady &&
+                            m.id !== "astrlink" &&
+                            backendInfo && (
+                              <span
+                                className={
+                                  backendInfo.fellBackToCpu
+                                    ? "pill-backend-fallback"
+                                    : "pill-backend-active"
+                                }
+                                data-testid={`model-backend-badge-${m.id}`}
+                                title={
+                                  backendInfo.fellBackToCpu
+                                    ? backendInfo.fallbackReason ??
+                                      "GPU 加速不可用，已自动回退 CPU"
+                                    : `当前实际生效的计算后端：${formatProviderLabel(
+                                        backendInfo.activeProvider
+                                      )}`
+                                }
+                              >
+                                {backendInfo.fellBackToCpu
+                                  ? "已回退 CPU"
+                                  : `推理后端：${formatProviderLabel(
+                                      backendInfo.activeProvider
+                                    )}`}
+                              </span>
+                            )}
                         </div>
                         <div className="model-card-actions">
                           <span className="pane-meta">
@@ -481,6 +529,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       </div>
 
                       <div className="setting-desc">{m.desc}</div>
+
+                      {!m.engineReady && m.installed && m.engineNote && (
+                        <div className="model-hint" data-testid={`model-engine-note-${m.id}`}>
+                          {m.engineNote}
+                        </div>
+                      )}
 
                       {!m.installed && !strictOfflineMode && !canDownload && !isActiveDownload && !isDownloadError && (
                         <div className="model-hint" data-testid={`model-unavailable-hint-${m.id}`}>

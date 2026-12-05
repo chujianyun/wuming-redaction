@@ -1,12 +1,29 @@
 import React, { useRef } from "react";
 import {
+  ActiveModelBackendInfo,
   DiscoveredTerm,
   DocRedactionResult,
+  ExecutionProviderKind,
   MappingEntry,
   OfflineModelInfo,
   QueueDoc,
   RuleConfig,
 } from "../types";
+
+function formatProviderName(kind: ExecutionProviderKind): string {
+  switch (kind) {
+    case "coreml":
+      return "CoreML";
+    case "metal":
+      return "Metal";
+    case "directml":
+      return "DirectML";
+    case "cuda":
+      return "CUDA";
+    default:
+      return "CPU";
+  }
+}
 
 interface RedactViewProps {
   docs: QueueDoc[];
@@ -15,6 +32,8 @@ interface RedactViewProps {
   rules: RuleConfig;
   offlineModelEnabled: boolean;
   models: OfflineModelInfo[];
+  activeInferenceBackends: ActiveModelBackendInfo[];
+  modelWarnings: string[];
   dismissedSecrets: Record<string, boolean>;
   selectedMapping: MappingEntry | null;
   discoveredTerms: DiscoveredTerm[];
@@ -55,6 +74,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   rules,
   offlineModelEnabled,
   models,
+  activeInferenceBackends,
+  modelWarnings,
   dismissedSecrets,
   selectedMapping,
   discoveredTerms,
@@ -85,7 +106,31 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
   const selectedCount = docs.filter((d) => d.selected).length;
-  const enabledModels = models.filter((m) => m.installed && m.enabled);
+  const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
+
+  const neuralBackendSummary = (() => {
+    if (activeInferenceBackends.length === 0) return null;
+    const labels = Array.from(
+      new Set(
+        activeInferenceBackends.map((b) =>
+          b.fellBackToCpu ? "已回退 CPU" : formatProviderName(b.activeProvider)
+        )
+      )
+    );
+    const hasFallback = activeInferenceBackends.some((b) => b.fellBackToCpu);
+    const tooltipLines = activeInferenceBackends.map((b) => {
+      const name = models.find((m) => m.id === b.modelId)?.name ?? b.modelId;
+      const provider = b.fellBackToCpu
+        ? `已回退 CPU（${b.fallbackReason ?? "GPU 加速不可用"}）`
+        : formatProviderName(b.activeProvider);
+      return `${name}：${provider}`;
+    });
+    return {
+      text: `ONNX · ${labels.join(" / ")}`,
+      hasFallback,
+      tooltip: tooltipLines.join("\n"),
+    };
+  })();
 
   const modelPillText = !offlineModelEnabled
     ? "离线模型：已关闭（仅词库+正则）"
@@ -299,10 +344,49 @@ export const RedactView: React.FC<RedactViewProps> = ({
         <section className="pane">
           <div className="pane-header">
             <span className="pane-title">脱敏预览（点击标记可核对）</span>
-            <span className="pane-meta">
-              本份识别 {activeRes ? activeRes.mappings.length : 0} 处
-            </span>
+            <div className="preview-header-right">
+              {neuralBackendSummary && (
+                <span
+                  className={`preview-neural-badge ${
+                    neuralBackendSummary.hasFallback ? "fallback" : ""
+                  }`}
+                  data-testid="preview-neural-backend"
+                  title={neuralBackendSummary.tooltip}
+                >
+                  {neuralBackendSummary.text}
+                </span>
+              )}
+              <span className="pane-meta">
+                本份识别 {activeRes ? activeRes.mappings.length : 0} 处
+              </span>
+            </div>
           </div>
+
+          {modelWarnings.length > 0 && (
+            <div
+              className="model-warning-banner"
+              data-testid="model-warning-banner"
+              role="alert"
+            >
+              <div className="model-warning-content">
+                <div className="model-warning-title">
+                  离线模型推理已降级 · 请人工复核脱敏结果
+                </div>
+                {modelWarnings.map((w, idx) => (
+                  <div key={idx} className="model-warning-item">
+                    {w}
+                  </div>
+                ))}
+              </div>
+              <button
+                className="btn btn-sm model-warning-btn"
+                data-testid="model-warning-open-settings"
+                onClick={onOpenModelSettings}
+              >
+                前往设置检查模型
+              </button>
+            </div>
+          )}
 
           <div className="pane-body" onClick={() => onSelectToken(null)}>
             <div className="preview-surface">
