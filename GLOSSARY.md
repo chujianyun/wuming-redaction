@@ -30,9 +30,17 @@ _Avoid_: 断网模式、飞行模式
 托管**模型包**的远端下载地址，包含内置的国内优先主源、回退备用源以及用户可配置的自定义镜像或内网源。
 _Avoid_: 模型仓库、CDN
 
-**内置基线模型 (Built-in Baseline Model)**:
-随软件默认可用、不可卸载的基础**离线模型**（当前为 `AstrLink Guard`），保证用户在未下载或未导入任何扩展模型时仍具备 L3 补漏能力。
-_Avoid_: 默认模型、兜底正则
+**内置启发式基线 (Built-in Heuristic Baseline)**:
+随软件默认可用、零权重体积、不可卸载的本地上下文规则补漏器（原 `AstrLink Guard` 槽位），保证用户在未下载任何神经网络**模型包**时仍具备基础 L3 识别能力。
+_Avoid_: 默认内置 ONNX 模型、兜底正则
+
+**Token 分类模型包 (TokenClassification Model Package)**:
+遵循标准 HuggingFace BIO 序列标注协议的 ONNX **模型包**，包含推理权重（`.onnx`）、分词器（`tokenizer.json`）与标签映射配置（`config.json` 中的 `id2label`）。
+_Avoid_: 裸权重、Prompt 模型
+
+**推理会话缓存 (Inference Session Cache)**:
+按需懒加载并常驻内存的本地 ONNX Runtime 推理会话实例，跨文档复用以消除重复冷启动开销，并在模型卸载或**加速策略**切换时自动释放。
+_Avoid_: 全局模型单例
 
 **校验状态 (Verification Status)**:
 标识本地已安装**模型包**的完整性来源，区分通过官方校验值核验的「已验证」与用户自备且未登记官方哈希的「未验证（自定义导入）」。
