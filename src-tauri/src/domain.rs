@@ -279,6 +279,10 @@ pub struct OfflineModelInfo {
     pub expected_bytes: Option<u64>,
     pub expected_sha256: Option<String>,
     pub installed_at: Option<String>,
+    #[serde(default = "default_true")]
+    pub engine_ready: bool,
+    #[serde(default)]
+    pub engine_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

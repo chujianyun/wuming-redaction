@@ -5,7 +5,7 @@ use wuming_redaction_lib::redactor::model_sources::{
     apply_download_manifest_to_catalog, builtin_model_download_manifest,
     builtin_model_download_spec, custom_convention_artifact_url, custom_manifest_url,
     effective_download_available, normalize_custom_source_base_url, parse_remote_manifest,
-    resolve_download_plan, ModelDownloadSource, ModelDownloadSpec,
+    resolve_download_plan, ModelArtifactFile, ModelDownloadSource, ModelDownloadSpec,
 };
 
 #[test]
@@ -32,21 +32,47 @@ fn builtin_manifest_covers_all_catalog_models_and_enforces_honest_urls() {
         if model.id == BUILTIN_MODEL_ID {
             assert!(!spec.download_available, "astrlink must not be downloadable");
             assert!(spec.sources.is_empty());
+            assert!(spec.files.is_empty());
+            assert_eq!(model.name, "内置启发式基线");
+            assert_eq!(model.size, "0 MB");
+            assert_eq!(model.ram_mb, 0);
+            assert_eq!(model.runtime, "本地启发式规则 · 即开即用");
+            assert_eq!(model.badge, "默认内置");
+            assert!(model.engine_ready);
+            assert_eq!(model.engine_note, None);
         } else if spec.download_available {
-            assert!(
-                !spec.sources.is_empty(),
-                "download_available=true requires at least one verified source"
-            );
-            for src in &spec.sources {
+            if !spec.files.is_empty() {
+                for file in &spec.files {
+                    assert!(
+                        !file.sources.is_empty(),
+                        "multi-file entry {} in {} requires at least one verified source",
+                        file.relative_path,
+                        model.id
+                    );
+                    for src in &file.sources {
+                        assert!(
+                            src.url.starts_with("https://"),
+                            "built-in source URL must use https: {}",
+                            src.url
+                        );
+                    }
+                }
+            } else {
                 assert!(
-                    src.url.starts_with("https://"),
-                    "built-in source URL must use https: {}",
-                    src.url
+                    !spec.sources.is_empty(),
+                    "download_available=true requires at least one verified source"
                 );
+                for src in &spec.sources {
+                    assert!(
+                        src.url.starts_with("https://"),
+                        "built-in source URL must use https: {}",
+                        src.url
+                    );
+                }
             }
         } else {
             assert!(
-                spec.sources.is_empty(),
+                spec.sources.is_empty() && spec.files.is_empty(),
                 "download_available=false must not carry unverified URLs"
             );
         }
@@ -124,6 +150,7 @@ fn resolve_download_plan_sorts_builtin_sources_by_priority_and_rejects_unavailab
                 priority: 3,
             },
         ],
+        files: Vec::new(),
         download_available: true,
     };
 
@@ -150,10 +177,10 @@ fn resolve_download_plan_sorts_builtin_sources_by_priority_and_rejects_unavailab
     );
 
     // 3. Model with download_available=false and no custom source is rejected honestly
-    let uie_builtin = builtin_model_download_spec("uie").unwrap();
-    assert!(!uie_builtin.download_available);
-    assert!(resolve_download_plan(&uie_builtin, None, None).is_err());
-    assert!(resolve_download_plan(&uie_builtin, Some("   "), None).is_err());
+    let aiguard_builtin = builtin_model_download_spec("aiguard").unwrap();
+    assert!(!aiguard_builtin.download_available);
+    assert!(resolve_download_plan(&aiguard_builtin, None, None).is_err());
+    assert!(resolve_download_plan(&aiguard_builtin, Some("   "), None).is_err());
 }
 
 #[test]
@@ -214,8 +241,17 @@ fn resolve_download_plan_handles_custom_manifest_override_and_convention_fallbac
     );
 
     // 3. Model absent from manifest.json falls back to <base>/<model_id>/<artifactFilename>
+    let custom_single_spec = ModelDownloadSpec {
+        model_id: "lfm25".into(),
+        artifact_filename: "lfm25-encoder-350m.onnx".into(),
+        expected_bytes: None,
+        expected_sha256: None,
+        sources: Vec::new(),
+        files: Vec::new(),
+        download_available: false,
+    };
     let lfm_plan = resolve_download_plan(
-        &lfm25,
+        &custom_single_spec,
         Some("https://intranet.corp/wredaction-models///"),
         Some(&manifest),
     )
@@ -227,17 +263,18 @@ fn resolve_download_plan_handles_custom_manifest_override_and_convention_fallbac
         "https://intranet.corp/wredaction-models/lfm25/lfm25-encoder-350m.onnx"
     );
 
-    // 4. Missing manifest.json (None) also falls back to convention URL
+    // 4. Missing manifest.json (None) also falls back to convention URL for single-file spec
     let no_manifest_plan = resolve_download_plan(
-        &uie,
+        &aiguard,
         Some("https://intranet.corp/wredaction-models"),
         None,
     )
     .unwrap();
     assert_eq!(
         no_manifest_plan.candidates[0].url,
-        "https://intranet.corp/wredaction-models/uie/uie-nano-int8.onnx"
+        "https://intranet.corp/wredaction-models/aiguard/aiguard-0.6b-pii-q4.gguf"
     );
+    let _ = lfm25;
 }
 
 #[test]
@@ -259,6 +296,7 @@ fn resolve_download_plan_prefers_custom_source_before_builtin_fallbacks_and_dedu
                 priority: 1,
             },
         ],
+        files: Vec::new(),
         download_available: true,
     };
 
@@ -320,17 +358,17 @@ fn remote_manifest_rejects_malicious_urls_and_invalid_sha256_and_supports_filena
 #[test]
 fn custom_source_enables_download_available_for_non_builtin_catalog_models() {
     let astrlink_spec = builtin_model_download_spec("astrlink").unwrap();
-    let uie_spec = builtin_model_download_spec("uie").unwrap();
+    let aiguard_spec = builtin_model_download_spec("aiguard").unwrap();
 
     assert!(!effective_download_available(&astrlink_spec, None));
     assert!(!effective_download_available(
         &astrlink_spec,
         Some("https://intranet.corp/models")
     ));
-    assert!(!effective_download_available(&uie_spec, None));
-    assert!(!effective_download_available(&uie_spec, Some("not-a-url")));
+    assert!(!effective_download_available(&aiguard_spec, None));
+    assert!(!effective_download_available(&aiguard_spec, Some("not-a-url")));
     assert!(effective_download_available(
-        &uie_spec,
+        &aiguard_spec,
         Some("https://intranet.corp/models/")
     ));
 
@@ -352,7 +390,15 @@ fn custom_source_enables_download_available_for_non_builtin_catalog_models() {
     // Resetting custom source restores honest built-in availability
     apply_download_manifest_to_catalog(&mut catalog, None);
     for model in &catalog {
-        assert!(!model.download_available);
+        let expected = match model.id.as_str() {
+            "uie" | "lfm25" => true,
+            _ => false,
+        };
+        assert_eq!(
+            model.download_available, expected,
+            "unexpected built-in download_available for {}",
+            model.id
+        );
     }
 }
 
@@ -397,7 +443,7 @@ fn resolve_download_plan_infers_filename_from_url_stripping_query_and_fragment()
         Some(&manifest),
     )
     .unwrap();
-    assert_eq!(uie_plan.artifact_filename, "uie-nano-int8.onnx");
+    assert_eq!(uie_plan.artifact_filename, "model.int8.onnx");
 
     // 3. Explicit filename takes precedence over URL segment
     let lfm_plan = resolve_download_plan(
@@ -407,4 +453,124 @@ fn resolve_download_plan_infers_filename_from_url_stripping_query_and_fragment()
     )
     .unwrap();
     assert_eq!(lfm_plan.artifact_filename, "custom-name.zip");
+}
+
+#[test]
+fn catalog_marks_gguf_engine_not_ready_and_exposes_verified_multifile_onnx_ner_sources() {
+    let mut catalog = default_model_definitions();
+    apply_download_manifest_to_catalog(&mut catalog, None);
+
+    let aiguard = catalog.iter().find(|m| m.id == "aiguard").unwrap();
+    assert!(!aiguard.engine_ready);
+    assert_eq!(
+        aiguard.engine_note.as_deref(),
+        Some("GGUF 引擎即将支持，当前可预先导入管理")
+    );
+    assert!(!aiguard.download_available);
+
+    for model_id in ["uie", "lfm25"] {
+        let model = catalog.iter().find(|m| m.id == model_id).unwrap();
+        assert!(model.engine_ready, "{model_id} must be engine_ready");
+        assert_eq!(model.engine_note, None);
+        assert!(
+            model.download_available,
+            "{model_id} must have public multi-file ONNX NER sources enabled"
+        );
+
+        let spec = builtin_model_download_spec(model_id).unwrap();
+        assert_eq!(
+            spec.files.len(),
+            3,
+            "{model_id} should declare 3 files (.onnx + tokenizer.json + config.json)"
+        );
+        let rels: Vec<&str> = spec.files.iter().map(|f| f.relative_path.as_str()).collect();
+        assert!(rels.iter().any(|p| p.ends_with(".onnx")));
+        assert!(rels.contains(&"tokenizer.json"));
+        assert!(rels.contains(&"config.json"));
+
+        let plan = resolve_download_plan(&spec, None, None).unwrap();
+        assert_eq!(plan.files.len(), 3);
+        for f in &plan.files {
+            assert!(
+                f.candidates.len() >= 2,
+                "each file in {model_id} should have HF-Mirror primary + HuggingFace fallback"
+            );
+            assert!(f.candidates[0].url.starts_with("https://hf-mirror.com/"));
+            assert!(f.candidates[1].url.starts_with("https://huggingface.co/"));
+        }
+    }
+}
+
+#[test]
+fn resolve_multifile_plan_sorts_sources_prepends_custom_base_and_rejects_traversal() {
+    let spec = ModelDownloadSpec {
+        model_id: "uie".into(),
+        artifact_filename: "model.onnx".into(),
+        expected_bytes: None,
+        expected_sha256: None,
+        sources: Vec::new(),
+        files: vec![
+            ModelArtifactFile {
+                relative_path: "model.onnx".into(),
+                expected_bytes: Some(1000),
+                expected_sha256: Some("A".repeat(64)),
+                sources: vec![
+                    ModelDownloadSource {
+                        name: "Fallback".into(),
+                        url: "https://fallback.example/model.onnx".into(),
+                        priority: 2,
+                    },
+                    ModelDownloadSource {
+                        name: "Primary".into(),
+                        url: "https://primary.example/model.onnx".into(),
+                        priority: 1,
+                    },
+                ],
+            },
+            ModelArtifactFile {
+                relative_path: "tokenizer.json".into(),
+                expected_bytes: Some(200),
+                expected_sha256: None,
+                sources: vec![ModelDownloadSource {
+                    name: "Primary".into(),
+                    url: "https://primary.example/tokenizer.json".into(),
+                    priority: 1,
+                }],
+            },
+        ],
+        download_available: true,
+    };
+
+    let plan = resolve_download_plan(&spec, Some("https://intranet.corp/models/"), None).unwrap();
+    assert_eq!(plan.files.len(), 2);
+    assert_eq!(plan.expected_bytes, Some(1200));
+    assert_eq!(
+        plan.files[0].expected_sha256.as_deref(),
+        Some("a".repeat(64).as_str())
+    );
+    let model_urls: Vec<&str> = plan.files[0].candidates.iter().map(|c| c.url.as_str()).collect();
+    assert_eq!(
+        model_urls,
+        vec![
+            "https://intranet.corp/models/uie/model.onnx",
+            "https://primary.example/model.onnx",
+            "https://fallback.example/model.onnx",
+        ]
+    );
+
+    // Traversal in relative_path must be rejected
+    let bad_spec = ModelDownloadSpec {
+        files: vec![ModelArtifactFile {
+            relative_path: "../escape.onnx".into(),
+            expected_bytes: None,
+            expected_sha256: None,
+            sources: vec![ModelDownloadSource {
+                name: "Primary".into(),
+                url: "https://primary.example/escape.onnx".into(),
+                priority: 1,
+            }],
+        }],
+        ..spec
+    };
+    assert!(resolve_download_plan(&bad_spec, None, None).is_err());
 }
