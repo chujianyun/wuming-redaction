@@ -1,11 +1,19 @@
 use crate::domain::{
-    BatchRedactionOutput, DictGroup, DiscoveredTerm, DocInput, DocRedactionResult, EntityCategory,
-    MappingEntry, MatchSource, RedactedSegment, RuleConfig, Span,
+    ActiveModelBackendInfo, BatchRedactionOutput, DictGroup, DiscoveredTerm, DocInput,
+    DocRedactionResult, EntityCategory, MappingEntry, MatchSource, OfflineModelInfo,
+    RedactedSegment, RuleConfig, Span,
 };
 use crate::redactor::dictionary::DictionaryMatcher;
-use crate::redactor::model_adapter::{BaselineLocalDetector, ModelDetector};
+use crate::redactor::hardware::ExecutionContext;
+use crate::redactor::model_adapter::{
+    scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
+};
+use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
+use crate::redactor::session_registry::ModelSessionRegistry;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
 
 fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
     candidates.sort_by(|a, b| {
@@ -63,6 +71,107 @@ pub fn redact_batch(
     config: &RuleConfig,
     offline_model_enabled: bool,
 ) -> BatchRedactionOutput {
+    redact_batch_internal(
+        docs,
+        whitelist,
+        dict_groups,
+        config,
+        offline_model_enabled,
+        offline_model_enabled,
+        &[],
+        Vec::new(),
+    )
+}
+
+pub fn redact_batch_with_models(
+    docs: &[DocInput],
+    whitelist: &[String],
+    dict_groups: &[DictGroup],
+    config: &RuleConfig,
+    offline_model_enabled: bool,
+    enabled_model_ids: &[String],
+    models_dir: &Path,
+    execution_context: &ExecutionContext,
+    registry: &ModelSessionRegistry,
+) -> BatchRedactionOutput {
+    let mut use_baseline = false;
+    let mut loaded_onnx: Vec<(OfflineModelInfo, Arc<OnnxTokenClassifier>)> = Vec::new();
+    let mut model_warnings: Vec<String> = Vec::new();
+
+    if offline_model_enabled && config.org_person {
+        let catalog = scan_models_in_dir(models_dir);
+        let catalog_by_id: HashMap<&str, &OfflineModelInfo> =
+            catalog.iter().map(|m| (m.id.as_str(), m)).collect();
+
+        let mut seen_ids = HashSet::new();
+        let mut degraded_to_baseline = false;
+
+        for raw_id in enabled_model_ids {
+            let model_id = raw_id.trim();
+            if model_id.is_empty() || !seen_ids.insert(model_id.to_string()) {
+                continue;
+            }
+            if model_id == BUILTIN_MODEL_ID {
+                use_baseline = true;
+                continue;
+            }
+
+            let Some(&model_info) = catalog_by_id.get(model_id) else {
+                // Unknown model IDs in legacy settings.json are silently ignored per Spec.
+                continue;
+            };
+            if !model_info.engine_ready {
+                // E.g. GGUF slot marked engine_ready=false; skip without blocking.
+                continue;
+            }
+
+            let model_dir = models_dir.join(&model_info.id);
+            if !model_info.installed && !model_dir.exists() {
+                continue;
+            }
+
+            match registry.get_or_load(&model_info.id, &model_dir, execution_context) {
+                Ok(classifier) => {
+                    loaded_onnx.push((model_info.clone(), classifier));
+                }
+                Err(err) => {
+                    degraded_to_baseline = true;
+                    model_warnings.push(format!(
+                        "离线模型「{}」加载失败（{}），已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。",
+                        model_info.name, err
+                    ));
+                }
+            }
+        }
+
+        if degraded_to_baseline {
+            use_baseline = true;
+        }
+    }
+
+    redact_batch_internal(
+        docs,
+        whitelist,
+        dict_groups,
+        config,
+        offline_model_enabled,
+        use_baseline,
+        &loaded_onnx,
+        model_warnings,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn redact_batch_internal(
+    docs: &[DocInput],
+    whitelist: &[String],
+    dict_groups: &[DictGroup],
+    config: &RuleConfig,
+    offline_model_enabled: bool,
+    use_baseline: bool,
+    loaded_onnx: &[(OfflineModelInfo, Arc<OnnxTokenClassifier>)],
+    mut model_warnings: Vec<String>,
+) -> BatchRedactionOutput {
     let whitelist_set: HashSet<String> = whitelist
         .iter()
         .map(|s| s.trim().to_string())
@@ -81,6 +190,7 @@ pub fn redact_batch(
     let mut results = Vec::with_capacity(docs.len());
     let mut global_discovered_seen = HashSet::new();
     let mut global_discovered = Vec::new();
+    let mut warned_inference_models: HashSet<String> = HashSet::new();
 
     for doc in docs {
         let mut candidates = Vec::new();
@@ -88,7 +198,30 @@ pub fn redact_batch(
         if config.org_person {
             candidates.extend(dict_matcher.find_spans(&doc.content));
             if offline_model_enabled {
-                candidates.extend(model_detector.detect(&doc.content, &whitelist_set));
+                let mut baseline_ran = false;
+                if use_baseline {
+                    candidates.extend(model_detector.detect(&doc.content, &whitelist_set));
+                    baseline_ran = true;
+                }
+
+                for (model_info, classifier) in loaded_onnx {
+                    match classifier.detect_result(&doc.content, &whitelist_set) {
+                        Ok(spans) => candidates.extend(spans),
+                        Err(err) => {
+                            if warned_inference_models.insert(model_info.id.clone()) {
+                                model_warnings.push(format!(
+                                    "离线模型「{}」推理失败（{}），已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。",
+                                    model_info.name, err
+                                ));
+                            }
+                            if !baseline_ran {
+                                candidates
+                                    .extend(model_detector.detect(&doc.content, &whitelist_set));
+                                baseline_ran = true;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -188,9 +321,24 @@ pub fn redact_batch(
         merged
     };
 
+    let active_inference_backends = loaded_onnx
+        .iter()
+        .map(|(model_info, classifier)| {
+            let status = classifier.backend_status();
+            ActiveModelBackendInfo {
+                model_id: model_info.id.clone(),
+                active_provider: status.active_provider,
+                fell_back_to_cpu: status.fell_back_to_cpu,
+                fallback_reason: status.fallback_reason,
+            }
+        })
+        .collect();
+
     BatchRedactionOutput {
         results,
         global_mappings,
         discovered_terms: global_discovered,
+        active_inference_backends,
+        model_warnings,
     }
 }

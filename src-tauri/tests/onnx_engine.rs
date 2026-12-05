@@ -1,10 +1,15 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use tempfile::TempDir;
+use wuming_redaction_lib::commands::RedactBatchRequest;
 use wuming_redaction_lib::domain::{
-    ComputePreference, EntityCategory, ExecutionProviderKind, MatchSource,
+    ActiveModelBackendInfo, BatchRedactionOutput, ComputePreference, DocInput, EntityCategory,
+    ExecutionProviderKind, MatchSource, RuleConfig,
 };
+use wuming_redaction_lib::redactor::dictionary::parse_dict_dsl;
+use wuming_redaction_lib::redactor::engine::redact_batch_with_models;
 use wuming_redaction_lib::redactor::hardware::{
     detect_hardware_acceleration, ExecutionContext,
 };
@@ -12,6 +17,7 @@ use wuming_redaction_lib::redactor::model_adapter::ModelDetector;
 use wuming_redaction_lib::redactor::onnx_engine::{
     OnnxEngineError, OnnxInferenceConfig, OnnxTokenClassifier,
 };
+use wuming_redaction_lib::redactor::session_registry::ModelSessionRegistry;
 
 // Minimal ONNX protobuf wire encoder for constructing valid offline TokenClassification graphs.
 mod onnx_proto {
@@ -738,4 +744,362 @@ fn returns_clear_errors_for_missing_or_corrupt_package_files() {
         .expect("corrupt model.onnx must fail");
     assert!(matches!(err, OnnxEngineError::SessionInit(_)));
     assert!(!err.to_string().contains("权重文件"));
+}
+
+#[test]
+fn session_registry_reuses_cached_session_and_invalidates_on_uninstall_reimport_or_preference_change() {
+    let dir = TempDir::new().unwrap();
+    let uie_dir = dir.path().join("uie");
+    fs::create_dir_all(&uie_dir).unwrap();
+    build_synthetic_ner_package(&uie_dir, false);
+
+    let registry = ModelSessionRegistry::new();
+    let cpu_ctx = ExecutionContext::from(&detect_hardware_acceleration(ComputePreference::CpuOnly));
+
+    // 1. First load populates cache; second load reuses exact same Arc instance.
+    let s1 = registry.get_or_load("uie", &uie_dir, &cpu_ctx).unwrap();
+    let s2 = registry.get_or_load("uie", &uie_dir, &cpu_ctx).unwrap();
+    assert!(Arc::ptr_eq(&s1, &s2), "same key must reuse cached ONNX session");
+    assert_eq!(registry.len(), 1);
+
+    // 2. Explicit invalidation (e.g. uninstall) drops cached session and forces reload.
+    assert_eq!(registry.invalidate_model("uie"), 1);
+    assert!(registry.is_empty());
+    let s3 = registry.get_or_load("uie", &uie_dir, &cpu_ctx).unwrap();
+    assert!(!Arc::ptr_eq(&s1, &s3), "reload after invalidate_model must create new session");
+    assert_eq!(registry.len(), 1);
+
+    // 3. Re-importing / replacing model package files changes fingerprint and auto-evicts stale entry.
+    build_synthetic_ner_package(&uie_dir, true);
+    let s4 = registry.get_or_load("uie", &uie_dir, &cpu_ctx).unwrap();
+    assert!(!Arc::ptr_eq(&s3, &s4), "re-imported package must rebuild session");
+    assert_eq!(registry.len(), 1, "stale fingerprint entry for same model must be evicted");
+
+    // 4. Switching compute_preference uses a separate key, and invalidate_all clears all entries.
+    let auto_ctx = ExecutionContext::from(&detect_hardware_acceleration(ComputePreference::Auto));
+    let s5 = registry.get_or_load("uie", &uie_dir, &auto_ctx).unwrap();
+    assert!(!Arc::ptr_eq(&s4, &s5), "different compute_preference must not reuse CpuOnly session");
+    assert_eq!(registry.len(), 2);
+
+    assert_eq!(registry.invalidate_all(), 2);
+    assert!(registry.is_empty());
+}
+
+fn build_secondary_ner_package(dir: &Path) {
+    let labels = ["O", "B-PER", "I-PER", "B-ORG", "I-ORG"];
+    let num_labels = labels.len();
+    let tokens = [
+        "[PAD]", "[UNK]", "[CLS]", "[SEP]",
+        "欧", "阳", "锋", // PER: 欧阳锋
+        "昆", "仑", "实", "验", "室", // ORG: 昆仑实验室
+        "代", "表", "与", "对", "接", "。", "张", "三", "丰",
+    ];
+    let vocab: Vec<(&str, u32)> = tokens
+        .iter()
+        .enumerate()
+        .map(|(i, &t)| (t, i as u32))
+        .collect();
+    let mut embed = vec![0.0f32; tokens.len() * num_labels];
+    for id in 0..tokens.len() {
+        embed[id * num_labels] = 5.0;
+    }
+    let set_strong = |embed: &mut [f32], tok: &str, label_idx: usize| {
+        let id = tokens.iter().position(|&t| t == tok).unwrap();
+        for l in 0..num_labels {
+            embed[id * num_labels + l] = 0.0;
+        }
+        embed[id * num_labels + label_idx] = 8.0;
+    };
+    set_strong(&mut embed, "欧", 1);
+    set_strong(&mut embed, "阳", 2);
+    set_strong(&mut embed, "锋", 2);
+    set_strong(&mut embed, "昆", 3);
+    set_strong(&mut embed, "仑", 4);
+    set_strong(&mut embed, "实", 4);
+    set_strong(&mut embed, "验", 4);
+    set_strong(&mut embed, "室", 4);
+
+    let onnx_bytes =
+        onnx_proto::build_token_classification_onnx(tokens.len(), num_labels, &embed, false);
+    fs::write(dir.join("model.onnx"), onnx_bytes).unwrap();
+    write_wordpiece_tokenizer(&dir.join("tokenizer.json"), &vocab);
+    write_config(&dir.join("config.json"), &labels);
+}
+
+#[test]
+fn redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models() {
+    let models_root = TempDir::new().unwrap();
+    let uie_dir = models_root.path().join("uie");
+    let lfm25_dir = models_root.path().join("lfm25");
+    fs::create_dir_all(&uie_dir).unwrap();
+    fs::create_dir_all(&lfm25_dir).unwrap();
+    build_synthetic_ner_package(&uie_dir, false);
+    build_secondary_ner_package(&lfm25_dir);
+
+    let dict = parse_dict_dsl("星河科技 => 企", &HashSet::new());
+    let docs = vec![
+        DocInput {
+            id: "d1".into(),
+            name: "报告1.docx".into(),
+            content: "联系人：李明华，张三丰在杭州市星河科技负责天穹计划，手机13812345678。".into(),
+        },
+        DocInput {
+            id: "d2".into(),
+            name: "报告2.docx".into(),
+            content: "欧阳锋代表昆仑实验室与张三丰对接。".into(),
+        },
+    ];
+
+    let registry = ModelSessionRegistry::new();
+    let cpu_ctx = ExecutionContext::from(&detect_hardware_acceleration(ComputePreference::CpuOnly));
+    let enabled = vec![
+        "astrlink".to_string(),
+        "uie".to_string(),
+        "lfm25".to_string(),
+    ];
+
+    let out = redact_batch_with_models(
+        &docs,
+        &[],
+        &dict,
+        &RuleConfig::default(),
+        true,
+        &enabled,
+        models_root.path(),
+        &cpu_ctx,
+        &registry,
+    );
+
+    assert!(out.model_warnings.is_empty(), "unexpected warnings: {:?}", out.model_warnings);
+    assert_eq!(out.active_inference_backends.len(), 2);
+    assert_eq!(
+        out.active_inference_backends[0],
+        ActiveModelBackendInfo {
+            model_id: "uie".into(),
+            active_provider: ExecutionProviderKind::Cpu,
+            fell_back_to_cpu: false,
+            fallback_reason: None,
+        }
+    );
+    assert_eq!(
+        out.active_inference_backends[1],
+        ActiveModelBackendInfo {
+            model_id: "lfm25".into(),
+            active_provider: ExecutionProviderKind::Cpu,
+            fell_back_to_cpu: false,
+            fallback_reason: None,
+        }
+    );
+    assert_eq!(registry.len(), 2, "both ONNX models must be cached in registry");
+
+    // Dict > Model priority: 星河科技 must come from Dict, not Model
+    let xinghe = out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "星河科技")
+        .expect("星河科技 must be mapped");
+    assert_eq!(xinghe.source, MatchSource::Dict);
+    assert_eq!(xinghe.category, EntityCategory::Org);
+
+    // Regex > Model priority: 13812345678 must come from Regex
+    let phone = out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "13812345678")
+        .expect("phone must be mapped");
+    assert_eq!(phone.source, MatchSource::Regex);
+
+    // Built-in heuristic baseline + ONNX model 1 + ONNX model 2 all fused as MatchSource::Model
+    for (term, expected_cat) in [
+        ("李明华", EntityCategory::Person),
+        ("张三丰", EntityCategory::Person),
+        ("杭州市", EntityCategory::Address),
+        ("天穹计划", EntityCategory::Project),
+        ("欧阳锋", EntityCategory::Person),
+        ("昆仑实验室", EntityCategory::Org),
+    ] {
+        let entry = out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == term)
+            .unwrap_or_else(|| panic!("missing mapping for {term}: {:?}", out.global_mappings));
+        assert_eq!(entry.source, MatchSource::Model, "term {term} should come from Model");
+        assert_eq!(entry.category, expected_cat, "wrong category for {term}");
+    }
+
+    // Shared mapping across docs: 张三丰 gets the same token in doc 1 and doc 2
+    let zsf_token = &out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "张三丰")
+        .unwrap()
+        .token;
+    assert!(out.results[0].redacted_text.contains(zsf_token));
+    assert!(out.results[1].redacted_text.contains(zsf_token));
+
+    // discovered_terms includes model-discovered entities and excludes dict terms
+    let discovered_texts: HashSet<&str> =
+        out.discovered_terms.iter().map(|t| t.text.as_str()).collect();
+    assert!(discovered_texts.contains("张三丰"));
+    assert!(discovered_texts.contains("欧阳锋"));
+    assert!(discovered_texts.contains("昆仑实验室"));
+    assert!(discovered_texts.contains("李明华"));
+    assert!(!discovered_texts.contains("星河科技"));
+}
+
+#[test]
+fn redact_batch_with_models_degrades_gracefully_with_warnings_on_corrupt_or_incomplete_packages() {
+    let models_root = TempDir::new().unwrap();
+    let uie_dir = models_root.path().join("uie");
+    let lfm25_dir = models_root.path().join("lfm25");
+    fs::create_dir_all(&uie_dir).unwrap();
+    fs::create_dir_all(&lfm25_dir).unwrap();
+
+    // uie: missing tokenizer.json
+    build_synthetic_ner_package(&uie_dir, false);
+    fs::remove_file(uie_dir.join("tokenizer.json")).unwrap();
+
+    // lfm25: corrupt model.onnx
+    build_secondary_ner_package(&lfm25_dir);
+    fs::write(lfm25_dir.join("model.onnx"), b"corrupt-onnx-bytes").unwrap();
+
+    let dict = parse_dict_dsl("星河科技 => 企", &HashSet::new());
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "通知.docx".into(),
+        content: "联系人：李明华，所属单位星河科技，电话13812345678，对接欧阳锋。".into(),
+    }];
+
+    let registry = ModelSessionRegistry::new();
+    let cpu_ctx = ExecutionContext::from(&detect_hardware_acceleration(ComputePreference::CpuOnly));
+    // Note: astrlink is NOT explicitly enabled; degradation must automatically activate baseline fallback.
+    let enabled = vec!["uie".to_string(), "lfm25".to_string()];
+
+    let out = redact_batch_with_models(
+        &docs,
+        &[],
+        &dict,
+        &RuleConfig::default(),
+        true,
+        &enabled,
+        models_root.path(),
+        &cpu_ctx,
+        &registry,
+    );
+
+    assert!(out.active_inference_backends.is_empty());
+    assert_eq!(out.model_warnings.len(), 2, "expected two warnings: {:?}", out.model_warnings);
+    assert!(
+        out.model_warnings[0].contains("中文 RoBERTa-CLUENER NER")
+            && out.model_warnings[0].contains("tokenizer.json")
+            && out.model_warnings[0].contains("降级")
+            && !out.model_warnings[0].contains("权重文件"),
+        "unexpected uie warning: {}",
+        out.model_warnings[0]
+    );
+    assert!(
+        out.model_warnings[1].contains("多语言 BERT-NER")
+            && out.model_warnings[1].contains("降级")
+            && !out.model_warnings[1].contains("权重文件"),
+        "unexpected lfm25 warning: {}",
+        out.model_warnings[1]
+    );
+
+    // Dict + Regex + degraded BaselineLocalDetector must still redact without blocking
+    let redacted = &out.results[0].redacted_text;
+    assert!(!redacted.contains("星河科技"), "dict redaction must still run");
+    assert!(!redacted.contains("13812345678"), "regex redaction must still run");
+    assert!(!redacted.contains("李明华"), "baseline fallback must run on degradation");
+
+    // Partial health: repair lfm25 while uie remains broken -> lfm25 still runs and uie warns.
+    build_secondary_ner_package(&lfm25_dir);
+    let out_partial = redact_batch_with_models(
+        &docs,
+        &[],
+        &dict,
+        &RuleConfig::default(),
+        true,
+        &enabled,
+        models_root.path(),
+        &cpu_ctx,
+        &registry,
+    );
+    assert_eq!(out_partial.active_inference_backends.len(), 1);
+    assert_eq!(out_partial.active_inference_backends[0].model_id, "lfm25");
+    assert_eq!(out_partial.model_warnings.len(), 1);
+    assert!(out_partial.model_warnings[0].contains("tokenizer.json"));
+    assert!(
+        !out_partial.results[0].redacted_text.contains("欧阳锋"),
+        "healthy ONNX model must still redact even when another enabled model fails"
+    );
+}
+
+#[test]
+fn redact_batch_request_and_output_json_contract_matches_frontend() {
+    // Legacy payload without enabledModelIds / computePreference still deserializes cleanly.
+    let legacy_json = serde_json::json!({
+        "docs": [],
+        "whitelist": [],
+        "dictRaw": "",
+        "autoDictTerms": [],
+        "rules": {
+            "orgPerson": true,
+            "contact": true,
+            "amount": true,
+            "tech": true,
+            "sharedMapping": true,
+            "placeholderStyle": "hex",
+            "keepAmountUnit": true
+        },
+        "offlineModelEnabled": true
+    });
+    let legacy_req: RedactBatchRequest = serde_json::from_value(legacy_json).unwrap();
+    assert!(legacy_req.enabled_model_ids.is_none());
+    assert!(legacy_req.compute_preference.is_none());
+
+    // Extended payload with enabledModelIds and computePreference deserializes cleanly.
+    let ext_json = serde_json::json!({
+        "docs": [],
+        "whitelist": [],
+        "dictRaw": "",
+        "autoDictTerms": [],
+        "rules": {
+            "orgPerson": true,
+            "contact": true,
+            "amount": true,
+            "tech": true,
+            "sharedMapping": true,
+            "placeholderStyle": "hex",
+            "keepAmountUnit": true
+        },
+        "offlineModelEnabled": true,
+        "enabledModelIds": ["astrlink", "uie"],
+        "computePreference": "cpu_only"
+    });
+    let ext_req: RedactBatchRequest = serde_json::from_value(ext_json).unwrap();
+    assert_eq!(
+        ext_req.enabled_model_ids,
+        Some(vec!["astrlink".to_string(), "uie".to_string()])
+    );
+    assert_eq!(ext_req.compute_preference, Some(ComputePreference::CpuOnly));
+
+    // Output JSON serializes activeInferenceBackends & modelWarnings in camelCase.
+    let output = BatchRedactionOutput {
+        results: vec![],
+        global_mappings: vec![],
+        discovered_terms: vec![],
+        active_inference_backends: vec![ActiveModelBackendInfo {
+            model_id: "uie".into(),
+            active_provider: ExecutionProviderKind::Cpu,
+            fell_back_to_cpu: true,
+            fallback_reason: Some("CoreML 回退".into()),
+        }],
+        model_warnings: vec!["测试告警".into()],
+    };
+    let val = serde_json::to_value(&output).unwrap();
+    assert_eq!(val["activeInferenceBackends"][0]["modelId"], "uie");
+    assert_eq!(val["activeInferenceBackends"][0]["activeProvider"], "cpu");
+    assert_eq!(val["activeInferenceBackends"][0]["fellBackToCpu"], true);
+    assert_eq!(val["activeInferenceBackends"][0]["fallbackReason"], "CoreML 回退");
+    assert_eq!(val["modelWarnings"][0], "测试告警");
 }

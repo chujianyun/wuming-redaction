@@ -196,10 +196,23 @@ pub struct DocRedactionResult {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ActiveModelBackendInfo {
+    pub model_id: String,
+    pub active_provider: ExecutionProviderKind,
+    pub fell_back_to_cpu: bool,
+    pub fallback_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BatchRedactionOutput {
     pub results: Vec<DocRedactionResult>,
     pub global_mappings: Vec<MappingEntry>,
     pub discovered_terms: Vec<DiscoveredTerm>,
+    #[serde(default)]
+    pub active_inference_backends: Vec<ActiveModelBackendInfo>,
+    #[serde(default)]
+    pub model_warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,7 +306,7 @@ pub enum ModelSelectMode {
     Multi,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ComputePreference {
     #[default]
