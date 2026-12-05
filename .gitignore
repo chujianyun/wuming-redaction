@@ -6,3 +6,4 @@ e2e/screenshots/
 .DS_Store
 .env
 .env.*
+.deploy-stage/

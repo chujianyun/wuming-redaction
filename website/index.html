@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>悟鸣文档脱敏专家 — 本地离线文档脱敏与无损还原</title>
+    <meta
+      name="description"
+      content="跨平台本地离线文档脱敏与无损还原桌面软件，支持 macOS（Apple Silicon / Intel）与 Windows（x64 / ARM64）。"
+    />
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="悟鸣文档脱敏专家首页">
+          <img class="brand-icon" src="./icon.png" alt="" width="28" height="28" />
+          <span class="brand-name">悟鸣文档脱敏专家</span>
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a href="#downloads">下载客户端</a>
+          <a href="#workflow">工作方式</a>
+          <a href="#install-notes">安装说明</a>
+          <span class="version-pill" id="nav-version">v0.1.0</span>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1>把敏感信息留在本地，<br />放心交给 AI 与外部协作</h1>
+            <p class="hero-lead">
+              在电脑本地自动识别姓名、手机号、身份证、机构与金额等敏感实体，替换为可追踪占位符；外部审阅或
+              AI 处理完成后，凭本地加密映射库一键无损还原。
+            </p>
+            <div class="hero-actions">
+              <a class="btn-primary" id="primary-download-btn" href="#downloads">
+                <span id="primary-download-label">下载桌面客户端</span>
+                <span class="btn-meta" id="primary-download-meta">v0.1.0</span>
+              </a>
+              <a class="btn-secondary" href="#downloads">查看全部 4 个系统版本</a>
+            </div>
+            <p class="hero-footnote" id="detected-env-hint">
+              支持 macOS（M 系列 / Intel）与 Windows（x64 / ARM64），完全离线运行。
+            </p>
+          </div>
+
+          <div class="redaction-stage" aria-label="交互式脱敏预览">
+            <div class="stage-bar">
+              <span class="stage-filename">技术服务合作协议_终稿.docx</span>
+              <div class="stage-toggle" role="tablist" aria-label="切换文档视图">
+                <button
+                  type="button"
+                  class="toggle-btn is-active"
+                  id="btn-mode-redacted"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  脱敏视图
+                </button>
+                <button
+                  type="button"
+                  class="toggle-btn"
+                  id="btn-mode-original"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  还原原文
+                </button>
+              </div>
+            </div>
+            <div class="stage-doc" id="demo-doc" data-mode="redacted">
+              <p>
+                甲方：<span class="entity" data-orig="杭州星河智能科技有限公司" data-mask="[机构_01]">[机构_01]</span>，
+                项目负责人
+                <span class="entity" data-orig="张明远" data-mask="[人名_01]">[人名_01]</span>（联系电话
+                <span class="entity" data-orig="138-8821-4092" data-mask="[手机号_01]">[手机号_01]</span>）。
+              </p>
+              <p>
+                本次交付合同总金额为
+                <span class="entity" data-orig="人民币 1,280,000 元" data-mask="[金额_01]">[金额_01]</span>，
+                收款对公账户
+                <span class="entity" data-orig="6222 0812 0200 4918 330" data-mask="[银行卡_01]">[银行卡_01]</span>，
+                所有交付文档须先在本地完成脱敏后再提交外部评审。
+              </p>
+            </div>
+            <div class="stage-footer">
+              <span>已识别 5 处敏感实体</span>
+              <span>AES-256-GCM 本地加密映射</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="downloads-section" id="downloads">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>下载桌面客户端</h2>
+              <p class="section-sub">
+                当前最新版本 <strong id="release-version">v0.1.0</strong>，发布日期
+                <span id="release-date">--</span>。请按设备芯片架构选择对应安装包。
+              </p>
+            </div>
+          </div>
+
+          <div class="download-grid" id="download-grid">
+            <!-- Populated dynamically from releases.json -->
+          </div>
+        </div>
+      </section>
+
+      <section class="workflow-section" id="workflow">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>三步完成脱敏与无损还原</h2>
+              <p class="section-sub">无需上传原文件至任何云端服务，规则引擎与本地 ONNX 模型均在本机运行。</p>
+            </div>
+          </div>
+
+          <ol class="step-list">
+            <li class="step-item">
+              <span class="step-index">1</span>
+              <div>
+                <h3>导入文档并本地扫描</h3>
+                <p>支持 Word（.docx）、PDF、Markdown 与纯文本，结合正则规则与本地 ONNX NER 模型自动标注敏感实体。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-index">2</span>
+              <div>
+                <h3>导出脱敏稿并加密存证</h3>
+                <p>原位替换为稳定占位符，完整保留文档排版；原文与占位符的映射表通过 AES-256-GCM 加密保存在本地。</p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-index">3</span>
+              <div>
+                <h3>外部处理后一键还原</h3>
+                <p>把 AI 润色或外部修改后的脱敏稿导回软件，自动按原映射关系精准恢复真实名称、编号与金额。</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="notes-section" id="install-notes">
+        <div class="container notes-grid">
+          <div class="note-block">
+            <h3>macOS 首次打开提示</h3>
+            <p>
+              若系统提示「无法验证开发者」或「已损坏，无法打开」，请先将应用拖入「应用程序」目录，然后在终端执行以下命令后重新打开：
+            </p>
+            <div class="code-box">
+              <code>xattr -cr "/Applications/悟鸣文档脱敏专家.app"</code>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy='xattr -cr "/Applications/悟鸣文档脱敏专家.app"'
+              >
+                复制
+              </button>
+            </div>
+          </div>
+
+          <div class="note-block">
+            <h3>Windows 首次安装提示</h3>
+            <p>
+              安装包目前为未签名版本。双击运行后若触发 Windows SmartScreen 蓝色保护弹窗，请点击「更多信息」，再选择「仍要运行」即可完成安装。
+            </p>
+            <p class="note-extra">
+              如何确认芯片架构：常见台式机与笔记本选择 <strong>Windows x64</strong>；Surface Pro X / Snapdragon X
+              等高通处理器设备选择 <strong>Windows ARM64</strong>。
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>悟鸣文档脱敏专家</span>
+        <span>本地离线运行，零数据上传</span>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
