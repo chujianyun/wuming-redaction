@@ -184,6 +184,8 @@ export interface OfflineModelInfo {
   expectedBytes: number | null;
   expectedSha256: string | null;
   installedAt: string | null;
+  engineReady: boolean;
+  engineNote: string | null;
 }
 
 export interface AppSettings {

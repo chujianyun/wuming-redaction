@@ -179,6 +179,9 @@ fn uninstall_model_removes_dir_and_part_file_and_protects_astrlink() {
     fs::create_dir_all(&downloads_dir).unwrap();
     let part_file = downloads_dir.join("uie.part");
     fs::write(&part_file, b"partial-download").unwrap();
+    let multi_part_dir = downloads_dir.join("uie");
+    fs::create_dir_all(&multi_part_dir).unwrap();
+    fs::write(multi_part_dir.join("model.int8.onnx.part"), b"partial-multi").unwrap();
 
     // Uninstalling astrlink must fail
     let astr_err = uninstall_model_in_dir(&models_dir, "astrlink");
@@ -188,10 +191,14 @@ fn uninstall_model_removes_dir_and_part_file_and_protects_astrlink() {
     assert!(uninstall_model_in_dir(&models_dir, "../outside").is_err());
     assert!(uninstall_model_in_dir(&models_dir, "").is_err());
 
-    // Uninstalling uie succeeds and deletes both directory and .part file
+    // Uninstalling uie succeeds and deletes directory, .part file, and multi-file download cache dir
     uninstall_model_in_dir(&models_dir, "uie").unwrap();
     assert!(!uie_dir.exists(), "uie directory must be deleted");
     assert!(!part_file.exists(), "uie.part must be deleted");
+    assert!(
+        !multi_part_dir.exists(),
+        ".downloads/uie directory must be deleted"
+    );
 
     // Scanning afterward reports uie as not installed
     let scanned = scan_models_in_dir(&models_dir);
@@ -278,6 +285,7 @@ fn manifest_expected_sha256_reaches_both_local_scan_and_manual_import() {
             expected_bytes: Some(20),
             expected_sha256: Some(uie_sha),
             sources: Vec::new(),
+            files: Vec::new(),
             download_available: false,
         },
         ModelDownloadSpec {
@@ -286,6 +294,7 @@ fn manifest_expected_sha256_reaches_both_local_scan_and_manual_import() {
             expected_bytes: Some(32),
             expected_sha256: Some(aiguard_sha),
             sources: Vec::new(),
+            files: Vec::new(),
             download_available: false,
         },
     ];

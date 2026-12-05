@@ -13,40 +13,93 @@ pub struct ModelDownloadSource {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ModelArtifactFile {
+    pub relative_path: String,
+    pub sources: Vec<ModelDownloadSource>,
+    pub expected_bytes: Option<u64>,
+    pub expected_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModelDownloadSpec {
     pub model_id: String,
     pub artifact_filename: String,
     pub expected_bytes: Option<u64>,
     pub expected_sha256: Option<String>,
     pub sources: Vec<ModelDownloadSource>,
+    #[serde(default)]
+    pub files: Vec<ModelArtifactFile>,
     pub download_available: bool,
+}
+
+fn hf_dual_sources(repo: &str, repo_path: &str) -> Vec<ModelDownloadSource> {
+    vec![
+        ModelDownloadSource {
+            name: "HF-Mirror 国内主源".into(),
+            url: format!("https://hf-mirror.com/{repo}/resolve/main/{repo_path}"),
+            priority: 1,
+        },
+        ModelDownloadSource {
+            name: "HuggingFace 官方备用源".into(),
+            url: format!("https://huggingface.co/{repo}/resolve/main/{repo_path}"),
+            priority: 2,
+        },
+    ]
 }
 
 /// Built-in model download manifest.
 ///
 /// Follows the "honest reachable URL" principle strictly:
-/// - `astrlink` is the built-in baseline model and does not require downloading.
-/// - Catalog entries without a verified, stable single-file public weight direct link
-///   honestly declare `download_available: false` and `sources: vec![]` rather than
-///   shipping unverified or 404 URLs. Users can install them via manual import or by
-///   configuring a custom/intranet model source URL.
+/// - `astrlink` is the built-in zero-weight heuristic baseline and does not require downloading.
+/// - ONNX TokenClassification NER models declare verified multi-file model packages
+///   (`.onnx` + `tokenizer.json` + `config.json`) with HF-Mirror primary + HuggingFace fallback.
+/// - `aiguard` (GGUF) honestly declares `download_available: false` until GGUF engine support
+///   lands; users can still install it via manual import or a custom/intranet model source URL.
 pub fn builtin_model_download_manifest() -> Vec<ModelDownloadSpec> {
+    let cluener_repo = "DrDavidH/firm-redact-uer-cluener2020-int8";
+    let cluener_onnx_sha = "a6606dcc53bbec754287c4d3588e69f8b8644928a1dbb852a0dea04014154ff1";
+
+    let mbert_repo = "onnx-community/bert-base-multilingual-cased-ner-hrl-ONNX";
+    let mbert_onnx_sha = "1213fdd405d295768b0d41d8214062f2f278f0e3acff6af67d8fd47360d2be0f";
+
     vec![
         ModelDownloadSpec {
             model_id: BUILTIN_MODEL_ID.into(),
-            artifact_filename: "astrlink-guard-int8.onnx".into(),
+            artifact_filename: "builtin-heuristic-baseline".into(),
             expected_bytes: None,
             expected_sha256: None,
             sources: Vec::new(),
+            files: Vec::new(),
             download_available: false,
         },
         ModelDownloadSpec {
             model_id: "uie".into(),
-            artifact_filename: "uie-nano-int8.onnx".into(),
-            expected_bytes: None,
-            expected_sha256: None,
+            artifact_filename: "model.int8.onnx".into(),
+            expected_bytes: Some(102_899_812),
+            expected_sha256: Some(cluener_onnx_sha.into()),
             sources: Vec::new(),
-            download_available: false,
+            files: vec![
+                ModelArtifactFile {
+                    relative_path: "model.int8.onnx".into(),
+                    sources: hf_dual_sources(cluener_repo, "model.int8.onnx"),
+                    expected_bytes: Some(102_458_627),
+                    expected_sha256: Some(cluener_onnx_sha.into()),
+                },
+                ModelArtifactFile {
+                    relative_path: "tokenizer.json".into(),
+                    sources: hf_dual_sources(cluener_repo, "tokenizer.json"),
+                    expected_bytes: Some(439_118),
+                    expected_sha256: None,
+                },
+                ModelArtifactFile {
+                    relative_path: "config.json".into(),
+                    sources: hf_dual_sources(cluener_repo, "config.json"),
+                    expected_bytes: Some(2_067),
+                    expected_sha256: None,
+                },
+            ],
+            download_available: true,
         },
         ModelDownloadSpec {
             model_id: "aiguard".into(),
@@ -54,15 +107,36 @@ pub fn builtin_model_download_manifest() -> Vec<ModelDownloadSpec> {
             expected_bytes: None,
             expected_sha256: None,
             sources: Vec::new(),
+            files: Vec::new(),
             download_available: false,
         },
         ModelDownloadSpec {
             model_id: "lfm25".into(),
-            artifact_filename: "lfm25-encoder-350m.onnx".into(),
-            expected_bytes: None,
-            expected_sha256: None,
+            artifact_filename: "model_quantized.onnx".into(),
+            expected_bytes: Some(181_371_912),
+            expected_sha256: Some(mbert_onnx_sha.into()),
             sources: Vec::new(),
-            download_available: false,
+            files: vec![
+                ModelArtifactFile {
+                    relative_path: "model_quantized.onnx".into(),
+                    sources: hf_dual_sources(mbert_repo, "onnx/model_quantized.onnx"),
+                    expected_bytes: Some(178_451_275),
+                    expected_sha256: Some(mbert_onnx_sha.into()),
+                },
+                ModelArtifactFile {
+                    relative_path: "tokenizer.json".into(),
+                    sources: hf_dual_sources(mbert_repo, "tokenizer.json"),
+                    expected_bytes: Some(2_919_362),
+                    expected_sha256: None,
+                },
+                ModelArtifactFile {
+                    relative_path: "config.json".into(),
+                    sources: hf_dual_sources(mbert_repo, "config.json"),
+                    expected_bytes: Some(1_275),
+                    expected_sha256: None,
+                },
+            ],
+            download_available: true,
         },
     ]
 }
@@ -105,9 +179,32 @@ fn validate_artifact_filename(filename: &str) -> Result<&str, String> {
         || trimmed.contains('\\')
         || trimmed.contains("..")
     {
-        return Err(format!("无效的模型文件名: {filename}"));
+        return Err(format!("无效的模型包文件名: {filename}"));
     }
     Ok(trimmed)
+}
+
+pub fn validate_relative_artifact_path(rel_path: &str) -> Result<String, String> {
+    let trimmed = rel_path.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+    {
+        return Err(format!("无效的模型包相对路径: {rel_path}"));
+    }
+    let mut normalized_segments = Vec::new();
+    for seg in trimmed.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(format!("无效的模型包相对路径: {rel_path}"));
+        }
+        normalized_segments.push(seg);
+    }
+    if normalized_segments.is_empty() {
+        return Err(format!("无效的模型包相对路径: {rel_path}"));
+    }
+    Ok(normalized_segments.join("/"))
 }
 
 pub fn custom_manifest_url(base_url: &str) -> Result<String, String> {
@@ -150,12 +247,23 @@ pub struct RemoteModelManifest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ResolvedArtifactFile {
+    pub relative_path: String,
+    pub expected_bytes: Option<u64>,
+    pub expected_sha256: Option<String>,
+    pub candidates: Vec<ModelDownloadSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResolvedDownloadPlan {
     pub model_id: String,
     pub artifact_filename: String,
     pub expected_bytes: Option<u64>,
     pub expected_sha256: Option<String>,
     pub candidates: Vec<ModelDownloadSource>,
+    #[serde(default)]
+    pub files: Vec<ResolvedArtifactFile>,
 }
 
 pub fn parse_remote_manifest(raw_json: &str) -> Result<RemoteModelManifest, String> {
@@ -244,52 +352,145 @@ pub fn resolve_download_plan(
         return Err("内置基线模型无需下载".into());
     }
 
+    let custom_base = custom_source_base_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(normalize_custom_source_base_url)
+        .transpose()?;
+
+    let manifest_entry = custom_base
+        .as_ref()
+        .and_then(|_| remote_manifest.and_then(|m| m.models.get(&spec.model_id)));
+
+    // Multi-file model package resolution (unless overridden by a single-file/zip manifest entry)
+    if !spec.files.is_empty() && manifest_entry.is_none() {
+        let mut resolved_files = Vec::with_capacity(spec.files.len());
+        let mut seen_rel_paths: HashSet<String> = HashSet::new();
+        let mut sum_bytes: u64 = 0;
+        let mut all_bytes_known = true;
+
+        for file in &spec.files {
+            let rel_path = validate_relative_artifact_path(&file.relative_path)?;
+            if !seen_rel_paths.insert(rel_path.clone()) {
+                return Err(format!(
+                    "模型 {} 的多文件清单包含重复路径: {rel_path}",
+                    spec.model_id
+                ));
+            }
+            let file_sha = normalize_optional_sha256(file.expected_sha256.as_deref())?;
+            if let Some(b) = file.expected_bytes {
+                sum_bytes = sum_bytes.saturating_add(b);
+            } else {
+                all_bytes_known = false;
+            }
+
+            let mut file_candidates = Vec::new();
+            let mut seen_urls: HashSet<String> = HashSet::new();
+
+            if let Some(ref normalized_base) = custom_base {
+                let custom_url = format!("{normalized_base}/{}/{rel_path}", spec.model_id);
+                if seen_urls.insert(custom_url.clone()) {
+                    file_candidates.push(ModelDownloadSource {
+                        name: "自定义源".to_string(),
+                        url: custom_url,
+                        priority: 0,
+                    });
+                }
+            }
+
+            if spec.download_available {
+                let mut builtin_sources = file.sources.clone();
+                builtin_sources.sort_by_key(|s| s.priority);
+                for src in builtin_sources {
+                    if seen_urls.insert(src.url.clone()) {
+                        file_candidates.push(src);
+                    }
+                }
+            }
+
+            if file_candidates.is_empty() {
+                return Err(format!(
+                    "模型 {} 的文件 {rel_path} 暂无可用下载源",
+                    spec.model_id
+                ));
+            }
+
+            resolved_files.push(ResolvedArtifactFile {
+                relative_path: rel_path,
+                expected_bytes: file.expected_bytes,
+                expected_sha256: file_sha,
+                candidates: file_candidates,
+            });
+        }
+
+        let artifact_filename = validate_artifact_filename(&spec.artifact_filename)?.to_string();
+        let expected_bytes = if all_bytes_known {
+            Some(sum_bytes)
+        } else {
+            spec.expected_bytes
+        };
+        let expected_sha256 = normalize_optional_sha256(spec.expected_sha256.as_deref())?;
+
+        return Ok(ResolvedDownloadPlan {
+            model_id: spec.model_id.clone(),
+            artifact_filename,
+            expected_bytes,
+            expected_sha256,
+            candidates: Vec::new(),
+            files: resolved_files,
+        });
+    }
+
     let mut artifact_filename = validate_artifact_filename(&spec.artifact_filename)?.to_string();
     let mut expected_bytes = spec.expected_bytes;
     let mut expected_sha256 = normalize_optional_sha256(spec.expected_sha256.as_deref())?;
     let mut candidates: Vec<ModelDownloadSource> = Vec::new();
     let mut seen_urls: HashSet<String> = HashSet::new();
 
-    if let Some(raw_base) = custom_source_base_url.map(str::trim).filter(|s| !s.is_empty()) {
-        let normalized_base = normalize_custom_source_base_url(raw_base)?;
+    if let Some(ref normalized_base) = custom_base {
+        let (custom_name, custom_url) = if let Some(entry) = manifest_entry {
+            if let Some(fname) = entry.filename.as_deref() {
+                artifact_filename = validate_artifact_filename(fname)?.to_string();
+            }
+            if entry.bytes.is_some() {
+                expected_bytes = entry.bytes;
+            }
+            if let Some(sha) = normalize_optional_sha256(entry.sha256.as_deref())? {
+                expected_sha256 = Some(sha);
+            } else if !spec.files.is_empty() {
+                // Single-file/zip override in manifest.json without sha256 should not inherit
+                // the multi-file primary weight's sha256.
+                expected_sha256 = None;
+            }
+            if entry.bytes.is_none() && !spec.files.is_empty() {
+                expected_bytes = None;
+            }
 
-        let (custom_name, custom_url) =
-            if let Some(entry) = remote_manifest.and_then(|m| m.models.get(&spec.model_id)) {
-                if let Some(fname) = entry.filename.as_deref() {
-                    artifact_filename = validate_artifact_filename(fname)?.to_string();
-                }
-                if entry.bytes.is_some() {
-                    expected_bytes = entry.bytes;
-                }
-                if let Some(sha) = normalize_optional_sha256(entry.sha256.as_deref())? {
-                    expected_sha256 = Some(sha);
-                }
-
-                let url = match entry.url.as_deref() {
-                    Some(u) => {
-                        let resolved = resolve_manifest_entry_url(&normalized_base, u)?;
-                        if entry.filename.is_none() {
-                            if let Some(inferred) = infer_filename_from_url(&resolved) {
-                                artifact_filename = inferred;
-                            }
+            let url = match entry.url.as_deref() {
+                Some(u) => {
+                    let resolved = resolve_manifest_entry_url(normalized_base, u)?;
+                    if entry.filename.is_none() {
+                        if let Some(inferred) = infer_filename_from_url(&resolved) {
+                            artifact_filename = inferred;
                         }
-                        resolved
                     }
-                    None => custom_convention_artifact_url(
-                        &normalized_base,
-                        &spec.model_id,
-                        &artifact_filename,
-                    )?,
-                };
-                ("自定义源 (manifest.json)".to_string(), url)
-            } else {
-                let url = custom_convention_artifact_url(
-                    &normalized_base,
+                    resolved
+                }
+                None => custom_convention_artifact_url(
+                    normalized_base,
                     &spec.model_id,
                     &artifact_filename,
-                )?;
-                ("自定义源".to_string(), url)
+                )?,
             };
+            ("自定义源 (manifest.json)".to_string(), url)
+        } else {
+            let url = custom_convention_artifact_url(
+                normalized_base,
+                &spec.model_id,
+                &artifact_filename,
+            )?;
+            ("自定义源".to_string(), url)
+        };
 
         if seen_urls.insert(custom_url.clone()) {
             candidates.push(ModelDownloadSource {
@@ -319,6 +520,7 @@ pub fn resolve_download_plan(
         expected_bytes,
         expected_sha256,
         candidates,
+        files: Vec::new(),
     })
 }
 
@@ -329,8 +531,14 @@ pub fn effective_download_available(
     if spec.model_id == BUILTIN_MODEL_ID {
         return false;
     }
-    if spec.download_available && !spec.sources.is_empty() {
-        return true;
+    if spec.download_available {
+        if !spec.files.is_empty() {
+            if spec.files.iter().all(|f| !f.sources.is_empty()) {
+                return true;
+            }
+        } else if !spec.sources.is_empty() {
+            return true;
+        }
     }
     custom_source_base_url
         .map(normalize_custom_source_base_url)
