@@ -5,8 +5,8 @@ use crate::domain::{
 };
 use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
 use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
-use crate::redactor::engine::redact_batch;
-use crate::redactor::hardware::detect_hardware_acceleration;
+use crate::redactor::engine::redact_batch_with_models;
+use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
     builtin_model_catalog, catalog_definitions_with_manifest, default_models_dir,
     uninstall_model_in_dir, validate_model_id,
@@ -15,6 +15,7 @@ use crate::redactor::model_downloader::{
     global_download_manager, MODEL_DOWNLOAD_PROGRESS_EVENT,
 };
 use crate::redactor::model_import::import_model_package_with_catalog;
+use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::restore::{restore_document, zero_residual_gate_passes};
 use crate::settings::{load_settings, save_settings};
 use serde::{Deserialize, Serialize};
@@ -40,18 +41,36 @@ pub struct RedactBatchRequest {
     pub auto_dict_terms: Vec<String>,
     pub rules: RuleConfig,
     pub offline_model_enabled: bool,
+    #[serde(default)]
+    pub enabled_model_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub compute_preference: Option<ComputePreference>,
 }
 
 #[tauri::command]
 pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
     let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
     let groups = parse_dict_dsl(&req.dict_raw, &auto_set);
-    redact_batch(
+    let saved_settings = load_settings().unwrap_or_default();
+    let enabled_model_ids = req
+        .enabled_model_ids
+        .unwrap_or(saved_settings.enabled_model_ids);
+    let compute_preference = req
+        .compute_preference
+        .unwrap_or(saved_settings.compute_preference);
+    let hw_info = detect_hardware_acceleration(compute_preference);
+    let execution_context = ExecutionContext::from(&hw_info);
+
+    redact_batch_with_models(
         &req.docs,
         &req.whitelist,
         &groups,
         &req.rules,
         req.offline_model_enabled,
+        &enabled_model_ids,
+        &default_models_dir(),
+        &execution_context,
+        ModelSessionRegistry::global(),
     )
 }
 
@@ -287,6 +306,7 @@ pub fn cmd_rescan_models() -> Vec<OfflineModelInfo> {
 #[tauri::command]
 pub fn cmd_uninstall_model(model_id: String) -> Result<(), String> {
     global_download_manager().cancel(&model_id);
+    ModelSessionRegistry::global().invalidate_model(&model_id);
     uninstall_model_in_dir(&default_models_dir(), &model_id)
 }
 
@@ -301,6 +321,7 @@ pub async fn cmd_download_model(
             let _ = app.emit(MODEL_DOWNLOAD_PROGRESS_EVENT, &progress);
         })
         .await?;
+    ModelSessionRegistry::global().invalidate_model(&model_id);
     Ok(outcome.model_dir.to_string_lossy().to_string())
 }
 
@@ -317,10 +338,15 @@ pub fn cmd_get_settings() -> Result<AppSettings, String> {
 
 #[tauri::command]
 pub fn cmd_save_settings(settings: AppSettings) -> Result<(), String> {
+    let previous_pref = load_settings().unwrap_or_default().compute_preference;
     if settings.strict_offline_mode {
         global_download_manager().cancel_all();
     }
-    save_settings(&settings)
+    save_settings(&settings)?;
+    if previous_pref != settings.compute_preference {
+        ModelSessionRegistry::global().invalidate_all();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -333,6 +359,7 @@ pub fn cmd_open_models_dir() -> Result<String, String> {
 
 #[tauri::command]
 pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
+    ModelSessionRegistry::global().invalidate_model(&model_id);
     let definitions = catalog_definitions_with_manifest(None);
     let outcome = import_model_package_with_catalog(
         &default_models_dir(),
@@ -340,6 +367,7 @@ pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result
         Path::new(&source_path),
         &definitions,
     )?;
+    ModelSessionRegistry::global().invalidate_model(&model_id);
     Ok(outcome.model_dir.to_string_lossy().to_string())
 }
 

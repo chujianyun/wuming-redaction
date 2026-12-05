@@ -104,10 +104,19 @@ export interface DocRedactionResult {
   discoveredTerms: DiscoveredTerm[];
 }
 
+export interface ActiveModelBackendInfo {
+  modelId: string;
+  activeProvider: ExecutionProviderKind;
+  fellBackToCpu: boolean;
+  fallbackReason: string | null;
+}
+
 export interface BatchRedactionOutput {
   results: DocRedactionResult[];
   globalMappings: MappingEntry[];
   discoveredTerms: DiscoveredTerm[];
+  activeInferenceBackends?: ActiveModelBackendInfo[];
+  modelWarnings?: string[];
 }
 
 export type RestoreSegment =

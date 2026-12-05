@@ -7,3 +7,4 @@ pub mod model_import;
 pub mod model_sources;
 pub mod onnx_engine;
 pub mod rules;
+pub mod session_registry;
