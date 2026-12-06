@@ -134,6 +134,7 @@ export const App: React.FC = () => {
       modelSelectMode,
       enabledModelIds: models.filter((m) => m.installed && m.enabled).map((m) => m.id),
       computePreference,
+      autoCheckUpdates: settingsRef.current.autoCheckUpdates,
     };
   }, [
     strictOfflineMode,

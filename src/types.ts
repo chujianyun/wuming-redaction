@@ -205,6 +205,7 @@ export interface AppSettings {
   modelSelectMode: ModelSelectMode;
   enabledModelIds: string[];
   computePreference: ComputePreference;
+  autoCheckUpdates: boolean;
 }
 
 export interface QueueDoc {
