@@ -10,6 +10,7 @@ import {
   OfflineModelInfo,
   PlaceholderStyle,
   QueueDoc,
+  UpdateStatus,
 } from "../types";
 
 function formatProviderLabel(kind: ExecutionProviderKind): string {
@@ -90,8 +91,15 @@ interface SettingsSheetProps {
   appendGuardPrompt: boolean;
   burnOnClose: boolean;
   autoOpenFolder: boolean;
+  appVersion: string;
+  autoCheckUpdates: boolean;
+  updateStatus: UpdateStatus;
+  installingUpdate: boolean;
   onClose: () => void;
   onToggleStrictOffline: (enabled: boolean) => void;
+  onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onCheckForUpdate: () => void;
+  onInstallReadyUpdate: () => void;
   onSaveCustomModelSource: (url: string | null) => void;
   onRescanModels: () => void;
   onToggleOfflineModel: (enabled: boolean) => void;
@@ -128,8 +136,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   appendGuardPrompt,
   burnOnClose,
   autoOpenFolder,
+  appVersion,
+  autoCheckUpdates,
+  updateStatus,
+  installingUpdate,
   onClose,
   onToggleStrictOffline,
+  onToggleAutoCheckUpdates,
+  onCheckForUpdate,
+  onInstallReadyUpdate,
   onSaveCustomModelSource,
   onRescanModels,
   onToggleOfflineModel,
@@ -683,7 +698,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">严格纯离线模式</div>
                     <div className="setting-desc">
-                      开启后彻底禁止应用内模型在线下载，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
+                      开启后彻底禁止应用内模型在线下载与软件自动更新，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
                     </div>
                   </div>
                   <input
@@ -692,6 +707,155 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     checked={strictOfflineMode}
                     onChange={(e) => onToggleStrictOffline(e.target.checked)}
                   />
+                </div>
+
+                <div className="update-section" data-testid="software-update-section">
+                  <div className="update-section-head">
+                    <div className="update-section-title-group">
+                      <span className="setting-title" style={{ marginBottom: 0 }}>
+                        软件更新
+                      </span>
+                      <span className="pill-version" data-testid="app-version-label">
+                        当前版本 v{appVersion}
+                      </span>
+                      {strictOfflineMode && (
+                        <span className="pill-strict">严格纯离线 · 已禁用联网更新</span>
+                      )}
+                    </div>
+                    <button
+                      className="btn btn-sm"
+                      data-testid="check-update-btn"
+                      disabled={
+                        strictOfflineMode ||
+                        updateStatus.kind === "checking" ||
+                        updateStatus.kind === "downloading"
+                      }
+                      title={
+                        strictOfflineMode
+                          ? "已由严格纯离线模式禁用，关闭后可手动检查更新"
+                          : "向官方更新清单检查新版本"
+                      }
+                      onClick={onCheckForUpdate}
+                    >
+                      {updateStatus.kind === "checking"
+                        ? "检查中…"
+                        : updateStatus.kind === "downloading"
+                        ? "下载中…"
+                        : "检查更新"}
+                    </button>
+                  </div>
+
+                  <div className="setting-row update-toggle-row">
+                    <div>
+                      <div className="setting-title">启动时自动检测更新</div>
+                      <div className="setting-desc">
+                        {strictOfflineMode ? (
+                          <span className="update-offline-hint" data-testid="update-offline-hint">
+                            当前已开启严格纯离线模式，软件自动更新已禁用（零外网请求）。关闭严格纯离线模式后可恢复自动检测。
+                          </span>
+                        ) : (
+                          "启动后静默检查并后台下载经 Ed25519 签名校验的新版本，就绪后顶部轻量提示，不打断当前脱敏会话。"
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      data-testid="auto-check-updates-toggle"
+                      checked={autoCheckUpdates}
+                      disabled={strictOfflineMode}
+                      onChange={(e) => onToggleAutoCheckUpdates(e.target.checked)}
+                    />
+                  </div>
+
+                  {updateStatus.kind === "checking" && (
+                    <div className="update-status-note" data-testid="update-status-checking">
+                      正在检查新版本…
+                    </div>
+                  )}
+
+                  {updateStatus.kind === "downloading" && (() => {
+                    const pct =
+                      updateStatus.totalBytes && updateStatus.totalBytes > 0
+                        ? Math.min(
+                            100,
+                            Math.round((updateStatus.downloadedBytes / updateStatus.totalBytes) * 100)
+                          )
+                        : null;
+                    return (
+                      <div className="download-progress-box" data-testid="update-progress-box">
+                        <div className="download-progress-track">
+                          <div
+                            className="download-progress-fill"
+                            style={{ width: `${pct ?? 100}%` }}
+                          />
+                        </div>
+                        <div className="download-progress-meta">
+                          <span>
+                            正在下载新版本 v{updateStatus.version}…
+                            {pct !== null ? ` ${pct}%` : ""}
+                          </span>
+                          <span>
+                            {updateStatus.totalBytes
+                              ? `${formatBytes(updateStatus.downloadedBytes)} / ${formatBytes(
+                                  updateStatus.totalBytes
+                                )}`
+                              : formatBytes(updateStatus.downloadedBytes)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {updateStatus.kind === "ready_to_install" && (
+                    <div className="update-ready-box" data-testid="update-ready-box">
+                      <div className="update-ready-head">
+                        <div>
+                          <div className="update-ready-title">
+                            发现新版本 v{updateStatus.version} 并已下载就绪
+                          </div>
+                          <div className="setting-desc">
+                            已完成 Ed25519 签名校验，重启应用即可完成覆盖安装。
+                          </div>
+                        </div>
+                        <button
+                          className="btn btn-sm btn-primary"
+                          data-testid="settings-install-update-btn"
+                          disabled={installingUpdate}
+                          onClick={onInstallReadyUpdate}
+                        >
+                          {installingUpdate ? "正在重启更新…" : "立即重启更新"}
+                        </button>
+                      </div>
+                      {updateStatus.notes && updateStatus.notes.trim() && (
+                        <div className="update-release-notes" data-testid="update-release-notes">
+                          {updateStatus.notes.trim()}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {updateStatus.kind === "up_to_date" && (
+                    <div className="update-status-ok" data-testid="update-status-uptodate">
+                      当前已是最新版本（v{appVersion}）
+                    </div>
+                  )}
+
+                  {updateStatus.kind === "blocked_by_offline_mode" && (
+                    <div className="update-status-note" data-testid="update-status-blocked">
+                      已开启严格纯离线模式，自动更新检查已拦截。
+                    </div>
+                  )}
+
+                  {updateStatus.kind === "error" && (
+                    <div className="download-error-box" data-testid="update-status-error">
+                      <span className="download-error-text">{updateStatus.message}</span>
+                      {!strictOfflineMode && (
+                        <button className="btn btn-sm" onClick={onCheckForUpdate}>
+                          重试
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="setting-row">

@@ -2,16 +2,21 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   bracketsForStyle,
   cancelModelDownloadApi,
+  checkForUpdateApi,
   DEFAULT_APP_SETTINGS,
   downloadModelApi,
   exportDepartmentTomlApi,
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
+  getAppVersionApi,
   getHardwareInfoApi,
   getSettingsApi,
+  getUpdateStatusApi,
   importOfflineModelPackageApi,
   importWmapApi,
+  installReadyUpdateApi,
+  listenAppUpdateStatus,
   listenModelDownloadProgress,
   listModelsApi,
   openModelsDirApi,
@@ -54,6 +59,7 @@ import {
   QueueDoc,
   RestoreDoc,
   RuleConfig,
+  UpdateStatus,
 } from "./types";
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
@@ -113,6 +119,14 @@ export const App: React.FC = () => {
   const [computePreference, setComputePreference] = useState<ComputePreference>(
     DEFAULT_APP_SETTINGS.computePreference
   );
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.autoCheckUpdates
+  );
+  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ kind: "idle" });
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState<boolean>(false);
+  const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
+  const lastReadyVersionRef = useRef<string | null>(null);
   const [hardwareInfo, setHardwareInfo] = useState<HardwareAccelerationInfo | null>(null);
   const [models, setModels] = useState<OfflineModelInfo[]>(DEFAULT_MODELS);
   const [downloadProgressMap, setDownloadProgressMap] = useState<
@@ -134,7 +148,7 @@ export const App: React.FC = () => {
       modelSelectMode,
       enabledModelIds: models.filter((m) => m.installed && m.enabled).map((m) => m.id),
       computePreference,
-      autoCheckUpdates: settingsRef.current.autoCheckUpdates,
+      autoCheckUpdates,
     };
   }, [
     strictOfflineMode,
@@ -142,6 +156,7 @@ export const App: React.FC = () => {
     offlineModelEnabled,
     modelSelectMode,
     computePreference,
+    autoCheckUpdates,
     models,
   ]);
 
@@ -211,13 +226,25 @@ export const App: React.FC = () => {
     document.body.setAttribute("data-os", isWin ? "win" : "mac");
 
     let cancelled = false;
-    Promise.all([getSettingsApi(), listModelsApi()]).then(([loadedSettings, loadedModels]) => {
+    let silentCheckTimer: number | null = null;
+    Promise.all([
+      getSettingsApi(),
+      listModelsApi(),
+      getAppVersionApi().catch(() => "0.1.0"),
+      getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
+    ]).then(([loadedSettings, loadedModels, loadedVersion, initialUpdateStatus]) => {
       if (cancelled) return;
       setStrictOfflineMode(loadedSettings.strictOfflineMode);
       setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
       setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
       setModelSelectMode(loadedSettings.modelSelectMode);
       setComputePreference(loadedSettings.computePreference);
+      setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
+      setAppVersion(loadedVersion);
+      setUpdateStatus(initialUpdateStatus);
+      if (initialUpdateStatus.kind === "ready_to_install") {
+        lastReadyVersionRef.current = initialUpdateStatus.version;
+      }
       settingsRef.current = loadedSettings;
       getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
         if (!cancelled) setHardwareInfo(hw);
@@ -231,10 +258,50 @@ export const App: React.FC = () => {
           )
         );
       }
+
+      silentCheckTimer = window.setTimeout(() => {
+        if (
+          cancelled ||
+          settingsRef.current.strictOfflineMode ||
+          !settingsRef.current.autoCheckUpdates
+        ) {
+          return;
+        }
+        void checkForUpdateApi(true).catch(() => undefined);
+      }, 2000);
     });
 
     return () => {
       cancelled = true;
+      if (silentCheckTimer !== null) {
+        window.clearTimeout(silentCheckTimer);
+      }
+    };
+  }, []);
+
+  // Subscribe to backend/browser app update status events.
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+
+    listenAppUpdateStatus((status) => {
+      if (disposed) return;
+      setUpdateStatus(status);
+      if (status.kind === "ready_to_install" && lastReadyVersionRef.current !== status.version) {
+        lastReadyVersionRef.current = status.version;
+        setUpdateBannerDismissed(false);
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
     };
   }, []);
 
@@ -586,6 +653,45 @@ export const App: React.FC = () => {
     showToast("已清空队列与所有内存映射");
   };
 
+  const handleCheckForUpdate = useCallback(async () => {
+    await settingsSaveQueueRef.current;
+    if (settingsRef.current.strictOfflineMode) {
+      setUpdateStatus({ kind: "blocked_by_offline_mode" });
+      showToast("当前已开启严格纯离线模式，已禁用更新检查");
+      return;
+    }
+    setUpdateBannerDismissed(false);
+    try {
+      const status = await checkForUpdateApi(true);
+      setUpdateStatus(status);
+      if (status.kind === "up_to_date") {
+        showToast("当前已是最新版本");
+      } else if (status.kind === "ready_to_install") {
+        lastReadyVersionRef.current = status.version;
+        showToast(`发现新版本 v${status.version} 并已下载就绪`);
+      } else if (status.kind === "error") {
+        showToast(status.message);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setUpdateStatus({ kind: "error", message: msg });
+      showToast(`检查更新失败：${msg}`);
+    }
+  }, [showToast]);
+
+  const handleInstallReadyUpdate = useCallback(async () => {
+    if (installingUpdate) return;
+    setInstallingUpdate(true);
+    try {
+      await installReadyUpdateApi();
+      showToast("正在准备重启并安装更新…");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [installingUpdate, showToast]);
+
   const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
 
   return (
@@ -640,6 +746,32 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {updateStatus.kind === "ready_to_install" && !updateBannerDismissed && (
+        <div className="update-ready-banner" data-testid="update-ready-banner">
+          <div className="update-ready-banner-text">
+            <span className="update-ready-badge">新版本就绪</span>
+            <span>发现新版本 v{updateStatus.version} 并已下载就绪</span>
+          </div>
+          <div className="update-ready-banner-actions">
+            <button
+              className="btn btn-sm btn-primary"
+              data-testid="update-banner-install-btn"
+              disabled={installingUpdate}
+              onClick={handleInstallReadyUpdate}
+            >
+              {installingUpdate ? "正在重启更新…" : "立即重启更新"}
+            </button>
+            <button
+              className="btn btn-sm btn-ghost"
+              data-testid="update-banner-dismiss-btn"
+              onClick={() => setUpdateBannerDismissed(true)}
+            >
+              稍后
+            </button>
+          </div>
+        </div>
+      )}
 
       {tab === "redact" && (
         <RedactView
@@ -884,6 +1016,10 @@ export const App: React.FC = () => {
         appendGuardPrompt={appendGuardPrompt}
         burnOnClose={burnOnClose}
         autoOpenFolder={autoOpenFolder}
+        appVersion={appVersion}
+        autoCheckUpdates={autoCheckUpdates}
+        updateStatus={updateStatus}
+        installingUpdate={installingUpdate}
         onClose={() => setSettingsOpen(false)}
         onToggleStrictOffline={(enabled) => {
           setStrictOfflineMode(enabled);
@@ -904,6 +1040,13 @@ export const App: React.FC = () => {
           }
           showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
         }}
+        onToggleAutoCheckUpdates={(enabled) => {
+          setAutoCheckUpdates(enabled);
+          void persistSettings({ autoCheckUpdates: enabled });
+          showToast(enabled ? "已开启启动时自动检测更新" : "已关闭启动时自动检测更新");
+        }}
+        onCheckForUpdate={handleCheckForUpdate}
+        onInstallReadyUpdate={handleInstallReadyUpdate}
         onSaveCustomModelSource={(url) => {
           const normalized = url && url.trim() ? url.trim().replace(/\/+$/, "") : null;
           setCustomModelSourceUrl(normalized);

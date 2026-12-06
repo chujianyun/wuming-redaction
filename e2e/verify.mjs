@@ -461,6 +461,144 @@ async function run() {
       await warnBanner.waitFor({ state: "visible" });
     });
 
+    await check("E2E-15", "设置页软件更新管理、自动检测持久化与严格纯离线禁用联动", "15-settings-updater.png", async () => {
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+
+      const updateSection = page.locator('[data-testid="software-update-section"]');
+      await updateSection.waitFor({ state: "visible" });
+      const versionText = await page.locator('[data-testid="app-version-label"]').innerText();
+      assert.ok(versionText.includes("0.1.0"), `expected version 0.1.0, got: ${versionText}`);
+
+      // 1) autoCheckUpdates toggle defaults to true, persists OFF across reload
+      const autoCheckToggle = page.locator('[data-testid="auto-check-updates-toggle"]');
+      assert.equal(await autoCheckToggle.isChecked(), true, "autoCheckUpdates should default to ON");
+      await autoCheckToggle.uncheck();
+      assert.equal(await autoCheckToggle.isChecked(), false, "autoCheckUpdates should be unchecked");
+
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector(".tok");
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="software-update-section"]').waitFor({ state: "visible" });
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isChecked(),
+        false,
+        "autoCheckUpdates=false must persist across reload"
+      );
+
+      // Restore to ON
+      await page.locator('[data-testid="auto-check-updates-toggle"]').check();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isChecked(),
+        true,
+        "autoCheckUpdates should be re-enabled"
+      );
+
+      // 2) Strict offline mode disables autoCheckUpdates toggle & check-update button with clear hint
+      const strictToggle = page.locator('[data-testid="strict-offline-toggle"]');
+      await strictToggle.check();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
+        true,
+        "autoCheckUpdates toggle must be disabled in strict offline mode"
+      );
+      assert.equal(
+        await page.locator('[data-testid="check-update-btn"]').isDisabled(),
+        true,
+        "check-update button must be disabled in strict offline mode"
+      );
+      await page.locator('[data-testid="update-offline-hint"]').waitFor({ state: "visible" });
+
+      // Turn strict offline mode back OFF and verify controls re-enable
+      await strictToggle.uncheck();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
+        false,
+        "autoCheckUpdates toggle must re-enable after leaving strict offline mode"
+      );
+      assert.equal(
+        await page.locator('[data-testid="check-update-btn"]').isDisabled(),
+        false,
+        "check-update button must re-enable after leaving strict offline mode"
+      );
+
+      // 3) Manual check -> up_to_date
+      await page.locator('[data-testid="check-update-btn"]').click();
+      await page.locator('[data-testid="update-status-uptodate"]').waitFor({ state: "visible", timeout: 3000 });
+
+      // 4) Downloading progress bar
+      await page.evaluate(() => {
+        window.__WUMING_UPDATER_MOCK__?.emitStatus({
+          kind: "downloading",
+          version: "0.2.0",
+          downloadedBytes: 12_500_000,
+          totalBytes: 25_000_000,
+        });
+      });
+      const progressBox = page.locator('[data-testid="update-progress-box"]');
+      await progressBox.waitFor({ state: "visible" });
+      assert.ok((await progressBox.innerText()).includes("50%"), "downloading progress should show 50%");
+
+      // 5) Ready to install state with release notes
+      await page.evaluate(() => {
+        window.__WUMING_UPDATER_MOCK__?.emitStatus({
+          kind: "ready_to_install",
+          version: "0.2.0",
+          notes: "1. 新增词库自动持久化与 TOML 导入\n2. 增强公文文号与多格式金额识别",
+        });
+      });
+      await page.locator('[data-testid="update-ready-box"]').waitFor({ state: "visible" });
+      const notesText = await page.locator('[data-testid="update-release-notes"]').innerText();
+      assert.ok(notesText.includes("词库自动持久化"), "release notes should be displayed");
+      await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
+    });
+
+    await check("E2E-16", "新版本就绪顶部非打断提示条与稍后隐藏交互", "16-update-ready-banner.png", async () => {
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+
+      const banner = page.locator('[data-testid="update-ready-banner"]');
+      await banner.waitFor({ state: "visible" });
+      const bannerText = await banner.innerText();
+      assert.ok(
+        bannerText.includes("发现新版本 v0.2.0 并已下载就绪"),
+        `banner text mismatch: ${bannerText}`
+      );
+      assert.ok(bannerText.includes("立即重启更新"), "banner must have install button");
+      assert.ok(bannerText.includes("稍后"), "banner must have dismiss button");
+
+      // Click 立即重启更新 and verify API invocation
+      await page.locator('[data-testid="update-banner-install-btn"]').click();
+      await page.waitForTimeout(100);
+      const installCount = await page.evaluate(
+        () => window.__WUMING_UPDATER_MOCK__?.getInstallCount() ?? 0
+      );
+      assert.equal(installCount, 1, "clicking 立即重启更新 must invoke installReadyUpdateApi");
+
+      // Re-emit a fresh ready state isn't needed; banner is still visible for screenshot first,
+      // then verify 稍后 hides banner without disrupting workspace
+      await banner.waitFor({ state: "visible" });
+    });
+
+    await check("E2E-17", "点击稍后隐藏顶部提示条且设置页仍可安装", "17-update-banner-dismissed.png", async () => {
+      await page.locator('[data-testid="update-banner-dismiss-btn"]').click();
+      assert.equal(
+        await page.locator('[data-testid="update-ready-banner"]').count(),
+        0,
+        "clicking 稍后 must hide top update banner"
+      );
+      assert.ok(await page.locator(".preview-surface").isVisible(), "main workspace must remain undisturbed");
+
+      // Re-open Settings -> 安全与数据 to confirm ready_to_install button is still accessible
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+    });
+
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);
 
