@@ -351,9 +351,11 @@ export const App: React.FC = () => {
     document.body.setAttribute("data-os", isWin ? "win" : "mac");
 
     let cancelled = false;
-    Promise.all([getSettingsApi(), listModelsApi(), loadDictionaryProfileApi()]).then(
-      ([loadedSettings, loadedModels, loadedDict]) => {
+    Promise.allSettled([getSettingsApi(), listModelsApi(), loadDictionaryProfileApi()])
+      .then(([settingsRes, modelsRes, dictRes]) => {
         if (cancelled) return;
+        const loadedSettings =
+          settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
         setStrictOfflineMode(loadedSettings.strictOfflineMode);
         setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
         setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
@@ -362,27 +364,33 @@ export const App: React.FC = () => {
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
         settingsRef.current = loadedSettings;
-        setSettingsLoaded(true);
-        getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
-          if (!cancelled) setHardwareInfo(hw);
-        });
-        if (loadedModels && loadedModels.length > 0) {
+
+        getHardwareInfoApi(loadedSettings.computePreference)
+          .then((hw) => {
+            if (!cancelled) setHardwareInfo(hw);
+          })
+          .catch(() => undefined);
+
+        if (modelsRes.status === "fulfilled" && modelsRes.value && modelsRes.value.length > 0) {
           setModels(
             mergeModelsWithEnabled(
-              loadedModels,
+              modelsRes.value,
               loadedSettings.enabledModelIds,
               loadedSettings.modelSelectMode
             )
           );
         }
-        if (loadedDict.exists) {
-          dictRawRef.current = loadedDict.dictRaw;
-          whitelistRef.current = loadedDict.whitelist;
-          setDictRaw(loadedDict.dictRaw);
-          setWhitelist(loadedDict.whitelist);
+
+        if (dictRes.status === "fulfilled" && dictRes.value.exists) {
+          dictRawRef.current = dictRes.value.dictRaw;
+          whitelistRef.current = dictRes.value.whitelist;
+          setDictRaw(dictRes.value.dictRaw);
+          setWhitelist(dictRes.value.whitelist);
         }
-      }
-    );
+      })
+      .finally(() => {
+        if (!cancelled) setSettingsLoaded(true);
+      });
 
     return () => {
       cancelled = true;
@@ -766,19 +774,14 @@ export const App: React.FC = () => {
     }
   }, [persistSettings]);
 
-  // Transition hook invoked immediately after accepting the disclaimer gate.
-  const handlePostDisclaimerOnboarding = useCallback(() => {
-    startOnboardingTour();
-  }, [startOnboardingTour]);
-
   const handleDisclaimerAccepted = useCallback(async () => {
     const shouldStartOnboarding = !settingsRef.current.onboardingCompleted;
     setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
     await persistSettings({ acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION });
     if (shouldStartOnboarding) {
-      handlePostDisclaimerOnboarding();
+      startOnboardingTour();
     }
-  }, [persistSettings, handlePostDisclaimerOnboarding]);
+  }, [persistSettings, startOnboardingTour]);
 
   const handleDisclaimerDisagree = useCallback(async () => {
     return exitAppApi();

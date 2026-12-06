@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
   ComputePreference,
@@ -907,16 +907,21 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
 
 export type DisclaimerSheetMode = "gate" | "view";
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const DisclaimerSheet: React.FC<{
   open: boolean;
-  mode: DisclaimerSheetMode;
+  mode?: DisclaimerSheetMode;
   onClose: () => void;
   onAccept?: () => void | Promise<void>;
   onDisagree?: () => boolean | Promise<boolean>;
-}> = ({ open, mode, onClose, onAccept, onDisagree }) => {
+}> = ({ open, mode = "view", onClose, onAccept, onDisagree }) => {
   const [checked, setChecked] = useState(false);
   const [disagreeNotice, setDisagreeNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const checkboxRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -927,14 +932,52 @@ export const DisclaimerSheet: React.FC<{
   }, [open, mode]);
 
   useEffect(() => {
+    if (!open || mode !== "gate") return;
+    if (checkboxRef.current) {
+      checkboxRef.current.focus();
+    } else {
+      dialogRef.current?.focus();
+    }
+  }, [open, mode]);
+
+  useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (mode === "gate") {
-        e.preventDefault();
-        e.stopPropagation();
-      } else {
-        onClose();
+      if (e.key === "Escape") {
+        if (mode === "gate") {
+          e.preventDefault();
+          e.stopPropagation();
+        } else {
+          onClose();
+        }
+        return;
+      }
+
+      if (e.key === "Tab" && mode === "gate") {
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          dialog.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (!active || !dialog.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
@@ -968,6 +1011,8 @@ export const DisclaimerSheet: React.FC<{
       onClick={isGate ? undefined : onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="sheet disclaimer-sheet"
         role="dialog"
         aria-modal="true"
@@ -1019,6 +1064,7 @@ export const DisclaimerSheet: React.FC<{
           {isGate && (
             <label className="disclaimer-checkbox-row">
               <input
+                ref={checkboxRef}
                 type="checkbox"
                 checked={checked}
                 data-testid="disclaimer-accept-checkbox"

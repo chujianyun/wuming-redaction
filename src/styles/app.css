@@ -1059,7 +1059,7 @@ textarea {
   border: 1px solid var(--border-hairline);
   font-size: 13px;
   line-height: 1.55;
-  color: var(--text-secondary);
+  color: var(--ink-secondary);
 }
 
 .disclaimer-checkbox-row {
@@ -1073,7 +1073,7 @@ textarea {
   gap: 8px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--ink-primary);
   cursor: pointer;
   user-select: none;
 }

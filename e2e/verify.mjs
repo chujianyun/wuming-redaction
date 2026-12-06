@@ -526,6 +526,22 @@ async function run() {
       await gatePage.keyboard.press("Escape");
       assert.equal(await sheet.isVisible(), true, "Escape key must not dismiss disclaimer gate");
 
+      // Keyboard Tab / Shift+Tab must stay trapped inside the gate dialog
+      for (let i = 0; i < 4; i++) {
+        await gatePage.keyboard.press("Tab");
+        const insideOnTab = await gatePage.evaluate(() => {
+          const dialog = document.querySelector('[data-testid="disclaimer-sheet"]');
+          return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
+        });
+        assert.equal(insideOnTab, true, "Tab focus must remain trapped inside disclaimer gate");
+      }
+      await gatePage.keyboard.press("Shift+Tab");
+      const insideOnShiftTab = await gatePage.evaluate(() => {
+        const dialog = document.querySelector('[data-testid="disclaimer-sheet"]');
+        return Boolean(dialog && document.activeElement && dialog.contains(document.activeElement));
+      });
+      assert.equal(insideOnShiftTab, true, "Shift+Tab focus must remain trapped inside disclaimer gate");
+
       // Clicking "不同意并退出" in browser fallback must stay locked and show inline notice
       await gatePage.locator('[data-testid="disclaimer-disagree-btn"]').click();
       const notice = gatePage.locator('[data-testid="disclaimer-disagree-notice"]');
@@ -585,26 +601,43 @@ async function run() {
       await gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').waitFor({ state: "detached" });
 
       // Open view mode from bottom disclaimer bar
-      await gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" }).click();
+      const openViewBtn = gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" });
       const viewSheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="view"]');
+
+      // 1) Dismiss via "我已知晓" button
+      await openViewBtn.click();
       await viewSheet.waitFor({ state: "visible" });
       assert.equal(
         await gatePage.locator('[data-testid="disclaimer-close-btn"]').isVisible(),
         true,
         "close button must be visible in view mode"
       );
+      const ackBtn = viewSheet.locator("button", { hasText: "我已知晓" });
+      assert.ok(await ackBtn.isVisible(), "view mode must show 我已知晓 button");
+      await ackBtn.click();
+      await viewSheet.waitFor({ state: "detached" });
 
-      // Verify backdrop click dismisses view mode
+      // 2) Dismiss via ✕ close button
+      await openViewBtn.click();
+      await viewSheet.waitFor({ state: "visible" });
+      await gatePage.locator('[data-testid="disclaimer-close-btn"]').click();
+      await viewSheet.waitFor({ state: "detached" });
+
+      // 3) Dismiss via Escape key
+      await openViewBtn.click();
+      await viewSheet.waitFor({ state: "visible" });
+      await gatePage.keyboard.press("Escape");
+      await viewSheet.waitFor({ state: "detached" });
+
+      // 4) Dismiss via backdrop click
+      await openViewBtn.click();
+      await viewSheet.waitFor({ state: "visible" });
       await gatePage.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
       await viewSheet.waitFor({ state: "detached" });
 
-      // Re-open so screenshot captures view mode cleanly, then dismiss with 我已知晓 after? No, capture open view mode!
-      await gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" }).click();
+      // Re-open so screenshot captures view mode cleanly
+      await openViewBtn.click();
       await viewSheet.waitFor({ state: "visible" });
-      assert.ok(
-        await viewSheet.locator("button", { hasText: "我已知晓" }).isVisible(),
-        "view mode must show 我已知晓 button"
-      );
     });
 
     await gateContext.close();
