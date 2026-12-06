@@ -900,6 +900,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   enabledModelIds: ["astrlink"],
   computePreference: "auto",
   autoCheckUpdates: true,
+  acceptedDisclaimerVersion: 0,
+  onboardingCompleted: false,
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -934,6 +936,13 @@ function loadBrowserSettings(): AppSettings {
         : ["astrlink"],
       computePreference: parsed.computePreference === "cpu_only" ? "cpu_only" : "auto",
       autoCheckUpdates: parsed.autoCheckUpdates ?? true,
+      acceptedDisclaimerVersion:
+        typeof parsed.acceptedDisclaimerVersion === "number" &&
+        Number.isFinite(parsed.acceptedDisclaimerVersion) &&
+        parsed.acceptedDisclaimerVersion >= 0
+          ? Math.floor(parsed.acceptedDisclaimerVersion)
+          : 0,
+      onboardingCompleted: Boolean(parsed.onboardingCompleted),
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS };
@@ -1017,6 +1026,14 @@ export async function saveSettingsApi(settings: AppSettings): Promise<void> {
     }
   }
   saveBrowserSettings(settings);
+}
+
+export async function exitAppApi(): Promise<boolean> {
+  if (isTauriRuntime()) {
+    await invoke<void>("cmd_exit_app");
+    return true;
+  }
+  return false;
 }
 
 export async function getHardwareInfoApi(

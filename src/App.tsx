@@ -4,6 +4,7 @@ import {
   cancelModelDownloadApi,
   DEFAULT_APP_SETTINGS,
   downloadModelApi,
+  exitAppApi,
   exportDepartmentTomlApi,
   exportRedactedApi,
   exportRestoredApi,
@@ -61,6 +62,7 @@ import {
 } from "./types";
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
+export const CURRENT_DISCLAIMER_VERSION = 1;
 
 function mergeModelsWithEnabled(
   catalog: OfflineModelInfo[],
@@ -117,6 +119,13 @@ export const App: React.FC = () => {
   const [computePreference, setComputePreference] = useState<ComputePreference>(
     DEFAULT_APP_SETTINGS.computePreference
   );
+  const [acceptedDisclaimerVersion, setAcceptedDisclaimerVersion] = useState<number>(
+    DEFAULT_APP_SETTINGS.acceptedDisclaimerVersion
+  );
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.onboardingCompleted
+  );
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [hardwareInfo, setHardwareInfo] = useState<HardwareAccelerationInfo | null>(null);
   const [models, setModels] = useState<OfflineModelInfo[]>(DEFAULT_MODELS);
   const [downloadProgressMap, setDownloadProgressMap] = useState<
@@ -143,6 +152,8 @@ export const App: React.FC = () => {
       enabledModelIds: models.filter((m) => m.installed && m.enabled).map((m) => m.id),
       computePreference,
       autoCheckUpdates: settingsRef.current.autoCheckUpdates,
+      acceptedDisclaimerVersion,
+      onboardingCompleted,
     };
   }, [
     strictOfflineMode,
@@ -151,6 +162,8 @@ export const App: React.FC = () => {
     modelSelectMode,
     computePreference,
     models,
+    acceptedDisclaimerVersion,
+    onboardingCompleted,
   ]);
 
   const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
@@ -300,7 +313,10 @@ export const App: React.FC = () => {
         setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
         setModelSelectMode(loadedSettings.modelSelectMode);
         setComputePreference(loadedSettings.computePreference);
+        setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
+        setOnboardingCompleted(loadedSettings.onboardingCompleted);
         settingsRef.current = loadedSettings;
+        setSettingsLoaded(true);
         getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
           if (!cancelled) setHardwareInfo(hw);
         });
@@ -680,6 +696,28 @@ export const App: React.FC = () => {
   };
 
   const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
+
+  const disclaimerGateOpen =
+    settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
+
+  // Transition hook invoked immediately after accepting the disclaimer gate.
+  // Ticket #21 (Onboarding Tour) plugs into this callback when !onboardingCompleted.
+  const handlePostDisclaimerOnboarding = useCallback(() => {
+    // Reserved for Ticket #21 onboarding tour auto-start.
+  }, []);
+
+  const handleDisclaimerAccepted = useCallback(async () => {
+    const shouldStartOnboarding = !settingsRef.current.onboardingCompleted;
+    setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
+    await persistSettings({ acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION });
+    if (shouldStartOnboarding) {
+      handlePostDisclaimerOnboarding();
+    }
+  }, [persistSettings, handlePostDisclaimerOnboarding]);
+
+  const handleDisclaimerDisagree = useCallback(async () => {
+    return exitAppApi();
+  }, []);
 
   return (
     <div className="app-shell" onClick={() => trustOpen && setTrustOpen(false)}>
@@ -1242,7 +1280,13 @@ export const App: React.FC = () => {
         }}
       />
 
-      <DisclaimerSheet open={disclaimerOpen} onClose={() => setDisclaimerOpen(false)} />
+      <DisclaimerSheet
+        open={disclaimerGateOpen || disclaimerOpen}
+        mode={disclaimerGateOpen ? "gate" : "view"}
+        onClose={() => setDisclaimerOpen(false)}
+        onAccept={handleDisclaimerAccepted}
+        onDisagree={handleDisclaimerDisagree}
+      />
     </div>
   );
 };

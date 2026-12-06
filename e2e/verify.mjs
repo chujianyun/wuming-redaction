@@ -80,7 +80,19 @@ async function run() {
       console.log(`PASS [${id}] ${name} (${ms}ms) -> ${screenshotFile}`);
     }
 
+    // Pre-seed accepted disclaimer & completed onboarding for baseline regression checks (E2E-01..14)
     await page.goto(URL, { waitUntil: "networkidle" });
+    await page.evaluate(() => {
+      window.localStorage.setItem(
+        "wuming_redaction_settings_v1",
+        JSON.stringify({
+          version: 1,
+          acceptedDisclaimerVersion: 1,
+          onboardingCompleted: true,
+        })
+      );
+    });
+    await page.reload({ waitUntil: "networkidle" });
     await page.waitForSelector(".tok");
 
     await check("E2E-01", "批量脱敏首屏、白名单豁免与金额量词保留", "01-redact-initial.png", async () => {
@@ -460,6 +472,142 @@ async function run() {
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
       await warnBanner.waitFor({ state: "visible" });
     });
+
+    // Dedicated clean context for Issue #20: Disclaimer Gate & Version Persistence
+    const gateContext = await browser.newContext({
+      viewport: { width: 1320, height: 840 },
+      deviceScaleFactor: 2,
+    });
+    const gatePage = await gateContext.newPage();
+    gatePage.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    gatePage.on("pageerror", (err) => {
+      pageErrors.push(err.message);
+    });
+
+    async function checkGate(id, name, screenshotFile, fn) {
+      const t0 = Date.now();
+      await fn();
+      const shotPath = path.join(OUT_DIR, screenshotFile);
+      await gatePage.screenshot({ path: shotPath, fullPage: false });
+      const ms = Date.now() - t0;
+      results.push({ id, name, status: "PASS", ms, screenshot: shotPath });
+      console.log(`PASS [${id}] ${name} (${ms}ms) -> ${screenshotFile}`);
+    }
+
+    await checkGate("E2E-15", "首次启动强制免责确认门禁拦截与不同意锁定", "15-disclaimer-gate-blocking.png", async () => {
+      await gatePage.goto(URL, { waitUntil: "networkidle" });
+      const sheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
+      await sheet.waitFor({ state: "visible" });
+
+      // Close (X) button must be hidden in gate mode
+      assert.equal(
+        await gatePage.locator('[data-testid="disclaimer-close-btn"]').count(),
+        0,
+        "close button must not exist in gate mode"
+      );
+
+      // Core compliance copy + local offline notice must be present
+      const sheetText = await sheet.innerText();
+      assert.ok(sheetText.includes("辅助脱敏定位"), "must include clause 1");
+      assert.ok(sheetText.includes("人工复核义务"), "must include clause 2");
+      assert.ok(sheetText.includes("涉密红线禁区"), "must include clause 3");
+
+      // Primary accept button must be disabled until checkbox is ticked
+      const acceptBtn = gatePage.locator('[data-testid="disclaimer-accept-btn"]');
+      assert.equal(await acceptBtn.isDisabled(), true, "accept button must be disabled initially");
+
+      // Backdrop click must NOT close gate
+      await gatePage.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
+      assert.equal(await sheet.isVisible(), true, "backdrop click must not dismiss disclaimer gate");
+
+      // Escape key must NOT close gate
+      await gatePage.keyboard.press("Escape");
+      assert.equal(await sheet.isVisible(), true, "Escape key must not dismiss disclaimer gate");
+
+      // Clicking "不同意并退出" in browser fallback must stay locked and show inline notice
+      await gatePage.locator('[data-testid="disclaimer-disagree-btn"]').click();
+      const notice = gatePage.locator('[data-testid="disclaimer-disagree-notice"]');
+      await notice.waitFor({ state: "visible" });
+      assert.equal(await sheet.isVisible(), true, "disagree in browser preview must keep gate locked");
+    });
+
+    await checkGate("E2E-16", "勾选同意免责确认门禁并持久化（刷新不重弹）", "16-disclaimer-gate-accepted.png", async () => {
+      const sheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
+      const checkbox = gatePage.locator('[data-testid="disclaimer-accept-checkbox"]');
+      const acceptBtn = gatePage.locator('[data-testid="disclaimer-accept-btn"]');
+
+      await checkbox.check();
+      assert.equal(await acceptBtn.isDisabled(), false, "accept button must enable once checked");
+      await acceptBtn.click();
+      await sheet.waitFor({ state: "detached" });
+
+      // Verify persisted acceptedDisclaimerVersion in localStorage
+      const saved = await gatePage.evaluate(() => {
+        const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
+        return raw ? JSON.parse(raw) : null;
+      });
+      assert.ok(saved && saved.acceptedDisclaimerVersion >= 1, "acceptedDisclaimerVersion must be persisted");
+
+      // Reload and verify gate does not re-appear
+      await gatePage.reload({ waitUntil: "networkidle" });
+      await gatePage.waitForSelector(".tok");
+      assert.equal(
+        await gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(),
+        0,
+        "gate must not re-appear after reload"
+      );
+    });
+
+    await checkGate("E2E-17", "声明版本升级后自动重新弹出免责确认门禁", "17-disclaimer-version-bump.png", async () => {
+      await gatePage.evaluate(() => {
+        const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
+        const parsed = raw ? JSON.parse(raw) : {};
+        parsed.acceptedDisclaimerVersion = 0;
+        parsed.onboardingCompleted = true;
+        window.localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify(parsed));
+      });
+      await gatePage.reload({ waitUntil: "networkidle" });
+      const sheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
+      await sheet.waitFor({ state: "visible" });
+      assert.equal(
+        await gatePage.locator('[data-testid="disclaimer-accept-btn"]').isDisabled(),
+        true,
+        "re-triggered gate must require explicit checkbox confirmation again"
+      );
+    });
+
+    await checkGate("E2E-18", "日常回看模式查看完整声明可自由关闭", "18-disclaimer-view-mode.png", async () => {
+      // Accept the re-triggered gate first
+      await gatePage.locator('[data-testid="disclaimer-accept-checkbox"]').check();
+      await gatePage.locator('[data-testid="disclaimer-accept-btn"]').click();
+      await gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').waitFor({ state: "detached" });
+
+      // Open view mode from bottom disclaimer bar
+      await gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" }).click();
+      const viewSheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="view"]');
+      await viewSheet.waitFor({ state: "visible" });
+      assert.equal(
+        await gatePage.locator('[data-testid="disclaimer-close-btn"]').isVisible(),
+        true,
+        "close button must be visible in view mode"
+      );
+
+      // Verify backdrop click dismisses view mode
+      await gatePage.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
+      await viewSheet.waitFor({ state: "detached" });
+
+      // Re-open so screenshot captures view mode cleanly, then dismiss with 我已知晓 after? No, capture open view mode!
+      await gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" }).click();
+      await viewSheet.waitFor({ state: "visible" });
+      assert.ok(
+        await viewSheet.locator("button", { hasText: "我已知晓" }).isVisible(),
+        "view mode must show 我已知晓 button"
+      );
+    });
+
+    await gateContext.close();
 
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);

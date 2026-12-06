@@ -223,6 +223,8 @@ export interface AppSettings {
   enabledModelIds: string[];
   computePreference: ComputePreference;
   autoCheckUpdates: boolean;
+  acceptedDisclaimerVersion: number;
+  onboardingCompleted: boolean;
 }
 
 export interface QueueDoc {
