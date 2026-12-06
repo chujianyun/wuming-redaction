@@ -148,7 +148,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   return (
     <div className="main-area">
-      <div className="rule-bar">
+      <div className="rule-bar" data-tour="rules-model">
         <div className="rule-switches">
           <label className="rule-chip">
             <input
@@ -235,6 +235,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             />
             <div
               className="dropzone"
+              data-tour="import"
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
                   onAddFiles();
@@ -296,7 +297,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           </div>
 
-          <div className="queue-footer-stack">
+          <div className="queue-footer-stack" data-tour="export">
             <label className="checkbox-row">
               <input
                 type="checkbox"
@@ -341,7 +342,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </section>
 
-        <section className="pane">
+        <section className="pane" data-tour="preview">
           <div className="pane-header">
             <span className="pane-title">脱敏预览（点击标记可核对）</span>
             <div className="preview-header-right">

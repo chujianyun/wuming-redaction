@@ -34,6 +34,7 @@ import {
   ExportSheet,
   SettingsSheet,
 } from "./components/Modals";
+import { OnboardingTour, TourStep } from "./components/OnboardingTour";
 import { RedactView } from "./components/RedactView";
 import { RestoreView } from "./components/RestoreView";
 import {
@@ -63,6 +64,49 @@ import {
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
 export const CURRENT_DISCLAIMER_VERSION = 1;
+
+const ONBOARDING_STEPS: TourStep[] = [
+  {
+    id: "import",
+    targetSelector: '[data-tour="import"]',
+    title: "导入待脱敏文档",
+    description:
+      "将 Word、Excel、PDF、Markdown 或纯文本直接拖入此处，也可点击右上角「添加文档」批量导入待处理文件。",
+    preferredPlacement: "right",
+  },
+  {
+    id: "rules-model",
+    targetSelector: '[data-tour="rules-model"]',
+    title: "脱敏规则与离线模型",
+    description:
+      "按需勾选人名单位、证件联系、金额文号或技术内网规则；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
+    preferredPlacement: "bottom",
+  },
+  {
+    id: "preview",
+    targetSelector: '[data-tour="preview"]',
+    title: "脱敏预览与逐项核对",
+    description:
+      "右侧实时展示脱敏结果。点击任意高亮占位符可核对原文，并一键「加入白名单」或「存为词库」，外发前务必人工复核。",
+    preferredPlacement: "left",
+  },
+  {
+    id: "export",
+    targetSelector: '[data-tour="export"]',
+    title: "批量脱敏导出与复制",
+    description:
+      "勾选文档后点击「批量脱敏导出」可保留原格式批量输出；也可在右侧点击「复制当前份」，自动附带防改写提示发给外部 AI。",
+    preferredPlacement: "right",
+  },
+  {
+    id: "nav-tabs",
+    targetSelector: '[data-tour="nav-tabs"]',
+    title: "批量还原与词库管理",
+    description:
+      "外部 AI 润色完成后切到「批量还原」一键无损还原并拦截残留；在「词库与白名单」中可沉淀单位词库，随时可点右上角「引导」重看。",
+    preferredPlacement: "bottom",
+  },
+];
 
 function mergeModelsWithEnabled(
   catalog: OfflineModelInfo[],
@@ -190,6 +234,8 @@ export const App: React.FC = () => {
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -700,11 +746,30 @@ export const App: React.FC = () => {
   const disclaimerGateOpen =
     settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
 
-  // Transition hook invoked immediately after accepting the disclaimer gate.
-  // Ticket #21 (Onboarding Tour) plugs into this callback when !onboardingCompleted.
-  const handlePostDisclaimerOnboarding = useCallback(() => {
-    // Reserved for Ticket #21 onboarding tour auto-start.
+  const startOnboardingTour = useCallback(() => {
+    setSettingsOpen(false);
+    setExportOpen(false);
+    setDiscoverOpen(false);
+    setDisclaimerOpen(false);
+    setTrustOpen(false);
+    setSelectedMapping(null);
+    setTab("redact");
+    setOnboardingStep(0);
+    setOnboardingOpen(true);
   }, []);
+
+  const finishOnboardingTour = useCallback(() => {
+    setOnboardingOpen(false);
+    if (!settingsRef.current.onboardingCompleted) {
+      setOnboardingCompleted(true);
+      void persistSettings({ onboardingCompleted: true });
+    }
+  }, [persistSettings]);
+
+  // Transition hook invoked immediately after accepting the disclaimer gate.
+  const handlePostDisclaimerOnboarding = useCallback(() => {
+    startOnboardingTour();
+  }, [startOnboardingTour]);
 
   const handleDisclaimerAccepted = useCallback(async () => {
     const shouldStartOnboarding = !settingsRef.current.onboardingCompleted;
@@ -729,7 +794,7 @@ export const App: React.FC = () => {
           <span className="app-title">悟鸣文档脱敏专家</span>
         </div>
 
-        <nav className="segmented" aria-label="主功能切换">
+        <nav className="segmented" aria-label="主功能切换" data-tour="nav-tabs">
           <button
             className={`seg-btn ${tab === "redact" ? "active" : ""}`}
             onClick={() => handleSwitchTab("redact")}
@@ -759,6 +824,14 @@ export const App: React.FC = () => {
         <div className="titlebar-right">
           <button className="btn" onClick={handleAddFiles}>
             添加文档
+          </button>
+          <button
+            className="btn btn-ghost"
+            data-testid="onboarding-replay-btn"
+            title="重看 5 步新手引导"
+            onClick={startOnboardingTour}
+          >
+            引导
           </button>
           <button
             className="btn"
@@ -1286,6 +1359,15 @@ export const App: React.FC = () => {
         onClose={() => setDisclaimerOpen(false)}
         onAccept={handleDisclaimerAccepted}
         onDisagree={handleDisclaimerDisagree}
+      />
+
+      <OnboardingTour
+        open={onboardingOpen && !disclaimerGateOpen}
+        steps={ONBOARDING_STEPS}
+        stepIndex={onboardingStep}
+        onStepChange={setOnboardingStep}
+        onComplete={finishOnboardingTour}
+        onSkip={finishOnboardingTour}
       />
     </div>
   );
