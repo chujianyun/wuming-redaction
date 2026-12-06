@@ -10,12 +10,15 @@ import {
   CODE_TO_CATEGORY,
   ComputePreference,
   DictGroup,
+  DictionaryProfile,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
   EntityCategory,
   ExecutionProviderKind,
   HardwareAccelerationInfo,
+  ImportedDepartmentConfig,
+  LoadedDictionaryProfile,
   LoadedFile,
   MappingEntry,
   MatchSource,
@@ -571,7 +574,322 @@ export async function exportDepartmentTomlApi(params: {
 
 const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
 const MODELS_STORAGE_KEY = "wuming_redaction_models_v1";
+const DICTIONARY_STORAGE_KEY = "wuming_redaction_dictionary_v1";
 export const MODEL_DOWNLOAD_PROGRESS_EVENT = "model-download-progress";
+
+function loadBrowserDictionaryProfile(): LoadedDictionaryProfile {
+  try {
+    const raw = window.localStorage.getItem(DICTIONARY_STORAGE_KEY);
+    if (raw === null) {
+      return { exists: false, version: 1, dictRaw: "", whitelist: [] };
+    }
+    const parsed = JSON.parse(raw) as Partial<DictionaryProfile>;
+    if (!parsed || typeof parsed !== "object") {
+      return { exists: false, version: 1, dictRaw: "", whitelist: [] };
+    }
+    if (typeof parsed.dictRaw !== "string" || !Array.isArray(parsed.whitelist)) {
+      return { exists: false, version: 1, dictRaw: "", whitelist: [] };
+    }
+    return {
+      exists: true,
+      version: typeof parsed.version === "number" ? parsed.version : 1,
+      dictRaw: parsed.dictRaw,
+      whitelist: parsed.whitelist.filter((item): item is string => typeof item === "string"),
+    };
+  } catch {
+    return { exists: false, version: 1, dictRaw: "", whitelist: [] };
+  }
+}
+
+function saveBrowserDictionaryProfile(profile: DictionaryProfile): void {
+  try {
+    window.localStorage.setItem(
+      DICTIONARY_STORAGE_KEY,
+      JSON.stringify({
+        version: profile.version || 1,
+        dictRaw: profile.dictRaw,
+        whitelist: profile.whitelist,
+      })
+    );
+  } catch {
+    // Ignore storage quota errors in restricted browser environments.
+  }
+}
+
+export async function loadDictionaryProfileApi(): Promise<LoadedDictionaryProfile> {
+  if (isTauriRuntime()) {
+    return invoke<LoadedDictionaryProfile>("cmd_load_dictionary_profile");
+  }
+  return loadBrowserDictionaryProfile();
+}
+
+export async function saveDictionaryProfileApi(profile: DictionaryProfile): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_save_dictionary_profile", { profile });
+  }
+  saveBrowserDictionaryProfile(profile);
+}
+
+const VALID_ENTITY_CATEGORIES = new Set<EntityCategory>(
+  Object.keys(CATEGORY_CODE) as EntityCategory[]
+);
+
+function parseTomlStringLiteral(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    try {
+      return JSON.parse(trimmed) as string;
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function parseTomlStringArray(raw: string): string[] {
+  const inner = raw.trim().replace(/^\[/, "").replace(/\]$/, "");
+  const results: string[] = [];
+  const re = /"((?:\\.|[^"\\])*)"|'([^']*)'/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(inner)) !== null) {
+    if (m[1] !== undefined) {
+      results.push(parseTomlStringLiteral(`"${m[1]}"`));
+    } else if (m[2] !== undefined) {
+      results.push(m[2]);
+    }
+  }
+  return results;
+}
+
+export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfig {
+  const lines = raw.split(/\r?\n/);
+  let version = 1;
+  let whitelist: string[] = [];
+  const dictionary: DictGroup[] = [];
+  let currentGroup: Partial<DictGroup> | null = null;
+  let pendingKey: string | null = null;
+  let pendingValue = "";
+
+  const flushCurrentGroup = () => {
+    if (!currentGroup) return;
+    const primary = (currentGroup.primary ?? "").trim();
+    if (primary) {
+      const cat =
+        currentGroup.category && VALID_ENTITY_CATEGORIES.has(currentGroup.category)
+          ? currentGroup.category
+          : "term";
+      const aliases = (currentGroup.aliases ?? [])
+        .map((a) => a.trim())
+        .filter((a) => a && a !== primary);
+      dictionary.push({
+        primary,
+        aliases,
+        category: cat,
+        autoAdded: Boolean(currentGroup.autoAdded),
+      });
+    }
+    currentGroup = null;
+  };
+
+  const applyKeyValue = (key: string, val: string) => {
+    const trimmedVal = val.trim();
+    if (!currentGroup) {
+      if (key === "version") {
+        const parsed = Number(trimmedVal);
+        if (!Number.isInteger(parsed) || parsed <= 0) {
+          throw new Error("TOML 配置文件中的 version 字段无效");
+        }
+        version = parsed;
+      } else if (key === "whitelist") {
+        whitelist = parseTomlStringArray(trimmedVal)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      return;
+    }
+
+    if (key === "primary") {
+      currentGroup.primary = parseTomlStringLiteral(trimmedVal);
+    } else if (key === "aliases") {
+      currentGroup.aliases = parseTomlStringArray(trimmedVal);
+    } else if (key === "category") {
+      const cat = parseTomlStringLiteral(trimmedVal) as EntityCategory;
+      currentGroup.category = VALID_ENTITY_CATEGORIES.has(cat) ? cat : "term";
+    } else if (key === "autoAdded" || key === "auto_added") {
+      currentGroup.autoAdded = trimmedVal === "true";
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+
+    if (pendingKey) {
+      pendingValue += " " + trimmed;
+      if (trimmed.includes("]")) {
+        applyKeyValue(pendingKey, pendingValue);
+        pendingKey = null;
+        pendingValue = "";
+      }
+      continue;
+    }
+
+    if (trimmed === "[[dictionary]]") {
+      flushCurrentGroup();
+      currentGroup = { aliases: [], category: "term", autoAdded: false };
+      continue;
+    }
+
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx === -1) {
+      throw new Error(`解析处室共享词库 TOML 失败：无法识别的行「${trimmed}」`);
+    }
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
+    if (val.startsWith("[") && !val.includes("]")) {
+      pendingKey = key;
+      pendingValue = val;
+    } else {
+      applyKeyValue(key, val);
+    }
+  }
+
+  if (pendingKey) {
+    throw new Error("解析处室共享词库 TOML 失败：数组未闭合");
+  }
+  flushCurrentGroup();
+
+  return {
+    version,
+    whitelist,
+    dictionary,
+    dictRaw: serializeDictDsl(dictionary),
+  };
+}
+
+export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfig | null> {
+  if (isTauriRuntime()) {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: "处室共享词库", extensions: ["toml"] }],
+    });
+    if (!selected || Array.isArray(selected)) return null;
+    return invoke<ImportedDepartmentConfig>("cmd_import_department_toml", { path: selected });
+  }
+
+  return new Promise<ImportedDepartmentConfig | null>((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".toml,text/plain";
+    let settled = false;
+
+    const finish = (cb: () => void) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      cb();
+    };
+
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        finish(() => resolve(null));
+        return;
+      }
+      try {
+        const text = await file.text();
+        const parsed = parseDepartmentTomlBrowser(text);
+        finish(() => resolve(parsed));
+      } catch (err) {
+        finish(() => reject(err));
+      }
+    });
+
+    input.addEventListener("cancel", () => {
+      finish(() => resolve(null));
+    });
+
+    input.click();
+  });
+}
+
+export function mergeImportedDepartmentConfig(
+  currentDictRaw: string,
+  currentWhitelist: string[],
+  autoDictTerms: Set<string>,
+  imported: ImportedDepartmentConfig
+): {
+  dictRaw: string;
+  whitelist: string[];
+  addedGroups: number;
+  addedAliases: number;
+  addedWhitelist: number;
+} {
+  const existingGroups = parseDictDsl(currentDictRaw, autoDictTerms);
+  const mergedGroups: DictGroup[] = existingGroups.map((g) => ({
+    ...g,
+    aliases: [...g.aliases],
+  }));
+  const groupIndexByPrimary = new Map<string, number>();
+  mergedGroups.forEach((g, idx) => {
+    groupIndexByPrimary.set(g.primary.trim(), idx);
+  });
+
+  let addedGroups = 0;
+  let addedAliases = 0;
+
+  for (const imp of imported.dictionary) {
+    const primary = imp.primary.trim();
+    if (!primary) continue;
+    const cleanAliases = Array.from(
+      new Set(imp.aliases.map((a) => a.trim()).filter((a) => a && a !== primary))
+    );
+    const existingIdx = groupIndexByPrimary.get(primary);
+    if (existingIdx !== undefined) {
+      const target = mergedGroups[existingIdx];
+      const aliasSet = new Set(target.aliases);
+      for (const alias of cleanAliases) {
+        if (!aliasSet.has(alias)) {
+          aliasSet.add(alias);
+          target.aliases.push(alias);
+          addedAliases += 1;
+        }
+      }
+    } else {
+      groupIndexByPrimary.set(primary, mergedGroups.length);
+      mergedGroups.push({
+        primary,
+        aliases: cleanAliases,
+        category: imp.category,
+        autoAdded: false,
+      });
+      addedGroups += 1;
+    }
+  }
+
+  const mergedWhitelist = [...currentWhitelist];
+  const wlSet = new Set(currentWhitelist.map((s) => s.trim()).filter(Boolean));
+  let addedWhitelist = 0;
+  for (const rawTerm of imported.whitelist) {
+    const term = rawTerm.trim();
+    if (term && !wlSet.has(term)) {
+      wlSet.add(term);
+      mergedWhitelist.push(term);
+      addedWhitelist += 1;
+    }
+  }
+
+  return {
+    dictRaw: serializeDictDsl(mergedGroups),
+    whitelist: mergedWhitelist,
+    addedGroups,
+    addedAliases,
+    addedWhitelist,
+  };
+}
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,

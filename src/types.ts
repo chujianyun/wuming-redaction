@@ -73,6 +73,23 @@ export interface DictGroup {
   autoAdded: boolean;
 }
 
+export interface DictionaryProfile {
+  version: number;
+  dictRaw: string;
+  whitelist: string[];
+}
+
+export interface LoadedDictionaryProfile extends DictionaryProfile {
+  exists: boolean;
+}
+
+export interface ImportedDepartmentConfig {
+  version: number;
+  whitelist: string[];
+  dictionary: DictGroup[];
+  dictRaw: string;
+}
+
 export interface MappingEntry {
   token: string;
   orig: string;

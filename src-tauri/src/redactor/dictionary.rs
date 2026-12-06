@@ -2,12 +2,30 @@ use crate::domain::{DictGroup, EntityCategory, MatchSource, Span};
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+
+fn default_department_version() -> u32 {
+    1
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DepartmentConfig {
+    #[serde(default = "default_department_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub whitelist: Vec<String>,
+    #[serde(default)]
+    pub dictionary: Vec<DictGroup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedDepartmentConfig {
     pub version: u32,
     pub whitelist: Vec<String>,
     pub dictionary: Vec<DictGroup>,
+    pub dict_raw: String,
 }
 
 impl DepartmentConfig {
@@ -18,6 +36,51 @@ impl DepartmentConfig {
     pub fn from_toml(raw: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(raw)
     }
+}
+
+pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, String> {
+    let cfg = DepartmentConfig::from_toml(raw)
+        .map_err(|e| format!("解析处室共享词库 TOML 失败: {e}"))?;
+    let whitelist: Vec<String> = cfg
+        .whitelist
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let dictionary: Vec<DictGroup> = cfg
+        .dictionary
+        .into_iter()
+        .filter_map(|g| {
+            let primary = g.primary.trim().to_string();
+            if primary.is_empty() {
+                return None;
+            }
+            let aliases: Vec<String> = g
+                .aliases
+                .into_iter()
+                .map(|a| a.trim().to_string())
+                .filter(|a| !a.is_empty() && a != &primary)
+                .collect();
+            Some(DictGroup {
+                primary,
+                aliases,
+                category: g.category,
+                auto_added: g.auto_added,
+            })
+        })
+        .collect();
+    let dict_raw = serialize_dict_dsl(&dictionary);
+    Ok(ImportedDepartmentConfig {
+        version: cfg.version,
+        whitelist,
+        dictionary,
+        dict_raw,
+    })
+}
+
+pub fn load_department_toml_from_path(path: &Path) -> Result<ImportedDepartmentConfig, String> {
+    let raw = fs::read_to_string(path).map_err(|e| format!("读取 TOML 配置文件失败: {e}"))?;
+    parse_department_toml(&raw)
 }
 
 pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup> {

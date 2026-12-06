@@ -129,6 +129,7 @@ impl Default for RuleConfig {
 #[serde(rename_all = "camelCase")]
 pub struct DictGroup {
     pub primary: String,
+    #[serde(default)]
     pub aliases: Vec<String>,
     pub category: EntityCategory,
     #[serde(default)]
@@ -381,6 +382,47 @@ impl Default for AppSettings {
             enabled_model_ids: default_enabled_model_ids(),
             compute_preference: ComputePreference::Auto,
             auto_check_updates: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictionaryProfile {
+    #[serde(default = "default_settings_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub dict_raw: String,
+    #[serde(default)]
+    pub whitelist: Vec<String>,
+}
+
+impl Default for DictionaryProfile {
+    fn default() -> Self {
+        Self {
+            version: default_settings_version(),
+            dict_raw: String::new(),
+            whitelist: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedDictionaryProfile {
+    pub exists: bool,
+    pub version: u32,
+    pub dict_raw: String,
+    pub whitelist: Vec<String>,
+}
+
+impl LoadedDictionaryProfile {
+    pub fn missing() -> Self {
+        Self {
+            exists: false,
+            version: default_settings_version(),
+            dict_raw: String::new(),
+            whitelist: Vec::new(),
         }
     }
 }
