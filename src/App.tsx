@@ -10,15 +10,19 @@ import {
   exportWmapApi,
   getHardwareInfoApi,
   getSettingsApi,
+  importDepartmentTomlApi,
   importOfflineModelPackageApi,
   importWmapApi,
   listenModelDownloadProgress,
   listModelsApi,
+  loadDictionaryProfileApi,
+  mergeImportedDepartmentConfig,
   openModelsDirApi,
   pickAndLoadDocuments,
   redactBatchApi,
   rescanModelsApi,
   restoreBatchApi,
+  saveDictionaryProfileApi,
   saveSettingsApi,
   uninstallModelApi,
 } from "./api";
@@ -121,6 +125,10 @@ export const App: React.FC = () => {
 
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
   const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const dictRawRef = useRef<string>(DEFAULT_DICT_RAW);
+  const whitelistRef = useRef<string[]>(DEFAULT_WHITELIST);
+  const dictSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const dictDebounceTimerRef = useRef<number | null>(null);
   const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
   useEffect(() => {
     downloadProgressMapRef.current = downloadProgressMap;
@@ -198,6 +206,79 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const persistDictionaryImmediate = useCallback(
+    (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
+      if (dictDebounceTimerRef.current !== null) {
+        window.clearTimeout(dictDebounceTimerRef.current);
+        dictDebounceTimerRef.current = null;
+      }
+      dictRawRef.current = nextDictRaw;
+      whitelistRef.current = nextWhitelist;
+      const queued = dictSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            await saveDictionaryProfileApi({
+              version: 1,
+              dictRaw: nextDictRaw,
+              whitelist: nextWhitelist,
+            });
+          } catch (e) {
+            showToast(`保存本机词库配置失败：${String(e)}`);
+          }
+        });
+      dictSaveQueueRef.current = queued;
+      return queued;
+    },
+    [showToast]
+  );
+
+  const persistDictionaryDebounced = useCallback(
+    (nextDictRaw: string, nextWhitelist: string[]) => {
+      dictRawRef.current = nextDictRaw;
+      whitelistRef.current = nextWhitelist;
+      if (dictDebounceTimerRef.current !== null) {
+        window.clearTimeout(dictDebounceTimerRef.current);
+      }
+      dictDebounceTimerRef.current = window.setTimeout(() => {
+        dictDebounceTimerRef.current = null;
+        void persistDictionaryImmediate(dictRawRef.current, whitelistRef.current);
+      }, 300);
+    },
+    [persistDictionaryImmediate]
+  );
+
+  const applyDictRawChange = useCallback(
+    (nextRaw: string, debounced = false) => {
+      dictRawRef.current = nextRaw;
+      setDictRaw(nextRaw);
+      if (debounced) {
+        persistDictionaryDebounced(nextRaw, whitelistRef.current);
+      } else {
+        void persistDictionaryImmediate(nextRaw, whitelistRef.current);
+      }
+    },
+    [persistDictionaryDebounced, persistDictionaryImmediate]
+  );
+
+  const applyWhitelistChange = useCallback(
+    (nextWhitelist: string[]) => {
+      whitelistRef.current = nextWhitelist;
+      setWhitelist(nextWhitelist);
+      void persistDictionaryImmediate(dictRawRef.current, nextWhitelist);
+    },
+    [persistDictionaryImmediate]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (dictDebounceTimerRef.current !== null) {
+        window.clearTimeout(dictDebounceTimerRef.current);
+        dictDebounceTimerRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 2200);
@@ -210,27 +291,35 @@ export const App: React.FC = () => {
     document.body.setAttribute("data-os", isWin ? "win" : "mac");
 
     let cancelled = false;
-    Promise.all([getSettingsApi(), listModelsApi()]).then(([loadedSettings, loadedModels]) => {
-      if (cancelled) return;
-      setStrictOfflineMode(loadedSettings.strictOfflineMode);
-      setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
-      setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
-      setModelSelectMode(loadedSettings.modelSelectMode);
-      setComputePreference(loadedSettings.computePreference);
-      settingsRef.current = loadedSettings;
-      getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
-        if (!cancelled) setHardwareInfo(hw);
-      });
-      if (loadedModels && loadedModels.length > 0) {
-        setModels(
-          mergeModelsWithEnabled(
-            loadedModels,
-            loadedSettings.enabledModelIds,
-            loadedSettings.modelSelectMode
-          )
-        );
+    Promise.all([getSettingsApi(), listModelsApi(), loadDictionaryProfileApi()]).then(
+      ([loadedSettings, loadedModels, loadedDict]) => {
+        if (cancelled) return;
+        setStrictOfflineMode(loadedSettings.strictOfflineMode);
+        setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
+        setOfflineModelEnabled(loadedSettings.offlineModelEnabled);
+        setModelSelectMode(loadedSettings.modelSelectMode);
+        setComputePreference(loadedSettings.computePreference);
+        settingsRef.current = loadedSettings;
+        getHardwareInfoApi(loadedSettings.computePreference).then((hw) => {
+          if (!cancelled) setHardwareInfo(hw);
+        });
+        if (loadedModels && loadedModels.length > 0) {
+          setModels(
+            mergeModelsWithEnabled(
+              loadedModels,
+              loadedSettings.enabledModelIds,
+              loadedSettings.modelSelectMode
+            )
+          );
+        }
+        if (loadedDict.exists) {
+          dictRawRef.current = loadedDict.dictRaw;
+          whitelistRef.current = loadedDict.whitelist;
+          setDictRaw(loadedDict.dictRaw);
+          setWhitelist(loadedDict.whitelist);
+        }
       }
-    });
+    );
 
     return () => {
       cancelled = true;
@@ -344,7 +433,10 @@ export const App: React.FC = () => {
           out.discoveredTerms.forEach((t) => next.add(t.text));
           return next;
         });
-        setDictRaw((prev) => `${linesToAdd.join("\n")}\n${prev}`);
+        const nextRaw = dictRawRef.current
+          ? `${linesToAdd.join("\n")}\n${dictRawRef.current}`
+          : linesToAdd.join("\n");
+        applyDictRawChange(nextRaw);
       }
     });
     return () => {
@@ -360,6 +452,7 @@ export const App: React.FC = () => {
     enabledModelsSignature,
     computePreference,
     autoAddModelTerms,
+    applyDictRawChange,
   ]);
 
   // Re-run restore whenever restoreDocs or globalMappings change.
@@ -690,14 +783,17 @@ export const App: React.FC = () => {
           onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
           onSelectToken={setSelectedMapping}
           onAddToWhitelist={(term) => {
-            if (!whitelist.includes(term)) {
-              setWhitelist((prev) => [...prev, term]);
+            if (!whitelistRef.current.includes(term)) {
+              applyWhitelistChange([...whitelistRef.current, term]);
               showToast(`已将「${term}」加入永不脱敏白名单`);
             }
             setSelectedMapping(null);
           }}
           onSaveModelTermToDict={(term, catCode) => {
-            setDictRaw((prev) => `${term} => ${catCode}\n${prev}`);
+            const nextRaw = dictRawRef.current
+              ? `${term} => ${catCode}\n${dictRawRef.current}`
+              : `${term} => ${catCode}`;
+            applyDictRawChange(nextRaw);
             setSelectedMapping(null);
             showToast(`已将「${term}」收入本单位必脱词库`);
           }}
@@ -707,7 +803,10 @@ export const App: React.FC = () => {
             const lines = discoveredTerms.map(
               (t) => `${t.text} => ${CATEGORY_CODE[t.category]}`
             );
-            setDictRaw((prev) => `${lines.join("\n")}\n${prev}`);
+            const nextRaw = dictRawRef.current
+              ? `${lines.join("\n")}\n${dictRawRef.current}`
+              : lines.join("\n");
+            applyDictRawChange(nextRaw);
             showToast(`已收纳 ${discoveredTerms.length} 个词到必脱词库`);
           }}
           onToggleAppendGuard={setAppendGuardPrompt}
@@ -764,17 +863,17 @@ export const App: React.FC = () => {
           autoDictTerms={autoDictTerms}
           whitelist={whitelist}
           placeholderStyle={rules.placeholderStyle}
-          onChangeDictRaw={setDictRaw}
+          onChangeDictRaw={(nextRaw, debounced) => applyDictRawChange(nextRaw, debounced)}
           onClearAutoDictTerms={() => {
-            const filtered = dictRaw
+            const filtered = dictRawRef.current
               .split(/\r?\n/)
               .filter((line) => {
                 const primary = line.split("=>")[0]?.split("|")[0]?.trim();
                 return !primary || !autoDictTerms.has(primary);
               })
               .join("\n");
-            setDictRaw(filtered);
             setAutoDictTerms(new Set());
+            applyDictRawChange(filtered);
             showToast("已清理全部模型自动词条");
           }}
           onExportToml={async () => {
@@ -787,13 +886,50 @@ export const App: React.FC = () => {
             });
             showToast(`已导出处室共享配置：${path}`);
           }}
+          onImportToml={async () => {
+            try {
+              const imported = await importDepartmentTomlApi();
+              if (!imported) return;
+              const merged = mergeImportedDepartmentConfig(
+                dictRawRef.current,
+                whitelistRef.current,
+                autoDictTerms,
+                imported
+              );
+              dictRawRef.current = merged.dictRaw;
+              whitelistRef.current = merged.whitelist;
+              setDictRaw(merged.dictRaw);
+              setWhitelist(merged.whitelist);
+              await persistDictionaryImmediate(merged.dictRaw, merged.whitelist);
+              const parts: string[] = [];
+              if (merged.addedGroups > 0) parts.push(`新增 ${merged.addedGroups} 条词库`);
+              if (merged.addedAliases > 0) parts.push(`合并 ${merged.addedAliases} 个简称`);
+              if (merged.addedWhitelist > 0) parts.push(`新增 ${merged.addedWhitelist} 条白名单`);
+              showToast(
+                parts.length > 0
+                  ? `已导入处室配置：${parts.join("，")}`
+                  : "配置中的词条与白名单均已存在"
+              );
+            } catch (e) {
+              showToast(`导入配置失败：${e instanceof Error ? e.message : String(e)}`);
+            }
+          }}
+          onResetDefault={() => {
+            setAutoDictTerms(new Set());
+            dictRawRef.current = DEFAULT_DICT_RAW;
+            whitelistRef.current = DEFAULT_WHITELIST;
+            setDictRaw(DEFAULT_DICT_RAW);
+            setWhitelist(DEFAULT_WHITELIST);
+            void persistDictionaryImmediate(DEFAULT_DICT_RAW, DEFAULT_WHITELIST);
+            showToast("已恢复默认示例词库与白名单");
+          }}
           onAddWhitelist={(term) => {
-            if (!whitelist.includes(term)) {
-              setWhitelist((prev) => [...prev, term]);
+            if (!whitelistRef.current.includes(term)) {
+              applyWhitelistChange([...whitelistRef.current, term]);
             }
           }}
           onRemoveWhitelist={(term) =>
-            setWhitelist((prev) => prev.filter((item) => item !== term))
+            applyWhitelistChange(whitelistRef.current.filter((item) => item !== term))
           }
         />
       )}
@@ -1095,7 +1231,10 @@ export const App: React.FC = () => {
         onConfirmAdd={(selected) => {
           if (selected.length > 0) {
             const lines = selected.map((t) => `${t.text} => ${CATEGORY_CODE[t.category]}`);
-            setDictRaw((prev) => `${lines.join("\n")}\n${prev}`);
+            const nextRaw = dictRawRef.current
+              ? `${lines.join("\n")}\n${dictRawRef.current}`
+              : lines.join("\n");
+            applyDictRawChange(nextRaw);
             showToast(`已收纳 ${selected.length} 个词到必脱词库`);
           }
           setDiscoverOpen(false);

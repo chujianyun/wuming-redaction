@@ -7,9 +7,11 @@ interface DictViewProps {
   autoDictTerms: Set<string>;
   whitelist: string[];
   placeholderStyle: PlaceholderStyle;
-  onChangeDictRaw: (nextRaw: string) => void;
+  onChangeDictRaw: (nextRaw: string, debounced?: boolean) => void;
   onClearAutoDictTerms: () => void;
   onExportToml: () => void;
+  onImportToml: () => void;
+  onResetDefault: () => void;
   onAddWhitelist: (term: string) => void;
   onRemoveWhitelist: (term: string) => void;
 }
@@ -29,6 +31,8 @@ export const DictView: React.FC<DictViewProps> = ({
   onChangeDictRaw,
   onClearAutoDictTerms,
   onExportToml,
+  onImportToml,
+  onResetDefault,
   onAddWhitelist,
   onRemoveWhitelist,
 }) => {
@@ -44,6 +48,7 @@ export const DictView: React.FC<DictViewProps> = ({
   const [addingAliasIdx, setAddingAliasIdx] = useState<number | null>(null);
   const [inlineAliasVal, setInlineAliasVal] = useState("");
   const [wlInput, setWlInput] = useState("");
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const groups = parseDictDsl(dictRaw, autoDictTerms);
   const [lb, rb] = bracketsForStyle(placeholderStyle);
@@ -141,8 +146,17 @@ export const DictView: React.FC<DictViewProps> = ({
               >
                 {mode === "visual" ? "文本模式" : "返回列表模式"}
               </button>
+              <button className="btn btn-sm" onClick={onImportToml}>
+                导入配置
+              </button>
               <button className="btn btn-sm" onClick={onExportToml}>
                 导出配置
+              </button>
+              <button
+                className="btn btn-sm btn-danger-ghost"
+                onClick={() => setResetConfirmOpen(true)}
+              >
+                恢复默认示例
               </button>
             </div>
           </div>
@@ -327,7 +341,7 @@ export const DictView: React.FC<DictViewProps> = ({
                 className="editor-textarea"
                 style={{ fontFamily: "var(--font-mono)", fontSize: 14 }}
                 value={dictRaw}
-                onChange={(e) => onChangeDictRaw(e.target.value)}
+                onChange={(e) => onChangeDictRaw(e.target.value, true)}
               />
             </div>
           )}
@@ -376,6 +390,47 @@ export const DictView: React.FC<DictViewProps> = ({
           </div>
         </section>
       </div>
+
+      {resetConfirmOpen && (
+        <div
+          className="sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="恢复默认示例确认"
+          onClick={() => setResetConfirmOpen(false)}
+        >
+          <div className="sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <span className="sheet-title">确认恢复默认示例？</span>
+              <button
+                className="btn btn-sm btn-ghost"
+                onClick={() => setResetConfirmOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="sheet-body">
+              <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
+                此操作将用内置示例词库与默认白名单覆盖当前的本机词库配置，并立即保存到本机。建议先点击「导出配置」备份当前词库。
+              </p>
+            </div>
+            <div className="sheet-footer">
+              <button className="btn" onClick={() => setResetConfirmOpen(false)}>
+                取消
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={() => {
+                  setResetConfirmOpen(false);
+                  onResetDefault();
+                }}
+              >
+                确认恢复默认
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

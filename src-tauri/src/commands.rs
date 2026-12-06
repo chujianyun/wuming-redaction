@@ -1,10 +1,13 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap};
 use crate::domain::{
-    AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DocInput, DocRestoreResult,
-    HardwareAccelerationInfo, MappingEntry, OfflineModelInfo, RuleConfig,
+    AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DictionaryProfile, DocInput,
+    DocRestoreResult, HardwareAccelerationInfo, LoadedDictionaryProfile, MappingEntry,
+    OfflineModelInfo, RuleConfig,
 };
 use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
-use crate::redactor::dictionary::{parse_dict_dsl, DepartmentConfig};
+use crate::redactor::dictionary::{
+    load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
+};
 use crate::redactor::engine::redact_batch_with_models;
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
@@ -17,7 +20,9 @@ use crate::redactor::model_downloader::{
 use crate::redactor::model_import::import_model_package_with_catalog;
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::restore::{restore_document, zero_residual_gate_passes};
-use crate::settings::{load_settings, save_settings};
+use crate::settings::{
+    load_dictionary_profile, load_settings, save_dictionary_profile, save_settings,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -291,6 +296,21 @@ pub fn cmd_export_department_toml(
         let _ = reveal_in_file_manager(&path);
     }
     Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_load_dictionary_profile() -> Result<LoadedDictionaryProfile, String> {
+    load_dictionary_profile()
+}
+
+#[tauri::command]
+pub fn cmd_save_dictionary_profile(profile: DictionaryProfile) -> Result<(), String> {
+    save_dictionary_profile(&profile)
+}
+
+#[tauri::command]
+pub fn cmd_import_department_toml(path: String) -> Result<ImportedDepartmentConfig, String> {
+    load_department_toml_from_path(Path::new(&path))
 }
 
 #[tauri::command]

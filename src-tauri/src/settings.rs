@@ -1,4 +1,4 @@
-use crate::domain::AppSettings;
+use crate::domain::{AppSettings, DictionaryProfile, LoadedDictionaryProfile};
 use crate::redactor::model_adapter::default_app_data_dir;
 use std::fs::{self, File};
 use std::io::Write;
@@ -7,6 +7,10 @@ use uuid::Uuid;
 
 pub fn default_settings_path() -> PathBuf {
     default_app_data_dir().join("settings.json")
+}
+
+pub fn default_dictionary_path() -> PathBuf {
+    default_app_data_dir().join("dictionary.json")
 }
 
 pub fn load_settings_from_path(path: &Path) -> Result<AppSettings, String> {
@@ -57,4 +61,69 @@ pub fn load_settings() -> Result<AppSettings, String> {
 
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     save_settings_to_path(&default_settings_path(), settings)
+}
+
+pub fn load_dictionary_profile_from_path(path: &Path) -> Result<LoadedDictionaryProfile, String> {
+    if !path.exists() {
+        return Ok(LoadedDictionaryProfile::missing());
+    }
+    let raw = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(_) => return Ok(LoadedDictionaryProfile::missing()),
+    };
+    match serde_json::from_str::<DictionaryProfile>(&raw) {
+        Ok(profile) => Ok(LoadedDictionaryProfile {
+            exists: true,
+            version: profile.version,
+            dict_raw: profile.dict_raw,
+            whitelist: profile.whitelist,
+        }),
+        Err(_) => Ok(LoadedDictionaryProfile::missing()),
+    }
+}
+
+pub fn save_dictionary_profile_to_path(
+    path: &Path,
+    profile: &DictionaryProfile,
+) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "词库配置路径缺少父目录".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+
+    let payload = serde_json::to_string_pretty(profile)
+        .map_err(|e| format!("序列化词库配置失败: {e}"))?;
+
+    let tmp_name = format!(".dictionary.{}.tmp", Uuid::new_v4());
+    let tmp_path = parent.join(tmp_name);
+
+    let write_result = (|| -> Result<(), String> {
+        let mut file =
+            File::create(&tmp_path).map_err(|e| format!("创建临时词库配置文件失败: {e}"))?;
+        file.write_all(payload.as_bytes())
+            .map_err(|e| format!("写入临时词库配置文件失败: {e}"))?;
+        file.sync_all()
+            .map_err(|e| format!("落盘临时词库配置文件失败: {e}"))?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("原子替换词库配置文件失败: {e}"));
+    }
+
+    Ok(())
+}
+
+pub fn load_dictionary_profile() -> Result<LoadedDictionaryProfile, String> {
+    load_dictionary_profile_from_path(&default_dictionary_path())
+}
+
+pub fn save_dictionary_profile(profile: &DictionaryProfile) -> Result<(), String> {
+    save_dictionary_profile_to_path(&default_dictionary_path(), profile)
 }
