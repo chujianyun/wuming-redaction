@@ -164,8 +164,68 @@ function browserFallbackRedactBatch(
       addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
     }
     if (rules.amount) {
-      addRegex(/(\d+(?:,\d{3})*(?:\.\d+)?)(?=\s*(?:万元|亿元|元))/g, "amount", 1);
-      addRegex(/[\u4e00-\u9fa5]{2,8}发〔\d{4}〕\d+号/g, "doc_no", 0);
+      const claimedAmountRanges: Array<[number, number]> = [];
+      const overlapsClaimed = (start: number, end: number) =>
+        claimedAmountRanges.some(([s, e]) => !(end <= s || start >= e));
+
+      const addAmountRegex = (
+        re: RegExp,
+        targetGroup: number,
+        predicate: (val: string) => boolean = () => true
+      ) => {
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(doc.content)) !== null) {
+          const fullVal = m[0];
+          const targetVal = m[targetGroup];
+          if (!fullVal || !targetVal) continue;
+          const fullStart = m.index;
+          const fullEnd = fullStart + fullVal.length;
+          if (overlapsClaimed(fullStart, fullEnd)) continue;
+          if (!predicate(targetVal)) continue;
+          claimedAmountRanges.push([fullStart, fullEnd]);
+          if (wl.has(fullVal) || wl.has(targetVal)) continue;
+          const start = targetGroup === 0 ? fullStart : fullStart + fullVal.indexOf(targetVal);
+          cands.push({
+            start,
+            end: start + targetVal.length,
+            text: targetVal,
+            category: "amount",
+            source: "regex",
+          });
+        }
+      };
+
+      const prefixTarget = rules.keepAmountUnit ? 1 : 0;
+      addAmountRegex(
+        /(?:¥|￥|\$|€|£)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        prefixTarget
+      );
+      addAmountRegex(
+        /(?<![A-Za-z])(?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        prefixTarget
+      );
+
+      const suffixTarget = rules.keepAmountUnit ? 1 : 0;
+      addAmountRegex(
+        /(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)/g,
+        suffixTarget
+      );
+
+      addAmountRegex(
+        /(?:人民币[ \t]*)?([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*[壹贰叁肆伍陆柒捌玖][壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*(?:元|圆)(?:[零壹贰叁肆伍陆柒捌玖角分]*[整正]?)?)/g,
+        1
+      );
+      addAmountRegex(
+        /人民币[ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)/g,
+        1,
+        (val) => /[壹贰叁肆伍陆柒捌玖]/.test(val)
+      );
+
+      addRegex(
+        /[\u4e00-\u9fa5]{1,10}[ \t\u3000]*(?:〔(?:19|20)\d{2}〕|\[(?:19|20)\d{2}\]|【(?:19|20)\d{2}】|（(?:19|20)\d{2}）|\((?:19|20)\d{2}\)|﹝(?:19|20)\d{2}﹞)[ \t\u3000]*(?:第[ \t\u3000]*)?\d{1,6}[ \t\u3000]*号/g,
+        "doc_no",
+        0
+      );
     }
     if (rules.tech) {
       addRegex(/(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g, "secret", 1);
