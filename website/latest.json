@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "notes": "v0.2.0 更新内容：\n1. 词库与白名单支持本机自动持久化保存，新增 .toml 处室配置导入与一键恢复默认示例。\n2. 全面增强公文发文字号识别（覆盖任意汉字机关代字、多种括号与可选“第”字）。\n3. 增强多格式金额识别，新增货币符号/代码前缀（¥/$/USD/RMB等）、多币种后缀（美元/欧元/港元等）与中文大写金额。\n4. 新增 Ed25519 签名验证的非打断式自动检测与自动更新功能（严格遵循严格纯离线模式总闸门）。",
+  "pub_date": "2026-12-06T06:15:55Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHYwVCtYWVQxWDdINE1FRUlJdXdvOTIybHlWWC9xTjJXbGhycW1NVlpvRjN3QU5CZ3EvY1ErMS9MYUdXOWtRaG1aY3Qwb2xHWFVEeEFvSWdtT2JwM3dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTM3Nzk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMApvOExvMnoxRGg5YnBrNnMrR2IyNTRWQ3NzK3R0UEFiYzI0anV6SFg5Z3duT0t3ckpQdEdFR0Z2TzJIa3ROY1VEWWNRWldBTTc0SkxuVTNaSlRLNitDZz09Cg==",
+      "url": "http://118.31.4.112:8789/downloads/v0.2.0/wuming-redaction_0.2.0_macos-arm64.app.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHF4c2puMlRSbmo4d3lyY1lLQzNaWWdndE9qdW44OWhOTmk4SkloSFFkZTkzSzgza21ibmYvR2hmbGxuVVN1SkFoV04wbHVwQXYrOWxaTlVtbVdOVlEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTM3ODQ1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMApPTkJPejhESmtDSnEzdW5YSU11S1NhNWVTMlRreEtwZXZvQjBBYXVQRHl3VzZLaTdSV1kxa3AyRi96THczKzFNREN2NUt0Nm9lLzdpc3lzdC8wMmhCdz09Cg==",
+      "url": "http://118.31.4.112:8789/downloads/v0.2.0/wuming-redaction_0.2.0_windows-x64-setup.exe"
+    },
+    "windows-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZjN0ZqSkpSN3hXK1RzRFIvemlFSFFHTXF5Y214ZzRMckJYV2xWQkt4ZmFHc2ZFUVBTcyt6VWlwYXdkMStIa3NUVHBscTZPRitPZjNlYTVzUzJCUHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTM3ODg5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi4wX2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi4wClJUYjdOTkNZVHMxSStQcGlEWEVnLzgrOTdIQ2kwUUJoaUZHaDBnUGZveXRCandIRDVOcGZWMHJaSEpCS0pZNjVLUFVUSXREZWQ0enVsdDFwaWtJY0RnPT0K",
+      "url": "http://118.31.4.112:8789/downloads/v0.2.0/wuming-redaction_0.2.0_windows-arm64-setup.exe"
+    }
+  }
+}
