@@ -18,6 +18,10 @@ use crate::redactor::model_import::import_model_package_with_catalog;
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::restore::{restore_document, zero_residual_gate_passes};
 use crate::settings::{load_settings, save_settings};
+use crate::updater::{
+    check_for_update_tauri, global_updater, install_ready_update_tauri, UpdateStatus,
+    APP_UPDATE_STATUS_EVENT,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -337,10 +341,13 @@ pub fn cmd_get_settings() -> Result<AppSettings, String> {
 }
 
 #[tauri::command]
-pub fn cmd_save_settings(settings: AppSettings) -> Result<(), String> {
+pub fn cmd_save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
     let previous_pref = load_settings().unwrap_or_default().compute_preference;
     if settings.strict_offline_mode {
         global_download_manager().cancel_all();
+        global_updater().on_strict_offline_enabled(|status| {
+            let _ = app.emit(APP_UPDATE_STATUS_EVENT, status);
+        });
     }
     save_settings(&settings)?;
     if previous_pref != settings.compute_preference {
@@ -384,4 +391,29 @@ pub fn cmd_get_hardware_info(
 #[tauri::command]
 pub fn cmd_reveal_path(path: String) -> Result<(), String> {
     reveal_in_file_manager(Path::new(&path))
+}
+
+#[tauri::command]
+pub fn cmd_get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+pub fn cmd_get_update_status() -> UpdateStatus {
+    global_updater().status()
+}
+
+#[tauri::command]
+pub async fn cmd_check_for_update(
+    app: tauri::AppHandle,
+    auto_download: bool,
+) -> Result<UpdateStatus, String> {
+    let settings = load_settings().unwrap_or_default();
+    Ok(check_for_update_tauri(&app, &settings, auto_download).await)
+}
+
+#[tauri::command]
+pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), String> {
+    let settings = load_settings().unwrap_or_default();
+    install_ready_update_tauri(&app, &settings).await
 }

@@ -521,6 +521,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   modelSelectMode: "single",
   enabledModelIds: ["astrlink"],
   computePreference: "auto",
+  autoCheckUpdates: true,
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -554,6 +555,7 @@ function loadBrowserSettings(): AppSettings {
         ? parsed.enabledModelIds.filter((v): v is string => typeof v === "string")
         : ["astrlink"],
       computePreference: parsed.computePreference === "cpu_only" ? "cpu_only" : "auto",
+      autoCheckUpdates: parsed.autoCheckUpdates ?? true,
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS };

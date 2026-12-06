@@ -366,6 +366,8 @@ pub struct AppSettings {
     pub enabled_model_ids: Vec<String>,
     #[serde(default)]
     pub compute_preference: ComputePreference,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -378,6 +380,7 @@ impl Default for AppSettings {
             model_select_mode: ModelSelectMode::Single,
             enabled_model_ids: default_enabled_model_ids(),
             compute_preference: ComputePreference::Auto,
+            auto_check_updates: true,
         }
     }
 }

@@ -5,11 +5,14 @@ pub mod formats;
 pub mod redactor;
 pub mod restore;
 pub mod settings;
+pub mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             commands::cmd_redact_batch,
             commands::cmd_restore_batch,
@@ -30,6 +33,10 @@ pub fn run() {
             commands::cmd_open_models_dir,
             commands::cmd_import_offline_model,
             commands::cmd_reveal_path,
+            commands::cmd_get_app_version,
+            commands::cmd_get_update_status,
+            commands::cmd_check_for_update,
+            commands::cmd_install_ready_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
