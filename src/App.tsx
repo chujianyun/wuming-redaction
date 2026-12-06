@@ -126,7 +126,7 @@ export const App: React.FC = () => {
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
   );
-  const [appVersion, setAppVersion] = useState<string>("0.1.0");
+  const [appVersion, setAppVersion] = useState<string>("0.2.0");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ kind: "idle" });
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState<boolean>(false);
   const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
@@ -312,7 +312,7 @@ export const App: React.FC = () => {
       getSettingsApi(),
       listModelsApi(),
       loadDictionaryProfileApi(),
-      getAppVersionApi().catch(() => "0.1.0"),
+      getAppVersionApi().catch(() => "0.2.0"),
       getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
     ]).then(([loadedSettings, loadedModels, loadedDict, loadedVersion, initialUpdateStatus]) => {
       if (cancelled) return;

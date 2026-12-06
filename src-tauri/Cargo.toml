@@ -1,6 +1,6 @@
 [package]
 name = "wuming-redaction"
-version = "0.1.0"
+version = "0.2.0"
 description = "悟鸣文档脱敏专家 - 跨平台本地离线文档脱敏与无损还原桌面软件"
 authors = ["Wuming"]
 edition = "2021"

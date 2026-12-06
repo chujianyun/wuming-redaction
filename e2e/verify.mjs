@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const PORT = 1425;
+const PORT = Number(process.env.E2E_PORT || 1425);
 const URL = `http://127.0.0.1:${PORT}/`;
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")).version;
 const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve("e2e/screenshots");
 const CHROME_PATH =
   process.env.CHROME_PATH ||
@@ -469,7 +470,7 @@ async function run() {
       const updateSection = page.locator('[data-testid="software-update-section"]');
       await updateSection.waitFor({ state: "visible" });
       const versionText = await page.locator('[data-testid="app-version-label"]').innerText();
-      assert.ok(versionText.includes("0.1.0"), `expected version 0.1.0, got: ${versionText}`);
+      assert.ok(versionText.includes(PKG_VERSION), `expected version ${PKG_VERSION}, got: ${versionText}`);
 
       // 1) autoCheckUpdates toggle defaults to true, persists OFF across reload
       const autoCheckToggle = page.locator('[data-testid="auto-check-updates-toggle"]');
@@ -533,7 +534,7 @@ async function run() {
       await page.evaluate(() => {
         window.__WUMING_UPDATER_MOCK__?.emitStatus({
           kind: "downloading",
-          version: "0.2.0",
+          version: "0.3.0",
           downloadedBytes: 12_500_000,
           totalBytes: 25_000_000,
         });
@@ -546,7 +547,7 @@ async function run() {
       await page.evaluate(() => {
         window.__WUMING_UPDATER_MOCK__?.emitStatus({
           kind: "ready_to_install",
-          version: "0.2.0",
+          version: "0.3.0",
           notes: "1. 新增词库自动持久化与 TOML 导入\n2. 增强公文文号与多格式金额识别",
         });
       });
@@ -563,7 +564,7 @@ async function run() {
       await banner.waitFor({ state: "visible" });
       const bannerText = await banner.innerText();
       assert.ok(
-        bannerText.includes("发现新版本 v0.2.0 并已下载就绪"),
+        bannerText.includes("发现新版本 v0.3.0 并已下载就绪"),
         `banner text mismatch: ${bannerText}`
       );
       assert.ok(bannerText.includes("立即重启更新"), "banner must have install button");
@@ -597,6 +598,71 @@ async function run() {
       await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
       await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+    });
+
+    await check("E2E-18", "词库与白名单跨刷新自动持久化与导入/恢复入口", "18-dict-persistence.png", async () => {
+      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.waitForSelector(".dict-grid");
+
+      // Verify 导入配置 & 恢复默认示例 buttons exist
+      assert.ok(
+        await page.locator(".dict-grid button", { hasText: "导入配置" }).isVisible(),
+        "导入配置 button must be visible"
+      );
+      assert.ok(
+        await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
+        "恢复默认示例 button must be visible"
+      );
+
+      // Add a new organization and a new whitelist entry
+      const primaryInput = page.locator('input[placeholder*="输入全称或姓名"]');
+      await primaryInput.fill("杭州云澜科技有限公司");
+      const aliasInput = page.locator('input[placeholder*="简称/别称"]');
+      await aliasInput.fill("云澜科技");
+      await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+
+      const wlInput = page.locator('input[placeholder*="输入机构或专有名词"]');
+      await wlInput.fill("国家能源局");
+      await page.locator(".dict-add-row button", { hasText: "添加" }).nth(1).click();
+
+      await page.waitForTimeout(200);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.waitForSelector(".dict-grid");
+
+      const dictText = await page.locator(".dict-list").innerText();
+      assert.ok(dictText.includes("杭州云澜科技有限公司"), "newly added org must persist across reload");
+      assert.ok(dictText.includes("云澜科技"), "newly added alias must persist across reload");
+      const wlText = await page.locator(".whitelist-tags").innerText();
+      assert.ok(wlText.includes("国家能源局"), "newly added whitelist entry must persist across reload");
+    });
+
+    await check("E2E-19", "全格式公文文号与多格式金额（符号/外币/中文大写）实时脱敏", "19-rules-docno-amounts.png", async () => {
+      await page.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await page.waitForSelector(".queue-pane");
+
+      // Create a blank doc and paste test content with diverse doc numbers & amounts
+      await page.locator(".queue-pane button").first().click();
+      const editor = page.locator(".editor-textarea");
+      const sampleText = [
+        "发文号：国办函[2025]第102号、浙政办（2026）3号、财建【2024】45号。",
+        "预算金额：¥50000，外币报价 50000美元 及 USD 12,345.67。",
+        "合同大写金额：人民币伍万元整，合计壹拾贰万叁仟元整。",
+      ].join("\n");
+      await editor.fill(sampleText);
+      await page.waitForTimeout(250);
+
+      const previewText = await page.locator(".preview-surface").innerText();
+      assert.ok(!previewText.includes("国办函[2025]第102号"), "国办函[2025]第102号 must be redacted");
+      assert.ok(!previewText.includes("浙政办（2026）3号"), "浙政办（2026）3号 must be redacted");
+      assert.ok(!previewText.includes("财建【2024】45号"), "财建【2024】45号 must be redacted");
+      assert.ok(!previewText.includes("50000"), "¥50000 and 50000美元 numbers must be redacted");
+      assert.ok(!previewText.includes("12,345.67"), "USD 12,345.67 must be redacted");
+      assert.ok(!previewText.includes("伍万元整"), "人民币伍万元整 must be redacted");
+      assert.ok(!previewText.includes("壹拾贰万叁仟元整"), "壹拾贰万叁仟元整 must be redacted");
+      assert.ok(previewText.includes("¥〔金"), "currency symbol ¥ should be preserved with keepAmountUnit");
+      assert.ok(previewText.includes("美元"), "currency unit 美元 should be preserved with keepAmountUnit");
+      assert.ok(previewText.includes("人民币〔金"), "人民币 prefix should be preserved for Chinese uppercase amount");
     });
 
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
