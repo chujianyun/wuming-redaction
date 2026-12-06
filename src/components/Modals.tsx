@@ -905,22 +905,103 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
   );
 };
 
-export const DisclaimerSheet: React.FC<{ open: boolean; onClose: () => void }> = ({
-  open,
-  onClose,
-}) => {
+export type DisclaimerSheetMode = "gate" | "view";
+
+export const DisclaimerSheet: React.FC<{
+  open: boolean;
+  mode: DisclaimerSheetMode;
+  onClose: () => void;
+  onAccept?: () => void | Promise<void>;
+  onDisagree?: () => boolean | Promise<boolean>;
+}> = ({ open, mode, onClose, onAccept, onDisagree }) => {
+  const [checked, setChecked] = useState(false);
+  const [disagreeNotice, setDisagreeNotice] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setChecked(false);
+      setDisagreeNotice(false);
+      setSubmitting(false);
+    }
+  }, [open, mode]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (mode === "gate") {
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, mode, onClose]);
+
   if (!open) return null;
+
+  const isGate = mode === "gate";
+
+  const handleAcceptClick = async () => {
+    if (!checked || submitting) return;
+    setSubmitting(true);
+    try {
+      await onAccept?.();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDisagreeClick = async () => {
+    const exited = await onDisagree?.();
+    if (!exited) {
+      setDisagreeNotice(true);
+    }
+  };
+
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`sheet-backdrop${isGate ? " disclaimer-gate-backdrop" : ""}`}
+      onClick={isGate ? undefined : onClose}
+    >
+      <div
+        className="sheet disclaimer-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="disclaimer-sheet-title"
+        data-testid="disclaimer-sheet"
+        data-mode={mode}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="sheet-header">
-          <span>安全合规与免责声明</span>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
-            ✕
-          </button>
+          <span id="disclaimer-sheet-title">安全合规与免责声明</span>
+          {!isGate && (
+            <button
+              className="btn btn-sm btn-ghost"
+              data-testid="disclaimer-close-btn"
+              onClick={onClose}
+            >
+              ✕
+            </button>
+          )}
         </div>
         <div className="sheet-body">
-          <ol style={{ paddingLeft: 18, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div className="disclaimer-offline-note">
+            <strong>纯本机离线说明：</strong>
+            本软件所有文档脱敏与还原均在本机离线完成，不会向任何外部服务器上传您的文档内容。
+          </div>
+          <ol
+            style={{
+              paddingLeft: 18,
+              margin: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+            }}
+          >
             <li>
               <strong>辅助脱敏定位：</strong>
               本软件为纯本机离线运行的辅助脱敏工具，受自然语言歧义、文档排版及复杂上下文影响，无法保证 100% 识别所有敏感信息。
@@ -934,11 +1015,56 @@ export const DisclaimerSheet: React.FC<{ open: boolean; onClose: () => void }> =
               凡涉及国家秘密（绝密、机密、秘密）、工作秘密、内部资料及单位规定禁止出网的敏感文件，<strong>不推荐使用本工具</strong>，严禁上传至任何外部网络或第三方 AI 服务。
             </li>
           </ol>
+
+          {isGate && (
+            <label className="disclaimer-checkbox-row">
+              <input
+                type="checkbox"
+                checked={checked}
+                data-testid="disclaimer-accept-checkbox"
+                onChange={(e) => {
+                  setChecked(e.target.checked);
+                  if (e.target.checked) setDisagreeNotice(false);
+                }}
+              />
+              <span>我已阅读并同意上述免责声明</span>
+            </label>
+          )}
+
+          {isGate && disagreeNotice && (
+            <div
+              className="disclaimer-disagree-notice"
+              role="alert"
+              data-testid="disclaimer-disagree-notice"
+            >
+              您未同意免责声明，无法进入主工作区。桌面客户端将直接退出；浏览器预览模式下请直接关闭当前标签页，或勾选同意后继续使用。
+            </div>
+          )}
         </div>
         <div className="sheet-footer">
-          <button className="btn btn-primary" onClick={onClose}>
-            我已知晓
-          </button>
+          {isGate ? (
+            <>
+              <button
+                className="btn"
+                data-testid="disclaimer-disagree-btn"
+                onClick={handleDisagreeClick}
+              >
+                不同意并退出
+              </button>
+              <button
+                className="btn btn-primary"
+                data-testid="disclaimer-accept-btn"
+                disabled={!checked || submitting}
+                onClick={handleAcceptClick}
+              >
+                同意并开始使用
+              </button>
+            </>
+          ) : (
+            <button className="btn btn-primary" onClick={onClose}>
+              我已知晓
+            </button>
+          )}
         </div>
       </div>
     </div>

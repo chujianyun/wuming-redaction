@@ -58,3 +58,78 @@ pub fn load_settings() -> Result<AppSettings, String> {
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     save_settings_to_path(&default_settings_path(), settings)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{ComputePreference, ModelSelectMode};
+
+    fn unique_temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "wuming_redaction_settings_{}_{}",
+            label,
+            Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn legacy_settings_json_deserializes_with_safe_defaults() {
+        let dir = unique_temp_dir("legacy");
+        let path = dir.join("settings.json");
+        let legacy_json = r#"{
+  "version": 1,
+  "strictOfflineMode": true,
+  "customModelSourceUrl": "https://models.internal.corp",
+  "offlineModelEnabled": false,
+  "modelSelectMode": "multi",
+  "enabledModelIds": ["astrlink", "uie"],
+  "computePreference": "cpu_only",
+  "autoCheckUpdates": false
+}"#;
+        fs::write(&path, legacy_json).expect("write legacy settings.json");
+
+        let loaded = load_settings_from_path(&path).expect("load legacy settings");
+        assert_eq!(loaded.version, 1);
+        assert!(loaded.strict_offline_mode);
+        assert_eq!(
+            loaded.custom_model_source_url.as_deref(),
+            Some("https://models.internal.corp")
+        );
+        assert!(!loaded.offline_model_enabled);
+        assert_eq!(loaded.model_select_mode, ModelSelectMode::Multi);
+        assert_eq!(loaded.enabled_model_ids, vec!["astrlink", "uie"]);
+        assert_eq!(loaded.compute_preference, ComputePreference::CpuOnly);
+        assert!(!loaded.auto_check_updates);
+        assert_eq!(loaded.accepted_disclaimer_version, 0);
+        assert!(!loaded.onboarding_completed);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_and_load_settings_round_trips_disclaimer_and_onboarding_atomically() {
+        let dir = unique_temp_dir("roundtrip");
+        let path = dir.join("nested").join("settings.json");
+        let expected = AppSettings {
+            strict_offline_mode: true,
+            accepted_disclaimer_version: 2,
+            onboarding_completed: true,
+            ..AppSettings::default()
+        };
+
+        save_settings_to_path(&path, &expected).expect("save settings atomically");
+        let loaded = load_settings_from_path(&path).expect("reload settings");
+        assert_eq!(loaded, expected);
+
+        let parent = path.parent().expect("parent dir");
+        let leftover_tmp = fs::read_dir(parent)
+            .expect("read parent dir")
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().ends_with(".tmp"));
+        assert!(!leftover_tmp, "atomic save must not leave temporary files");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

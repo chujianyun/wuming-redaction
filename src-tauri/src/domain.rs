@@ -368,6 +368,10 @@ pub struct AppSettings {
     pub compute_preference: ComputePreference,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default)]
+    pub accepted_disclaimer_version: u32,
+    #[serde(default)]
+    pub onboarding_completed: bool,
 }
 
 impl Default for AppSettings {
@@ -381,6 +385,8 @@ impl Default for AppSettings {
             enabled_model_ids: default_enabled_model_ids(),
             compute_preference: ComputePreference::Auto,
             auto_check_updates: true,
+            accepted_disclaimer_version: 0,
+            onboarding_completed: false,
         }
     }
 }

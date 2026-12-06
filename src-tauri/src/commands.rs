@@ -417,3 +417,8 @@ pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), Strin
     let settings = load_settings().unwrap_or_default();
     install_ready_update_tauri(&app, &settings).await
 }
+
+#[tauri::command]
+pub fn cmd_exit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
