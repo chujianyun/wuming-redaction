@@ -9,7 +9,11 @@ struct CompiledRules {
     bank_card: Regex,
     uscc: Regex,
     email: Regex,
-    amount: Regex,
+    amount_prefix_symbol: Regex,
+    amount_prefix_code: Regex,
+    amount_suffix: Regex,
+    amount_cn_upper_with_unit: Regex,
+    amount_cn_upper_with_prefix: Regex,
     doc_no: Regex,
     api_key: Regex,
     private_ip: Regex,
@@ -25,8 +29,30 @@ fn rules() -> &'static CompiledRules {
         bank_card: Regex::new(r"(?:^|[^0-9])(\d{16,19})(?:[^0-9]|$)").unwrap(),
         uscc: Regex::new(r"(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?:[^0-9A-Z]|$)").unwrap(),
         email: Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap(),
-        amount: Regex::new(r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:万元|亿元|元)").unwrap(),
-        doc_no: Regex::new(r"[\u4e00-\u9fa5]{2,8}发〔\d{4}〕\d+号").unwrap(),
+        amount_prefix_symbol: Regex::new(
+            r"((?:¥|￥|\$|€|£)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+        )
+        .unwrap(),
+        amount_prefix_code: Regex::new(
+            r"(?:^|[^A-Za-z])((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+        )
+        .unwrap(),
+        amount_suffix: Regex::new(
+            r"(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
+        )
+        .unwrap(),
+        amount_cn_upper_with_unit: Regex::new(
+            r"(?:人民币[ \t]*)?([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*[壹贰叁肆伍陆柒捌玖][壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*(?:元|圆)(?:[零壹贰叁肆伍陆柒捌玖角分]*[整正]?)?)",
+        )
+        .unwrap(),
+        amount_cn_upper_with_prefix: Regex::new(
+            r"人民币[ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)",
+        )
+        .unwrap(),
+        doc_no: Regex::new(
+            r"[\u4e00-\u9fa5]{1,10}[ \t\u{3000}]*(?:〔(?:19|20)\d{2}〕|\[(?:19|20)\d{2}\]|【(?:19|20)\d{2}】|（(?:19|20)\d{2}）|\((?:19|20)\d{2}\)|﹝(?:19|20)\d{2}﹞)[ \t\u{3000}]*(?:第[ \t\u{3000}]*)?\d{1,6}[ \t\u{3000}]*号",
+        )
+        .unwrap(),
         api_key: Regex::new(r"(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?:[^0-9A-Za-z_-]|$)").unwrap(),
         private_ip: Regex::new(r"(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?:[^0-9.]|$)").unwrap(),
         internal_domain: Regex::new(r"(?:^|[^0-9A-Za-z.-])([a-zA-Z0-9-]+\.[a-zA-Z0-9-]+\.(?:corp|local|internal))(?:[^0-9A-Za-z.-]|$)").unwrap(),
@@ -130,6 +156,58 @@ fn push_capture_spans(
     }
 }
 
+fn contains_cn_upper_digit(s: &str) -> bool {
+    s.chars()
+        .any(|c| matches!(c, '壹' | '贰' | '叁' | '肆' | '伍' | '陆' | '柒' | '捌' | '玖'))
+}
+
+fn overlaps_any(range: (usize, usize), claimed: &[(usize, usize)]) -> bool {
+    claimed
+        .iter()
+        .any(|&(s, e)| !(range.1 <= s || range.0 >= e))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_amount_spans(
+    regex: &Regex,
+    text: &str,
+    full_group_idx: usize,
+    target_group_idx: usize,
+    whitelist: &HashSet<String>,
+    predicate: impl Fn(&str) -> bool,
+    claimed_ranges: &mut Vec<(usize, usize)>,
+    out: &mut Vec<Span>,
+) {
+    for caps in regex.captures_iter(text) {
+        let Some(full_match) = caps.get(full_group_idx) else {
+            continue;
+        };
+        let Some(target_match) = caps.get(target_group_idx) else {
+            continue;
+        };
+        let full_range = (full_match.start(), full_match.end());
+        if overlaps_any(full_range, claimed_ranges) {
+            continue;
+        }
+        let full_val = full_match.as_str();
+        let target_val = target_match.as_str();
+        if !predicate(target_val) {
+            continue;
+        }
+        claimed_ranges.push(full_range);
+        if whitelist.contains(full_val) || whitelist.contains(target_val) {
+            continue;
+        }
+        out.push(Span {
+            start: target_match.start(),
+            end: target_match.end(),
+            text: target_val.to_string(),
+            category: EntityCategory::Amount,
+            source: MatchSource::Regex,
+        });
+    }
+}
+
 pub fn find_regex_spans(
     text: &str,
     config: &RuleConfig,
@@ -147,8 +225,62 @@ pub fn find_regex_spans(
     }
 
     if config.amount {
-        let group = if config.keep_amount_unit { 1 } else { 0 };
-        push_capture_spans(&r.amount, text, group, EntityCategory::Amount, whitelist, |_| true, &mut spans);
+        let mut claimed_amount_ranges = Vec::new();
+        let prefix_target = if config.keep_amount_unit { 2 } else { 1 };
+        push_amount_spans(
+            &r.amount_prefix_symbol,
+            text,
+            1,
+            prefix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
+            &r.amount_prefix_code,
+            text,
+            1,
+            prefix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+
+        let suffix_target = if config.keep_amount_unit { 1 } else { 0 };
+        push_amount_spans(
+            &r.amount_suffix,
+            text,
+            0,
+            suffix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+
+        push_amount_spans(
+            &r.amount_cn_upper_with_unit,
+            text,
+            0,
+            1,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
+            &r.amount_cn_upper_with_prefix,
+            text,
+            0,
+            1,
+            whitelist,
+            contains_cn_upper_digit,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+
         push_capture_spans(&r.doc_no, text, 0, EntityCategory::DocNo, whitelist, |_| true, &mut spans);
     }
 
