@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const PORT = 1425;
+const PORT = Number(process.env.E2E_PORT || 1425);
 const URL = `http://127.0.0.1:${PORT}/`;
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")).version;
 const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve("e2e/screenshots");
 const CHROME_PATH =
   process.env.CHROME_PATH ||
@@ -473,6 +474,209 @@ async function run() {
       await warnBanner.waitFor({ state: "visible" });
     });
 
+    await check("E2E-15", "设置页软件更新管理、自动检测持久化与严格纯离线禁用联动", "15-settings-updater.png", async () => {
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+
+      const updateSection = page.locator('[data-testid="software-update-section"]');
+      await updateSection.waitFor({ state: "visible" });
+      const versionText = await page.locator('[data-testid="app-version-label"]').innerText();
+      assert.ok(versionText.includes(PKG_VERSION), `expected version ${PKG_VERSION}, got: ${versionText}`);
+
+      // 1) autoCheckUpdates toggle defaults to true, persists OFF across reload
+      const autoCheckToggle = page.locator('[data-testid="auto-check-updates-toggle"]');
+      assert.equal(await autoCheckToggle.isChecked(), true, "autoCheckUpdates should default to ON");
+      await autoCheckToggle.uncheck();
+      assert.equal(await autoCheckToggle.isChecked(), false, "autoCheckUpdates should be unchecked");
+
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector(".tok");
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="software-update-section"]').waitFor({ state: "visible" });
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isChecked(),
+        false,
+        "autoCheckUpdates=false must persist across reload"
+      );
+
+      // Restore to ON
+      await page.locator('[data-testid="auto-check-updates-toggle"]').check();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isChecked(),
+        true,
+        "autoCheckUpdates should be re-enabled"
+      );
+
+      // 2) Strict offline mode disables autoCheckUpdates toggle & check-update button with clear hint
+      const strictToggle = page.locator('[data-testid="strict-offline-toggle"]');
+      await strictToggle.check();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
+        true,
+        "autoCheckUpdates toggle must be disabled in strict offline mode"
+      );
+      assert.equal(
+        await page.locator('[data-testid="check-update-btn"]').isDisabled(),
+        true,
+        "check-update button must be disabled in strict offline mode"
+      );
+      await page.locator('[data-testid="update-offline-hint"]').waitFor({ state: "visible" });
+
+      // Turn strict offline mode back OFF and verify controls re-enable
+      await strictToggle.uncheck();
+      assert.equal(
+        await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
+        false,
+        "autoCheckUpdates toggle must re-enable after leaving strict offline mode"
+      );
+      assert.equal(
+        await page.locator('[data-testid="check-update-btn"]').isDisabled(),
+        false,
+        "check-update button must re-enable after leaving strict offline mode"
+      );
+
+      // 3) Manual check -> up_to_date
+      await page.locator('[data-testid="check-update-btn"]').click();
+      await page.locator('[data-testid="update-status-uptodate"]').waitFor({ state: "visible", timeout: 3000 });
+
+      // 4) Downloading progress bar
+      await page.evaluate(() => {
+        window.__WUMING_UPDATER_MOCK__?.emitStatus({
+          kind: "downloading",
+          version: "0.3.0",
+          downloadedBytes: 12_500_000,
+          totalBytes: 25_000_000,
+        });
+      });
+      const progressBox = page.locator('[data-testid="update-progress-box"]');
+      await progressBox.waitFor({ state: "visible" });
+      assert.ok((await progressBox.innerText()).includes("50%"), "downloading progress should show 50%");
+
+      // 5) Ready to install state with release notes
+      await page.evaluate(() => {
+        window.__WUMING_UPDATER_MOCK__?.emitStatus({
+          kind: "ready_to_install",
+          version: "0.3.0",
+          notes: "1. 新增词库自动持久化与 TOML 导入\n2. 增强公文文号与多格式金额识别",
+        });
+      });
+      await page.locator('[data-testid="update-ready-box"]').waitFor({ state: "visible" });
+      const notesText = await page.locator('[data-testid="update-release-notes"]').innerText();
+      assert.ok(notesText.includes("词库自动持久化"), "release notes should be displayed");
+      await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
+    });
+
+    await check("E2E-16", "新版本就绪顶部非打断提示条与稍后隐藏交互", "16-update-ready-banner.png", async () => {
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+
+      const banner = page.locator('[data-testid="update-ready-banner"]');
+      await banner.waitFor({ state: "visible" });
+      const bannerText = await banner.innerText();
+      assert.ok(
+        bannerText.includes("发现新版本 v0.3.0 并已下载就绪"),
+        `banner text mismatch: ${bannerText}`
+      );
+      assert.ok(bannerText.includes("立即重启更新"), "banner must have install button");
+      assert.ok(bannerText.includes("稍后"), "banner must have dismiss button");
+
+      // Click 立即重启更新 and verify API invocation
+      await page.locator('[data-testid="update-banner-install-btn"]').click();
+      await page.waitForTimeout(100);
+      const installCount = await page.evaluate(
+        () => window.__WUMING_UPDATER_MOCK__?.getInstallCount() ?? 0
+      );
+      assert.equal(installCount, 1, "clicking 立即重启更新 must invoke installReadyUpdateApi");
+
+      // Re-emit a fresh ready state isn't needed; banner is still visible for screenshot first,
+      // then verify 稍后 hides banner without disrupting workspace
+      await banner.waitFor({ state: "visible" });
+    });
+
+    await check("E2E-17", "点击稍后隐藏顶部提示条且设置页仍可安装", "17-update-banner-dismissed.png", async () => {
+      await page.locator('[data-testid="update-banner-dismiss-btn"]').click();
+      assert.equal(
+        await page.locator('[data-testid="update-ready-banner"]').count(),
+        0,
+        "clicking 稍后 must hide top update banner"
+      );
+      assert.ok(await page.locator(".preview-surface").isVisible(), "main workspace must remain undisturbed");
+
+      // Re-open Settings -> 安全与数据 to confirm ready_to_install button is still accessible
+      await page.locator(".titlebar button", { hasText: "设置" }).click();
+      await page.waitForSelector(".settings-sheet");
+      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
+      await page.locator(".settings-sheet button", { hasText: "完成" }).click();
+    });
+
+    await check("E2E-18", "词库与白名单跨刷新自动持久化与导入/恢复入口", "18-dict-persistence.png", async () => {
+      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.waitForSelector(".dict-grid");
+
+      // Verify 导入配置 & 恢复默认示例 buttons exist
+      assert.ok(
+        await page.locator(".dict-grid button", { hasText: "导入配置" }).isVisible(),
+        "导入配置 button must be visible"
+      );
+      assert.ok(
+        await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
+        "恢复默认示例 button must be visible"
+      );
+
+      // Add a new organization and a new whitelist entry
+      const primaryInput = page.locator('input[placeholder*="输入全称或姓名"]');
+      await primaryInput.fill("杭州云澜科技有限公司");
+      const aliasInput = page.locator('input[placeholder*="简称/别称"]');
+      await aliasInput.fill("云澜科技");
+      await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+
+      const wlInput = page.locator('input[placeholder*="输入机构或专有名词"]');
+      await wlInput.fill("国家能源局");
+      await page.locator(".dict-add-row button", { hasText: "添加" }).nth(1).click();
+
+      await page.waitForTimeout(200);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.waitForSelector(".dict-grid");
+
+      const dictText = await page.locator(".dict-list").innerText();
+      assert.ok(dictText.includes("杭州云澜科技有限公司"), "newly added org must persist across reload");
+      assert.ok(dictText.includes("云澜科技"), "newly added alias must persist across reload");
+      const wlText = await page.locator(".whitelist-tags").innerText();
+      assert.ok(wlText.includes("国家能源局"), "newly added whitelist entry must persist across reload");
+    });
+
+    await check("E2E-19", "全格式公文文号与多格式金额（符号/外币/中文大写）实时脱敏", "19-rules-docno-amounts.png", async () => {
+      await page.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await page.waitForSelector(".queue-pane");
+
+      // Create a blank doc and paste test content with diverse doc numbers & amounts
+      await page.locator(".queue-pane button").first().click();
+      const editor = page.locator(".editor-textarea");
+      const sampleText = [
+        "发文号：国办函[2025]第102号、浙政办（2026）3号、财建【2024】45号。",
+        "预算金额：¥50000，外币报价 50000美元 及 USD 12,345.67。",
+        "合同大写金额：人民币伍万元整，合计壹拾贰万叁仟元整。",
+      ].join("\n");
+      await editor.fill(sampleText);
+      await page.waitForTimeout(250);
+
+      const previewText = await page.locator(".preview-surface").innerText();
+      assert.ok(!previewText.includes("国办函[2025]第102号"), "国办函[2025]第102号 must be redacted");
+      assert.ok(!previewText.includes("浙政办（2026）3号"), "浙政办（2026）3号 must be redacted");
+      assert.ok(!previewText.includes("财建【2024】45号"), "财建【2024】45号 must be redacted");
+      assert.ok(!previewText.includes("50000"), "¥50000 and 50000美元 numbers must be redacted");
+      assert.ok(!previewText.includes("12,345.67"), "USD 12,345.67 must be redacted");
+      assert.ok(!previewText.includes("伍万元整"), "人民币伍万元整 must be redacted");
+      assert.ok(!previewText.includes("壹拾贰万叁仟元整"), "壹拾贰万叁仟元整 must be redacted");
+      assert.ok(previewText.includes("¥〔金"), "currency symbol ¥ should be preserved with keepAmountUnit");
+      assert.ok(previewText.includes("美元"), "currency unit 美元 should be preserved with keepAmountUnit");
+      assert.ok(previewText.includes("人民币〔金"), "人民币 prefix should be preserved for Chinese uppercase amount");
+    });
+
     // Dedicated clean context for Issue #20: Disclaimer Gate & Version Persistence
     const gateContext = await browser.newContext({
       viewport: { width: 1320, height: 840 },
@@ -496,7 +700,7 @@ async function run() {
       console.log(`PASS [${id}] ${name} (${ms}ms) -> ${screenshotFile}`);
     }
 
-    await checkGate("E2E-15", "首次启动强制免责确认门禁拦截与不同意锁定", "15-disclaimer-gate-blocking.png", async () => {
+    await checkGate("E2E-20", "首次启动强制免责确认门禁拦截与不同意锁定", "20-disclaimer-gate-blocking.png", async () => {
       await gatePage.goto(URL, { waitUntil: "networkidle" });
       const sheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
       await sheet.waitFor({ state: "visible" });
@@ -549,7 +753,7 @@ async function run() {
       assert.equal(await sheet.isVisible(), true, "disagree in browser preview must keep gate locked");
     });
 
-    await checkGate("E2E-16", "勾选同意免责确认门禁并持久化（刷新不重弹）", "16-disclaimer-gate-accepted.png", async () => {
+    await checkGate("E2E-21", "勾选同意免责确认门禁并持久化（刷新不重弹）", "21-disclaimer-gate-accepted.png", async () => {
       const sheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
       const checkbox = gatePage.locator('[data-testid="disclaimer-accept-checkbox"]');
       const acceptBtn = gatePage.locator('[data-testid="disclaimer-accept-btn"]');
@@ -576,7 +780,7 @@ async function run() {
       );
     });
 
-    await checkGate("E2E-17", "声明版本升级后自动重新弹出免责确认门禁", "17-disclaimer-version-bump.png", async () => {
+    await checkGate("E2E-22", "声明版本升级后自动重新弹出免责确认门禁", "22-disclaimer-version-bump.png", async () => {
       await gatePage.evaluate(() => {
         const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
         const parsed = raw ? JSON.parse(raw) : {};
@@ -594,7 +798,7 @@ async function run() {
       );
     });
 
-    await checkGate("E2E-18", "日常回看模式查看完整声明可自由关闭", "18-disclaimer-view-mode.png", async () => {
+    await checkGate("E2E-23", "日常回看模式查看完整声明可自由关闭", "23-disclaimer-view-mode.png", async () => {
       // Accept the re-triggered gate first
       await gatePage.locator('[data-testid="disclaimer-accept-checkbox"]').check();
       await gatePage.locator('[data-testid="disclaimer-accept-btn"]').click();
@@ -700,7 +904,7 @@ async function run() {
       assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedStepText}: card=${JSON.stringify(cBox)} spotlight=${JSON.stringify(sBox)}`);
     }
 
-    await checkTour("E2E-19", "首次同意免责门禁后自动启动 5 步聚光灯新手引导并完整走完", "19d-onboarding-completed.png", async () => {
+    await checkTour("E2E-24", "首次同意免责门禁后自动启动 5 步聚光灯新手引导并完整走完", "24d-onboarding-completed.png", async () => {
       await tourPage.goto(URL, { waitUntil: "networkidle" });
       // Accept disclaimer gate on fresh launch
       const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
@@ -716,7 +920,7 @@ async function run() {
         0,
         "prev button should not be shown on step 1"
       );
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "19-onboarding-step1.png"), fullPage: false });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "24-onboarding-step1.png"), fullPage: false });
 
       // Step 2 / 5
       await tourPage.locator('[data-testid="onboarding-next"]').click();
@@ -728,12 +932,12 @@ async function run() {
       await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
       await tourPage.locator('[data-testid="onboarding-next"]').click();
       await assertSpotlightAndCardInViewport(tourPage, "2 / 5");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "19a-onboarding-step2.png"), fullPage: false });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "24a-onboarding-step2.png"), fullPage: false });
 
       // Step 3 / 5
       await tourPage.locator('[data-testid="onboarding-next"]').click();
       await assertSpotlightAndCardInViewport(tourPage, "3 / 5");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "19b-onboarding-step3.png"), fullPage: false });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
 
       // Step 4 / 5
       await tourPage.locator('[data-testid="onboarding-next"]').click();
@@ -746,7 +950,7 @@ async function run() {
         (await tourPage.locator('[data-testid="onboarding-next"]').innerText()).includes("完成体验"),
         "step 5 primary button should say 完成体验"
       );
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "19c-onboarding-step5.png"), fullPage: false });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "24c-onboarding-step5.png"), fullPage: false });
 
       // Complete tour
       await tourPage.locator('[data-testid="onboarding-next"]').click();
@@ -766,7 +970,7 @@ async function run() {
       assert.equal(await tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(), 0, "disclaimer gate must not re-appear after reload");
     });
 
-    await checkTour("E2E-20", "跨 Tab 重看新手引导、窗口缩放自适应与 Esc/跳过退出", "20-onboarding-replay.png", async () => {
+    await checkTour("E2E-25", "跨 Tab 重看新手引导、窗口缩放自适应与 Esc/跳过退出", "25-onboarding-replay.png", async () => {
       // Switch to 批量还原 and replay tour
       await tourPage.locator(".seg-btn", { hasText: "批量还原" }).click();
       await tourPage.waitForSelector(".restore-shell, .gate-bar, .pane");
@@ -802,7 +1006,7 @@ async function run() {
         "replay from 词库与白名单 must switch active tab back to 批量脱敏"
       );
       await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "20-onboarding-replay.png"), fullPage: false });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "25-onboarding-replay.png"), fullPage: false });
 
       await tourPage.locator('[data-testid="onboarding-skip"]').click();
       await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
@@ -815,7 +1019,7 @@ async function run() {
       assert.ok(saved && saved.acceptedDisclaimerVersion >= 1, "replay must not reset acceptedDisclaimerVersion");
     });
 
-    await checkTour("E2E-21", "首次跳过新手引导同样持久化，且版本升级重签门禁不复弹引导", "21-version-bump-no-tour.png", async () => {
+    await checkTour("E2E-26", "首次跳过新手引导同样持久化，且版本升级重签门禁不复弹引导", "26-version-bump-no-tour.png", async () => {
       // 1) Fresh state -> accept disclaimer -> click 跳过引导 -> reload does not re-show tour
       await tourPage.evaluate(() => {
         window.localStorage.removeItem("wuming_redaction_settings_v1");
@@ -864,7 +1068,6 @@ async function run() {
     });
 
     await tourContext.close();
-
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);
 

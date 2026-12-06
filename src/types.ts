@@ -227,6 +227,27 @@ export interface AppSettings {
   onboardingCompleted: boolean;
 }
 
+export type UpdateStatus =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | {
+      kind: "downloading";
+      version: string;
+      downloadedBytes: number;
+      totalBytes: number | null;
+    }
+  | {
+      kind: "ready_to_install";
+      version: string;
+      notes: string | null;
+    }
+  | { kind: "up_to_date" }
+  | { kind: "blocked_by_offline_mode" }
+  | {
+      kind: "error";
+      message: string;
+    };
+
 export interface QueueDoc {
   id: string;
   name: string;

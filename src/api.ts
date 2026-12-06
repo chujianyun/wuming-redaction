@@ -28,6 +28,7 @@ import {
   RedactedSegment,
   RestoreSegment,
   RuleConfig,
+  UpdateStatus,
 } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -576,6 +577,8 @@ const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
 const MODELS_STORAGE_KEY = "wuming_redaction_models_v1";
 const DICTIONARY_STORAGE_KEY = "wuming_redaction_dictionary_v1";
 export const MODEL_DOWNLOAD_PROGRESS_EVENT = "model-download-progress";
+export const APP_UPDATE_STATUS_EVENT = "app-update-status";
+const BROWSER_APP_VERSION = "0.2.1";
 
 function loadBrowserDictionaryProfile(): LoadedDictionaryProfile {
   try {
@@ -1024,6 +1027,11 @@ export async function saveSettingsApi(settings: AppSettings): Promise<void> {
     for (const modelId of Array.from(browserActiveDownloads.keys())) {
       await cancelModelDownloadApi(modelId);
     }
+    if (browserUpdateStatus.kind !== "ready_to_install") {
+      setBrowserUpdateStatus({ kind: "blocked_by_offline_mode" });
+    }
+  } else if (browserUpdateStatus.kind === "blocked_by_offline_mode") {
+    setBrowserUpdateStatus({ kind: "idle" });
   }
   saveBrowserSettings(settings);
 }
@@ -1356,5 +1364,107 @@ export async function listenModelDownloadProgress(
   browserProgressListeners.add(handler);
   return () => {
     browserProgressListeners.delete(handler);
+  };
+}
+
+const browserUpdateListeners = new Set<(status: UpdateStatus) => void>();
+let browserUpdateStatus: UpdateStatus = { kind: "idle" };
+let browserMockCheckResult: UpdateStatus | null = null;
+let browserMockInstallCount = 0;
+
+function setBrowserUpdateStatus(status: UpdateStatus): UpdateStatus {
+  browserUpdateStatus = status;
+  for (const listener of browserUpdateListeners) {
+    listener(status);
+  }
+  return status;
+}
+
+export interface BrowserUpdaterMockController {
+  emitStatus: (status: UpdateStatus) => void;
+  setCheckResult: (status: UpdateStatus | null) => void;
+  getInstallCount: () => number;
+  reset: () => void;
+}
+
+declare global {
+  interface Window {
+    __WUMING_UPDATER_MOCK__?: BrowserUpdaterMockController;
+  }
+}
+
+if (typeof window !== "undefined" && !isTauriRuntime()) {
+  window.__WUMING_UPDATER_MOCK__ = {
+    emitStatus(status: UpdateStatus) {
+      setBrowserUpdateStatus(status);
+    },
+    setCheckResult(status: UpdateStatus | null) {
+      browserMockCheckResult = status;
+    },
+    getInstallCount() {
+      return browserMockInstallCount;
+    },
+    reset() {
+      browserMockCheckResult = null;
+      browserMockInstallCount = 0;
+      setBrowserUpdateStatus({ kind: "idle" });
+    },
+  };
+}
+
+export async function getAppVersionApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_get_app_version");
+  }
+  return BROWSER_APP_VERSION;
+}
+
+export async function getUpdateStatusApi(): Promise<UpdateStatus> {
+  if (isTauriRuntime()) {
+    return invoke<UpdateStatus>("cmd_get_update_status");
+  }
+  return browserUpdateStatus;
+}
+
+export async function checkForUpdateApi(autoDownload = true): Promise<UpdateStatus> {
+  if (isTauriRuntime()) {
+    return invoke<UpdateStatus>("cmd_check_for_update", { autoDownload });
+  }
+  const settings = loadBrowserSettings();
+  if (settings.strictOfflineMode) {
+    return setBrowserUpdateStatus({ kind: "blocked_by_offline_mode" });
+  }
+  setBrowserUpdateStatus({ kind: "checking" });
+  await new Promise((resolve) => window.setTimeout(resolve, 120));
+  if (loadBrowserSettings().strictOfflineMode) {
+    return setBrowserUpdateStatus({ kind: "blocked_by_offline_mode" });
+  }
+  if (browserMockCheckResult) {
+    return setBrowserUpdateStatus(browserMockCheckResult);
+  }
+  return setBrowserUpdateStatus({ kind: "up_to_date" });
+}
+
+export async function installReadyUpdateApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_install_ready_update");
+  }
+  if (browserUpdateStatus.kind !== "ready_to_install") {
+    throw new Error("当前没有已就绪的更新包可安装");
+  }
+  browserMockInstallCount += 1;
+}
+
+export async function listenAppUpdateStatus(
+  handler: (status: UpdateStatus) => void
+): Promise<() => void> {
+  if (isTauriRuntime()) {
+    return listen<UpdateStatus>(APP_UPDATE_STATUS_EVENT, (event) => {
+      handler(event.payload);
+    });
+  }
+  browserUpdateListeners.add(handler);
+  return () => {
+    browserUpdateListeners.delete(handler);
   };
 }

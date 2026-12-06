@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 悟鸣文档脱敏专家：多端构建 + 官网清单生成 + 阿里云 ECS 部署脚本
+# 悟鸣文档脱敏专家：多端构建 + Ed25519 签名 + 官网/更新清单生成 + 阿里云 ECS 部署脚本
 # 用法：
-#   ./scripts/deploy-site.sh --build-all   # 先构建所有可用端（macOS M / Intel(若支持) + Windows x64 / ARM64），再部署官网
-#   ./scripts/deploy-site.sh               # 使用当前已构建产物生成 releases.json 并部署到阿里云 ECS
-#   ./scripts/deploy-site.sh --dry-run     # 仅本地生成 website/releases.json 与 .deploy-stage，不上传
+#   ./scripts/deploy-site.sh --build-all   # 先构建并签名所有可用端（macOS M / Intel(若支持) + Windows x64 / ARM64），再部署官网
+#   ./scripts/deploy-site.sh               # 使用当前已构建产物生成 releases.json 与 latest.json 并部署到阿里云 ECS
+#   ./scripts/deploy-site.sh --dry-run     # 仅本地生成 website/releases.json、website/latest.json 与 .deploy-stage，不上传
+#
+# 可选环境变量：
+#   TAURI_SIGNING_PRIVATE_KEY          Ed25519 私钥内容（优先于 UPDATER_KEY_FILE）
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD Ed25519 私钥密码（默认空字符串）
+#   UPDATER_KEY_FILE                   本机私钥文件路径（默认 ~/.wuming-redaction/updater.key）
+#   RELEASE_NOTES                      写入 latest.json 的更新日志说明
+#   SITE_BASE_URL                      更新包与清单的基础 URL（默认 http://<PUBLIC_IP>:<SITE_PORT>）
+#   DEPLOY_TARGET_DIR                  Cargo 构建产物目录（默认 src-tauri/target）
+#   DEPLOY_STAGE_DIR                   本地暂存目录（默认 .deploy-stage）
+#   DEPLOY_WEBSITE_DIR                 静态官网目录（默认 website）
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -14,6 +24,13 @@ REMOTE_HOST="${DEPLOY_HOST:-root@118.31.4.112}"
 SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/aliyun_ecs_hangzhou_ed25519}"
 REMOTE_DIR="${DEPLOY_DIR:-/var/www/wuming-redaction}"
 SITE_PORT="${SITE_PORT:-8789}"
+PUBLIC_IP="${REMOTE_HOST#*@}"
+SITE_BASE_URL="${SITE_BASE_URL:-http://${PUBLIC_IP}:${SITE_PORT}}"
+SITE_BASE_URL="${SITE_BASE_URL%/}"
+UPDATER_KEY_FILE="${UPDATER_KEY_FILE:-$HOME/.wuming-redaction/updater.key}"
+TARGET_DIR="${DEPLOY_TARGET_DIR:-$ROOT_DIR/src-tauri/target}"
+STAGE_DIR="${DEPLOY_STAGE_DIR:-$ROOT_DIR/.deploy-stage}"
+WEBSITE_DIR="${DEPLOY_WEBSITE_DIR:-$ROOT_DIR/website}"
 SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
 BUILD_ALL=0
@@ -26,74 +43,154 @@ for arg in "$@"; do
   esac
 done
 
-VERSION="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
-PRODUCT_NAME="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["productName"])')"
+VERSION="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')"
+PRODUCT_NAME="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["productName"])')"
 RELEASED_AT="$(date +%Y-%m-%d)"
+PUB_DATE="${RELEASE_PUB_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+RELEASE_NOTES="${RELEASE_NOTES:-悟鸣文档脱敏专家 v${VERSION} 发布，包含功能更新与体验优化。}"
 
-echo "==> Product: $PRODUCT_NAME | Version: v$VERSION | Date: $RELEASED_AT"
+echo "==> Product: $PRODUCT_NAME | Version: v$VERSION | Date: $RELEASED_AT | PubDate: $PUB_DATE"
 
 if [[ "$BUILD_ALL" -eq 1 ]]; then
-  echo "==> [1/4] Building macOS Apple Silicon (aarch64-apple-darwin) DMG..."
-  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-    pnpm tauri build --target aarch64-apple-darwin --bundles dmg
+  if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+    if [[ -f "$UPDATER_KEY_FILE" && -s "$UPDATER_KEY_FILE" ]]; then
+      TAURI_SIGNING_PRIVATE_KEY="$(cat "$UPDATER_KEY_FILE")"
+      export TAURI_SIGNING_PRIVATE_KEY
+      echo "==> Loaded Ed25519 signing key from $UPDATER_KEY_FILE"
+    else
+      echo "ERROR: Missing Tauri updater Ed25519 signing private key." >&2
+      echo "       Set TAURI_SIGNING_PRIVATE_KEY env var or place key at: $UPDATER_KEY_FILE" >&2
+      echo "       (Override key path via UPDATER_KEY_FILE; NEVER commit private keys to Git.)" >&2
+      exit 1
+    fi
+  else
+    export TAURI_SIGNING_PRIVATE_KEY
+    echo "==> Using Ed25519 signing key from TAURI_SIGNING_PRIVATE_KEY env var"
+  fi
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 
-  echo "==> [2/4] Building macOS Intel (x86_64-apple-darwin) DMG (optional if ort-sys lacks x86_64)..."
+  echo "==> [1/4] Building macOS Apple Silicon (aarch64-apple-darwin) DMG + signed updater app..."
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-    pnpm tauri build --target x86_64-apple-darwin --bundles dmg || \
+    pnpm tauri build --target aarch64-apple-darwin --bundles dmg,app
+
+  echo "==> [2/4] Building macOS Intel (x86_64-apple-darwin) DMG + signed updater app (optional if ort-sys lacks x86_64)..."
+  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
+    pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app || \
     echo "WARN: macOS Intel build skipped (ort-sys upstream has no x86_64-apple-darwin prebuilt)."
 
-  echo "==> [3/4] Building Windows x64 (x86_64-pc-windows-msvc) NSIS..."
+  echo "==> [3/4] Building Windows x64 (x86_64-pc-windows-msvc) signed NSIS..."
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
     PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$HOME/.cargo/bin:$PATH" \
     XWIN_ARCH="x86_64,aarch64" \
     pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 
-  echo "==> [4/4] Building Windows ARM64 (aarch64-pc-windows-msvc) NSIS..."
+  echo "==> [4/4] Building Windows ARM64 (aarch64-pc-windows-msvc) signed NSIS..."
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
     PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$HOME/.cargo/bin:$PATH" \
     XWIN_ARCH="x86_64,aarch64" \
     pnpm tauri build --runner cargo-xwin --target aarch64-pc-windows-msvc --bundles nsis
 fi
 
-MAC_ARM_SRC="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/${PRODUCT_NAME}_${VERSION}_aarch64.dmg"
-MAC_X64_SRC="src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/${PRODUCT_NAME}_${VERSION}_x64.dmg"
-WIN_X64_SRC="src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/${PRODUCT_NAME}_${VERSION}_x64-setup.exe"
-WIN_ARM_SRC="src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/${PRODUCT_NAME}_${VERSION}_arm64-setup.exe"
+MAC_ARM_DMG_SRC="${TARGET_DIR}/aarch64-apple-darwin/release/bundle/dmg/${PRODUCT_NAME}_${VERSION}_aarch64.dmg"
+MAC_X64_DMG_SRC="${TARGET_DIR}/x86_64-apple-darwin/release/bundle/dmg/${PRODUCT_NAME}_${VERSION}_x64.dmg"
+MAC_ARM_UPDATER_DIR="${TARGET_DIR}/aarch64-apple-darwin/release/bundle/macos"
+MAC_X64_UPDATER_DIR="${TARGET_DIR}/x86_64-apple-darwin/release/bundle/macos"
+WIN_X64_SRC="${TARGET_DIR}/x86_64-pc-windows-msvc/release/bundle/nsis/${PRODUCT_NAME}_${VERSION}_x64-setup.exe"
+WIN_ARM_SRC="${TARGET_DIR}/aarch64-pc-windows-msvc/release/bundle/nsis/${PRODUCT_NAME}_${VERSION}_arm64-setup.exe"
 
-STAGE_DIR="$ROOT_DIR/.deploy-stage"
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/downloads/v${VERSION}"
 
-cp website/index.html website/styles.css website/app.js website/icon.png "$STAGE_DIR/"
+cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" "$STAGE_DIR/"
 
-python3 - "$VERSION" "$RELEASED_AT" "$STAGE_DIR" \
-  "$MAC_ARM_SRC" "$MAC_X64_SRC" "$WIN_X64_SRC" "$WIN_ARM_SRC" <<'PY'
-import hashlib, json, os, shutil, sys
+python3 - "$VERSION" "$PRODUCT_NAME" "$RELEASED_AT" "$PUB_DATE" "$RELEASE_NOTES" \
+  "$SITE_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \
+  "$MAC_ARM_DMG_SRC" "$MAC_X64_DMG_SRC" \
+  "$MAC_ARM_UPDATER_DIR" "$MAC_X64_UPDATER_DIR" \
+  "$WIN_X64_SRC" "$WIN_ARM_SRC" <<'PY'
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sys
 
-version, released_at, stage_dir, mac_arm, mac_x64, win_x64, win_arm = sys.argv[1:8]
+(
+    version,
+    product_name,
+    released_at,
+    pub_date,
+    release_notes,
+    site_base_url,
+    stage_dir,
+    website_dir,
+    mac_arm_dmg,
+    mac_x64_dmg,
+    mac_arm_updater_dir,
+    mac_x64_updater_dir,
+    win_x64_exe,
+    win_arm_exe,
+) = sys.argv[1:15]
 
-specs = [
-    ("macos-arm64", "macOS (Apple Silicon)", "适用于 M1 / M2 / M3 / M4 芯片 Mac", "DMG", f"wuming-redaction_{version}_macos-arm64.dmg", mac_arm, True),
-    ("macos-intel", "macOS (Intel 芯片)", "适用于 Intel 处理器 Mac", "DMG", f"wuming-redaction_{version}_macos-x64.dmg", mac_x64, False),
-    ("windows-x64", "Windows 64 位 (x64)", "适用于主流 Intel / AMD 处理器 PC", "EXE 安装包", f"wuming-redaction_{version}_windows-x64-setup.exe", win_x64, True),
-    ("windows-arm64", "Windows ARM64", "适用于高通 Snapdragon X / ARM 设备", "EXE 安装包", f"wuming-redaction_{version}_windows-arm64-setup.exe", win_arm, True),
+downloads_dir = os.path.join(stage_dir, "downloads", f"v{version}")
+os.makedirs(downloads_dir, exist_ok=True)
+
+
+def resolve_macos_updater_tarball(bundle_macos_dir: str) -> str:
+    canonical = os.path.join(bundle_macos_dir, f"{product_name}.app.tar.gz")
+    if os.path.isfile(canonical):
+        return canonical
+    matches = sorted(glob.glob(os.path.join(bundle_macos_dir, "*.app.tar.gz")))
+    if len(matches) == 1:
+        return matches[0]
+    return canonical
+
+
+def read_signature(artifact_path: str):
+    sig_path = f"{artifact_path}.sig"
+    if not os.path.isfile(sig_path):
+        return None, sig_path
+    with open(sig_path, "r", encoding="utf-8") as f:
+        sig = f.read().strip()
+    if not sig:
+        return "", sig_path
+    return sig, sig_path
+
+
+# 1. Website download cards manifest (releases.json)
+installer_specs = [
+    ("macos-arm64", "macOS (Apple Silicon)", "适用于 M1 / M2 / M3 / M4 芯片 Mac", "DMG", f"wuming-redaction_{version}_macos-arm64.dmg", mac_arm_dmg, True),
+    ("macos-intel", "macOS (Intel 芯片)", "适用于 Intel 处理器 Mac", "DMG", f"wuming-redaction_{version}_macos-x64.dmg", mac_x64_dmg, False),
+    ("windows-x64", "Windows 64 位 (x64)", "适用于主流 Intel / AMD 处理器 PC", "EXE 安装包", f"wuming-redaction_{version}_windows-x64-setup.exe", win_x64_exe, True),
+    ("windows-arm64", "Windows ARM64", "适用于高通 Snapdragon X / ARM 设备", "EXE 安装包", f"wuming-redaction_{version}_windows-arm64-setup.exe", win_arm_exe, True),
 ]
 
 artifacts = []
 missing_required = []
-for art_id, label, subtitle, fmt, ascii_name, src, required in specs:
+staged_files = {}
+
+for art_id, label, subtitle, fmt, ascii_name, src, required in installer_specs:
     if not os.path.isfile(src):
         if required:
             missing_required.append((art_id, src))
         else:
-            print(f"INFO: optional artifact not present, marking unavailable: {art_id}")
+            print(f"INFO: optional installer not present, marking unavailable: {art_id}")
         artifacts.append({
-            "id": art_id, "label": label, "subtitle": subtitle, "format": fmt,
-            "filename": ascii_name, "url": None, "sizeBytes": 0, "sizeText": "--", "sha256": None,
+            "id": art_id,
+            "label": label,
+            "subtitle": subtitle,
+            "format": fmt,
+            "filename": ascii_name,
+            "url": None,
+            "sizeBytes": 0,
+            "sizeText": "--",
+            "sha256": None,
         })
         continue
-    dst = os.path.join(stage_dir, "downloads", f"v{version}", ascii_name)
+
+    dst = os.path.join(downloads_dir, ascii_name)
     shutil.copy2(src, dst)
+    staged_files[src] = dst
     size = os.path.getsize(dst)
     h = hashlib.sha256()
     with open(dst, "rb") as f:
@@ -111,35 +208,128 @@ for art_id, label, subtitle, fmt, ascii_name, src, required in specs:
         "sha256": h.hexdigest(),
     })
 
-manifest = {
+releases_manifest = {
     "version": version,
     "releasedAt": released_at,
     "artifacts": artifacts,
 }
 
-for target in (os.path.join(stage_dir, "releases.json"), os.path.join("website", "releases.json")):
+# 2. Tauri v2 updater manifest (latest.json)
+mac_arm_tar = resolve_macos_updater_tarball(mac_arm_updater_dir)
+mac_x64_tar = resolve_macos_updater_tarball(mac_x64_updater_dir)
+
+updater_specs = [
+    ("darwin-aarch64", f"wuming-redaction_{version}_macos-arm64.app.tar.gz", mac_arm_tar, True),
+    ("darwin-x86_64", f"wuming-redaction_{version}_macos-x64.app.tar.gz", mac_x64_tar, False),
+    ("windows-x86_64", f"wuming-redaction_{version}_windows-x64-setup.exe", win_x64_exe, True),
+    ("windows-aarch64", f"wuming-redaction_{version}_windows-arm64-setup.exe", win_arm_exe, True),
+]
+
+platforms = {}
+for target_key, ascii_name, src, required in updater_specs:
+    if not os.path.isfile(src):
+        if required:
+            missing_required.append((f"updater:{target_key}", src))
+        else:
+            print(f"INFO: optional updater artifact not present, omitting from latest.json: {target_key}")
+        continue
+
+    sig, sig_path = read_signature(src)
+    if sig is None:
+        missing_required.append((f"updater-sig:{target_key}", sig_path))
+        continue
+    if sig == "":
+        missing_required.append((f"updater-sig-empty:{target_key}", sig_path))
+        continue
+
+    dst = os.path.join(downloads_dir, ascii_name)
+    if src not in staged_files:
+        shutil.copy2(src, dst)
+        staged_files[src] = dst
+
+    platforms[target_key] = {
+        "signature": sig,
+        "url": f"{site_base_url}/downloads/v{version}/{ascii_name}",
+    }
+
+latest_manifest = {
+    "version": version,
+    "notes": release_notes,
+    "pub_date": pub_date,
+    "platforms": platforms,
+}
+
+for target in (os.path.join(stage_dir, "releases.json"), os.path.join(website_dir, "releases.json")):
     with open(target, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
+        json.dump(releases_manifest, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+for target in (os.path.join(stage_dir, "latest.json"), os.path.join(website_dir, "latest.json")):
+    with open(target, "w", encoding="utf-8") as f:
+        json.dump(latest_manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
 if missing_required:
-    print("ERROR: missing required build artifacts:", missing_required, file=sys.stderr)
+    print("ERROR: missing or invalid required release/updater artifacts:", file=sys.stderr)
+    for item_id, item_path in missing_required:
+        print(f"  - {item_id}: {item_path}", file=sys.stderr)
     sys.exit(2)
-print("Generated releases.json successfully.")
+
+if not platforms:
+    print("ERROR: latest.json contains no platforms.", file=sys.stderr)
+    sys.exit(2)
+
+print(f"Generated releases.json and latest.json successfully (platforms: {', '.join(platforms.keys())}).")
 PY
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "==> Dry run complete. Staged files in $STAGE_DIR"
+  echo "==> Generated $STAGE_DIR/latest.json:"
+  cat "$STAGE_DIR/latest.json"
   exit 0
 fi
 
-echo "==> Syncing site & installers to ${REMOTE_HOST}:${REMOTE_DIR} ..."
+echo "==> Syncing site, installers & updater manifests to ${REMOTE_HOST}:${REMOTE_DIR} ..."
 ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR'"
 rsync -avz --delete -e "ssh -i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
   "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
 
-PUBLIC_IP="${REMOTE_HOST#*@}"
-echo "==> Verifying HTTP response at http://${PUBLIC_IP}:${SITE_PORT}/ ..."
-curl -fsS -I "http://${PUBLIC_IP}:${SITE_PORT}/" | head -n 5
-curl -fsS "http://${PUBLIC_IP}:${SITE_PORT}/releases.json" | head -n 15
-echo "==> Deployed v${VERSION} to http://${PUBLIC_IP}:${SITE_PORT}/"
+echo "==> Verifying HTTP 200 responses at ${SITE_BASE_URL}/ ..."
+curl -fsS -I "${SITE_BASE_URL}/" | head -n 5
+curl -fsS "${SITE_BASE_URL}/releases.json" | head -n 15
+curl -fsS "${SITE_BASE_URL}/latest.json" | head -n 20
+
+echo "==> Verifying all installer & updater package URLs return HTTP 200 ..."
+python3 - "$STAGE_DIR/releases.json" "$STAGE_DIR/latest.json" "$SITE_BASE_URL" <<'PY' | while IFS= read -r url; do
+import json, sys
+
+releases_path, latest_path, base_url = sys.argv[1:4]
+urls = []
+seen = set()
+
+with open(releases_path, "r", encoding="utf-8") as f:
+    releases = json.load(f)
+for art in releases.get("artifacts", []):
+    rel = art.get("url")
+    if rel:
+        full = f"{base_url}/{rel.lstrip('./')}"
+        if full not in seen:
+            seen.add(full)
+            urls.append(full)
+
+with open(latest_path, "r", encoding="utf-8") as f:
+    latest = json.load(f)
+for _, entry in latest.get("platforms", {}).items():
+    u = entry.get("url")
+    if u and u not in seen:
+        seen.add(u)
+        urls.append(u)
+
+for u in urls:
+    print(u)
+PY
+  echo "  -> HEAD $url"
+  curl -fsS -I "$url" | head -n 1
+done
+
+echo "==> Deployed v${VERSION} to ${SITE_BASE_URL}/"
