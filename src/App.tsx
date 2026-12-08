@@ -254,11 +254,46 @@ export const App: React.FC = () => {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+    durationMs?: number;
+  } | null>(null);
+  const toastSeqRef = useRef(0);
+  const docsRef = useRef<QueueDoc[]>(docs);
+  docsRef.current = docs;
+  const activeDocIdRef = useRef<string | null>(activeDocId);
+  activeDocIdRef.current = activeDocId;
+  const dismissedSecretsRef = useRef<Record<string, boolean>>(dismissedSecrets);
+  dismissedSecretsRef.current = dismissedSecrets;
+  const clearUndoSnapshotRef = useRef<{
+    docs: QueueDoc[];
+    activeDocId: string | null;
+    dismissedSecrets: Record<string, boolean>;
+  } | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
+  const showToast = useCallback(
+    (
+      msg: string,
+      options?: {
+        actionLabel?: string;
+        onAction?: () => void;
+        durationMs?: number;
+      }
+    ) => {
+      toastSeqRef.current += 1;
+      setToast({
+        id: toastSeqRef.current,
+        message: msg,
+        actionLabel: options?.actionLabel,
+        onAction: options?.onAction,
+        durationMs: options?.durationMs ?? (options?.actionLabel ? 5000 : 2200),
+      });
+    },
+    []
+  );
 
   const persistSettings = useCallback(
     (overrides: Partial<AppSettings>): Promise<void> => {
@@ -358,7 +393,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2200);
+    const t = window.setTimeout(() => setToast(null), toast.durationMs ?? 2200);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -548,6 +583,13 @@ export const App: React.FC = () => {
 
   // Re-run redaction whenever inputs, dictionary, whitelist, rules, or model state change.
   useEffect(() => {
+    if (docs.length === 0) {
+      setResultsMap({});
+      setDiscoveredTerms([]);
+      setActiveInferenceBackends([]);
+      setModelWarnings([]);
+      return;
+    }
     let cancelled = false;
     redactBatchApi({
       docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
@@ -678,6 +720,7 @@ export const App: React.FC = () => {
       }
     }
     if (added.length > 0) {
+      clearUndoSnapshotRef.current = null;
       setDocs((prev) => [...added, ...prev]);
       setActiveDocId(added[0].id);
       showToast(`已导入 ${added.length} 份文档`);
@@ -699,6 +742,7 @@ export const App: React.FC = () => {
       });
     }
     if (added.length > 0) {
+      clearUndoSnapshotRef.current = null;
       setDocs((prev) => [...added, ...prev]);
       setActiveDocId(added[0].id);
       showToast(`已添加 ${added.length} 份文档`);
@@ -706,6 +750,7 @@ export const App: React.FC = () => {
   };
 
   const handleAddBlankDoc = () => {
+    clearUndoSnapshotRef.current = null;
     const id = `paste_${Date.now()}`;
     const doc: QueueDoc = {
       id,
@@ -717,6 +762,39 @@ export const App: React.FC = () => {
     setDocs((prev) => [doc, ...prev]);
     setActiveDocId(id);
   };
+
+  const handleUndoClearQueue = useCallback(() => {
+    const snap = clearUndoSnapshotRef.current;
+    if (!snap) return;
+    clearUndoSnapshotRef.current = null;
+    setDocs(snap.docs);
+    setActiveDocId(snap.activeDocId);
+    setDismissedSecrets(snap.dismissedSecrets);
+    showToast(`已恢复 ${snap.docs.length} 份待处理文档`);
+  }, [showToast]);
+
+  const handleClearQueue = useCallback(() => {
+    const currentDocs = docsRef.current;
+    if (currentDocs.length === 0) return;
+    clearUndoSnapshotRef.current = {
+      docs: currentDocs,
+      activeDocId: activeDocIdRef.current,
+      dismissedSecrets: { ...dismissedSecretsRef.current },
+    };
+    setDocs([]);
+    setResultsMap({});
+    setDiscoveredTerms([]);
+    setActiveInferenceBackends([]);
+    setModelWarnings([]);
+    setActiveDocId(null);
+    setSelectedMapping(null);
+    setDismissedSecrets({});
+    showToast(`已清空 ${currentDocs.length} 份待处理文档（已保留会话还原映射）`, {
+      actionLabel: "撤销",
+      onAction: handleUndoClearQueue,
+      durationMs: 5000,
+    });
+  }, [handleUndoClearQueue, showToast]);
 
   const handleCopyRedacted = async () => {
     const activeRes = activeDocId ? resultsMap[activeDocId] : undefined;
@@ -753,7 +831,11 @@ export const App: React.FC = () => {
         await exportWmapApi(globalMappings, passphrase, false);
       }
       setExportOpen(false);
-      showToast(`已导出 ${summary.exportedPaths.length} 份脱敏文档至 ${summary.outputDir}`);
+      showToast(`已导出 ${summary.exportedPaths.length} 份脱敏文档至 ${summary.outputDir}`, {
+        actionLabel: "清空队列",
+        onAction: handleClearQueue,
+        durationMs: 5000,
+      });
     } catch (e) {
       showToast(String(e));
     }
@@ -812,11 +894,15 @@ export const App: React.FC = () => {
   };
 
   const handleBurn = () => {
+    clearUndoSnapshotRef.current = null;
     setDocs([]);
     setRestoreDocs([]);
     setGlobalMappings([]);
     setResultsMap({});
     setRestoreResultsMap({});
+    setDiscoveredTerms([]);
+    setActiveInferenceBackends([]);
+    setModelWarnings([]);
     setActiveDocId(null);
     setActiveRestoreId(null);
     setSelectedMapping(null);
@@ -904,7 +990,25 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell" onClick={() => trustOpen && setTrustOpen(false)}>
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div className="toast" role="status" data-testid="toast">
+          <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="toast-action"
+              data-testid="toast-action"
+              onClick={() => {
+                const action = toast.onAction;
+                setToast(null);
+                action?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
+        </div>
+      )}
 
       <header className="titlebar">
         <div className="titlebar-left">
@@ -1044,6 +1148,7 @@ export const App: React.FC = () => {
               return next;
             });
           }}
+          onClearQueue={handleClearQueue}
           onUpdateDocContent={(id, content) => {
             setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, content } : d)));
             setDismissedSecrets((prev) => ({ ...prev, [id]: false }));

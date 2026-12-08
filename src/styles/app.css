@@ -376,6 +376,27 @@ textarea {
   background: var(--bg-sidebar);
 }
 
+.pane.queue-pane .pane-header {
+  padding: 0 10px 0 12px;
+  gap: 6px;
+}
+
+.queue-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pane.queue-pane .pane-header .btn-sm {
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+.pane.queue-pane .pane-header .btn-sm.btn-ghost {
+  padding: 3px 5px;
+}
+
 .pane-header {
   height: 40px;
   padding: 0 14px;
@@ -1479,6 +1500,10 @@ textarea {
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(680px, calc(100vw - 32px));
   background: #1f242d;
   color: #fff;
   padding: 8px 16px;
@@ -1486,6 +1511,26 @@ textarea {
   font-size: 13.5px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
   z-index: 100;
+}
+
+.toast-action {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.42);
 }
 
 /* Onboarding Spotlight Tour */

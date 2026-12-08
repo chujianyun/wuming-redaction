@@ -48,6 +48,7 @@ interface RedactViewProps {
   onAddFiles: () => void;
   onDropLocalFiles: (files: FileList) => void;
   onRemoveDoc: (id: string) => void;
+  onClearQueue: () => void;
   onUpdateDocContent: (id: string, content: string) => void;
   onDismissSecret: (id: string) => void;
   onSelectToken: (entry: MappingEntry | null) => void;
@@ -90,6 +91,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onAddFiles,
   onDropLocalFiles,
   onRemoveDoc,
+  onClearQueue,
   onUpdateDocContent,
   onDismissSecret,
   onSelectToken,
@@ -209,10 +211,24 @@ export const RedactView: React.FC<RedactViewProps> = ({
         <aside className="pane queue-pane">
           <div className="pane-header">
             <span className="pane-title">待处理队列 ({docs.length})</span>
-            <div style={{ display: "flex", gap: 6 }}>
-              <button className="btn btn-sm btn-ghost" onClick={onToggleSelectAll}>
+            <div className="queue-header-actions">
+              <button
+                className="btn btn-sm btn-ghost"
+                disabled={docs.length === 0}
+                onClick={onToggleSelectAll}
+              >
                 全选
               </button>
+              {docs.length > 0 && (
+                <button
+                  className="btn btn-sm btn-ghost"
+                  data-testid="queue-clear-btn"
+                  title="清空待处理队列（保留会话还原映射）"
+                  onClick={onClearQueue}
+                >
+                  清空
+                </button>
+              )}
               <button className="btn btn-sm" onClick={onAddBlankDoc}>
                 + 空白
               </button>

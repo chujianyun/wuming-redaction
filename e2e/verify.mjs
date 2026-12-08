@@ -654,7 +654,7 @@ async function run() {
       await page.waitForSelector(".queue-pane");
 
       // Create a blank doc and paste test content with diverse doc numbers & amounts
-      await page.locator(".queue-pane button").first().click();
+      await page.locator(".queue-pane").getByRole("button", { name: "+ 空白" }).click();
       const editor = page.locator(".editor-textarea");
       const sampleText = [
         "发文号：国办函[2025]第102号、浙政办（2026）3号、财建【2024】45号。",
@@ -1127,6 +1127,132 @@ async function run() {
       // Leave open for the checkTour screenshot
       await contactBtn.click();
       await sheet.waitFor({ state: "visible" });
+    });
+
+    await checkTour("E2E-28", "待脱敏队列头部一键清空、保留会话还原映射与 5 秒撤销恢复", "28b-clear-queue-undo-restored.png", async () => {
+      // Close contact sheet if open
+      const contactSheet = tourPage.locator('[data-testid="contact-sheet"]');
+      if (await contactSheet.isVisible()) {
+        await tourPage.keyboard.press("Escape");
+        await contactSheet.waitFor({ state: "detached" });
+      }
+
+      const clearBtn = tourPage.locator('[data-testid="queue-clear-btn"]');
+      await clearBtn.waitFor({ state: "visible" });
+      const titleTruncated = await tourPage
+        .locator(".queue-pane .pane-title")
+        .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      assert.equal(titleTruncated, false, "queue pane title must not truncate when clear button is visible");
+      const initialCount = await tourPage.locator(".queue-item").count();
+      assert.ok(initialCount >= 4, `expected at least 4 initial docs, got ${initialCount}`);
+
+      // Add a blank doc with custom text so undo verifies edited content recovery
+      await tourPage.getByRole("button", { name: "+ 空白" }).click();
+      const editor = tourPage.locator("textarea.editor-textarea");
+      const sentinelText = "紧急核对：联系人王小明，手机号 13800138000";
+      await editor.fill(sentinelText);
+      await tourPage.waitForTimeout(300);
+
+      const countBeforeClear = await tourPage.locator(".queue-item").count();
+      assert.equal(countBeforeClear, initialCount + 1);
+
+      // Record mapping count before clearing queue
+      const statusTextBefore = await tourPage.locator(".statusbar").innerText();
+      const mapMatchBefore = statusTextBefore.match(/(?:共享映射|独立映射)：(\d+)\s*条/);
+      assert.ok(mapMatchBefore && Number(mapMatchBefore[1]) > 0, `expected >0 mappings before clear, got: ${statusTextBefore}`);
+      const mappingCountBefore = Number(mapMatchBefore[1]);
+
+      // Click Clear Queue
+      await clearBtn.click();
+      await clearBtn.waitFor({ state: "detached" });
+
+      assert.equal(await tourPage.locator(".queue-item").count(), 0, "queue should be empty after clear");
+      assert.ok(
+        await tourPage.getByRole("button", { name: /批量脱敏导出/ }).isDisabled(),
+        "batch export button must be disabled when queue is empty"
+      );
+
+      // Verify session restoration mappings are preserved
+      const statusTextAfter = await tourPage.locator(".statusbar").innerText();
+      const mapMatchAfter = statusTextAfter.match(/(?:共享映射|独立映射)：(\d+)\s*条/);
+      assert.ok(
+        mapMatchAfter && Number(mapMatchAfter[1]) === mappingCountBefore,
+        `expected session mappings (${mappingCountBefore}) to remain preserved after clear, got: ${statusTextAfter}`
+      );
+
+      // Verify toast with Undo action is visible
+      const toast = tourPage.locator('[data-testid="toast"]');
+      const toastAction = tourPage.locator('[data-testid="toast-action"]');
+      await toast.waitFor({ state: "visible" });
+      await toastAction.waitFor({ state: "visible" });
+      assert.equal((await toastAction.innerText()).trim(), "撤销");
+
+      // Capture screenshot of empty queue + preserved mappings + undo toast
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "28a-clear-queue-empty-with-undo.png"), fullPage: false });
+
+      // Click Undo and verify full restoration
+      await toastAction.click();
+      await clearBtn.waitFor({ state: "visible" });
+      assert.equal(await tourPage.locator(".queue-item").count(), countBeforeClear, "undo should restore all docs");
+      assert.equal(await editor.inputValue(), sentinelText, "undo should restore edited document content");
+    });
+
+    await checkTour("E2E-29", "批量脱敏导出成功 Toast 一键清空队列、重新上传与阅后即焚边界", "29c-burn-session-boundary.png", async () => {
+      // Open Batch Export modal and confirm export (without wmap passphrase)
+      await tourPage.getByRole("button", { name: /批量脱敏导出/ }).click();
+      const exportSheet = tourPage.locator(".sheet").filter({ hasText: "批量脱敏导出" });
+      await exportSheet.waitFor({ state: "visible" });
+
+      // Ensure modal does NOT add an extra auto-clear checkbox
+      assert.ok(!(await exportSheet.innerText()).includes("导出后清空"), "export sheet should stay minimal without auto-clear toggle");
+
+      // Uncheck .wmap so we can click export immediately
+      const wmapCheckbox = exportSheet.locator('input[type="checkbox"]').first();
+      if (await wmapCheckbox.isChecked()) {
+        await wmapCheckbox.uncheck();
+      }
+      await exportSheet.getByRole("button", { name: "立即导出" }).click();
+      await exportSheet.waitFor({ state: "detached" });
+
+      // Toast should show export summary with "清空队列" shortcut
+      const toast = tourPage.locator('[data-testid="toast"]');
+      const toastAction = tourPage.locator('[data-testid="toast-action"]');
+      await toast.waitFor({ state: "visible" });
+      await toastAction.waitFor({ state: "visible" });
+      assert.ok((await toast.innerText()).includes("已导出"), `expected export toast, got: ${await toast.innerText()}`);
+      assert.equal((await toastAction.innerText()).trim(), "清空队列");
+
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "29a-export-toast-clear-btn.png"), fullPage: false });
+
+      // Click "清空队列" from export toast
+      await toastAction.click();
+      const clearBtn = tourPage.locator('[data-testid="queue-clear-btn"]');
+      await clearBtn.waitFor({ state: "detached" });
+      assert.equal(await tourPage.locator(".queue-item").count(), 0);
+
+      // Re-upload a new file directly via file input
+      await tourPage.locator('input[type="file"]').setInputFiles({
+        name: "下一批合同评审.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("新项目联系人：李华，联系电话 13912345678，合同金额 88万元。", "utf8"),
+      });
+
+      await clearBtn.waitFor({ state: "visible" });
+      assert.equal(await tourPage.locator(".queue-item").count(), 1, "re-uploaded file should populate the cleared queue");
+      await tourPage.waitForTimeout(300);
+      const reuploadPreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok((await tourPage.locator(".preview-surface .tok").count()) > 0, "re-uploaded file should render redacted tokens");
+      assert.ok(!reuploadPreview.includes("13912345678"), "re-uploaded file phone number must be redacted immediately");
+
+      // Capture screenshot of fresh batch after clear + re-upload
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "29b-reupload-after-export-clear.png"), fullPage: false });
+
+      // Finally verify "阅后即焚" still wipes both queue AND session mappings
+      await tourPage.getByRole("button", { name: "阅后即焚" }).click();
+      await clearBtn.waitFor({ state: "detached" });
+      assert.equal(await tourPage.locator(".queue-item").count(), 0);
+      const statusBurn = await tourPage.locator(".statusbar").innerText();
+      assert.ok(/(?:共享映射|独立映射)：0\s*条/.test(statusBurn), `expected 0 mappings after burn, got: ${statusBurn}`);
     });
 
     await tourContext.close();
