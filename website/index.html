@@ -8,21 +8,34 @@
       name="description"
       content="跨平台本地离线文档脱敏与无损还原桌面软件，支持 macOS（Apple Silicon / Intel）与 Windows（x64 / ARM64）。"
     />
-    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="icon" type="image/png" href="./icon.png?v=0.2.2" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" href="#top" aria-label="悟鸣文档脱敏专家首页">
-          <img class="brand-icon" src="./icon.png" alt="" width="28" height="28" />
+          <img class="brand-icon" src="./icon.png?v=0.2.2" alt="" width="28" height="28" />
           <span class="brand-name">悟鸣文档脱敏专家</span>
         </a>
         <nav class="site-nav" aria-label="主导航">
+          <a href="#preview">界面预览</a>
           <a href="#downloads">下载客户端</a>
           <a href="#workflow">工作方式</a>
           <a href="#install-notes">安装说明</a>
           <span class="version-pill" id="nav-version">v0.1.0</span>
+          <button
+            type="button"
+            class="nav-contact-btn"
+            id="nav-contact-btn"
+            data-open-contact
+          >
+            <svg class="nav-contact-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d="M7.5 3C3.91 3 1 5.46 1 8.5c0 1.66.87 3.15 2.25 4.16L2.6 15.1a.5.5 0 0 0 .7.57l2.57-1.28c.52.14 1.07.21 1.63.21.2 0 .4-.01.6-.03A5.6 5.6 0 0 1 7.8 12.8c0-3.04 2.75-5.5 6.15-5.5.24 0 .48.01.71.04C14.07 4.84 11.09 3 7.5 3Z" />
+              <path d="M13.95 8.5c-2.79 0-5.05 1.93-5.05 4.3 0 2.38 2.26 4.3 5.05 4.3.52 0 1.03-.07 1.5-.2l2.06 1.03a.45.45 0 0 0 .63-.51l-.52-1.95C18.48 14.7 19 13.8 19 12.8c0-2.37-2.26-4.3-5.05-4.3Z" />
+            </svg>
+            <span>联系我</span>
+          </button>
         </nav>
       </div>
     </header>
@@ -42,6 +55,9 @@
                 <span class="btn-meta" id="primary-download-meta">v0.1.0</span>
               </a>
               <a class="btn-secondary" href="#downloads">查看全部 4 个系统版本</a>
+              <button type="button" class="btn-contact-hero" data-open-contact>
+                联系我 · 加微信 / 公众号
+              </button>
             </div>
             <p class="hero-footnote" id="detected-env-hint">
               支持 macOS（M 系列 / Intel）与 Windows（x64 / ARM64），完全离线运行。
@@ -92,6 +108,61 @@
               <span>AES-256-GCM 本地加密映射</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="preview-section" id="preview">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>软件界面一览</h2>
+              <p class="section-sub">
+                三栏式工作区：左侧批量管理待脱敏文档，中间实时查看原文，右侧高亮展示脱敏占位符并支持点击逐项核对。
+              </p>
+            </div>
+          </div>
+
+          <figure class="app-window-frame">
+            <div class="app-window-chrome" aria-hidden="true">
+              <div class="window-dots">
+                <span class="dot-red"></span>
+                <span class="dot-amber"></span>
+                <span class="dot-green"></span>
+              </div>
+              <span class="app-window-title">悟鸣文档脱敏专家 · 批量脱敏主界面</span>
+              <span class="app-window-hint">点击图片查看大图</span>
+            </div>
+            <button
+              type="button"
+              class="app-preview-trigger"
+              id="open-preview-lightbox"
+              aria-label="放大查看悟鸣文档脱敏专家主界面截图"
+            >
+              <img
+                class="app-preview-img"
+                src="./app-preview.png"
+                alt="悟鸣文档脱敏专家主界面截图：左侧为待处理文档队列，中间为文档原文，右侧为实时脱敏预览与占位符高亮"
+                width="1320"
+                height="840"
+                loading="eager"
+              />
+            </button>
+          </figure>
+
+          <ul class="preview-highlights" aria-label="主界面核心区域说明">
+            <li>
+              <strong>左侧文档队列</strong>
+              <span>支持拖入 Word / Excel / PDF / Markdown / TXT 批量处理，自动拦截含密级标识文件</span>
+            </li>
+            <li>
+              <strong>中间原文对照</strong>
+              <span>保留公文结构与关键量词，支持本地直接编辑、复制原文与无损格式导出</span>
+            </li>
+            <li>
+              <strong>右侧脱敏预览</strong>
+              <span>不同实体分色高亮，点击任意占位符可一键加入白名单或沉淀至本单位必脱词库</span>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -179,7 +250,137 @@
           </div>
         </div>
       </section>
+
+      <section class="contact-section" id="contact">
+        <div class="container">
+          <div class="contact-panel">
+            <div class="contact-panel-head">
+              <span class="contact-kicker">交流 · 反馈 · 更新</span>
+              <h2>联系我</h2>
+              <p class="section-sub">
+                使用过程中遇到任何问题、有功能建议或想探讨 AI 工具与脱敏场景，欢迎直接扫码联系我。
+              </p>
+            </div>
+
+            <div class="contact-qr-grid">
+              <div class="contact-qr-card" data-testid="site-contact-wechat-card">
+                <span class="contact-qr-badge is-wechat">微信交流</span>
+                <div class="contact-qr-frame">
+                  <img
+                    class="contact-qr-img"
+                    src="./wechat-qr.jpg"
+                    alt="个人微信二维码"
+                    width="200"
+                    height="200"
+                  />
+                </div>
+                <h3>扫码加微信交流</h3>
+                <p>反馈使用体验、提出建议，或交流文档脱敏场景</p>
+              </div>
+
+              <div class="contact-qr-card" data-testid="site-contact-official-card">
+                <span class="contact-qr-badge is-official">微信公众号</span>
+                <div class="contact-qr-frame">
+                  <img
+                    class="contact-qr-img"
+                    src="./official-account-qr.jpg"
+                    alt="微信公众号二维码"
+                    width="200"
+                    height="200"
+                  />
+                </div>
+                <h3>关注我的公众号</h3>
+                <p>获取最新 AI 资讯、工具和实战经验</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <div
+      class="contact-modal-backdrop"
+      id="contact-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="contact-modal-title"
+      hidden
+    >
+      <div class="contact-modal">
+        <div class="contact-modal-header">
+          <h3 id="contact-modal-title">联系我</h3>
+          <button
+            type="button"
+            class="contact-modal-close"
+            id="contact-modal-close"
+            aria-label="关闭联系我弹窗"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="contact-modal-body">
+          <p class="contact-modal-intro">
+            欢迎扫码添加微信交流使用体验与建议，或关注公众号获取更多内容。
+          </p>
+          <div class="contact-qr-grid">
+            <div class="contact-qr-card">
+              <span class="contact-qr-badge is-wechat">微信交流</span>
+              <div class="contact-qr-frame">
+                <img
+                  class="contact-qr-img"
+                  src="./wechat-qr.jpg"
+                  alt="个人微信二维码"
+                  width="184"
+                  height="184"
+                />
+              </div>
+              <h4>扫码加微信交流</h4>
+              <p>反馈使用体验、提出建议，或交流文档脱敏场景</p>
+            </div>
+
+            <div class="contact-qr-card">
+              <span class="contact-qr-badge is-official">微信公众号</span>
+              <div class="contact-qr-frame">
+                <img
+                  class="contact-qr-img"
+                  src="./official-account-qr.jpg"
+                  alt="微信公众号二维码"
+                  width="184"
+                  height="184"
+                />
+              </div>
+              <h4>关注我的公众号</h4>
+              <p>获取最新 AI 资讯、工具和实战经验</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="lightbox-backdrop"
+      id="preview-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="软件主界面高清大图"
+      hidden
+    >
+      <div class="lightbox-inner">
+        <button
+          type="button"
+          class="lightbox-close"
+          id="preview-lightbox-close"
+          aria-label="关闭大图预览"
+        >
+          ✕
+        </button>
+        <img
+          class="lightbox-img"
+          src="./app-preview.png"
+          alt="悟鸣文档脱敏专家主界面高清截图"
+        />
+      </div>
+    </div>
 
     <footer class="site-footer">
       <div class="container footer-inner">

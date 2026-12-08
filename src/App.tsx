@@ -34,6 +34,7 @@ import {
 } from "./api";
 import { DictView } from "./components/DictView";
 import {
+  ContactSheet,
   DisclaimerSheet,
   DiscoverSheet,
   ExportSheet,
@@ -179,7 +180,7 @@ export const App: React.FC = () => {
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
   );
-  const [appVersion, setAppVersion] = useState<string>("0.2.1");
+  const [appVersion, setAppVersion] = useState<string>("0.2.4");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ kind: "idle" });
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState<boolean>(false);
   const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
@@ -248,6 +249,7 @@ export const App: React.FC = () => {
   const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
@@ -371,7 +373,7 @@ export const App: React.FC = () => {
       getSettingsApi(),
       listModelsApi(),
       loadDictionaryProfileApi(),
-      getAppVersionApi().catch(() => "0.2.1"),
+      getAppVersionApi().catch(() => "0.2.4"),
       getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
     ])
       .then(([settingsRes, modelsRes, dictRes, versionRes, updateRes]) => {
@@ -379,7 +381,7 @@ export const App: React.FC = () => {
         const loadedSettings =
           settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
         const loadedVersion =
-          versionRes.status === "fulfilled" ? versionRes.value : "0.2.1";
+          versionRes.status === "fulfilled" ? versionRes.value : "0.2.4";
         const initialUpdateStatus: UpdateStatus =
           updateRes.status === "fulfilled" ? updateRes.value : { kind: "idle" };
 
@@ -871,6 +873,7 @@ export const App: React.FC = () => {
     setExportOpen(false);
     setDiscoverOpen(false);
     setDisclaimerOpen(false);
+    setContactOpen(false);
     setTrustOpen(false);
     setSelectedMapping(null);
     setTab("redact");
@@ -905,7 +908,11 @@ export const App: React.FC = () => {
 
       <header className="titlebar">
         <div className="titlebar-left">
-          <span className="brand-mark">悟</span>
+          <img
+            className="brand-mark"
+            src={new URL("../src-tauri/icons/64x64.png", import.meta.url).href}
+            alt=""
+          />
           <span className="app-title">悟鸣文档脱敏专家</span>
         </div>
 
@@ -947,6 +954,14 @@ export const App: React.FC = () => {
             onClick={startOnboardingTour}
           >
             引导
+          </button>
+          <button
+            className="btn btn-ghost"
+            data-testid="contact-us-btn"
+            title="添加微信交流或关注公众号"
+            onClick={() => setContactOpen(true)}
+          >
+            联系我们
           </button>
           <button
             className="btn"
@@ -1511,6 +1526,11 @@ export const App: React.FC = () => {
         onClose={() => setDisclaimerOpen(false)}
         onAccept={handleDisclaimerAccepted}
         onDisagree={handleDisclaimerDisagree}
+      />
+
+      <ContactSheet
+        open={contactOpen}
+        onClose={() => setContactOpen(false)}
       />
 
       <OnboardingTour

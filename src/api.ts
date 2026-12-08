@@ -578,7 +578,7 @@ const MODELS_STORAGE_KEY = "wuming_redaction_models_v1";
 const DICTIONARY_STORAGE_KEY = "wuming_redaction_dictionary_v1";
 export const MODEL_DOWNLOAD_PROGRESS_EVENT = "model-download-progress";
 export const APP_UPDATE_STATUS_EVENT = "app-update-status";
-const BROWSER_APP_VERSION = "0.2.1";
+const BROWSER_APP_VERSION = "0.2.4";
 
 function loadBrowserDictionaryProfile(): LoadedDictionaryProfile {
   try {

@@ -1225,6 +1225,11 @@ export const DisclaimerSheet: React.FC<{
             </li>
           </ol>
 
+          <p className="disclaimer-final-warning">
+            <strong>特别提醒：任何文件，无论是脱敏还是还原，使用、提交或外发前，均须由使用者自行逐项核对并确认处理结果。</strong>
+            因使用本软件或其处理结果产生的任何问题及后果，由使用者自行承担，软件提供者在法律允许的范围内不承担责任。
+          </p>
+
           {isGate && (
             <label className="disclaimer-checkbox-row">
               <input
@@ -1275,6 +1280,96 @@ export const DisclaimerSheet: React.FC<{
               我已知晓
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const WECHAT_QR_URL = new URL("../assets/wechat-qr.jpg", import.meta.url).href;
+const OFFICIAL_ACCOUNT_QR_URL = new URL(
+  "../assets/official-account-qr.jpg",
+  import.meta.url
+).href;
+
+export const ContactSheet: React.FC<{
+  open: boolean;
+  onClose: () => void;
+}> = ({ open, onClose }) => {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div
+        className="sheet contact-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contact-sheet-title"
+        data-testid="contact-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-header">
+          <span id="contact-sheet-title">联系我们</span>
+          <button
+            className="btn btn-sm btn-ghost"
+            data-testid="contact-close-btn"
+            aria-label="关闭联系我们弹窗"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+        <div className="sheet-body">
+          <p className="contact-intro">
+            使用过程中有任何问题、功能建议或交流想法，欢迎随时扫码联系。
+          </p>
+          <div className="contact-qr-grid">
+            <div className="contact-qr-card" data-testid="contact-wechat-card">
+              <span className="contact-qr-badge contact-qr-badge-wechat">微信交流</span>
+              <div className="contact-qr-frame">
+                <img
+                  className="contact-qr-img"
+                  src={WECHAT_QR_URL}
+                  alt="个人微信二维码"
+                />
+              </div>
+              <div className="contact-qr-title">扫码加微信交流</div>
+              <div className="contact-qr-desc">
+                反馈使用体验、提出改进建议，或交流本地离线脱敏场景
+              </div>
+            </div>
+
+            <div className="contact-qr-card" data-testid="contact-official-card">
+              <span className="contact-qr-badge contact-qr-badge-official">微信公众号</span>
+              <div className="contact-qr-frame">
+                <img
+                  className="contact-qr-img"
+                  src={OFFICIAL_ACCOUNT_QR_URL}
+                  alt="微信公众号二维码"
+                />
+              </div>
+              <div className="contact-qr-title">关注我的公众号</div>
+              <div className="contact-qr-desc">
+                获取最新 AI 资讯、工具和实战经验
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="sheet-footer">
+          <button className="btn btn-primary" onClick={onClose}>
+            关闭
+          </button>
         </div>
       </div>
     </div>

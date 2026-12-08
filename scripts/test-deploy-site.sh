@@ -19,7 +19,8 @@ MOCK_TARGET="$TMP_ROOT/target"
 MOCK_STAGE="$TMP_ROOT/stage"
 MOCK_WEBSITE="$TMP_ROOT/website"
 mkdir -p "$MOCK_WEBSITE"
-cp website/index.html website/styles.css website/app.js website/icon.png "$MOCK_WEBSITE/"
+cp website/index.html website/styles.css website/app.js website/icon.png \
+  website/app-preview.png website/wechat-qr.jpg website/official-account-qr.jpg "$MOCK_WEBSITE/"
 
 create_mock_required_artifacts() {
   local base="$1"

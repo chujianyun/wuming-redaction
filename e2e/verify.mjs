@@ -718,6 +718,11 @@ async function run() {
       assert.ok(sheetText.includes("人工复核义务"), "must include clause 2");
       assert.ok(sheetText.includes("涉密红线禁区"), "must include clause 3");
 
+      const warning = sheet.locator(".sheet-body > ol + .disclaimer-final-warning:has(+ .disclaimer-checkbox-row)");
+      assert.ok(await warning.isVisible(), "final warning must appear immediately before the agreement checkbox");
+      assert.match(await warning.locator("strong").innerText(), /任何文件.*使用者自行逐项核对并确认/);
+      assert.match(await warning.innerText(), /任何问题及后果.*使用者自行承担.*软件提供者在法律允许的范围内不承担责任/);
+
       // Primary accept button must be disabled until checkbox is ticked
       const acceptBtn = gatePage.locator('[data-testid="disclaimer-accept-btn"]');
       assert.equal(await acceptBtn.isDisabled(), true, "accept button must be disabled initially");
@@ -1065,6 +1070,63 @@ async function run() {
         0,
         "re-accepting disclaimer after version bump must NOT auto-start tour when onboardingCompleted is true"
       );
+    });
+
+    await checkTour("E2E-27", "顶部「联系我们」入口与左右微信/公众号二维码弹窗", "27-contact-us-modal.png", async () => {
+      const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
+      await contactBtn.waitFor({ state: "visible" });
+      await contactBtn.click();
+
+      const sheet = tourPage.locator('[data-testid="contact-sheet"]');
+      await sheet.waitFor({ state: "visible" });
+
+      const wechatCard = sheet.locator('[data-testid="contact-wechat-card"]');
+      const officialCard = sheet.locator('[data-testid="contact-official-card"]');
+      await wechatCard.waitFor({ state: "visible" });
+      await officialCard.waitFor({ state: "visible" });
+      assert.ok(
+        (await officialCard.innerText()).includes("获取最新 AI 资讯、工具和实战经验"),
+        "Official Account card should show updated description"
+      );
+
+      const wechatBox = await wechatCard.boundingBox();
+      const officialBox = await officialCard.boundingBox();
+      assert.ok(wechatBox && officialBox, "both QR cards must have layout bounds");
+      assert.ok(
+        wechatBox.x + wechatBox.width <= officialBox.x + 1,
+        `WeChat QR card should be on the left and Official Account QR card on the right (wechat.x=${wechatBox.x}, official.x=${officialBox.x})`
+      );
+
+      const qrStatus = await sheet.evaluate((el) => {
+        const imgs = Array.from(el.querySelectorAll("img.contact-qr-img"));
+        return imgs.map((img) => ({
+          alt: img.alt,
+          complete: img.complete,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+        }));
+      });
+      assert.equal(qrStatus.length, 2, "expected 2 QR images in contact modal");
+      for (const img of qrStatus) {
+        assert.ok(
+          img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
+          `QR image failed to load: ${JSON.stringify(img)}`
+        );
+      }
+
+      // Take a clean open-modal screenshot right before testing close interactions
+      // (checkTour also takes a screenshot after fn finishes, so reopen before returning)
+      await tourPage.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      await contactBtn.click();
+      await sheet.waitFor({ state: "visible" });
+      await sheet.locator('[data-testid="contact-close-btn"]').click();
+      await sheet.waitFor({ state: "detached" });
+
+      // Leave open for the checkTour screenshot
+      await contactBtn.click();
+      await sheet.waitFor({ state: "visible" });
     });
 
     await tourContext.close();

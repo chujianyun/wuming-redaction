@@ -101,7 +101,8 @@ WIN_ARM_SRC="${TARGET_DIR}/aarch64-pc-windows-msvc/release/bundle/nsis/${PRODUCT
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/downloads/v${VERSION}"
 
-cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" "$STAGE_DIR/"
+cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" \
+  "$WEBSITE_DIR/app-preview.png" "$WEBSITE_DIR/wechat-qr.jpg" "$WEBSITE_DIR/official-account-qr.jpg" "$STAGE_DIR/"
 
 python3 - "$VERSION" "$PRODUCT_NAME" "$RELEASED_AT" "$PUB_DATE" "$RELEASE_NOTES" \
   "$SITE_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \

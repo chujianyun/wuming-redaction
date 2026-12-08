@@ -164,5 +164,69 @@
     }
   }
 
+  const contactModal = document.getElementById("contact-modal");
+  const contactModalClose = document.getElementById("contact-modal-close");
+
+  function openContactModal() {
+    if (!contactModal) return;
+    contactModal.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeContactModal() {
+    if (!contactModal || contactModal.hidden) return;
+    contactModal.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll("[data-open-contact]").forEach((btn) => {
+    btn.addEventListener("click", openContactModal);
+  });
+
+  if (contactModalClose) {
+    contactModalClose.addEventListener("click", closeContactModal);
+  }
+
+  if (contactModal) {
+    contactModal.addEventListener("click", (e) => {
+      if (e.target === contactModal) closeContactModal();
+    });
+  }
+
+  const previewLightbox = document.getElementById("preview-lightbox");
+  const openPreviewBtn = document.getElementById("open-preview-lightbox");
+  const closePreviewBtn = document.getElementById("preview-lightbox-close");
+
+  function openPreviewLightbox() {
+    if (!previewLightbox) return;
+    previewLightbox.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+
+  function closePreviewLightbox() {
+    if (!previewLightbox || previewLightbox.hidden) return;
+    previewLightbox.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  if (openPreviewBtn) {
+    openPreviewBtn.addEventListener("click", openPreviewLightbox);
+  }
+  if (closePreviewBtn) {
+    closePreviewBtn.addEventListener("click", closePreviewLightbox);
+  }
+  if (previewLightbox) {
+    previewLightbox.addEventListener("click", (e) => {
+      if (e.target === previewLightbox) closePreviewLightbox();
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeContactModal();
+      closePreviewLightbox();
+    }
+  });
+
   init();
 })();
