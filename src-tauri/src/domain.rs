@@ -373,6 +373,10 @@ pub struct AppSettings {
     pub accepted_disclaimer_version: u32,
     #[serde(default)]
     pub onboarding_completed: bool,
+    #[serde(default = "default_true")]
+    pub auto_open_folder: bool,
+    #[serde(default)]
+    pub custom_export_dir: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -388,6 +392,8 @@ impl Default for AppSettings {
             auto_check_updates: true,
             accepted_disclaimer_version: 0,
             onboarding_completed: false,
+            auto_open_folder: true,
+            custom_export_dir: None,
         }
     }
 }

@@ -17,6 +17,7 @@ import {
   DocRestoreResult,
   EntityCategory,
   ExecutionProviderKind,
+  ExportDirInfo,
   HardwareAccelerationInfo,
   ImportedDepartmentConfig,
   LoadedDictionaryProfile,
@@ -503,6 +504,13 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
   return raw.map((item) => ({ ok: item.Ok, err: item.Err }));
 }
 
+const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
+
+function resolveBrowserExportRootDir(): string {
+  const custom = loadBrowserSettings().customExportDir?.trim();
+  return custom ? custom : DEFAULT_BROWSER_EXPORT_DIR;
+}
+
 export async function exportRedactedApi(params: {
   items: Array<{ name: string; ext: string; sourcePath?: string; redactedText: string }>;
   mappings: MappingEntry[];
@@ -511,9 +519,12 @@ export async function exportRedactedApi(params: {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
   }
+  const outputDir = `${resolveBrowserExportRootDir()}/已脱敏`;
   return {
-    outputDir: "~/Documents/悟鸣文档脱敏专家/导出",
-    exportedPaths: params.items.map((i) => `${i.name.replace(/\.[^.]+$/, "")}_已脱敏.${i.ext}`),
+    outputDir,
+    exportedPaths: params.items.map(
+      (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已脱敏.${i.ext}`
+    ),
   };
 }
 
@@ -532,9 +543,12 @@ export async function exportRestoredApi(params: {
   if (isTauriRuntime()) {
     return invoke("cmd_export_restored", { req: params });
   }
+  const outputDir = `${resolveBrowserExportRootDir()}/已还原`;
   return {
-    outputDir: "~/Documents/悟鸣文档脱敏专家/导出",
-    exportedPaths: params.items.map((i) => `${i.name.replace(/\.[^.]+$/, "")}_已还原.${i.ext}`),
+    outputDir,
+    exportedPaths: params.items.map(
+      (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已还原.${i.ext}`
+    ),
   };
 }
 
@@ -546,7 +560,7 @@ export async function exportWmapApi(
   if (isTauriRuntime()) {
     return invoke<string>("cmd_export_wmap", { mappings, passphrase, autoOpenFolder });
   }
-  return `~/Documents/悟鸣文档脱敏专家/导出/批量任务_${mappings.length}条.wmap`;
+  return `${resolveBrowserExportRootDir()}/映射与词库/批量任务_${mappings.length}条.wmap`;
 }
 
 export async function importWmapApi(passphrase: string): Promise<MappingEntry[] | null> {
@@ -571,7 +585,7 @@ export async function exportDepartmentTomlApi(params: {
   if (isTauriRuntime()) {
     return invoke<string>("cmd_export_department_toml", params);
   }
-  return `~/Documents/悟鸣文档脱敏专家/导出/${params.filename ?? "处室共享词库.toml"}`;
+  return `${resolveBrowserExportRootDir()}/映射与词库/${params.filename ?? "处室共享词库.toml"}`;
 }
 
 const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
@@ -905,6 +919,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   acceptedDisclaimerVersion: 0,
   onboardingCompleted: false,
+  autoOpenFolder: true,
+  customExportDir: null,
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -946,6 +962,11 @@ function loadBrowserSettings(): AppSettings {
           ? Math.floor(parsed.acceptedDisclaimerVersion)
           : 0,
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
+      autoOpenFolder: parsed.autoOpenFolder ?? true,
+      customExportDir:
+        typeof parsed.customExportDir === "string" && parsed.customExportDir.trim()
+          ? parsed.customExportDir.trim()
+          : null,
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS };
@@ -1123,6 +1144,42 @@ export async function openModelsDirApi(): Promise<string> {
     return invoke<string>("cmd_open_models_dir");
   }
   return "~/.wredaction/models";
+}
+
+export async function getExportDirInfoApi(): Promise<ExportDirInfo> {
+  if (isTauriRuntime()) {
+    return invoke<ExportDirInfo>("cmd_get_export_dir_info");
+  }
+  const custom = loadBrowserSettings().customExportDir?.trim() || null;
+  return {
+    defaultDir: DEFAULT_BROWSER_EXPORT_DIR,
+    effectiveDir: custom ?? DEFAULT_BROWSER_EXPORT_DIR,
+    isCustom: Boolean(custom),
+  };
+}
+
+export async function openExportDirApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_open_export_dir");
+  }
+  return resolveBrowserExportRootDir();
+}
+
+export async function pickExportDirApi(currentDir?: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      defaultPath: currentDir || undefined,
+      title: "选择默认导出文件夹",
+    });
+    if (!selected || Array.isArray(selected)) return null;
+    return selected.trim() || null;
+  }
+  const input = window.prompt("请输入自定义导出目录路径（留空则取消）：", currentDir ?? "");
+  if (input === null) return null;
+  const trimmed = input.trim();
+  return trimmed ? trimmed : null;
 }
 
 export async function importOfflineModelPackageApi(modelId: string): Promise<string | null> {

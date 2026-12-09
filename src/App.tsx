@@ -11,6 +11,7 @@ import {
   exportRestoredApi,
   exportWmapApi,
   getAppVersionApi,
+  getExportDirInfoApi,
   getHardwareInfoApi,
   getSettingsApi,
   getUpdateStatusApi,
@@ -23,8 +24,10 @@ import {
   listModelsApi,
   loadDictionaryProfileApi,
   mergeImportedDepartmentConfig,
+  openExportDirApi,
   openModelsDirApi,
   pickAndLoadDocuments,
+  pickExportDirApi,
   redactBatchApi,
   rescanModelsApi,
   restoreBatchApi,
@@ -58,6 +61,7 @@ import {
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  ExportDirInfo,
   HardwareAccelerationInfo,
   MappingEntry,
   ModelDownloadProgress,
@@ -176,6 +180,17 @@ export const App: React.FC = () => {
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(
     DEFAULT_APP_SETTINGS.onboardingCompleted
   );
+  const [autoOpenFolder, setAutoOpenFolder] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.autoOpenFolder
+  );
+  const [customExportDir, setCustomExportDir] = useState<string | null>(
+    DEFAULT_APP_SETTINGS.customExportDir
+  );
+  const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
+    defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
+    effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
+    isCustom: false,
+  });
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
@@ -213,6 +228,8 @@ export const App: React.FC = () => {
       autoCheckUpdates,
       acceptedDisclaimerVersion,
       onboardingCompleted,
+      autoOpenFolder,
+      customExportDir,
     };
   }, [
     strictOfflineMode,
@@ -224,12 +241,13 @@ export const App: React.FC = () => {
     models,
     acceptedDisclaimerVersion,
     onboardingCompleted,
+    autoOpenFolder,
+    customExportDir,
   ]);
 
   const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
   const [highlightRestored, setHighlightRestored] = useState(true);
   const [burnOnClose, setBurnOnClose] = useState(true);
-  const [autoOpenFolder, setAutoOpenFolder] = useState(true);
 
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -410,8 +428,15 @@ export const App: React.FC = () => {
       loadDictionaryProfileApi(),
       getAppVersionApi().catch(() => "0.2.4"),
       getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
+      getExportDirInfoApi().catch(
+        (): ExportDirInfo => ({
+          defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
+          effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
+          isCustom: false,
+        })
+      ),
     ])
-      .then(([settingsRes, modelsRes, dictRes, versionRes, updateRes]) => {
+      .then(([settingsRes, modelsRes, dictRes, versionRes, updateRes, exportDirRes]) => {
         if (cancelled) return;
         const loadedSettings =
           settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
@@ -428,6 +453,11 @@ export const App: React.FC = () => {
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
+        setAutoOpenFolder(loadedSettings.autoOpenFolder);
+        setCustomExportDir(loadedSettings.customExportDir);
+        if (exportDirRes.status === "fulfilled") {
+          setExportDirInfo(exportDirRes.value);
+        }
         setAppVersion(loadedVersion);
         setUpdateStatus(initialUpdateStatus);
         if (initialUpdateStatus.kind === "ready_to_install") {
@@ -1392,6 +1422,7 @@ export const App: React.FC = () => {
         appendGuardPrompt={appendGuardPrompt}
         burnOnClose={burnOnClose}
         autoOpenFolder={autoOpenFolder}
+        exportDirInfo={exportDirInfo}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
         updateStatus={updateStatus}
@@ -1578,7 +1609,42 @@ export const App: React.FC = () => {
         onToggleAutoAddModelTerms={setAutoAddModelTerms}
         onToggleAppendGuard={setAppendGuardPrompt}
         onToggleBurnOnClose={setBurnOnClose}
-        onToggleAutoOpenFolder={setAutoOpenFolder}
+        onToggleAutoOpenFolder={(enabled) => {
+          setAutoOpenFolder(enabled);
+          void persistSettings({ autoOpenFolder: enabled });
+        }}
+        onOpenExportDir={async () => {
+          try {
+            const dir = await openExportDirApi();
+            showToast(`已打开导出目录：${dir}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onChangeExportDir={async () => {
+          try {
+            const picked = await pickExportDirApi(exportDirInfo.effectiveDir);
+            if (!picked) return;
+            setCustomExportDir(picked);
+            await persistSettings({ customExportDir: picked });
+            const info = await getExportDirInfoApi();
+            setExportDirInfo(info);
+            showToast(`已更新默认导出目录：${info.effectiveDir}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onResetExportDir={async () => {
+          try {
+            setCustomExportDir(null);
+            await persistSettings({ customExportDir: null });
+            const info = await getExportDirInfoApi();
+            setExportDirInfo(info);
+            showToast(`已恢复默认导出目录：${info.effectiveDir}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
         onOpenModelsDir={async () => {
           const dir = await openModelsDirApi();
           showToast(`已打开模型目录：${dir}`);

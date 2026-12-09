@@ -100,3 +100,29 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
         Ok(())
     }
 }
+
+pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("打开 Finder 目录失败: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("打开文件资源管理器目录失败: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}

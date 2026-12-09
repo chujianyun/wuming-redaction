@@ -4,7 +4,10 @@ use crate::domain::{
     DocRestoreResult, HardwareAccelerationInfo, LoadedDictionaryProfile, MappingEntry,
     OfflineModelInfo, RuleConfig,
 };
-use crate::formats::{export_document, load_document, reveal_in_file_manager, LoadedFile};
+use crate::formats::{
+    export_document, load_document, open_directory_in_file_manager, reveal_in_file_manager,
+    LoadedFile,
+};
 use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
 };
@@ -33,12 +36,73 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::Emitter;
 
+pub const EXPORT_SUBDIR_REDACTED: &str = "已脱敏";
+pub const EXPORT_SUBDIR_RESTORED: &str = "已还原";
+pub const EXPORT_SUBDIR_METADATA: &str = "映射与词库";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDirInfo {
+    pub default_dir: String,
+    pub effective_dir: String,
+    pub is_custom: bool,
+}
+
 fn default_export_dir() -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
         .join("悟鸣文档脱敏专家")
         .join("导出")
+}
+
+fn normalize_custom_export_dir(raw: Option<&str>) -> Option<PathBuf> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+fn resolve_export_root_dir_from_settings(settings: &AppSettings) -> (PathBuf, bool) {
+    if let Some(custom) = normalize_custom_export_dir(settings.custom_export_dir.as_deref()) {
+        (custom, true)
+    } else {
+        (default_export_dir(), false)
+    }
+}
+
+fn resolve_export_root_dir() -> PathBuf {
+    let settings = load_settings().unwrap_or_default();
+    resolve_export_root_dir_from_settings(&settings).0
+}
+
+fn resolve_export_subdir(subdir: &str) -> PathBuf {
+    resolve_export_root_dir().join(subdir)
+}
+
+fn unique_output_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let clean_ext = ext.trim_start_matches('.');
+    let make_name = |suffix: Option<usize>| -> String {
+        match (suffix, clean_ext.is_empty()) {
+            (None, true) => stem.to_string(),
+            (None, false) => format!("{stem}.{clean_ext}"),
+            (Some(n), true) => format!("{stem} ({n})"),
+            (Some(n), false) => format!("{stem} ({n}).{clean_ext}"),
+        }
+    };
+
+    let candidate = dir.join(make_name(None));
+    if !candidate.exists() {
+        return candidate;
+    }
+
+    for n in 2..=9999 {
+        let next = dir.join(make_name(Some(n)));
+        if !next.exists() {
+            return next;
+        }
+    }
+
+    dir.join(make_name(Some(10000)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,7 +196,7 @@ pub struct ExportSummary {
 
 #[tauri::command]
 pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, String> {
-    let out_dir = default_export_dir();
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     // Build deterministic longest-first replacer from active mappings so DOCX/XLSX XML
@@ -161,7 +225,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
             .and_then(|s| s.to_str())
             .unwrap_or("文档");
         let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
-        let out_path = out_dir.join(format!("{stem}_已脱敏.{target_ext}"));
+        let out_path = unique_output_path(&out_dir, &format!("{stem}_已脱敏"), target_ext);
         export_document(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
@@ -215,7 +279,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         return Err("存在未确认的疑似被 AI 改写标记，已拦截批量导出，请先复核确认。".into());
     }
 
-    let out_dir = default_export_dir();
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_RESTORED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     let mut exported_paths = Vec::new();
@@ -225,7 +289,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
             .and_then(|s| s.to_str())
             .unwrap_or("文档");
         let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
-        let out_path = out_dir.join(format!("{stem}_已还原.{target_ext}"));
+        let out_path = unique_output_path(&out_dir, &format!("{stem}_已还原"), target_ext);
         let mappings_ref = &req.mappings;
         let confirmed = item.fuzzy_confirmed;
         let restore_fn = |chunk: &str| -> String {
@@ -260,9 +324,9 @@ pub fn cmd_export_wmap(
     auto_open_folder: bool,
 ) -> Result<String, String> {
     let encrypted = encrypt_wmap(&mappings, &passphrase).map_err(|e| e.to_string())?;
-    let out_dir = default_export_dir();
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    let path = out_dir.join(format!("批量任务_{}条.wmap", mappings.len()));
+    let path = unique_output_path(&out_dir, &format!("批量任务_{}条", mappings.len()), "wmap");
     fs::write(&path, encrypted.as_bytes()).map_err(|e| format!("保存 .wmap 失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
@@ -292,9 +356,21 @@ pub fn cmd_export_department_toml(
         dictionary: groups,
     };
     let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
-    let out_dir = default_export_dir();
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    let path = out_dir.join(filename.unwrap_or_else(|| "处室共享词库.toml".into()));
+    let raw_name = filename.unwrap_or_else(|| "处室共享词库.toml".into());
+    let name_path = Path::new(&raw_name);
+    let stem = name_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("处室共享词库");
+    let ext = name_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("toml");
+    let path = unique_output_path(&out_dir, stem, ext);
     fs::write(&path, toml_str.as_bytes()).map_err(|e| format!("保存配置失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
@@ -409,6 +485,26 @@ pub fn cmd_get_hardware_info(
 }
 
 #[tauri::command]
+pub fn cmd_get_export_dir_info() -> ExportDirInfo {
+    let settings = load_settings().unwrap_or_default();
+    let default_dir = default_export_dir();
+    let (effective_dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
+    ExportDirInfo {
+        default_dir: default_dir.to_string_lossy().to_string(),
+        effective_dir: effective_dir.to_string_lossy().to_string(),
+        is_custom,
+    }
+}
+
+#[tauri::command]
+pub fn cmd_open_export_dir() -> Result<String, String> {
+    let dir = resolve_export_root_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    open_directory_in_file_manager(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn cmd_reveal_path(path: String) -> Result<(), String> {
     reveal_in_file_manager(Path::new(&path))
 }
@@ -441,4 +537,67 @@ pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), Strin
 #[tauri::command]
 pub fn cmd_exit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "wuming_redaction_export_test_{}_{}",
+            label,
+            Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn resolves_default_and_custom_export_root_dir() {
+        let mut settings = AppSettings::default();
+        let (dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
+        assert!(!is_custom);
+        assert_eq!(dir, default_export_dir());
+
+        settings.custom_export_dir = Some("   ".to_string());
+        let (dir_blank, is_custom_blank) = resolve_export_root_dir_from_settings(&settings);
+        assert!(!is_custom_blank);
+        assert_eq!(dir_blank, default_export_dir());
+
+        settings.custom_export_dir = Some("/tmp/my-redaction-exports".to_string());
+        let (dir_custom, is_custom_custom) = resolve_export_root_dir_from_settings(&settings);
+        assert!(is_custom_custom);
+        assert_eq!(dir_custom, PathBuf::from("/tmp/my-redaction-exports"));
+    }
+
+    #[test]
+    fn unique_output_path_avoids_overwriting_existing_files() {
+        let dir = make_temp_dir("unique");
+        let p1 = unique_output_path(&dir, "合同_已脱敏", "docx");
+        assert_eq!(p1, dir.join("合同_已脱敏.docx"));
+        fs::write(&p1, b"v1").expect("write v1");
+
+        let p2 = unique_output_path(&dir, "合同_已脱敏", "docx");
+        assert_eq!(p2, dir.join("合同_已脱敏 (2).docx"));
+        fs::write(&p2, b"v2").expect("write v2");
+
+        let p3 = unique_output_path(&dir, "合同_已脱敏", "docx");
+        assert_eq!(p3, dir.join("合同_已脱敏 (3).docx"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_settings_json_deserializes_with_export_defaults() {
+        let legacy_json = r#"{
+            "version": 1,
+            "strictOfflineMode": false,
+            "offlineModelEnabled": true
+        }"#;
+        let parsed: AppSettings = serde_json::from_str(legacy_json).expect("parse legacy settings");
+        assert!(parsed.auto_open_folder);
+        assert_eq!(parsed.custom_export_dir, None);
+    }
 }

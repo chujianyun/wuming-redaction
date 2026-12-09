@@ -5,6 +5,7 @@ import {
   DiscoveredTerm,
   DocRedactionResult,
   ExecutionProviderKind,
+  ExportDirInfo,
   HardwareAccelerationInfo,
   ModelDownloadProgress,
   OfflineModelInfo,
@@ -91,6 +92,7 @@ interface SettingsSheetProps {
   appendGuardPrompt: boolean;
   burnOnClose: boolean;
   autoOpenFolder: boolean;
+  exportDirInfo: ExportDirInfo;
   appVersion: string;
   autoCheckUpdates: boolean;
   updateStatus: UpdateStatus;
@@ -115,6 +117,9 @@ interface SettingsSheetProps {
   onToggleAppendGuard: (enabled: boolean) => void;
   onToggleBurnOnClose: (enabled: boolean) => void;
   onToggleAutoOpenFolder: (enabled: boolean) => void;
+  onOpenExportDir: () => void;
+  onChangeExportDir: () => void;
+  onResetExportDir: () => void;
   onOpenModelsDir: () => void;
   onExportDepartmentToml: () => void;
 }
@@ -136,6 +141,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   appendGuardPrompt,
   burnOnClose,
   autoOpenFolder,
+  exportDirInfo,
   appVersion,
   autoCheckUpdates,
   updateStatus,
@@ -160,6 +166,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onToggleAppendGuard,
   onToggleBurnOnClose,
   onToggleAutoOpenFolder,
+  onOpenExportDir,
+  onChangeExportDir,
+  onResetExportDir,
   onOpenModelsDir,
   onExportDepartmentToml,
 }) => {
@@ -884,18 +893,72 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </button>
                 </div>
 
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">导出后自动打开所在文件夹</div>
-                    <div className="setting-desc">
-                      在 macOS Finder 或 Windows 资源管理器中高亮选中导出文件，方便直接拖拽分享。
+                <div className="setting-row setting-row-stacked" data-testid="export-folder-setting">
+                  <div className="setting-row-head">
+                    <div>
+                      <div className="setting-title">导出后自动打开所在文件夹</div>
+                      <div className="setting-desc">
+                        在 macOS Finder 或 Windows 资源管理器中高亮选中导出文件，方便直接拖拽分享。
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={autoOpenFolder}
+                      onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
+                    />
+                  </div>
+
+                  <div className="export-dir-panel">
+                    <div className="export-dir-top">
+                      <div className="export-dir-label-row">
+                        <span className="export-dir-label">默认导出目录</span>
+                        {exportDirInfo.isCustom && (
+                          <span className="export-dir-badge" data-testid="export-dir-custom-badge">
+                            已自定义
+                          </span>
+                        )}
+                      </div>
+                      <div className="export-dir-actions">
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={onOpenExportDir}
+                          data-testid="open-export-dir-btn"
+                        >
+                          打开目录
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={onChangeExportDir}
+                          data-testid="change-export-dir-btn"
+                        >
+                          更换目录
+                        </button>
+                        {exportDirInfo.isCustom && (
+                          <button
+                            className="btn btn-sm btn-ghost"
+                            type="button"
+                            onClick={onResetExportDir}
+                            data-testid="reset-export-dir-btn"
+                          >
+                            恢复默认
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className="export-dir-path"
+                      title={exportDirInfo.effectiveDir}
+                      data-testid="export-dir-path"
+                    >
+                      {exportDirInfo.effectiveDir}
+                    </div>
+                    <div className="export-dir-subdirs">
+                      自动按用途分目录保存：<code>已脱敏</code> / <code>已还原</code> /{" "}
+                      <code>映射与词库</code>（同名文件自动编号，不覆盖旧稿）
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={autoOpenFolder}
-                    onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
-                  />
                 </div>
 
                 <div className="setting-row">

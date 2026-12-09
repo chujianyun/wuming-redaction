@@ -225,6 +225,14 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   acceptedDisclaimerVersion: number;
   onboardingCompleted: boolean;
+  autoOpenFolder: boolean;
+  customExportDir: string | null;
+}
+
+export interface ExportDirInfo {
+  defaultDir: string;
+  effectiveDir: string;
+  isCustom: boolean;
 }
 
 export type UpdateStatus =
