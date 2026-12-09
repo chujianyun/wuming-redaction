@@ -1,4 +1,49 @@
 (function () {
+  // Sticky nav border on scroll & mobile menu
+  const nav = document.getElementById("nav");
+  const navMenuBtn = document.getElementById("nav-menu-btn");
+  const navLinks = document.getElementById("nav-links");
+
+  function updateNavScroll() {
+    if (!nav) return;
+    nav.classList.toggle("scrolled", window.scrollY > 8);
+  }
+
+  window.addEventListener("scroll", updateNavScroll, { passive: true });
+  updateNavScroll();
+
+  if (navMenuBtn && nav) {
+    navMenuBtn.addEventListener("click", () => {
+      const open = nav.classList.toggle("open");
+      navMenuBtn.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  if (navLinks && nav && navMenuBtn) {
+    navLinks.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => {
+        nav.classList.remove("open");
+        navMenuBtn.setAttribute("aria-expanded", "false");
+      });
+    });
+  }
+
+  // Theme switcher (system -> light -> dark -> system)
+  const themeToggle = document.getElementById("theme-toggle");
+  const themeOrder = ["system", "light", "dark"];
+  if (themeToggle) {
+    themeToggle.addEventListener("click", () => {
+      const current = window.getThemeMode ? window.getThemeMode() : "system";
+      const next = themeOrder[(themeOrder.indexOf(current) + 1) % themeOrder.length];
+      if (window.setThemeMode) window.setThemeMode(next);
+    });
+    if (window.getThemeMode) {
+      const mode = window.getThemeMode();
+      themeToggle.dataset.mode = mode;
+    }
+  }
+
+  // Interactive redaction preview
   const demoDoc = document.getElementById("demo-doc");
   const btnRedacted = document.getElementById("btn-mode-redacted");
   const btnOriginal = document.getElementById("btn-mode-original");
@@ -21,6 +66,7 @@
     btnOriginal.addEventListener("click", () => setDemoMode("original"));
   }
 
+  // Copy buttons
   document.querySelectorAll(".copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const text = btn.dataset.copy || "";
@@ -33,6 +79,7 @@
     });
   });
 
+  // Platform detection & releases.json rendering
   async function detectRecommendedPlatform() {
     const ua = navigator.userAgent || "";
     const platform = (navigator.platform || "").toLowerCase();
@@ -92,9 +139,9 @@
       primaryBtn.href = recommended.url;
       primaryBtn.setAttribute("download", recommended.filename || "");
       primaryLabel.textContent = `下载 ${recommended.label}`;
-      primaryMeta.textContent = `${versionLabel} · ${recommended.sizeText}`;
+      if (primaryMeta) primaryMeta.textContent = `${versionLabel} · ${recommended.sizeText}`;
       if (envHint) {
-        envHint.textContent = `已根据当前设备自动推荐 ${recommended.label}，也支持在下方选择其他系统版本。`;
+        envHint.innerHTML = `${versionLabel} · ${recommended.sizeText} · 完全离线运行 · <a href="#downloads">其他系统版本</a>`;
       }
     }
 
@@ -156,14 +203,15 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const manifest = await res.json();
       renderDownloads(manifest, recId);
-    } catch (err) {
+    } catch (_) {
       const grid = document.getElementById("download-grid");
       if (grid) {
-        grid.innerHTML = `<p style="color:#b42318">版本清单加载失败，请稍后刷新重试。</p>`;
+        grid.innerHTML = `<p style="color:var(--ink2)">版本清单加载失败，请稍后刷新重试。</p>`;
       }
     }
   }
 
+  // Contact modal
   const contactModal = document.getElementById("contact-modal");
   const contactModalClose = document.getElementById("contact-modal-close");
 
@@ -193,6 +241,7 @@
     });
   }
 
+  // Preview lightbox
   const previewLightbox = document.getElementById("preview-lightbox");
   const openPreviewBtn = document.getElementById("open-preview-lightbox");
   const closePreviewBtn = document.getElementById("preview-lightbox-close");
@@ -225,6 +274,10 @@
     if (e.key === "Escape") {
       closeContactModal();
       closePreviewLightbox();
+      if (nav && nav.classList.contains("open")) {
+        nav.classList.remove("open");
+        if (navMenuBtn) navMenuBtn.setAttribute("aria-expanded", "false");
+      }
     }
   });
 
