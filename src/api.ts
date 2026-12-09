@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import {
   ActiveModelBackendInfo,
@@ -578,7 +579,6 @@ const MODELS_STORAGE_KEY = "wuming_redaction_models_v1";
 const DICTIONARY_STORAGE_KEY = "wuming_redaction_dictionary_v1";
 export const MODEL_DOWNLOAD_PROGRESS_EVENT = "model-download-progress";
 export const APP_UPDATE_STATUS_EVENT = "app-update-status";
-const BROWSER_APP_VERSION = "0.2.4";
 
 function loadBrowserDictionaryProfile(): LoadedDictionaryProfile {
   try {
@@ -1416,7 +1416,7 @@ export async function getAppVersionApi(): Promise<string> {
   if (isTauriRuntime()) {
     return invoke<string>("cmd_get_app_version");
   }
-  return BROWSER_APP_VERSION;
+  return appVersion;
 }
 
 export async function getUpdateStatusApi(): Promise<UpdateStatus> {
