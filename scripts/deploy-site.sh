@@ -78,17 +78,21 @@ if [[ "$BUILD_ALL" -eq 1 ]]; then
     pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app || \
     echo "WARN: macOS Intel build skipped (ort-sys upstream has no x86_64-apple-darwin prebuilt)."
 
-  echo "==> [3/4] Building Windows x64 (x86_64-pc-windows-msvc) signed NSIS..."
+  echo "==> [3/4] Building Windows x64 (x86_64-pc-windows-msvc) signed NSIS (with bundled VC++ & DirectML runtime DLLs)..."
+  python3 "$ROOT_DIR/scripts/prepare-win-runtime.py" --arch x64
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
     PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$HOME/.cargo/bin:$PATH" \
     XWIN_ARCH="x86_64,aarch64" \
-    pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
+    pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis \
+      --config "$ROOT_DIR/.win-runtime/tauri.x64.conf.json"
 
-  echo "==> [4/4] Building Windows ARM64 (aarch64-pc-windows-msvc) signed NSIS..."
+  echo "==> [4/4] Building Windows ARM64 (aarch64-pc-windows-msvc) signed NSIS (with bundled VC++ & DirectML runtime DLLs)..."
+  python3 "$ROOT_DIR/scripts/prepare-win-runtime.py" --arch arm64
   env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
     PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$HOME/.cargo/bin:$PATH" \
     XWIN_ARCH="x86_64,aarch64" \
-    pnpm tauri build --runner cargo-xwin --target aarch64-pc-windows-msvc --bundles nsis
+    pnpm tauri build --runner cargo-xwin --target aarch64-pc-windows-msvc --bundles nsis \
+      --config "$ROOT_DIR/.win-runtime/tauri.arm64.conf.json"
 fi
 
 MAC_ARM_DMG_SRC="${TARGET_DIR}/aarch64-apple-darwin/release/bundle/dmg/${PRODUCT_NAME}_${VERSION}_aarch64.dmg"

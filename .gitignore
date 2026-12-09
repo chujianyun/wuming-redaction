@@ -7,3 +7,4 @@ e2e/screenshots/
 .env
 .env.*
 .deploy-stage/
+.win-runtime/

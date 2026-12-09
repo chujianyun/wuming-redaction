@@ -1,19 +1,19 @@
 {
-  "version": "0.2.6",
-  "notes": "应用与官网采用「黑猫遮字」图标。",
-  "pub_date": "2026-12-09T00:52:17Z",
+  "version": "0.2.7",
+  "notes": "修复 Windows 系统缺少 MSVCP140.dll 无法启动的问题，内置官方 VC++ 14.44 运行时与 DirectML 依赖，支持离线免安装运行库直接启动。",
+  "pub_date": "2026-12-09T02:26:05Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG9ETGNTYTc5dmJvZ1crRnc5SHlXeGRvMXVSMHVXbUVPK3lySDlrK3JYN2ZzdEFyRUM4Q0cwU1J1TWNXSmdmcEhQUmlhMHdiNnBHM1kyaFJhQ1BuOUE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzc3NTc4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuNgpiMTFHVnVlRFpBamFrSVYrT05KNmJFYlR1bmt4bHJkQUpra0p1OU5uazBzZ1JTWHhtWjRQaU1MMjUyVENoYWJDa0NWRUNRZkludzFtTWdhazJYZTFEUT09Cg==",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.6/wuming-redaction_0.2.6_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmMlpJdHJ5N2RRUCtKUXYvM3pFWFRENkxKZzhudDYwTXdLMVIzaitIdEsrU1QxVm1HOUFCZWVnN0crN1V2MDI1SmNpazAvcmV6M1Z3b2tsaTJMWndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjE3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuNwpIVGYvRnlHb1RkdUsyc0R0VHRHZ1pSa1BVMjcwVFdIbzNzZVkyUFZ2MTNPYkhuYWNzSU54Y2VEenREVlR6ZFFzeXIwWFpuTmo2blIvZWlQdE1RVjBDQT09Cg==",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpiaHJMeWR0RnhDREIyaWt3SVBPc2FTZFgzaWpvSVRYVUc1TmtKOUVtNmJxaGgxQ3hmRHM0b3oyK0JmQktpYkFXcGo4QkcwNFhKemFTeXYyak0vaVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzc3NjEyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi42X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuNgpvdmRPYXlUTkVkQkpVa1ZVbGtJRzFKSkFGQUZmTG4zeUlvbTM4Zm9RMEFPWHR4aGpYcHBiNnEzNUlrN2NjeTJaZVV5Q3RldjhBTmhsa3NOc2NuYXRDUT09Cg==",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.6/wuming-redaction_0.2.6_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGd0QkplcjNtSVp6czlQeWRLd2k3SkFMR1pCMzZweElDN1RDZGNuRkliMXJ6NzdmYzNFMXVMQi9VcHM0Y1pJSUU4YVlrbEU3SWJ2QnI1N1dNcmlHTVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjUxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi43X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuNwpYWHZRbU02WWhld3pGSlFMUkg0akJzNjV2TE1XQy9jM2doMGl6VkM4cDg0dXkvOUl6MUlRQ3BQV2g2bUZHU2Mzc3pENFU4cE5Ockp6Y3paNTNYZW9BZz09Cg==",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlwdStRbVBoSjRsdmY4LzJobDZ4WjVJTjBpWS96aU9tMWYxZXZHd0JHOGIwYlF1WjhSdllpWVBMMEJhZWZyVFRGclMzQjhwUElLSWhTSHhBTEc3QlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzc3NjQ1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi42X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi42CjNWNlFNd3c3RHU4a29kNmpFVUl1NmdZNFV3dytaU1VaeDhlUlo1cWkwaWt2SnlYVktWalVBWXA2enFVN3FQUlpGdGxucERrOUI0YVJwZmJWWEpUM0NnPT0K",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.6/wuming-redaction_0.2.6_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHV6R0RVdURhNjFPVTlqVVo1czhLOGs3Vk4wTENjcE14YzB3YTlGQk9NS1FmY2ZIbWM2dGxERTJ3OWJwcFBWK0ZPNUlDZTJZSWhXd3VFL3pNanE4M0FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjg1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi43X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi43Cnh0YS9lbTBuc2g3UHJTWFdoQ29TMmxDUnhMNlZiU3ROZ09sd1hUdWpHVmRkWFFPVGhGSFNlOEdPUkZIbjlJUmpNejBYakFtVFFFcE5oU1FKNS9sZkNnPT0K",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_windows-arm64-setup.exe"
     }
   }
 }
