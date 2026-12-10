@@ -119,19 +119,46 @@
 
   // 下载统计：所有下载按钮走 /d/v<版本>/<文件名>，由服务端计数后跳转到实际地址；
   // 统计服务不可用时 Nginx 会直接跳转到 /downloads/ 下的安装包，不影响下载。
-  function trackingParams() {
-    const params = new URLSearchParams();
+  function trackingInfo() {
+    let from = "";
+    let ref = "";
     try {
       const page = new URLSearchParams(window.location.search);
-      const from = page.get("from") || page.get("utm_source");
-      if (from) params.set("from", from.slice(0, 64));
+      from = (page.get("from") || page.get("utm_source") || "").slice(0, 64);
       if (document.referrer) {
-        const ref = new URL(document.referrer);
-        if (ref.host && ref.host !== window.location.host) params.set("ref", ref.host);
+        const u = new URL(document.referrer);
+        if (u.host && u.host !== window.location.host) ref = u.host;
       }
     } catch (_) {}
+    return { from, ref };
+  }
+
+  function trackingParams() {
+    const params = new URLSearchParams();
+    const { from, ref } = trackingInfo();
+    if (from) params.set("from", from);
+    if (ref) params.set("ref", ref);
     const qs = params.toString();
     return qs ? `?${qs}` : "";
+  }
+
+  // 访问统计：页面打开时静默上报，失败不影响官网正常浏览
+  function reportVisit() {
+    try {
+      if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+      const { from, ref } = trackingInfo();
+      const payload = JSON.stringify({
+        path: window.location.pathname || "/",
+        from,
+        ref,
+      });
+      fetch("/api/visit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
   }
 
   function toTrackedUrl(url, version) {
@@ -316,5 +343,6 @@
     }
   });
 
+  reportVisit();
   init();
 })();

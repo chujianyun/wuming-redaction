@@ -139,7 +139,7 @@
   <form id="login-form" autocomplete="on">
     <img src="/icon.png?v=black-cat" alt="" />
     <h1>管理端 <span>登录</span></h1>
-    <p>悟鸣文档脱敏专家 · 下载统计与链接管理</p>
+    <p>悟鸣文档脱敏专家 · 访问、下载统计与链接管理</p>
     <label class="field"><span>管理员密码</span>
       <input class="input" id="login-password" type="password" autocomplete="current-password" required autofocus />
     </label>
@@ -152,7 +152,8 @@
   <header class="top">
     <div class="brand"><img src="/icon.png?v=black-cat" alt="" />管理端 <small>悟鸣文档脱敏专家</small></div>
     <nav class="tabs" id="tabs">
-      <button data-tab="overview" class="active">概览</button>
+      <button data-tab="overview" class="active">下载统计</button>
+      <button data-tab="visits">访问统计</button>
       <button data-tab="links">下载链接</button>
       <button data-tab="records">下载明细</button>
       <button data-tab="settings">修改密码</button>
@@ -203,6 +204,50 @@
 
       <div class="group dims" id="dims"></div>
       <p class="muted" style="font-size:12px" id="ip-note">地区根据下载者 IP 由离线 ip2region 库解析；使用代理或 VPN 的访客会显示为代理所在地。浏览器与系统由 User-Agent 解析。同一访客 60 秒内重复点击同一安装包只计一次。</p>
+    </section>
+
+    <!-- 访问统计 -->
+    <section data-panel="visits" class="hidden">
+      <div class="row-head">
+        <h2>访问统计 <span id="v-sub"></span></h2>
+        <div class="filters">
+          <select class="input" id="v-days">
+            <option value="1">今天起 24 小时</option>
+            <option value="7">近 7 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="90">近 90 天</option>
+            <option value="0">全部时间</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="group stats" id="v-stats"></div>
+
+      <div class="group group-pad">
+        <h3 id="v-trend-title">每日访问</h3>
+        <div class="trend" id="v-trend"></div>
+        <div class="trend-axis" id="v-trend-axis"></div>
+      </div>
+
+      <div class="group dims" id="v-dims"></div>
+
+      <div class="row-head" style="margin-top:24px">
+        <h2 style="font-size:16px">访问明细 <span id="v-rec-total"></span></h2>
+      </div>
+      <div class="group">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>页面</th><th>地区</th><th>运营商</th><th>浏览器</th><th>系统 / 设备</th><th>来源</th><th>IP</th></tr></thead>
+            <tbody id="v-records"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="v-rec-page"></span>
+          <button class="btn sm" id="v-rec-prev">上一页</button>
+          <button class="btn sm" id="v-rec-next">下一页</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:12px">访问统计由官网页面自动上报，不包含管理端页面与爬虫。同一访客 30 秒内重复刷新同一页面只计一次 PV；下载转化率 = 所选范围内独立下载访客 ÷ 独立访问访客。</p>
     </section>
 
     <!-- 下载链接 -->
@@ -257,7 +302,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
-  const state = { versions: [], recPage: 1, recSize: 50, recTotal: 0 };
+  const state = { versions: [], recPage: 1, recSize: 50, recTotal: 0, vPage: 1, vSize: 30, vTotal: 0 };
 
   async function api(path, opts = {}) {
     const init = { credentials: "same-origin", headers: { "X-Admin-Request": "1" } };
@@ -284,7 +329,7 @@
     $("view-login").classList.add("hidden"); $("view-app").classList.remove("hidden");
     $("initial-banner").classList.toggle("hidden", !initial);
     const tab = location.hash.replace("#", "");
-    loadArtifacts().then(() => switchTab(["links", "records", "settings"].includes(tab) ? tab : "overview"));
+    loadArtifacts().then(() => switchTab(["visits", "links", "records", "settings"].includes(tab) ? tab : "overview"));
   }
 
   // ---- login / logout
@@ -302,6 +347,7 @@
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== name));
     if (name === "overview") loadStats();
+    if (name === "visits") { loadVisitStats(); loadVisitRecords(); }
     if (name === "links") loadArtifacts();
     if (name === "records") loadRecords();
     history.replaceState(null, "", `#${name}`);
@@ -356,6 +402,72 @@
   }
   $("f-version").addEventListener("change", loadStats);
   $("f-days").addEventListener("change", loadStats);
+
+  // ---- visits
+  function renderDims(container, dims, dimDefs) {
+    container.innerHTML = dimDefs.map(([key, title]) => {
+      const rows = dims[key] || [];
+      const sum = rows.reduce((s, r) => s + r.count, 0) || 1;
+      const top = rows.length ? rows[0].count : 1;
+      const body = rows.length ? rows.map((r) => `
+        <div class="bar-row"><span class="name" title="${esc(r.name)}">${esc(r.name || "未知")}</span>
+          <span class="val">${fmt(r.count)} · ${((r.count / sum) * 100).toFixed(0)}%</span>
+          <span class="track"><span class="fill" style="display:block;width:${(r.count / top) * 100}%"></span></span></div>`).join("")
+        : `<div class="empty">暂无数据</div>`;
+      return `<div class="dim"><h3>${esc(title)}</h3>${body}</div>`;
+    }).join("");
+  }
+
+  async function loadVisitStats() {
+    const days = $("v-days").value;
+    const d = await api(`/api/admin/visits/stats?days=${days}`);
+    const rangeLabel = $("v-days").selectedOptions[0].textContent;
+    $("v-sub").textContent = `· ${rangeLabel}`;
+    const t = d.totals;
+    const cells = [
+      ["累计访问 (PV)", fmt(t.all)], ["累计访客 (UV)", fmt(t.all_unique)],
+      ["今日访问", fmt(t.today)], [`${rangeLabel} · PV`, fmt(t.range)],
+      [`${rangeLabel} · UV`, fmt(t.range_unique)], ["下载转化率", `${t.conversion}%`],
+    ];
+    $("v-stats").innerHTML = cells.map(([k, v]) => `<div class="stat"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+
+    const max = Math.max(1, ...d.trend.map((x) => x.count));
+    $("v-trend-title").textContent = `每日访问 · 近 ${d.trend.length} 天`;
+    $("v-trend").innerHTML = d.trend.map((x) => `<div class="${x.count ? "" : "zero"}" style="height:${x.count ? Math.max(3, (x.count / max) * 100) : 2}%" title="${esc(x.day)}：${fmt(x.count)} 次访问 / ${fmt(x.unique)} 位访客"></div>`).join("");
+    const first = d.trend[0], last = d.trend[d.trend.length - 1];
+    $("v-trend-axis").innerHTML = `<span>${esc(first ? first.day : "")}</span><span>峰值 ${fmt(max === 1 && !d.trend.some((x) => x.count) ? 0 : max)} 次/天</span><span>${esc(last ? last.day : "")}</span>`;
+
+    const dimDefs = [["region", "地区"], ["city", "城市"], ["isp", "运营商"], ["browser", "浏览器"], ["os", "操作系统"], ["device", "设备类型"]];
+    if ((d.dims.referrer || []).some((x) => x.name !== "直接访问")) dimDefs.push(["referrer", "来源网站"]);
+    if ((d.dims.source || []).some((x) => x.name !== "直接访问")) dimDefs.push(["source", "推广来源（?from=）"]);
+    renderDims($("v-dims"), d.dims, dimDefs);
+  }
+
+  async function loadVisitRecords() {
+    const days = $("v-days").value;
+    const d = await api(`/api/admin/visits?page=${state.vPage}&size=${state.vSize}&days=${days}`);
+    state.vTotal = d.total;
+    $("v-rec-total").textContent = `· 共 ${fmt(d.total)} 条`;
+    $("v-records").innerHTML = d.items.length ? d.items.map((r) => {
+      const time = new Date(r.ts * 1000).toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" });
+      const region = r.country === "中国" ? [r.province, r.city].filter(Boolean).join(" ") || "中国" : [r.country, r.province, r.city].filter(Boolean).join(" ") || "未知";
+      const os = [r.os, r.os_version].filter(Boolean).join(" ");
+      return `<tr><td class="num" style="white-space:nowrap">${esc(time)}</td>
+        <td class="mono">${esc(r.path || "/")}</td>
+        <td>${esc(region)}</td><td>${esc(r.isp || "—")}</td>
+        <td>${esc(r.browser)} ${esc(r.browser_version || "")}</td>
+        <td>${esc(os)}<div class="muted" style="font-size:12px">${esc(r.device)}${r.arch ? " · " + esc(r.arch) : ""}</div></td>
+        <td>${esc(r.source || "—")}${r.referrer ? `<div class="muted" style="font-size:12px">${esc(r.referrer)}</div>` : ""}</td>
+        <td class="mono muted" style="white-space:nowrap">${esc(r.ip_masked || "")}</td></tr>`;
+    }).join("") : `<tr><td colspan="8" class="empty">暂无访问记录</td></tr>`;
+    const pages = Math.max(1, Math.ceil(d.total / state.vSize));
+    $("v-rec-page").textContent = `第 ${state.vPage} / ${pages} 页`;
+    $("v-rec-prev").disabled = state.vPage <= 1;
+    $("v-rec-next").disabled = state.vPage >= pages;
+  }
+  $("v-days").addEventListener("change", () => { state.vPage = 1; loadVisitStats(); loadVisitRecords(); });
+  $("v-rec-prev").addEventListener("click", () => { state.vPage--; loadVisitRecords(); });
+  $("v-rec-next").addEventListener("click", () => { state.vPage++; loadVisitRecords(); });
 
   // ---- links
   async function loadArtifacts() {
@@ -465,7 +577,7 @@
   // ---- boot
   window.addEventListener("hashchange", () => {
     const tab = location.hash.replace("#", "");
-    if (!$("view-app").classList.contains("hidden") && ["overview", "links", "records", "settings"].includes(tab)) switchTab(tab);
+    if (!$("view-app").classList.contains("hidden") && ["overview", "visits", "links", "records", "settings"].includes(tab)) switchTab(tab);
   });
   api("/api/admin/me").then((me) => {
     if (!me.loggedIn) return showLogin();

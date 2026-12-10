@@ -255,6 +255,46 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(r1.status, 401)
         self.assertEqual(r2.status, 200)
 
+    def test_11_visit_tracking_and_stats(self):
+        # 匿名上报访问：正常访客 + 30 秒内去重 + 爬虫过滤 + 另一访客
+        r1, _ = self.req(
+            "POST",
+            "/api/visit",
+            {"path": "/", "from": "gzh", "ref": "mp.weixin.qq.com"},
+            {"User-Agent": UA_MAC_CHROME, "X-Real-IP": "120.229.1.1"},
+        )
+        self.assertEqual(r1.status, 204)
+        # 30 秒内同 IP 同路径不重复计数
+        self.req("POST", "/api/visit", {"path": "/"}, {"User-Agent": UA_MAC_CHROME, "X-Real-IP": "120.229.1.1"})
+        # 爬虫不计数
+        self.req("POST", "/api/visit", {"path": "/"}, {"User-Agent": "Googlebot/2.1", "X-Real-IP": "8.8.8.8"})
+        # 另一访客
+        self.req(
+            "POST",
+            "/api/visit",
+            {"path": "/", "ref": "github.com"},
+            {"User-Agent": UA_WIN_EDGE, "X-Real-IP": "1.0.1.5", "Sec-CH-UA-Platform-Version": '"15.0.0"'},
+        )
+        # 未登录禁止查看访问统计与明细
+        self.assertEqual(self.req("GET", "/api/admin/visits/stats")[0].status, 401)
+        self.assertEqual(self.req("GET", "/api/admin/visits")[0].status, 401)
+
+        _, _, cookie = self.login("newpass123")
+        res, vstats = self.req("GET", "/api/admin/visits/stats?days=30", cookie=cookie)
+        self.assertEqual(res.status, 200)
+        self.assertEqual(vstats["totals"]["all"], 2)
+        self.assertEqual(vstats["totals"]["all_unique"], 2)
+        self.assertEqual(vstats["totals"]["today"], 2)
+        self.assertGreater(vstats["totals"]["conversion"], 0)
+        refs = {r["name"]: r["count"] for r in vstats["dims"]["referrer"]}
+        self.assertEqual(refs, {"mp.weixin.qq.com": 1, "github.com": 1})
+
+        res, vlist = self.req("GET", "/api/admin/visits?page=1&size=10", cookie=cookie)
+        self.assertEqual(res.status, 200)
+        self.assertEqual(vlist["total"], 2)
+        self.assertEqual(vlist["items"][0]["path"], "/")
+        self.assertNotIn("120.229.1.1", json.dumps(vlist))
+
     def test_09_admin_page(self):
         res, body = self.req("GET", "/admin/")
         self.assertEqual(res.status, 200)

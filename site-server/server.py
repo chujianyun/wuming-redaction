@@ -50,6 +50,7 @@ IP2REGION_DB = os.environ.get(
 SESSION_COOKIE = "wr_admin"
 SESSION_TTL = 7 * 24 * 3600
 DEDUPE_WINDOW = 60  # 同一访客 60 秒内重复点击同一文件只计一次
+VISIT_DEDUPE_WINDOW = 30  # 同一访客 30 秒内重复刷新同一页面只计一次 PV
 TZ_OFFSET = "+8 hours"  # 统计按北京时间分天
 PBKDF2_ITERATIONS = 240_000
 LOGIN_MAX_FAILS = 5
@@ -120,6 +121,28 @@ CREATE TABLE IF NOT EXISTS downloads (
 CREATE INDEX IF NOT EXISTS idx_downloads_ts ON downloads(ts);
 CREATE INDEX IF NOT EXISTS idx_downloads_ver ON downloads(version, artifact_id);
 CREATE INDEX IF NOT EXISTS idx_downloads_dedupe ON downloads(ip_hash, filename, ts);
+CREATE TABLE IF NOT EXISTS visits (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts              INTEGER NOT NULL,
+  path            TEXT NOT NULL DEFAULT '/',
+  ip_masked       TEXT,
+  ip_hash         TEXT,
+  country         TEXT,
+  province        TEXT,
+  city            TEXT,
+  isp             TEXT,
+  browser         TEXT,
+  browser_version TEXT,
+  os              TEXT,
+  os_version      TEXT,
+  device          TEXT,
+  arch            TEXT,
+  source          TEXT,
+  referrer        TEXT,
+  user_agent      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits(ts);
+CREATE INDEX IF NOT EXISTS idx_visits_dedupe ON visits(ip_hash, path, ts);
 """
 
 
@@ -592,6 +615,65 @@ def compute_stats(conn: sqlite3.Connection, days: int, version: str, artifact: s
     return {"today": today, "totals": totals, "trend": trend, "byVersion": by_version, "dims": dims}
 
 
+VISIT_DIMENSIONS = {
+    **DIMENSIONS,
+    "referrer": "COALESCE(NULLIF(referrer,''),'直接访问')",
+}
+
+
+def compute_visit_stats(conn: sqlite3.Connection, days: int) -> dict:
+    where, args = _where(days, "all")
+    day_expr = f"date(ts, 'unixepoch', '{TZ_OFFSET}')"
+    today = conn.execute(f"SELECT date('now', '{TZ_OFFSET}') AS d").fetchone()["d"]
+    now = int(time.time())
+
+    def scalar(sql: str, params: list) -> int:
+        return int(conn.execute(sql, params).fetchone()[0] or 0)
+
+    range_pv = scalar(f"SELECT COUNT(*) FROM visits {where}", args)
+    range_uv = scalar(f"SELECT COUNT(DISTINCT ip_hash) FROM visits {where}", args)
+    range_dl = scalar(f"SELECT COUNT(*) FROM downloads {where}", args)
+    range_dl_uv = scalar(f"SELECT COUNT(DISTINCT ip_hash) FROM downloads {where}", args)
+
+    totals = {
+        "all": scalar("SELECT COUNT(*) FROM visits", []),
+        "all_unique": scalar("SELECT COUNT(DISTINCT ip_hash) FROM visits", []),
+        "today": scalar(f"SELECT COUNT(*) FROM visits WHERE {day_expr} = ?", [today]),
+        "today_unique": scalar(f"SELECT COUNT(DISTINCT ip_hash) FROM visits WHERE {day_expr} = ?", [today]),
+        "last7": scalar("SELECT COUNT(*) FROM visits WHERE ts >= ?", [now - 7 * 86400]),
+        "last30": scalar("SELECT COUNT(*) FROM visits WHERE ts >= ?", [now - 30 * 86400]),
+        "range": range_pv,
+        "range_unique": range_uv,
+        "range_downloads": range_dl,
+        "range_download_unique": range_dl_uv,
+        "conversion": round((range_dl_uv / range_uv) * 100, 1) if range_uv else 0.0,
+    }
+
+    trend_days = days if 0 < days <= 90 else 30
+    trend_rows = conn.execute(
+        f"SELECT {day_expr} AS day, COUNT(*) AS c, COUNT(DISTINCT ip_hash) AS u FROM visits "
+        f"WHERE ts >= ? GROUP BY day ORDER BY day",
+        [now - trend_days * 86400],
+    ).fetchall()
+    by_day = {r["day"]: (r["c"], r["u"]) for r in trend_rows}
+    trend = []
+    for i in range(trend_days - 1, -1, -1):
+        d = conn.execute(f"SELECT date('now', '{TZ_OFFSET}', ?) AS d", (f"-{i} days",)).fetchone()["d"]
+        c, u = by_day.get(d, (0, 0))
+        trend.append({"day": d, "count": c, "unique": u})
+
+    dims = {}
+    for key, expr in VISIT_DIMENSIONS.items():
+        rows = conn.execute(
+            f"SELECT {expr} AS name, COUNT(*) AS count FROM visits {where} "
+            f"GROUP BY name ORDER BY count DESC LIMIT 15",
+            args,
+        ).fetchall()
+        dims[key] = [dict(r) for r in rows]
+
+    return {"today": today, "totals": totals, "trend": trend, "dims": dims}
+
+
 def list_artifacts(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute("SELECT * FROM artifacts").fetchall()
     counts = {
@@ -812,12 +894,73 @@ class Handler(BaseHTTPRequestHandler):
         self.__dict__.pop("_json_body", None)
         self.read_json()
         try:
+            if path == "/api/visit":
+                return self.handle_visit()
             if path.startswith("/api/admin/"):
                 return self.handle_admin_mutation(path)
             self.send_json({"error": "not found"}, 404)
         except Exception as exc:  # pragma: no cover
             self.log_message("ERROR %s: %r", path, exc)
             self.send_json({"error": "internal error"}, 500)
+
+    # ---- /api/visit ----------------------------------------------------- #
+    def handle_visit(self) -> None:
+        ua = self.headers.get("User-Agent") or ""
+        if not BOT_RE.search(ua):
+            data = self.read_json()
+            raw_path = str(data.get("path") or "/").strip()
+            visit_path = (raw_path if raw_path.startswith("/") else "/" + raw_path)[:120]
+            source = str(data.get("from") or "").strip()[:64]
+            referrer = str(data.get("ref") or "").strip()[:200]
+            ip = self.client_ip()
+            now = int(time.time())
+            with connect() as conn:
+                salt = get_setting(conn, "ip_salt") or ""
+                ip_h = hashlib.sha256((salt + ip).encode("utf-8")).hexdigest()[:32]
+                dup = conn.execute(
+                    "SELECT 1 FROM visits WHERE ip_hash=? AND path=? AND ts>=? LIMIT 1",
+                    (ip_h, visit_path, now - VISIT_DEDUPE_WINDOW),
+                ).fetchone()
+                if not dup:
+                    ch = {
+                        "platform_version": self.headers.get("Sec-CH-UA-Platform-Version"),
+                        "arch": self.headers.get("Sec-CH-UA-Arch"),
+                        "bitness": self.headers.get("Sec-CH-UA-Bitness"),
+                        "mobile": self.headers.get("Sec-CH-UA-Mobile"),
+                    }
+                    ua_info = parse_user_agent(ua, ch)
+                    region = ip_region().lookup(ip)
+                    conn.execute(
+                        """
+                        INSERT INTO visits(ts, path, ip_masked, ip_hash, country, province, city, isp,
+                                           browser, browser_version, os, os_version, device, arch,
+                                           source, referrer, user_agent)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            now,
+                            visit_path,
+                            mask_ip(ip),
+                            ip_h,
+                            region["country"],
+                            region["province"],
+                            region["city"],
+                            region["isp"],
+                            ua_info["browser"],
+                            ua_info["browser_version"],
+                            ua_info["os"],
+                            ua_info["os_version"],
+                            ua_info["device"],
+                            ua_info["arch"],
+                            source,
+                            referrer,
+                            ua[:400],
+                        ),
+                    )
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     # ---- /d/ ------------------------------------------------------------ #
     def handle_download(self, path: str, query: dict) -> None:
@@ -926,6 +1069,28 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     days = 30
                 return self.send_json(compute_stats(conn, days, q("version", "all"), q("artifact", "all")))
+            if path == "/api/admin/visits/stats":
+                try:
+                    days = max(0, min(3650, int(q("days", "30"))))
+                except ValueError:
+                    days = 30
+                return self.send_json(compute_visit_stats(conn, days))
+            if path == "/api/admin/visits":
+                try:
+                    page = max(1, int(q("page", "1")))
+                    size = max(1, min(200, int(q("size", "50"))))
+                    days = max(0, int(q("days", "0")))
+                except ValueError:
+                    page, size, days = 1, 50, 0
+                where, args = _where(days, "all")
+                total = conn.execute(f"SELECT COUNT(*) FROM visits {where}", args).fetchone()[0]
+                rows = conn.execute(
+                    f"""SELECT id, ts, path, ip_masked, country, province, city, isp,
+                               browser, browser_version, os, os_version, device, arch, source, referrer
+                        FROM visits {where} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?""",
+                    args + [size, (page - 1) * size],
+                ).fetchall()
+                return self.send_json({"total": total, "page": page, "size": size, "items": [dict(r) for r in rows]})
             if path == "/api/admin/artifacts":
                 return self.send_json({"versions": list_artifacts(conn)})
             if path == "/api/admin/downloads":
