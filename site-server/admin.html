@@ -152,8 +152,8 @@
   <header class="top">
     <div class="brand"><img src="/icon.png?v=black-cat" alt="" />管理端 <small>悟鸣文档脱敏专家</small></div>
     <nav class="tabs" id="tabs">
-      <button data-tab="overview" class="active">下载统计</button>
-      <button data-tab="visits">访问统计</button>
+      <button data-tab="visits" class="active">访问统计</button>
+      <button data-tab="overview">下载统计</button>
       <button data-tab="links">下载链接</button>
       <button data-tab="records">下载明细</button>
       <button data-tab="settings">修改密码</button>
@@ -169,8 +169,8 @@
       <button class="btn sm" data-goto="settings">去修改</button>
     </div>
 
-    <!-- 概览 -->
-    <section data-panel="overview">
+    <!-- 下载统计 -->
+    <section data-panel="overview" class="hidden">
       <div class="row-head">
         <h2>下载统计 <span id="ov-sub"></span></h2>
         <div class="filters">
@@ -207,7 +207,7 @@
     </section>
 
     <!-- 访问统计 -->
-    <section data-panel="visits" class="hidden">
+    <section data-panel="visits">
       <div class="row-head">
         <h2>访问统计 <span id="v-sub"></span></h2>
         <div class="filters">
@@ -329,7 +329,7 @@
     $("view-login").classList.add("hidden"); $("view-app").classList.remove("hidden");
     $("initial-banner").classList.toggle("hidden", !initial);
     const tab = location.hash.replace("#", "");
-    loadArtifacts().then(() => switchTab(["visits", "links", "records", "settings"].includes(tab) ? tab : "overview"));
+    loadArtifacts().then(() => switchTab(["overview", "links", "records", "settings"].includes(tab) ? tab : "visits"));
   }
 
   // ---- login / logout
