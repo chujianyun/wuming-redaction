@@ -117,7 +117,34 @@
     return "macos-arm64";
   }
 
+  // 下载统计：所有下载按钮走 /d/v<版本>/<文件名>，由服务端计数后跳转到实际地址；
+  // 统计服务不可用时 Nginx 会直接跳转到 /downloads/ 下的安装包，不影响下载。
+  function trackingParams() {
+    const params = new URLSearchParams();
+    try {
+      const page = new URLSearchParams(window.location.search);
+      const from = page.get("from") || page.get("utm_source");
+      if (from) params.set("from", from.slice(0, 64));
+      if (document.referrer) {
+        const ref = new URL(document.referrer);
+        if (ref.host && ref.host !== window.location.host) params.set("ref", ref.host);
+      }
+    } catch (_) {}
+    const qs = params.toString();
+    return qs ? `?${qs}` : "";
+  }
+
+  function toTrackedUrl(url, version) {
+    if (!url) return url;
+    const m = url.match(/^\.?\/?downloads\/v([^/]+)\/([^/?#]+)$/);
+    const base = m ? `/d/v${m[1]}/${m[2]}` : url.startsWith("/d/") ? url : null;
+    return base ? base + trackingParams() : url;
+  }
+
   function renderDownloads(manifest, recId) {
+    (manifest.artifacts || []).forEach((item) => {
+      item.url = toTrackedUrl(item.url, manifest.version);
+    });
     const versionLabel = `v${manifest.version}`;
     const navVer = document.getElementById("nav-version");
     const relVer = document.getElementById("release-version");
@@ -199,9 +226,17 @@
   async function init() {
     const recId = await detectRecommendedPlatform();
     try {
-      const res = await fetch("./releases.json", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const manifest = await res.json();
+      let manifest = null;
+      try {
+        // 优先读取服务端目录（包含管理端替换后的链接）
+        const live = await fetch("/api/releases", { cache: "no-store" });
+        if (live.ok) manifest = await live.json();
+      } catch (_) {}
+      if (!manifest || !Array.isArray(manifest.artifacts)) {
+        const res = await fetch("./releases.json", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        manifest = await res.json();
+      }
       renderDownloads(manifest, recId);
     } catch (_) {
       const grid = document.getElementById("download-grid");

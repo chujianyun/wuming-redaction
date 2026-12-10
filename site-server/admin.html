@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN" translate="no">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="google" content="notranslate" />
+<title>管理端 · 悟鸣文档脱敏专家</title>
+<link rel="icon" type="image/png" href="/icon.png?v=black-cat" />
+<style>
+  :root {
+    --bg: #fafafa; --bg2: #f1f1f2; --card: #ffffff; --ink: #111112; --ink2: #4a4a50; --ink3: #85858c;
+    --line: #e4e4e7; --bar: #111112; --bar-bg: #ececee; --danger: #b42318; --ok: #1f7a3a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b0b0c; --bg2: #121214; --card: #161618; --ink: #f2f2f3; --ink2: #b3b3ba; --ink3: #7a7a82;
+      --line: #26262a; --bar: #f2f2f3; --bar-bg: #232327; --danger: #ff8a7a; --ok: #6fd08c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .num, td.n, .stat b { font-variant-numeric: tabular-nums; }
+  a { color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: default; }
+  .hidden { display: none !important; }
+
+  /* login */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .login form { width: 100%; max-width: 340px; }
+  .login h1 { font-size: 22px; margin: 16px 0 4px; letter-spacing: -0.01em; }
+  .login h1 span { color: var(--ink3); }
+  .login p { color: var(--ink3); margin: 0 0 24px; }
+  .login img { width: 44px; height: 44px; border-radius: 10px; }
+
+  .field { display: block; margin-bottom: 14px; }
+  .field span { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 6px; }
+  .input { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); outline: none; }
+  .input:focus { border-color: var(--ink3); }
+  .btn { white-space: nowrap; flex: none; height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); }
+  .btn:hover { background: var(--bg2); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn.primary:hover { opacity: .88; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+  .btn.link { border: 0; background: none; padding: 0 4px; height: auto; color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; }
+  .btn:disabled { opacity: .5; }
+  .msg { min-height: 20px; font-size: 13px; color: var(--danger); margin-top: 10px; }
+  .msg.ok { color: var(--ok); }
+
+  /* shell */
+  header.top { position: sticky; top: 0; z-index: 5; height: 56px; display: flex; align-items: center; gap: 20px;
+    padding: 0 24px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(180%) blur(12px); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; white-space: nowrap; }
+  .brand img { width: 24px; height: 24px; border-radius: 6px; }
+  .brand small { color: var(--ink3); font-weight: 400; }
+  nav.tabs { display: flex; gap: 2px; }
+  nav.tabs button { white-space: nowrap; flex: none; border: 0; background: none; height: 32px; padding: 0 12px; border-radius: 7px; color: var(--ink2); }
+  nav.tabs button.active { background: var(--bg2); color: var(--ink); font-weight: 500; }
+  .spacer { flex: 1; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+  .banner { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 12px; background: var(--card); }
+  .banner b { font-weight: 600; }
+  h2 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  h2 span { color: var(--ink3); font-weight: 500; }
+  h3 { font-size: 13px; font-weight: 600; margin: 0 0 12px; color: var(--ink2); }
+  .row-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+  .filters { display: flex; gap: 8px; margin-left: auto; }
+  select.input { width: auto; height: 32px; padding: 0 28px 0 10px; }
+
+  .group { border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 20px; }
+  .group-pad { padding: 18px 20px; }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .stat { padding: 16px 20px; border-left: 1px solid var(--line); }
+  .stat:first-child { border-left: 0; }
+  .stat span { display: block; font-size: 12px; color: var(--ink3); }
+  .stat b { display: block; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin-top: 2px; }
+
+  .trend { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding-top: 8px; }
+  .trend div { flex: 1; background: var(--bar); border-radius: 2px 2px 0 0; min-height: 1px; opacity: .85; position: relative; }
+  .trend div.zero { background: var(--bar-bg); opacity: 1; }
+  .trend div:hover { opacity: 1; }
+  .trend-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); margin-top: 6px; }
+
+  .dims { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .dim { padding: 18px 20px; border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+  .dim:nth-child(3n+1) { border-left: 0; }
+  .dim:nth-child(-n+3) { border-top: 0; }
+  .bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin-bottom: 9px; font-size: 13px; }
+  .bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-row .val { color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .bar-row .track { grid-column: 1 / -1; height: 4px; background: var(--bar-bg); border-radius: 2px; overflow: hidden; }
+  .bar-row .fill { height: 100%; background: var(--bar); border-radius: 2px; }
+  .empty { color: var(--ink3); font-size: 13px; padding: 6px 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--ink3); font-size: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.n, th.n { text-align: right; }
+  .mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .muted { color: var(--ink3); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 99px; color: var(--ink2); white-space: nowrap; }
+  .tag.strong { border-color: var(--ink); color: var(--ink); }
+  .ver-head { display: flex; align-items: baseline; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .ver-head b { font-size: 15px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .edit { margin-top: 10px; display: grid; gap: 8px; }
+  .edit .hint { font-size: 12px; color: var(--ink3); }
+  .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink3); }
+  .form-narrow { max-width: 380px; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .stat:nth-child(4) { border-left: 0; }
+    .stat:nth-child(n+4) { border-top: 1px solid var(--line); }
+    .dims { grid-template-columns: 1fr; }
+    .dim { border-left: 0 !important; border-top: 1px solid var(--line) !important; }
+    .dim:first-child { border-top: 0 !important; }
+    header.top { gap: 10px; padding: 0 12px; overflow-x: auto; }
+    .brand { font-size: 0; gap: 0; }
+    .filters { margin-left: 0; width: 100%; }
+    .filters select { flex: 1; }
+    .brand small { display: none; }
+    .table-wrap { overflow-x: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+
+<section id="view-login" class="login hidden">
+  <form id="login-form" autocomplete="on">
+    <img src="/icon.png?v=black-cat" alt="" />
+    <h1>管理端 <span>登录</span></h1>
+    <p>悟鸣文档脱敏专家 · 下载统计与链接管理</p>
+    <label class="field"><span>管理员密码</span>
+      <input class="input" id="login-password" type="password" autocomplete="current-password" required autofocus />
+    </label>
+    <button class="btn primary" type="submit" style="width:100%">登录</button>
+    <div class="msg" id="login-msg"></div>
+  </form>
+</section>
+
+<div id="view-app" class="hidden">
+  <header class="top">
+    <div class="brand"><img src="/icon.png?v=black-cat" alt="" />管理端 <small>悟鸣文档脱敏专家</small></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="overview" class="active">概览</button>
+      <button data-tab="links">下载链接</button>
+      <button data-tab="records">下载明细</button>
+      <button data-tab="settings">修改密码</button>
+    </nav>
+    <div class="spacer"></div>
+    <a class="btn sm" href="/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">官网</a>
+    <button class="btn sm" id="logout-btn">退出</button>
+  </header>
+
+  <main>
+    <div class="banner hidden" id="initial-banner">
+      <span>当前仍在使用<b>初始密码</b>，建议立即修改。</span>
+      <button class="btn sm" data-goto="settings">去修改</button>
+    </div>
+
+    <!-- 概览 -->
+    <section data-panel="overview">
+      <div class="row-head">
+        <h2>下载统计 <span id="ov-sub"></span></h2>
+        <div class="filters">
+          <select class="input" id="f-version"><option value="all">全部版本</option></select>
+          <select class="input" id="f-days">
+            <option value="1">今天起 24 小时</option>
+            <option value="7">近 7 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="90">近 90 天</option>
+            <option value="0">全部时间</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="group stats" id="stats"></div>
+
+      <div class="group group-pad">
+        <h3 id="trend-title">每日下载</h3>
+        <div class="trend" id="trend"></div>
+        <div class="trend-axis" id="trend-axis"></div>
+      </div>
+
+      <div class="group">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>版本</th><th>平台</th><th class="n">下载次数</th><th class="n">占比</th></tr></thead>
+            <tbody id="by-version"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="group dims" id="dims"></div>
+      <p class="muted" style="font-size:12px" id="ip-note">地区根据下载者 IP 由离线 ip2region 库解析；使用代理或 VPN 的访客会显示为代理所在地。浏览器与系统由 User-Agent 解析。同一访客 60 秒内重复点击同一安装包只计一次。</p>
+    </section>
+
+    <!-- 下载链接 -->
+    <section data-panel="links" class="hidden">
+      <div class="row-head"><h2>下载链接 <span>按版本管理</span></h2></div>
+      <p class="muted" style="margin-top:-8px">官网按钮统一指向「统计链接」，计数后跳转到当前生效的地址。替换为外部地址（OSS / CDN / 网盘）后立即生效，无需重新发版；恢复默认即回到服务器上的安装包。</p>
+      <div id="versions"></div>
+    </section>
+
+    <!-- 下载明细 -->
+    <section data-panel="records" class="hidden">
+      <div class="row-head">
+        <h2>下载明细 <span id="rec-total"></span></h2>
+        <div class="filters">
+          <select class="input" id="r-version"><option value="all">全部版本</option></select>
+        </div>
+      </div>
+      <div class="group">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>版本 / 平台</th><th>地区</th><th>运营商</th><th>浏览器</th><th>系统 / 设备</th><th>来源</th><th>IP</th></tr></thead>
+            <tbody id="records"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="rec-page"></span>
+          <button class="btn sm" id="rec-prev">上一页</button>
+          <button class="btn sm" id="rec-next">下一页</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 修改密码 -->
+    <section data-panel="settings" class="hidden">
+      <div class="row-head"><h2>修改密码</h2></div>
+      <form class="group group-pad form-narrow" id="pwd-form">
+        <label class="field"><span>当前密码</span><input class="input" type="password" id="pwd-old" autocomplete="current-password" required /></label>
+        <label class="field"><span>新密码（至少 8 位）</span><input class="input" type="password" id="pwd-new" autocomplete="new-password" minlength="8" required /></label>
+        <label class="field"><span>再次输入新密码</span><input class="input" type="password" id="pwd-new2" autocomplete="new-password" minlength="8" required /></label>
+        <button class="btn primary" type="submit">保存新密码</button>
+        <div class="msg" id="pwd-msg"></div>
+        <p class="muted" style="font-size:12px;margin:8px 0 0">修改后，其他设备上的登录会全部失效。</p>
+      </form>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
+  const state = { versions: [], recPage: 1, recSize: 50, recTotal: 0 };
+
+  async function api(path, opts = {}) {
+    const init = { credentials: "same-origin", headers: { "X-Admin-Request": "1" } };
+    if (opts.body !== undefined) {
+      init.method = opts.method || "POST";
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    } else if (opts.method) init.method = opts.method;
+    const res = await fetch(path, init);
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (res.status === 401 && !path.endsWith("/login")) { showLogin(); throw new Error(data.error || "未登录"); }
+    if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`);
+    return data;
+  }
+
+  function toast(text) {
+    const t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  function showLogin() { $("view-app").classList.add("hidden"); $("view-login").classList.remove("hidden"); $("login-password").focus(); }
+  function showApp(initial) {
+    $("view-login").classList.add("hidden"); $("view-app").classList.remove("hidden");
+    $("initial-banner").classList.toggle("hidden", !initial);
+    const tab = location.hash.replace("#", "");
+    loadArtifacts().then(() => switchTab(["links", "records", "settings"].includes(tab) ? tab : "overview"));
+  }
+
+  // ---- login / logout
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault(); $("login-msg").textContent = "";
+    try {
+      const r = await api("/api/admin/login", { body: { password: $("login-password").value } });
+      $("login-password").value = ""; showApp(r.passwordIsInitial);
+    } catch (err) { $("login-msg").textContent = err.message; }
+  });
+  $("logout-btn").addEventListener("click", async () => { try { await api("/api/admin/logout", { body: {} }); } catch (_) {} history.replaceState(null, "", location.pathname); showLogin(); });
+
+  // ---- tabs
+  function switchTab(name) {
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== name));
+    if (name === "overview") loadStats();
+    if (name === "links") loadArtifacts();
+    if (name === "records") loadRecords();
+    history.replaceState(null, "", `#${name}`);
+  }
+  document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+  document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.goto)));
+
+  // ---- overview
+  function fillVersionSelect(sel) {
+    const cur = sel.value;
+    sel.innerHTML = `<option value="all">全部版本</option>` + state.versions.map((v) => `<option value="${esc(v.version)}">v${esc(v.version)}</option>`).join("");
+    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "all";
+  }
+
+  async function loadStats() {
+    const version = $("f-version").value, days = $("f-days").value;
+    const d = await api(`/api/admin/stats?days=${days}&version=${encodeURIComponent(version)}`);
+    const rangeLabel = $("f-days").selectedOptions[0].textContent;
+    $("ov-sub").textContent = version === "all" ? "· 全部版本" : `· v${version}`;
+    const t = d.totals;
+    const cells = [
+      ["累计下载", t.all], ["今日", t.today], ["近 7 天", t.last7], ["近 30 天", t.last30],
+      [`${rangeLabel} · 次数`, t.range], [`${rangeLabel} · 独立访客`, t.range_unique],
+    ];
+    $("stats").innerHTML = cells.map(([k, v]) => `<div class="stat"><span>${esc(k)}</span><b>${fmt(v)}</b></div>`).join("");
+
+    const max = Math.max(1, ...d.trend.map((x) => x.count));
+    $("trend-title").textContent = `每日下载 · 近 ${d.trend.length} 天`;
+    $("trend").innerHTML = d.trend.map((x) => `<div class="${x.count ? "" : "zero"}" style="height:${x.count ? Math.max(3, (x.count / max) * 100) : 2}%" title="${esc(x.day)}：${fmt(x.count)} 次"></div>`).join("");
+    const first = d.trend[0], last = d.trend[d.trend.length - 1];
+    $("trend-axis").innerHTML = `<span>${esc(first ? first.day : "")}</span><span>峰值 ${fmt(max === 1 && !d.trend.some((x) => x.count) ? 0 : max)} 次/天</span><span>${esc(last ? last.day : "")}</span>`;
+
+    const totalInRange = d.byVersion.reduce((s, r) => s + r.count, 0);
+    $("by-version").innerHTML = d.byVersion.length
+      ? d.byVersion.map((r) => `<tr><td>v${esc(r.version)}</td><td>${esc(r.label)}</td><td class="n">${fmt(r.count)}</td><td class="n muted">${totalInRange ? ((r.count / totalInRange) * 100).toFixed(1) : 0}%</td></tr>`).join("")
+        + `<tr><td colspan="2"><b>合计</b></td><td class="n"><b>${fmt(totalInRange)}</b></td><td class="n muted">100%</td></tr>`
+      : `<tr><td colspan="4" class="empty">所选范围内还没有下载记录</td></tr>`;
+
+    const dimDefs = [["region", "地区"], ["city", "城市"], ["isp", "运营商"], ["browser", "浏览器"], ["os", "操作系统"], ["device", "设备类型"]];
+    if ((d.dims.source || []).some((x) => x.name !== "直接访问")) dimDefs.push(["source", "推广来源（?from=）"]);
+    $("dims").innerHTML = dimDefs.map(([key, title]) => {
+      const rows = d.dims[key] || [];
+      const sum = rows.reduce((s, r) => s + r.count, 0) || 1;
+      const top = rows.length ? rows[0].count : 1;
+      const body = rows.length ? rows.map((r) => `
+        <div class="bar-row"><span class="name" title="${esc(r.name)}">${esc(r.name || "未知")}</span>
+          <span class="val">${fmt(r.count)} · ${((r.count / sum) * 100).toFixed(0)}%</span>
+          <span class="track"><span class="fill" style="display:block;width:${(r.count / top) * 100}%"></span></span></div>`).join("")
+        : `<div class="empty">暂无数据</div>`;
+      return `<div class="dim"><h3>${esc(title)}</h3>${body}</div>`;
+    }).join("");
+  }
+  $("f-version").addEventListener("change", loadStats);
+  $("f-days").addEventListener("change", loadStats);
+
+  // ---- links
+  async function loadArtifacts() {
+    const d = await api("/api/admin/artifacts");
+    state.versions = d.versions || [];
+    fillVersionSelect($("f-version")); fillVersionSelect($("r-version"));
+    renderVersions();
+  }
+
+  function renderVersions() {
+    const latest = state.versions[0] && state.versions[0].version;
+    $("versions").innerHTML = state.versions.length ? state.versions.map((v) => `
+      <div class="group">
+        <div class="ver-head"><b>v${esc(v.version)}</b>
+          ${v.version === latest ? '<span class="tag strong">官网当前版本</span>' : ""}
+          <span class="muted">${esc(v.releasedAt || "")}</span>
+          <span class="spacer"></span><span class="muted">合计 <b class="num" style="color:var(--ink)">${fmt(v.total)}</b> 次</span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th style="width:190px">平台</th><th>当前生效地址</th><th class="n" style="width:90px">下载</th><th style="width:270px">操作</th></tr></thead>
+          <tbody>${v.artifacts.map((a) => artifactRow(v.version, a)).join("")}</tbody>
+        </table></div>
+      </div>`).join("") : `<div class="group group-pad empty">还没有版本数据。部署后服务会自动读取 releases.json。</div>`;
+  }
+
+  function artifactRow(version, a) {
+    const status = a.overrideUrl ? '<span class="tag strong">已替换</span>' : a.defaultUrl ? '<span class="tag">默认</span>' : '<span class="tag">未提供</span>';
+    const key = `${version}__${a.id}`;
+    return `<tr data-key="${esc(key)}">
+      <td>${esc(a.label)}<div class="muted" style="font-size:12px">${esc(a.format)} · ${esc(a.sizeText || "--")}</div></td>
+      <td>${status} <span class="mono">${esc(a.effectiveUrl || "—")}</span>
+        ${a.overrideUrl && a.defaultUrl ? `<div class="muted" style="font-size:12px;margin-top:4px">默认：<span class="mono">${esc(a.defaultUrl)}</span></div>` : ""}
+        <div class="edit hidden" data-edit>
+          <input class="input" data-url placeholder="https://…  或  /downloads/…" value="${esc(a.overrideUrl || "")}" />
+          <input class="input mono" data-sha placeholder="新文件 SHA-256（可选，填写后官网显示校验值）" value="${esc(a.overrideSha256 || "")}" />
+          <div class="actions"><button class="btn sm primary" data-save>保存</button><button class="btn sm" data-cancel>取消</button></div>
+          <div class="hint">留空并保存 = 恢复默认。替换为不同文件时请同步填写 SHA-256，否则官网会隐藏校验值。</div>
+        </div>
+      </td>
+      <td class="n">${fmt(a.count)}</td>
+      <td><div class="actions">
+        <button class="btn sm" data-open>替换</button>
+        ${a.overrideUrl ? '<button class="btn sm" data-reset>恢复默认</button>' : ""}
+        ${a.effectiveUrl ? `<button class="btn sm" data-copy="${esc(location.origin + a.trackUrl)}">复制统计链接</button>` : ""}
+      </div></td></tr>`;
+  }
+
+  async function saveOverride(key, url, sha) {
+    const [version, artifactId] = key.split("__");
+    await api("/api/admin/artifacts", { method: "PUT", body: { version, artifactId, overrideUrl: url, overrideSha256: sha } });
+    toast(url ? "已替换，官网立即生效" : "已恢复默认链接");
+    await loadArtifacts();
+  }
+
+  $("versions").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    const tr = btn.closest("tr"); const key = tr && tr.dataset.key;
+    const edit = tr && tr.querySelector("[data-edit]");
+    try {
+      if (btn.hasAttribute("data-open")) { edit.classList.remove("hidden"); edit.querySelector("[data-url]").focus(); }
+      else if (btn.hasAttribute("data-cancel")) edit.classList.add("hidden");
+      else if (btn.hasAttribute("data-save")) await saveOverride(key, edit.querySelector("[data-url]").value.trim(), edit.querySelector("[data-sha]").value.trim());
+      else if (btn.hasAttribute("data-reset")) { if (confirm("恢复为服务器上的默认安装包？")) await saveOverride(key, "", ""); }
+      else if (btn.dataset.copy) { await navigator.clipboard.writeText(btn.dataset.copy); toast("统计链接已复制"); }
+    } catch (err) { toast(err.message); }
+  });
+
+  // ---- records
+  async function loadRecords() {
+    const version = $("r-version").value;
+    const d = await api(`/api/admin/downloads?page=${state.recPage}&size=${state.recSize}&version=${encodeURIComponent(version)}`);
+    state.recTotal = d.total;
+    $("rec-total").textContent = `· 共 ${fmt(d.total)} 条`;
+    const labels = {};
+    state.versions.forEach((v) => v.artifacts.forEach((a) => (labels[`${v.version}__${a.id}`] = a.label)));
+    $("records").innerHTML = d.items.length ? d.items.map((r) => {
+      const time = new Date(r.ts * 1000).toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" });
+      const region = r.country === "中国" ? [r.province, r.city].filter(Boolean).join(" ") || "中国" : [r.country, r.province, r.city].filter(Boolean).join(" ") || "未知";
+      const os = [r.os, r.os_version].filter(Boolean).join(" ");
+      return `<tr><td class="num" style="white-space:nowrap">${esc(time)}</td>
+        <td>v${esc(r.version)}<div class="muted" style="font-size:12px">${esc(labels[`${r.version}__${r.artifact_id}`] || r.artifact_id)}</div></td>
+        <td>${esc(region)}</td><td>${esc(r.isp || "—")}</td>
+        <td>${esc(r.browser)} ${esc(r.browser_version || "")}</td>
+        <td>${esc(os)}<div class="muted" style="font-size:12px">${esc(r.device)}${r.arch ? " · " + esc(r.arch) : ""}</div></td>
+        <td>${esc(r.source || "—")}${r.referrer ? `<div class="muted" style="font-size:12px">${esc(r.referrer)}</div>` : ""}</td>
+        <td class="mono muted" style="white-space:nowrap">${esc(r.ip_masked || "")}</td></tr>`;
+    }).join("") : `<tr><td colspan="8" class="empty">暂无下载记录</td></tr>`;
+    const pages = Math.max(1, Math.ceil(d.total / state.recSize));
+    $("rec-page").textContent = `第 ${state.recPage} / ${pages} 页`;
+    $("rec-prev").disabled = state.recPage <= 1;
+    $("rec-next").disabled = state.recPage >= pages;
+  }
+  $("rec-prev").addEventListener("click", () => { state.recPage--; loadRecords(); });
+  $("rec-next").addEventListener("click", () => { state.recPage++; loadRecords(); });
+  $("r-version").addEventListener("change", () => { state.recPage = 1; loadRecords(); });
+
+  // ---- password
+  $("pwd-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("pwd-msg"); msg.className = "msg"; msg.textContent = "";
+    if ($("pwd-new").value !== $("pwd-new2").value) { msg.textContent = "两次输入的新密码不一致"; return; }
+    try {
+      await api("/api/admin/password", { body: { oldPassword: $("pwd-old").value, newPassword: $("pwd-new").value } });
+      e.target.reset(); msg.className = "msg ok"; msg.textContent = "密码已更新"; $("initial-banner").classList.add("hidden");
+    } catch (err) { msg.textContent = err.message; }
+  });
+
+  // ---- boot
+  window.addEventListener("hashchange", () => {
+    const tab = location.hash.replace("#", "");
+    if (!$("view-app").classList.contains("hidden") && ["overview", "links", "records", "settings"].includes(tab)) switchTab(tab);
+  });
+  api("/api/admin/me").then((me) => {
+    if (!me.loggedIn) return showLogin();
+    showApp(me.passwordIsInitial);
+  }).catch(showLogin);
+})();
+</script>
+</body>
+</html>

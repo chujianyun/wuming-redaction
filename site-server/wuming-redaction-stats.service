@@ -1,0 +1,18 @@
+[Unit]
+Description=Wuming Redaction website download stats & admin
+After=network.target
+
+[Service]
+Type=simple
+Environment=WR_DB_PATH=/var/lib/wuming-redaction/stats.db
+Environment=WR_SITE_ROOT=/var/www/wuming-redaction
+Environment=WR_IP2REGION_DB=/var/lib/wuming-redaction/ip2region_v4.xdb
+ExecStart=/usr/bin/python3 /opt/wuming-redaction-stats/server.py serve --host 127.0.0.1 --port 18790
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/wuming-redaction
+
+[Install]
+WantedBy=multi-user.target

@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 悟鸣文档脱敏专家：多端构建 + Ed25519 签名 + 官网/更新清单生成 + 阿里云 ECS 部署脚本
+# 悟鸣文档脱敏专家：多端构建 + Ed25519 签名 + 官网/更新清单生成 + 下载统计服务 + 腾讯云轻量部署脚本
 # 用法：
 #   ./scripts/deploy-site.sh --build-all   # 先构建并签名所有可用端（macOS M / Intel(若支持) + Windows x64 / ARM64），再部署官网
-#   ./scripts/deploy-site.sh               # 使用当前已构建产物生成 releases.json 与 latest.json 并部署到阿里云 ECS
+#   ./scripts/deploy-site.sh               # 使用当前已构建产物生成 releases.json 与 latest.json 并部署到腾讯云轻量
 #   ./scripts/deploy-site.sh --dry-run     # 仅本地生成 website/releases.json、website/latest.json 与 .deploy-stage，不上传
+#   ./scripts/deploy-site.sh --site-only   # 不重新生成清单、不上传安装包：只同步官网静态文件（沿用仓库内 releases.json / latest.json）与下载统计服务
+#
+# 旧版本安装包会保留在服务器 downloads/ 下（不随 --delete 删除），管理端可查看与替换各版本链接。
+# 首次部署时若设置 WR_ADMIN_INITIAL_PASSWORD，会用它初始化管理端密码（已设置过则跳过）。
 #
 # 可选环境变量：
 #   TAURI_SIGNING_PRIVATE_KEY          Ed25519 私钥内容（优先于 UPDATER_KEY_FILE）
@@ -20,25 +24,32 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-REMOTE_HOST="${DEPLOY_HOST:-root@118.31.4.112}"
-SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/aliyun_ecs_hangzhou_ed25519}"
+REMOTE_HOST="${DEPLOY_HOST:-root@43.156.59.156}"
+SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"
 REMOTE_DIR="${DEPLOY_DIR:-/var/www/wuming-redaction}"
 SITE_PORT="${SITE_PORT:-8789}"
 PUBLIC_IP="${REMOTE_HOST#*@}"
-SITE_BASE_URL="${SITE_BASE_URL:-http://${PUBLIC_IP}:${SITE_PORT}}"
+SITE_BASE_URL="${SITE_BASE_URL:-http://redaction.wumingai.xyz:${SITE_PORT}}"
 SITE_BASE_URL="${SITE_BASE_URL%/}"
 UPDATER_KEY_FILE="${UPDATER_KEY_FILE:-$HOME/.wuming-redaction/updater.key}"
 TARGET_DIR="${DEPLOY_TARGET_DIR:-$ROOT_DIR/src-tauri/target}"
 STAGE_DIR="${DEPLOY_STAGE_DIR:-$ROOT_DIR/.deploy-stage}"
 WEBSITE_DIR="${DEPLOY_WEBSITE_DIR:-$ROOT_DIR/website}"
-SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
+SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new)
+RSYNC_SSH="ssh -i $SSH_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new"
+STATS_SRC_DIR="$ROOT_DIR/site-server"
+STATS_REMOTE_DIR="/opt/wuming-redaction-stats"
+STATS_DATA_DIR="/var/lib/wuming-redaction"
+IP2REGION_URL="${IP2REGION_URL:-https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb}"
 
 BUILD_ALL=0
 DRY_RUN=0
+SITE_ONLY=0
 for arg in "$@"; do
   case "$arg" in
     --build-all) BUILD_ALL=1 ;;
     --dry-run) DRY_RUN=1 ;;
+    --site-only) SITE_ONLY=1 ;;
     *) echo "Unknown argument: $arg" >&2; exit 1 ;;
   esac
 done
@@ -50,6 +61,81 @@ PUB_DATE="${RELEASE_PUB_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 RELEASE_NOTES="${RELEASE_NOTES:-悟鸣文档脱敏专家 v${VERSION} 发布，包含功能更新与体验优化。}"
 
 echo "==> Product: $PRODUCT_NAME | Version: v$VERSION | Date: $RELEASED_AT | PubDate: $PUB_DATE"
+
+deploy_stats_service() {
+  echo "==> Deploying download stats service & admin to ${REMOTE_HOST} ..."
+  ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$STATS_REMOTE_DIR' '$STATS_DATA_DIR' && chmod 700 '$STATS_DATA_DIR'"
+  rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/server.py" "$STATS_SRC_DIR/admin.html" "${REMOTE_HOST}:${STATS_REMOTE_DIR}/"
+  rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/wuming-redaction-stats.service" "${REMOTE_HOST}:/etc/systemd/system/wuming-redaction-stats.service"
+  rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/nginx/wuming-redaction.conf" "${REMOTE_HOST}:/etc/nginx/conf.d/wuming-redaction.conf.new"
+
+  # 初始密码经 stdin 首行传入，不出现在命令行参数里
+  { printf '%s\n' "${WR_ADMIN_INITIAL_PASSWORD:-}"; cat <<'REMOTE'
+set -euo pipefail
+data_dir="$1"; xdb_url="$2"
+xdb="$data_dir/ip2region_v4.xdb"
+if [[ ! -s "$xdb" ]] || [[ -n "$(find "$xdb" -mtime +30 2>/dev/null)" ]]; then
+  echo "  -> downloading ip2region database ..."
+  if curl -fsSL --max-time 180 -o "$xdb.tmp" "$xdb_url" && [[ $(stat -c %s "$xdb.tmp") -gt 1000000 ]]; then
+    mv -f "$xdb.tmp" "$xdb"
+  else
+    rm -f "$xdb.tmp"; echo "  WARN: ip2region download failed; region lookup stays on previous/none."
+  fi
+fi
+
+conf=/etc/nginx/conf.d/wuming-redaction.conf
+[[ -f "$conf" ]] && cp -f "$conf" "$conf.bak"
+mv -f "$conf.new" "$conf"
+if ! nginx -t 2>&1; then
+  echo "  ERROR: nginx -t failed, restoring previous config" >&2
+  [[ -f "$conf.bak" ]] && mv -f "$conf.bak" "$conf"
+  exit 1
+fi
+
+if [[ -n "${WR_INIT_PW:-}" ]]; then
+  WR_DB_PATH="$data_dir/stats.db" WR_ADMIN_INITIAL_PASSWORD="$WR_INIT_PW" python3 /opt/wuming-redaction-stats/server.py init-password
+fi
+
+systemctl daemon-reload
+systemctl enable wuming-redaction-stats >/dev/null 2>&1
+systemctl restart wuming-redaction-stats
+sleep 1
+systemctl is-active --quiet wuming-redaction-stats || { journalctl -u wuming-redaction-stats -n 30 --no-pager; exit 1; }
+systemctl reload nginx
+REMOTE
+  } | ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "IFS= read -r WR_INIT_PW; export WR_INIT_PW; bash -s -- '$STATS_DATA_DIR' '$IP2REGION_URL'"
+}
+
+verify_stats_service() {
+  echo "==> Verifying stats service & admin ..."
+  curl -fsS "${SITE_BASE_URL}/api/health"; echo
+  curl -fsS -o /dev/null -w "  -> /admin/ HTTP %{http_code}\n" "${SITE_BASE_URL}/admin/"
+  curl -fsS "${SITE_BASE_URL}/api/releases" | head -c 300; echo
+  local first_url
+  first_url="$(curl -fsS "${SITE_BASE_URL}/api/releases" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["url"] for a in d["artifacts"] if a["url"]))')"
+  # 用 HEAD 校验跳转，HEAD 请求不计入下载量
+  curl -sS -I -o /dev/null -w "  -> HEAD ${first_url} => %{http_code} -> %{redirect_url}\n" "${SITE_BASE_URL}${first_url}"
+}
+
+if [[ "$SITE_ONLY" -eq 1 ]]; then
+  rm -rf "$STAGE_DIR"
+  mkdir -p "$STAGE_DIR"
+  cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" \
+    "$WEBSITE_DIR/app-preview.png" "$WEBSITE_DIR/wechat-qr.jpg" "$WEBSITE_DIR/official-account-qr.jpg" \
+    "$WEBSITE_DIR/releases.json" "$WEBSITE_DIR/latest.json" "$STAGE_DIR/"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "==> Dry run (--site-only) complete. Staged files in $STAGE_DIR"
+    exit 0
+  fi
+  echo "==> Syncing static site (site-only) to ${REMOTE_HOST}:${REMOTE_DIR} ..."
+  ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR'"
+  rsync -avz --delete --exclude '/downloads/' -e "$RSYNC_SSH" "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
+  deploy_stats_service
+  curl -fsS -I "${SITE_BASE_URL}/" | head -n 1
+  verify_stats_service
+  echo "==> Site-only deploy finished: ${SITE_BASE_URL}/  (admin: ${SITE_BASE_URL}/admin/)"
+  exit 0
+fi
 
 if [[ "$BUILD_ALL" -eq 1 ]]; then
   if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
@@ -295,9 +381,27 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 echo "==> Syncing site, installers & updater manifests to ${REMOTE_HOST}:${REMOTE_DIR} ..."
-ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR'"
-rsync -avz --delete -e "ssh -i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
-  "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
+ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR/downloads'"
+# 静态官网整体同步（--delete），downloads/ 单独追加同步，保留历史版本安装包供管理端与旧链接使用
+rsync -avz --delete --exclude '/downloads/' -e "$RSYNC_SSH" "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
+rsync -avz -e "$RSYNC_SSH" "$STAGE_DIR/downloads/" "${REMOTE_HOST}:${REMOTE_DIR}/downloads/"
+
+deploy_stats_service
+
+if [[ -n "${UPDATER_MIRROR_HOST:-root@118.31.4.112}" ]]; then
+  # 已安装的旧客户端仍从阿里云 http://118.31.4.112:8789/latest.json 检查更新，这里只镜像更新清单与安装包
+  MIRROR_HOST="${UPDATER_MIRROR_HOST:-root@118.31.4.112}"
+  MIRROR_KEY="${UPDATER_MIRROR_SSH_KEY:-$HOME/.ssh/aliyun_ecs_hangzhou_ed25519}"
+  MIRROR_SSH="ssh -i $MIRROR_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new"
+  echo "==> Mirroring latest.json & installers to updater mirror ${MIRROR_HOST} ..."
+  if $MIRROR_SSH "$MIRROR_HOST" "mkdir -p '$REMOTE_DIR/downloads'" \
+    && rsync -az -e "$MIRROR_SSH" "$STAGE_DIR/downloads/" "${MIRROR_HOST}:${REMOTE_DIR}/downloads/" \
+    && rsync -az -e "$MIRROR_SSH" "$STAGE_DIR/latest.json" "$STAGE_DIR/releases.json" "${MIRROR_HOST}:${REMOTE_DIR}/"; then
+    echo "  -> mirror synced"
+  else
+    echo "  WARN: updater mirror sync failed (${MIRROR_HOST}); old clients may not see this update until fixed." >&2
+  fi
+fi
 
 echo "==> Verifying HTTP 200 responses at ${SITE_BASE_URL}/ ..."
 curl -fsS -I "${SITE_BASE_URL}/" | head -n 5
@@ -337,4 +441,6 @@ PY
   curl -fsS -I "$url" | head -n 1
 done
 
-echo "==> Deployed v${VERSION} to ${SITE_BASE_URL}/"
+verify_stats_service
+
+echo "==> Deployed v${VERSION} to ${SITE_BASE_URL}/  (admin: ${SITE_BASE_URL}/admin/)"
