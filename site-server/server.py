@@ -480,7 +480,13 @@ def sync_catalog(force: bool = False) -> None:
                 filename = art.get("filename")
                 if not art_id or not filename:
                     continue
-                default_url = f"/downloads/v{version}/{filename}" if art.get("url") else None
+                raw_url = str(art.get("url") or "").strip()
+                if raw_url.startswith(("http://", "https://")):
+                    default_url = raw_url
+                elif raw_url:
+                    default_url = f"/downloads/v{version}/{filename}"
+                else:
+                    default_url = None
                 conn.execute(
                     """
                     INSERT INTO artifacts(version, artifact_id, label, subtitle, format, filename,
