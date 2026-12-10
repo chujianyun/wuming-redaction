@@ -15,9 +15,10 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created l
 ### 偏好
 
 - 任何功能开发完成以后，都需要自动测试，并且撰写带有截图的测试报告
-- 任何完整的功能研发完毕以后，自动打包安装
+- 任何完整的功能研发完毕以后，自动打包安装，然后发布到官网，并且代码合并到 main 分支，推送到远端
 - 打包使用的时候，每次版本号增加，需要同时打 Mac OS 包括 M 系列芯片、Intel 芯片，Windows 需要打 x64 版本和 arm 版本。
 - 做产品设计，新增功能或修改功能时，需要参考 yetone 的技能，尽量符合 yetone 的设计原则
+- 如果需要操作浏览器，务必使用 ego 浏览器，对应的技能如下：https://github.com/citrolabs/ego-lite/blob/main/skills/ego-browser/，如果没安装自动安装
 
 ### 官网发布与部署更新链路
 
@@ -33,7 +34,8 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created l
    - 实例：`lhins-lmcv9jf1`（公网 IP：`43.156.59.156`，区域：`ap-singapore`）
    - 登录方式：用户 `root`，连接凭据从本机 `~/.config/my-servers/inventory.json` 的 `tencent-lighthouse` 条目读取（严禁将密码写入仓库或日志）
    - 域名解析：Cloudflare 托管 `wumingai.xyz`，二级域名 `redaction.wumingai.xyz` 配置为 `A` 记录指向 `43.156.59.156`（`DNS only` 灰色云朵，流量直连源站，不走 Cloudflare 代理）
-   - 远端目录：`/var/www/wuming-redaction`
-   - Nginx 配置：`/etc/nginx/conf.d/wuming-redaction.conf`（监听 TCP `8789`，腾讯云轻量防火墙已放行 TCP `8789`）
-   - 访问入口：`http://redaction.wumingai.xyz:8789/`（`SITE_BASE_URL=http://redaction.wumingai.xyz:8789`）
-4. **上线验收**：校验 `http://redaction.wumingai.xyz:8789/`、`releases.json`、`latest.json` 及各安装包下载链接均返回 `HTTP 200`。
+   - 远端目录：`/var/www/wuming-redaction`（下载统计服务在 `/opt/wuming-redaction-stats`，SQLite 与离线 IP 库在 `/var/lib/wuming-redaction`）
+   - Nginx 配置：`/etc/nginx/conf.d/wuming-redaction.conf`（由 `site-server/nginx/wuming-redaction.conf` 同步）
+     - **多应用端口映射约定**：应用本体部署在独立端口 `8789`（统计后端 `wuming-redaction-stats` 监听本机 `127.0.0.1:18790`），80 端口**不直接部署应用**，仅通过 `server_name redaction.wumingai.xyz` 将 `http://redaction.wumingai.xyz` 反向代理到 `http://127.0.0.1:8789`；8789 server 块开启 `absolute_redirect off; port_in_redirect off;` 防止跳转暴露端口。后续同一服务器上的新应用沿用「独立应用端口 + 80 端口按二级域名反代」模式。
+   - 访问入口：官网 `http://redaction.wumingai.xyz`，管理端 `http://redaction.wumingai.xyz/admin/`（均通过 80 端口域名反代到 `127.0.0.1:8789`，无需在 URL 中带端口）
+4. **上线验收**：校验 `http://redaction.wumingai.xyz`、`/admin/`、`/api/health`、`releases.json`、`latest.json` 及各安装包下载链接均返回正常状态码且跳转不暴露 `:8789`。
