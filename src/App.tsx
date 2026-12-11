@@ -40,6 +40,7 @@ import {
   uninstallModelApi,
 } from "./api";
 import { DictView } from "./components/DictView";
+import { upsertDictRawTerm } from "./utils/dictUpsert";
 import {
   ContactSheet,
   DisclaimerSheet,
@@ -417,6 +418,75 @@ export const App: React.FC = () => {
       void persistDictionaryImmediate(dictRawRef.current, nextWhitelist);
     },
     [persistDictionaryImmediate]
+  );
+
+  const handleQuickAddSelectionTerm = useCallback(
+    (rawTerm: string, catCode: string) => {
+      const term = rawTerm.trim();
+      if (!term) return;
+
+      const prevDictRaw = dictRawRef.current;
+      const prevWhitelist = [...whitelistRef.current];
+      const prevOrgPerson = rules.orgPerson;
+
+      const { nextDictRaw, action } = upsertDictRawTerm(prevDictRaw, term, catCode);
+      const wasInWhitelist = prevWhitelist.includes(term);
+      const nextWhitelist = wasInWhitelist
+        ? prevWhitelist.filter((w) => w !== term)
+        : prevWhitelist;
+      const reEnabledOrgPerson = !prevOrgPerson;
+
+      dictRawRef.current = nextDictRaw;
+      whitelistRef.current = nextWhitelist;
+      setDictRaw(nextDictRaw);
+      if (wasInWhitelist) {
+        setWhitelist(nextWhitelist);
+      }
+      void persistDictionaryImmediate(nextDictRaw, nextWhitelist);
+
+      if (reEnabledOrgPerson) {
+        setRules((prev) => {
+          const next = { ...prev, orgPerson: true };
+          void persistSettings({ rules: next });
+          return next;
+        });
+      }
+
+      setSelectedMapping(null);
+
+      let message: string;
+      if (wasInWhitelist) {
+        message = `已将「${term}」从白名单移出，按 [${catCode}] 加入必脱词库`;
+      } else if (action === "updated") {
+        message = `已将「${term}」分类更新为 [${catCode}]`;
+      } else {
+        message = `已将「${term}」按 [${catCode}] 加入必脱词库`;
+      }
+      if (reEnabledOrgPerson) {
+        message += "（已自动开启「人名与单位」规则）";
+      }
+
+      showToast(message, {
+        actionLabel: "撤销",
+        durationMs: 5000,
+        onAction: () => {
+          dictRawRef.current = prevDictRaw;
+          whitelistRef.current = prevWhitelist;
+          setDictRaw(prevDictRaw);
+          setWhitelist(prevWhitelist);
+          void persistDictionaryImmediate(prevDictRaw, prevWhitelist);
+          if (reEnabledOrgPerson) {
+            setRules((prev) => {
+              const next = { ...prev, orgPerson: false };
+              void persistSettings({ rules: next });
+              return next;
+            });
+          }
+          showToast(`已撤销「${term}」的划词入库`);
+        },
+      });
+    },
+    [persistDictionaryImmediate, persistSettings, rules.orgPerson, showToast]
   );
 
   useEffect(() => {
@@ -1504,13 +1574,12 @@ export const App: React.FC = () => {
             setSelectedMapping(null);
           }}
           onSaveModelTermToDict={(term, catCode) => {
-            const nextRaw = dictRawRef.current
-              ? `${term} => ${catCode}\n${dictRawRef.current}`
-              : `${term} => ${catCode}`;
-            applyDictRawChange(nextRaw);
+            const { nextDictRaw } = upsertDictRawTerm(dictRawRef.current, term, catCode);
+            applyDictRawChange(nextDictRaw);
             setSelectedMapping(null);
             showToast(`已将「${term}」收入本单位必脱词库（${catCode}）`);
           }}
+          onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onOpenDiscoverSheet={() => setDiscoverOpen(true)}
           onAddAllDiscovered={() => {
             if (discoveredTerms.length === 0) return;

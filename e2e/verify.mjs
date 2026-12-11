@@ -1301,7 +1301,34 @@ async function run() {
       await passSheet.waitFor({ state: "detached" });
     });
 
-    await checkTour("E2E-31", "划词一键补脱入库、来源分布筛选与规则偏好持久化", "31-selection-quick-dict-and-persist.png", async () => {
+    async function selectPreviewPlainText(page, targetText) {
+      const ok = await page.evaluate((needle) => {
+        const surface = document.querySelector(".preview-surface");
+        if (!surface) return false;
+        const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          if (!node.parentElement?.closest(".tok")) {
+            const idx = node.textContent?.indexOf(needle) ?? -1;
+            if (idx >= 0) {
+              const range = document.createRange();
+              range.setStart(node, idx);
+              range.setEnd(node, idx + needle.length);
+              const sel = window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
+              return true;
+            }
+          }
+          node = walker.nextNode();
+        }
+        return false;
+      }, targetText);
+      assert.ok(ok, `failed to find plain text "${targetText}" in preview-surface`);
+      await page.locator(".preview-surface").dispatchEvent("mouseup");
+    }
+
+    await checkTour("E2E-31", "预览划词入库、原文编辑态免打扰、来源筛选与规则持久化", "31-selection-quick-dict-and-persist.png", async () => {
       await tourPage.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
       await tourPage.waitForSelector(".preview-surface .tok");
 
@@ -1313,24 +1340,33 @@ async function run() {
       assert.ok((await firstChip.getAttribute("class")).includes("active"), "source chip should toggle active");
       await firstChip.click();
 
-      // Add a doc with an unrecognized entity and select it in the textarea to trigger quick-add bar
+      // Add a doc with an unrecognized entity
       await tourPage.getByRole("button", { name: "+ 空白" }).click();
       const editor = tourPage.locator("textarea.editor-textarea");
       await editor.fill("关于天枢智造实验室联合研发的说明");
       await tourPage.waitForTimeout(200);
+
+      // Q2: Selecting text inside left editor textarea MUST NOT show preview popover
       await editor.evaluate((el) => {
         el.focus();
         el.setSelectionRange(2, 9); // "天枢智造实验室"
       });
       await editor.dispatchEvent("mouseup");
+      await tourPage.waitForTimeout(120);
+      const popover = tourPage.locator('[data-testid="preview-selection-popover"]');
+      assert.equal(await popover.isVisible(), false, "left editor textarea selection must not trigger popover");
 
-      const quickBar = tourPage.locator('[data-testid="selection-quick-bar"]');
-      await quickBar.waitFor({ state: "visible" });
-      assert.ok((await quickBar.innerText()).includes("天枢智造实验室"));
-      await tourPage.locator('[data-testid="quick-add-dict-企"]').click();
+      // Select plain text inside right preview-surface -> popover appears
+      await selectPreviewPlainText(tourPage, "天枢智造实验室");
+      await popover.waitFor({ state: "visible" });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "31a-preview-selection-popover.png"), fullPage: false });
+
+      // Click primary category "企" -> immediately redacted + toast with Undo
+      await tourPage.locator('[data-testid="selection-cat-企"]').click();
       await tourPage.waitForTimeout(250);
       const afterPreview = await tourPage.locator(".preview-surface").innerText();
       assert.ok(!afterPreview.includes("天枢智造实验室"), "selected entity must be redacted immediately after quick-add");
+      assert.ok(await tourPage.locator(".toast").innerText().then((t) => t.includes("天枢智造实验室") && t.includes("撤销")));
 
       // Toggle a rule switch and verify persistence across reload
       const techCheckbox = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
@@ -1344,6 +1380,115 @@ async function run() {
       assert.equal(await techAfterReload.isChecked(), false, "rule switch state must persist across reload");
       // Restore tech switch to checked for clean baseline
       await techAfterReload.check();
+      await tourPage.waitForTimeout(150);
+    });
+
+    await checkTour("E2E-33", "预览划词全边界：更多分类、选区屏蔽、白名单冲突移出与开关自动开启及撤销", "33-preview-selection-edge-cases.png", async () => {
+      await tourPage.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await tourPage.getByRole("button", { name: "+ 空白" }).click();
+      const editor = tourPage.locator("textarea.editor-textarea");
+      const longChunk = "这是一段超过四十个字符的超长说明文本用于验证预览区划选超过上限时不会误弹出脱敏词浮层";
+      await editor.fill(
+        `华东能源与国务院在滨海新区能源港召开星辰计划会议。\n第二行内容用于测试跨行选区。\n${longChunk}`
+      );
+      await tourPage.waitForTimeout(250);
+      const popover = tourPage.locator('[data-testid="preview-selection-popover"]');
+
+      // 1) Boundary: cross-token selection must NOT trigger popover
+      await tourPage.evaluate(() => {
+        const surface = document.querySelector(".preview-surface");
+        const firstTok = surface.querySelector(".tok");
+        const range = document.createRange();
+        range.setStartBefore(firstTok);
+        range.setEndAfter(firstTok.nextSibling);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+      await tourPage.locator(".preview-surface").dispatchEvent("mouseup");
+      await tourPage.waitForTimeout(100);
+      assert.equal(await popover.isVisible(), false, "selection crossing a redacted token must not open popover");
+
+      // 2) Boundary: multi-line selection must NOT trigger popover
+      await tourPage.evaluate(() => {
+        const surface = document.querySelector(".preview-surface");
+        const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          if (node.textContent?.includes("\n第二行")) {
+            const idx = node.textContent.indexOf("会议。\n第二行");
+            const range = document.createRange();
+            range.setStart(node, idx);
+            range.setEnd(node, idx + 7);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            break;
+          }
+          node = walker.nextNode();
+        }
+      });
+      await tourPage.locator(".preview-surface").dispatchEvent("mouseup");
+      await tourPage.waitForTimeout(100);
+      assert.equal(await popover.isVisible(), false, "multi-line selection must not open popover");
+
+      // 3) Boundary: >40 chars selection must NOT trigger popover
+      await selectPreviewPlainText(tourPage, longChunk);
+      await tourPage.waitForTimeout(100);
+      assert.equal(await popover.isVisible(), false, "selection > 40 chars must not open popover");
+
+      // 4) Q3: "More" dropdown (low-frequency category "址")
+      await selectPreviewPlainText(tourPage, "滨海新区能源港");
+      await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-more"]').click();
+      await tourPage.locator('[data-testid="selection-more-menu"]').waitFor({ state: "visible" });
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "33a-preview-selection-more-menu.png"), fullPage: false });
+      await tourPage.locator('[data-testid="selection-cat-址"]').click();
+      await tourPage.waitForTimeout(250);
+      const afterAddrPreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(!afterAddrPreview.includes("滨海新区能源港"), "address term should be redacted via More menu");
+      assert.ok(afterAddrPreview.includes("〔址"), "address token should use 址 prefix");
+
+      // 5) Q4: Whitelist conflict ("国务院") auto-removal + Undo restores whitelist
+      await selectPreviewPlainText(tourPage, "国务院");
+      await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-企"]').click();
+      await tourPage.waitForTimeout(250);
+      const afterWhitelistConflict = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(!afterWhitelistConflict.includes("国务院"), "whitelisted term must be redacted after auto-removing from whitelist");
+      const conflictToastText = await tourPage.locator(".toast").innerText();
+      assert.ok(conflictToastText.includes("从白名单移出"), `expected whitelist conflict message, got: ${conflictToastText}`);
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "33b-preview-selection-whitelist-undo.png"), fullPage: false });
+
+      // Click Undo on toast -> restores whitelist & un-redacts 国务院
+      await tourPage.locator(".toast .toast-action").click();
+      await tourPage.waitForTimeout(250);
+      const afterWhitelistUndo = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(afterWhitelistUndo.includes("国务院"), "undo must restore 国务院 back to whitelist and plain text");
+
+      // 6) Q5: orgPerson rule OFF -> quick-add auto re-enables it + Undo restores OFF
+      const orgPersonCheckbox = tourPage.locator(".rule-chip", { hasText: "人名与单位" }).locator('input[type="checkbox"]');
+      await orgPersonCheckbox.uncheck();
+      await tourPage.waitForTimeout(200);
+      assert.equal(await orgPersonCheckbox.isChecked(), false);
+
+      await selectPreviewPlainText(tourPage, "星辰计划");
+      await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-项"]').click();
+      await tourPage.waitForTimeout(250);
+      assert.equal(await orgPersonCheckbox.isChecked(), true, "orgPerson rule must auto re-enable on preview quick-add");
+      const afterAutoEnablePreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(!afterAutoEnablePreview.includes("星辰计划"), "term must be redacted immediately after auto re-enabling orgPerson");
+      const autoEnableToast = await tourPage.locator(".toast").innerText();
+      assert.ok(autoEnableToast.includes("已自动开启"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
+
+      // Click Undo -> restores orgPerson OFF & un-redacts 星辰计划
+      await tourPage.locator(".toast .toast-action").click();
+      await tourPage.waitForTimeout(250);
+      assert.equal(await orgPersonCheckbox.isChecked(), false, "undo must restore orgPerson back to unchecked");
+
+      // Restore orgPerson to checked for subsequent tests
+      await orgPersonCheckbox.check();
       await tourPage.waitForTimeout(150);
     });
 

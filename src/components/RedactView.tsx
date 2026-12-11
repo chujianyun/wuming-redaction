@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
   CATEGORY_CODE,
@@ -12,6 +12,7 @@ import {
   QueueDoc,
   RuleConfig,
 } from "../types";
+import { validatePreviewSelectionText } from "../utils/dictUpsert";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -60,6 +61,7 @@ interface RedactViewProps {
   onSelectToken: (entry: MappingEntry | null) => void;
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
+  onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onOpenDiscoverSheet: () => void;
   onAddAllDiscovered: () => void;
   onToggleAppendGuard: (checked: boolean) => void;
@@ -74,19 +76,32 @@ const SOURCE_LABEL: Record<string, string> = {
   model: "本地模型建议",
 };
 
-const QUICK_DICT_CATS: Array<{ code: string; label: string }> = [
-  { code: "企", label: "单位" },
-  { code: "人", label: "人名" },
-  { code: "项", label: "项目" },
-  { code: "词", label: "专词" },
+const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
+  { code: "企", label: "单位", title: "单位 / 企业" },
+  { code: "人", label: "人名", title: "人名" },
+  { code: "项", label: "项目", title: "项目 / 产品" },
+  { code: "词", label: "专词", title: "专有词 / 代号" },
 ];
 
-function sanitizeSelectionText(raw: string): string | null {
-  const cleaned = raw.trim();
-  if (cleaned.length < 2 || cleaned.length > 60) return null;
-  if (/[\r\n]/.test(cleaned)) return null;
-  if (/^[〔【][\u4e00-\u9fa5]\d{2,}[〕】]$/.test(cleaned)) return null;
-  return cleaned;
+const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
+  { code: "址", label: "地址" },
+  { code: "文", label: "公文文号" },
+  { code: "密", label: "密钥/密级" },
+  { code: "号", label: "电话号码" },
+  { code: "证", label: "证件号" },
+  { code: "卡", label: "银行卡号" },
+  { code: "码", label: "信用代码" },
+  { code: "邮", label: "邮箱" },
+  { code: "金", label: "金额" },
+  { code: "网", label: "内网IP" },
+  { code: "域", label: "域名" },
+];
+
+interface SelectionPopoverState {
+  term: string;
+  left: number;
+  top: number;
+  placement: "above" | "below";
 }
 
 function defaultDictCodeForCategory(category: EntityCategory): string {
@@ -129,6 +144,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSelectToken,
   onAddToWhitelist,
   onSaveModelTermToDict,
+  onQuickAddSelectionTerm,
   onOpenDiscoverSheet,
   onAddAllDiscovered,
   onToggleAppendGuard,
@@ -137,8 +153,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenBatchExport,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewPaneRef = useRef<HTMLElement>(null);
+  const previewSurfaceRef = useRef<HTMLDivElement>(null);
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
-  const [quickSelectedText, setQuickSelectedText] = useState<string | null>(null);
+  const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
@@ -146,16 +165,42 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const selectedCount = docs.filter((d) => d.selected).length;
   const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
 
+  const closeSelectionPopover = useCallback(() => {
+    setSelectionPopover(null);
+    setMoreMenuOpen(false);
+  }, []);
+
   useEffect(() => {
-    setQuickSelectedText(null);
+    closeSelectionPopover();
     setSourceFilter(null);
-  }, [activeDocId]);
+  }, [activeDocId, closeSelectionPopover]);
 
   useEffect(() => {
     if (selectedMapping) {
+      closeSelectionPopover();
       setInspectorCatCode(defaultDictCodeForCategory(selectedMapping.category));
     }
-  }, [selectedMapping]);
+  }, [selectedMapping, closeSelectionPopover]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeSelectionPopover();
+      }
+    };
+    const onSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) {
+        closeSelectionPopover();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
+  }, [closeSelectionPopover]);
 
   const sourceCounts = (() => {
     const counts = { dict: 0, regex: 0, model: 0 };
@@ -166,14 +211,90 @@ export const RedactView: React.FC<RedactViewProps> = ({
     return counts;
   })();
 
-  const handleTextareaSelection = (el: HTMLTextAreaElement) => {
-    const sel = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
-    setQuickSelectedText(sanitizeSelectionText(sel));
-  };
+  const handlePreviewSelection = useCallback(() => {
+    const surface = previewSurfaceRef.current;
+    const pane = previewPaneRef.current;
+    if (!surface || !pane) {
+      closeSelectionPopover();
+      return;
+    }
 
-  const handlePreviewSelection = () => {
-    const raw = window.getSelection()?.toString() ?? "";
-    setQuickSelectedText(sanitizeSelectionText(raw));
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      closeSelectionPopover();
+      return;
+    }
+
+    const range = sel.getRangeAt(0);
+    if (!surface.contains(range.startContainer) || !surface.contains(range.endContainer)) {
+      closeSelectionPopover();
+      return;
+    }
+
+    const startEl =
+      range.startContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.startContainer as Element)
+        : range.startContainer.parentElement;
+    const endEl =
+      range.endContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.endContainer as Element)
+        : range.endContainer.parentElement;
+
+    if (startEl?.closest(".tok") || endEl?.closest(".tok")) {
+      closeSelectionPopover();
+      return;
+    }
+
+    const tokenNodes = surface.querySelectorAll(".tok");
+    for (let i = 0; i < tokenNodes.length; i += 1) {
+      if (range.intersectsNode(tokenNodes[i])) {
+        closeSelectionPopover();
+        return;
+      }
+    }
+
+    const validTerm = validatePreviewSelectionText(range.toString());
+    if (!validTerm) {
+      closeSelectionPopover();
+      return;
+    }
+
+    const rect = range.getBoundingClientRect();
+    const paneRect = pane.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      closeSelectionPopover();
+      return;
+    }
+
+    const estimatedHalfWidth = 148;
+    const rawLeft = rect.left - paneRect.left + rect.width / 2;
+    const clampedLeft = Math.max(
+      estimatedHalfWidth + 10,
+      Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
+    );
+    const spaceAbove = rect.top - paneRect.top;
+    const placement: "above" | "below" = spaceAbove >= 88 ? "above" : "below";
+    const top =
+      placement === "above"
+        ? rect.top - paneRect.top - 8
+        : rect.bottom - paneRect.top + 8;
+
+    onSelectToken(null);
+    setMoreMenuOpen(false);
+    setSelectionPopover({
+      term: validTerm,
+      left: clampedLeft,
+      top,
+      placement,
+    });
+  }, [closeSelectionPopover, onSelectToken]);
+
+  const handlePickSelectionCategory = (catCode: string) => {
+    if (!selectionPopover) return;
+    const term = selectionPopover.term;
+    closeSelectionPopover();
+    window.getSelection()?.removeAllRanges();
+    onQuickAddSelectionTerm(term, catCode);
   };
 
   const neuralBackendSummary = (() => {
@@ -433,12 +554,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
           <div className="pane-body">
             <textarea
               className="editor-textarea"
-              placeholder="编辑或粘贴当前文档内容（划选漏脱词可一键加入必脱词库）..."
+              placeholder="编辑或粘贴当前文档内容..."
               value={activeDoc?.content ?? ""}
               disabled={!activeDoc}
               onChange={(e) => activeDoc && onUpdateDocContent(activeDoc.id, e.target.value)}
-              onMouseUp={(e) => handleTextareaSelection(e.currentTarget)}
-              onKeyUp={(e) => handleTextareaSelection(e.currentTarget)}
             />
           </div>
           <div className="pane-footer">
@@ -453,9 +572,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </section>
 
-        <section className="pane" data-tour="preview">
+        <section className="pane" data-tour="preview" ref={previewPaneRef}>
           <div className="pane-header">
-            <span className="pane-title">脱敏预览（点击标记可核对）</span>
+            <span className="pane-title">脱敏预览（点击标记核对 · 划选漏词入库）</span>
             <div className="preview-header-right">
               {neuralBackendSummary && (
                 <span
@@ -523,10 +642,21 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           <div
             className="pane-body"
-            onClick={() => onSelectToken(null)}
-            onMouseUp={handlePreviewSelection}
+            onClick={() => {
+              onSelectToken(null);
+              const sel = window.getSelection();
+              if (!sel || sel.isCollapsed) {
+                closeSelectionPopover();
+              }
+            }}
+            onScroll={closeSelectionPopover}
           >
-            <div className="preview-surface">
+            <div
+              className="preview-surface"
+              ref={previewSurfaceRef}
+              onMouseUp={handlePreviewSelection}
+              onKeyUp={handlePreviewSelection}
+            >
               {activeRes ? (
                 activeRes.segments.map((seg, idx) => {
                   if (seg.kind === "plain") {
@@ -560,49 +690,64 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           </div>
 
-          {quickSelectedText && (
+          {selectionPopover && (
             <div
-              className="selection-quick-bar"
-              data-testid="selection-quick-bar"
+              className={`selection-popover placement-${selectionPopover.placement}`}
+              data-testid="preview-selection-popover"
+              style={{
+                left: `${selectionPopover.left}px`,
+                top: `${selectionPopover.top}px`,
+              }}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => e.stopPropagation()}
             >
-              <span className="selection-quick-label" title={quickSelectedText}>
-                补脱「{quickSelectedText}」
+              <span className="selection-popover-label" title={selectionPopover.term}>
+                设为脱敏词
               </span>
-              <div className="selection-quick-actions">
+              <div className="selection-popover-cats">
                 {QUICK_DICT_CATS.map((c) => (
                   <button
                     key={c.code}
                     type="button"
-                    className="btn btn-sm"
-                    data-testid={`quick-add-dict-${c.code}`}
-                    onClick={() => {
-                      onSaveModelTermToDict(quickSelectedText, c.code);
-                      setQuickSelectedText(null);
-                    }}
+                    className="selection-cat-btn"
+                    data-testid={`selection-cat-${c.code}`}
+                    title={`按「${c.title}」加入必脱词库`}
+                    onClick={() => handlePickSelectionCategory(c.code)}
                   >
-                    +{c.label}
+                    {c.code}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  data-testid="quick-add-whitelist"
-                  onClick={() => {
-                    onAddToWhitelist(quickSelectedText);
-                    setQuickSelectedText(null);
-                  }}
-                >
-                  白名单
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  aria-label="关闭划词工具条"
-                  onClick={() => setQuickSelectedText(null)}
-                >
-                  ×
-                </button>
+                <div className="selection-more-wrap">
+                  <button
+                    type="button"
+                    className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
+                    data-testid="selection-cat-more"
+                    title="更多实体分类"
+                    aria-expanded={moreMenuOpen}
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  >
+                    更多 ▾
+                  </button>
+                  {moreMenuOpen && (
+                    <div
+                      className="selection-more-menu"
+                      data-testid="selection-more-menu"
+                    >
+                      {MORE_DICT_CATS.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          className="selection-more-item"
+                          data-testid={`selection-cat-${c.code}`}
+                          onClick={() => handlePickSelectionCategory(c.code)}
+                        >
+                          <span className="selection-more-code">{c.code}</span>
+                          <span className="selection-more-name">{c.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
