@@ -2,9 +2,19 @@
   <img src="website/icon.png" alt="悟鸣文档脱敏专家" width="96" height="96" />
   <h1>悟鸣文档脱敏专家（Wuming Redaction）</h1>
   <p><strong>敏感信息留在本地，文档放心交给 AI。</strong></p>
-  <p>跨平台本地离线文档脱敏与无损还原桌面软件，基于 Tauri 2 + Rust + ONNX Runtime 构建。</p>
+  <p>纯本机离线文档脱敏与加密无损还原桌面软件，基于 Tauri 2 + Rust + ONNX Runtime 构建。</p>
   <p>
-    <a href="http://redaction.wumingai.xyz:8789/">官方网站与下载</a> ·
+    <a href="https://redaction.wumingai.xyz">
+      <img src="https://img.shields.io/badge/官方网站-redaction.wumingai.xyz-2563eb?style=flat-square" alt="官方网站" />
+    </a>
+    <a href="https://github.com/chujianyun/wuming-redaction/releases/latest">
+      <img src="https://img.shields.io/github/v/release/chujianyun/wuming-redaction?style=flat-square&label=Release&color=16a34a" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-475569?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/Privacy-100%25%20本地离线-0f766e?style=flat-square" alt="100% Offline" />
+  </p>
+  <p>
+    <a href="https://redaction.wumingai.xyz">官方网站与下载</a> ·
     <a href="https://github.com/chujianyun/wuming-redaction/releases">GitHub Releases</a> ·
     <a href="https://github.com/chujianyun/wuming-redaction/issues">反馈与建议</a> ·
     <a href="GLOSSARY.md">领域术语表</a>
@@ -13,63 +23,77 @@
 
 ---
 
+## 界面预览
+
 <div align="center">
   <img src="website/app-preview.png" alt="悟鸣文档脱敏专家主界面截图" width="100%" />
+  <p><sub>三栏对照工作区：左侧批量队列 · 中间原文对照 · 右侧实体分色脱敏预览与一键核对</sub></p>
 </div>
 
-## 简介
+---
 
-在将合同、公文、汇报材料或业务报表交给大语言模型（AI）润色、总结或发送给外部协作方之前，**悟鸣文档脱敏专家**可以在本机自动识别其中的姓名、机构、手机号、身份证号、银行卡、统一社会信用代码、金额、公文发文字号等敏感实体，将其原位替换为可追踪占位符（如 `〔企01〕`、`〔人01〕`），并通过本地加密映射文件（`.wmap`）在外部处理完成后**一键无损还原**。
+## 为什么做这款工具？
 
-整个识别、脱敏、加密与还原过程均在本机离线完成，文档正文不上传任何云端服务。
+在将合同、公文、汇报材料或业务报表交给大语言模型（AI）润色、总结，或发给外部协作方审阅之前，直接上传原文往往会泄露姓名、公司名称、手机号、身份证号、银行卡、金额与内部文号等敏感数据。
 
-## 核心特性
+**悟鸣文档脱敏专家**在你的电脑本机完成全部处理：
 
-### 1. 多格式原生处理
-- 支持 **Word (`.docx`)**、**Excel (`.xlsx`)**、**PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量导入。
-- 对结构化文档在节点层面原位替换，尽量保留原有标题层级、段落与表格排版。
-- 自动检测并拦截包含密级标识的文件，降低误操作风险。
+1. **自动识别并原位替换**：将文档中的敏感实体替换为可追踪的占位符（如 `〔企01〕`、`〔人01〕`、`〔金01〕`），跨文档自动保持统一编号。
+2. **放心交给 AI / 外部处理**：把脱敏后的文档交给大模型改写、翻译或分析，敏感原文始终留在本地。
+3. **加密映射一键无损还原**：导出经 **Argon2 + AES-256-GCM** 本地口令加密的映射文件（`.wmap`），外部处理完成后导入映射即可一键还原原始信息。
+
+> 文档正文识别、脱敏、加密与还原全程在本机离线完成，不上传任何云端服务。
+
+---
+
+## 核心优势
+
+### 1. 多格式原生处理与排版保留
+- 支持 **Word (`.docx`)**、**Excel (`.xlsx`)**、**PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量拖入处理。
+- 在结构化文档节点层面原位替换，尽量保留原有标题层级、段落与表格样式。
+- 自动检测并提示含密级标识的文件，降低误操作风险。
+- 导出目录按「已脱敏 / 已还原 / 映射与词库」自动分类隔离并防同名覆盖，支持在设置页自定义默认导出路径。
 
 ### 2. 三层本地识别引擎（L1 / L2 / L3）
-按优先级融合三层识别能力，并自动处理区间重叠与跨文档一致映射：
-- **L1 本机词库（Aho-Corasick）**：支持必脱词库（含主词与别名组）及永不脱敏白名单；所有变更自动持久化到本地，并支持导入/导出实现团队共享。
-- **L2 规则引擎（Regex）**：覆盖 **15 类常见敏感实体**——机构、人名、项目、专词、手机号、身份证号、银行卡号、统一社会信用代码、邮箱、地址、多格式金额（支持保留币种与量级单位）、公文发文字号、密级标识、IP 地址与域名；支持 `〔企01〕` 与 `【企01】` 两种占位符样式。
+按优先级融合三层识别能力，自动处理区间重叠与跨文档一致映射：
+- **L1 本机词库（Aho-Corasick）**：支持必脱词库（含主词与别名组）及永不脱敏白名单；所有变更自动持久化到本地，支持导入/导出实现团队共享。
+- **L2 规则引擎（Regex）**：内置 **15 类常见敏感实体**识别——机构、人名、项目、专词、手机号、身份证号、银行卡号、统一社会信用代码、邮箱、地址、多格式金额（保留币种与量级单位）、公文发文字号、密级标识、IP 地址与域名；支持 `〔企01〕` 与 `【企01】` 两种占位符样式。
 - **L3 离线模型补漏（ONNX Runtime）**：
-  - 默认内置零权重体积的**内置启发式基线**，开箱即用。
-  - 支持**一键按需下载**或**手动导入**标准 HuggingFace BIO `TokenClassification` ONNX 模型包（适用于内网与 U 盘分发）。
-  - 支持 GPU 优先推理加速（macOS CoreML / Windows DirectML）并在不可用时自动回退 CPU，也支持手动切换为「仅 CPU」。
+  - 默认内置零额外体积的**内置启发式基线**，开箱即用。
+  - 支持**一键按需下载**或**手动导入**标准 HuggingFace BIO `TokenClassification` ONNX 模型包（适合内网与 U 盘分发）。
+  - 支持 GPU 优先推理加速（macOS CoreML / Windows DirectML）并在不可用时自动回退 CPU，也可手动切换为「仅 CPU」。
 
 ### 3. 安全与隐私边界
-- **加密映射还原**：导出的 `.wmap` 映射文件使用 **Argon2 + AES-256-GCM** 本地口令加密，支持跨批次复用与无损还原。
-- **严格纯离线模式**：开启后彻底禁用应用内在线模型下载与自动更新，不发起任何外网请求。
+- **加密映射还原**：`.wmap` 映射文件采用 **Argon2 + AES-256-GCM** 本地口令加密，支持跨批次复用与无损还原。
+- **严格纯离线模式**：开启后彻底禁用在线模型下载与自动更新检查，不发起任何外网请求。
 - **会话清理与合规门禁**：
-  - 支持**清空队列**（仅清理待处理队列，保留会话映射，支持 5 秒内撤销）。
-  - 支持不可撤销的**阅后即焚**（一次性销毁内存中的全部会话还原映射与队列，不影响磁盘原文件与本机词库）。
+  - **清空队列**：仅清理待处理队列并保留当前映射，支持 5 秒内撤销。
+  - **阅后即焚**：一次性销毁内存中的全部会话还原映射与队列，不影响磁盘原文件与本机词库。
   - 首次启动内置**免责确认门禁**与 5 步聚光灯**新手引导**。
 
-### 4. 三栏对照工作区
-- **左侧待脱敏队列**：支持批量拖入、勾选导出、单条移除与一键清空。
-- **中间原文对照**：实时查看原文上下文，支持本地编辑与快速复制。
-- **右侧脱敏预览**：按实体类别分色高亮占位符；点击任意占位符即可快速放行至白名单或沉淀至必脱词库。
+### 4. 高效三栏对照工作区
+- **左侧待处理队列**：批量拖入、勾选导出、跨文档统一编号、单条移除与一键清空。
+- **中间原文对照**：实时查看原文上下文，支持快速复制。
+- **右侧脱敏预览**：按实体类别分色高亮占位符；点击任意占位符即可快速放行至白名单或沉淀至必脱词库，并支持复制时附带「防改写占位符」提示词。
 
 ---
 
 ## 下载与安装
 
-请前往 [官方网站](http://redaction.wumingai.xyz:8789/) 或 [GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases) 下载对应系统的安装包：
+推荐直接前往 **[官方网站（https://redaction.wumingai.xyz）](https://redaction.wumingai.xyz)** 获取国内高速下载，或前往 **[GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases)** 下载对应安装包（最新版本：`v0.2.8`）：
 
-| 平台 | 架构 | 安装包格式 | 状态 |
-| :--- | :--- | :--- | :--- |
-| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | 可用 |
-| macOS | Intel (x86_64) | `.dmg` | 构建中 |
-| Windows | 64 位 (x64) | `.exe` (NSIS) | 可用 |
-| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | 可用 |
+| 平台 | 架构 | 格式 | 国内高速直链（阿里云 OSS） | 状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | [下载 DMG (17.88 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_macos-arm64.dmg) | 可用 |
+| macOS | Intel (x86_64) | `.dmg` | — | 构建中 |
+| Windows | 64 位 (x64) | `.exe` (NSIS) | [下载 EXE (19.28 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-x64-setup.exe) | 可用 |
+| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | [下载 EXE (18.24 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-arm64-setup.exe) | 可用 |
 
 ### 首次运行提示说明
 
 当前发布的客户端为个人开发未签名版本，首次打开时按系统提示放行一次即可：
 
-- **macOS**：将应用拖入「应用程序」目录后，若提示「无法验证开发者」或「已损坏，无法打开」，在终端执行：
+- **macOS**：将应用拖入「应用程序」目录后，若提示「无法验证开发者」或「已损坏，无法打开」，在终端执行以下命令即可：
   ```bash
   xattr -cr "/Applications/悟鸣文档脱敏专家.app"
   ```
@@ -142,21 +166,26 @@ pnpm tauri build
 
 ---
 
-## 交流与反馈
+## 联系我与交流反馈
 
-使用过程中遇到任何问题、希望支持更多文档格式或业务脱敏规则，欢迎通过 [GitHub Issues](https://github.com/chujianyun/wuming-redaction/issues) 提交反馈，或扫码联系交流：
+我是 **悟鸣**，欢迎在使用过程中通过以下方式联系我，反馈 Bug、交流脱敏场景需求或获取更多 AI 效率工具：
+
+- **个人微信**：`rumingruyue`（添加时可备注「文档脱敏」）
+- **官方网站**：[https://redaction.wumingai.xyz](https://redaction.wumingai.xyz)
+- **B 站主页**：[https://space.bilibili.com/21272706](https://space.bilibili.com/21272706)
+- **问题反馈**：[GitHub Issues](https://github.com/chujianyun/wuming-redaction/issues)
 
 <table>
   <tr>
     <td align="center">
-      <img src="website/wechat-qr.jpg" alt="个人微信二维码" width="160" /><br />
-      <strong>微信交流</strong><br />
-      <sub>反馈使用体验与脱敏场景建议</sub>
+      <img src="website/wechat-qr.jpg" alt="悟鸣个人微信二维码" width="180" /><br />
+      <strong>个人微信（<code>rumingruyue</code>）</strong><br />
+      <sub>反馈使用体验、需求建议与场景交流</sub>
     </td>
     <td align="center">
-      <img src="website/official-account-qr.jpg" alt="微信公众号二维码" width="160" /><br />
+      <img src="website/official-account-qr.jpg" alt="悟鸣微信公众号二维码" width="180" /><br />
       <strong>微信公众号</strong><br />
-      <sub>获取最新工具更新与实战分享</sub>
+      <sub>获取最新 AI 工具更新、版本动态与实战分享</sub>
     </td>
   </tr>
 </table>
