@@ -1,10 +1,13 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
+  CATEGORY_CODE,
   DiscoveredTerm,
   DocRedactionResult,
+  EntityCategory,
   ExecutionProviderKind,
   MappingEntry,
+  MatchSource,
   OfflineModelInfo,
   QueueDoc,
   RuleConfig,
@@ -39,12 +42,15 @@ interface RedactViewProps {
   discoveredTerms: DiscoveredTerm[];
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
+  isDraggingFile?: boolean;
   onToggleRule: (key: "orgPerson" | "contact" | "amount" | "tech" | "sharedMapping") => void;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
   onToggleDocSelected: (id: string) => void;
   onToggleSelectAll: () => void;
   onAddBlankDoc: () => void;
+  onPasteQuickRedact: () => void;
+  onLoadSampleDocs: () => void;
   onAddFiles: () => void;
   onDropLocalFiles: (files: FileList) => void;
   onRemoveDoc: (id: string) => void;
@@ -68,6 +74,29 @@ const SOURCE_LABEL: Record<string, string> = {
   model: "本地模型建议",
 };
 
+const QUICK_DICT_CATS: Array<{ code: string; label: string }> = [
+  { code: "企", label: "单位" },
+  { code: "人", label: "人名" },
+  { code: "项", label: "项目" },
+  { code: "词", label: "专词" },
+];
+
+function sanitizeSelectionText(raw: string): string | null {
+  const cleaned = raw.trim();
+  if (cleaned.length < 2 || cleaned.length > 60) return null;
+  if (/[\r\n]/.test(cleaned)) return null;
+  if (/^[〔【][\u4e00-\u9fa5]\d{2,}[〕】]$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+function defaultDictCodeForCategory(category: EntityCategory): string {
+  const code = CATEGORY_CODE[category];
+  if (code === "企" || code === "人" || code === "项" || code === "词") {
+    return code;
+  }
+  return "词";
+}
+
 export const RedactView: React.FC<RedactViewProps> = ({
   docs,
   activeDocId,
@@ -82,12 +111,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
   discoveredTerms,
   autoAddModelTerms,
   appendGuardPrompt,
+  isDraggingFile = false,
   onToggleRule,
   onOpenModelSettings,
   onSelectDoc,
   onToggleDocSelected,
   onToggleSelectAll,
   onAddBlankDoc,
+  onPasteQuickRedact,
+  onLoadSampleDocs,
   onAddFiles,
   onDropLocalFiles,
   onRemoveDoc,
@@ -105,10 +137,44 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenBatchExport,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
+  const [quickSelectedText, setQuickSelectedText] = useState<string | null>(null);
+  const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
+
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
   const selectedCount = docs.filter((d) => d.selected).length;
   const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
+
+  useEffect(() => {
+    setQuickSelectedText(null);
+    setSourceFilter(null);
+  }, [activeDocId]);
+
+  useEffect(() => {
+    if (selectedMapping) {
+      setInspectorCatCode(defaultDictCodeForCategory(selectedMapping.category));
+    }
+  }, [selectedMapping]);
+
+  const sourceCounts = (() => {
+    const counts = { dict: 0, regex: 0, model: 0 };
+    if (!activeRes) return counts;
+    for (const m of activeRes.mappings) {
+      counts[m.source] += 1;
+    }
+    return counts;
+  })();
+
+  const handleTextareaSelection = (el: HTMLTextAreaElement) => {
+    const sel = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    setQuickSelectedText(sanitizeSelectionText(sel));
+  };
+
+  const handlePreviewSelection = () => {
+    const raw = window.getSelection()?.toString() ?? "";
+    setQuickSelectedText(sanitizeSelectionText(raw));
+  };
 
   const neuralBackendSummary = (() => {
     if (activeInferenceBackends.length === 0) return null;
@@ -240,7 +306,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".doc,.docx,.xls,.xlsx,.csv,.pdf,.md,.markdown,.txt"
+              accept=".docx,.xlsx,.csv,.pdf,.md,.markdown,.txt"
               style={{ display: "none" }}
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
@@ -250,7 +316,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               }}
             />
             <div
-              className="dropzone"
+              className={`dropzone ${isDraggingFile ? "drag-over" : ""}`}
               data-tour="import"
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
@@ -262,13 +328,36 @@ export const RedactView: React.FC<RedactViewProps> = ({
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                if (!("__TAURI_INTERNALS__" in window) && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
                   onDropLocalFiles(e.dataTransfer.files);
                 }
               }}
             >
-              拖入或点此添加：.doc / .docx / .xls / .xlsx / .csv / 文字版 .pdf / .md / .txt
+              {isDraggingFile
+                ? "松开即可导入至待脱敏队列"
+                : "拖入或点此添加：.docx / .xlsx / .csv / 文字版 .pdf / .md / .txt"}
             </div>
+
+            {docs.length === 0 && (
+              <div className="queue-empty-actions" data-testid="queue-empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  data-testid="quick-paste-redact-btn"
+                  onClick={onPasteQuickRedact}
+                >
+                  从剪贴板粘贴即脱敏
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="load-sample-docs-btn"
+                  onClick={onLoadSampleDocs}
+                >
+                  加载示例文档
+                </button>
+              </div>
+            )}
 
             <div className="queue-list">
               {docs.map((doc) => {
@@ -344,14 +433,20 @@ export const RedactView: React.FC<RedactViewProps> = ({
           <div className="pane-body">
             <textarea
               className="editor-textarea"
-              placeholder="编辑或粘贴当前文档内容..."
+              placeholder="编辑或粘贴当前文档内容（划选漏脱词可一键加入必脱词库）..."
               value={activeDoc?.content ?? ""}
               disabled={!activeDoc}
               onChange={(e) => activeDoc && onUpdateDocContent(activeDoc.id, e.target.value)}
+              onMouseUp={(e) => handleTextareaSelection(e.currentTarget)}
+              onKeyUp={(e) => handleTextareaSelection(e.currentTarget)}
             />
           </div>
           <div className="pane-footer">
-            <span className="pane-meta">原格式（红头/公式/样式）导出时无损保留</span>
+            <span className="pane-meta">
+              {activeDoc?.sourcePath && (activeDoc.ext === "docx" || activeDoc.ext === "xlsx")
+                ? "导出按原文件 XML 上下文安全替换（保留公式、批注与未改段样式）"
+                : "原格式（红头/公式/样式）导出时尽量原位保留"}
+            </span>
             <button className="btn btn-sm" disabled={!activeDoc} onClick={onCopyOriginal}>
               复制原文
             </button>
@@ -373,7 +468,28 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {neuralBackendSummary.text}
                 </span>
               )}
-              <span className="pane-meta">
+              {activeRes && activeRes.mappings.length > 0 && (
+                <div className="source-breakdown" data-testid="source-breakdown">
+                  {(["dict", "regex", "model"] as MatchSource[]).map((src) => {
+                    const count = sourceCounts[src];
+                    if (count === 0) return null;
+                    const label = src === "dict" ? "词库" : src === "regex" ? "正则" : "模型";
+                    const active = sourceFilter === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        className={`source-count-chip source-${src} ${active ? "active" : ""}`}
+                        title={`点击仅高亮${SOURCE_LABEL[src]}（再次点击取消）`}
+                        onClick={() => setSourceFilter((prev) => (prev === src ? null : src))}
+                      >
+                        {label} {count}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <span className="pane-meta tabular-nums">
                 本份识别 {activeRes ? activeRes.mappings.length : 0} 处
               </span>
             </div>
@@ -405,7 +521,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           )}
 
-          <div className="pane-body" onClick={() => onSelectToken(null)}>
+          <div
+            className="pane-body"
+            onClick={() => onSelectToken(null)}
+            onMouseUp={handlePreviewSelection}
+          >
             <div className="preview-surface">
               {activeRes ? (
                 activeRes.segments.map((seg, idx) => {
@@ -413,10 +533,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
                   }
                   const isSelected = selectedMapping?.token === seg.token;
+                  const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
                   return (
                     <span
                       key={idx}
-                      className={`tok source-${seg.source} ${isSelected ? "selected" : ""}`}
+                      className={`tok source-${seg.source} ${isSelected ? "selected" : ""} ${
+                        isDimmed ? "dimmed" : ""
+                      }`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectToken({
@@ -432,10 +555,57 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   );
                 })
               ) : (
-                <span style={{ color: "var(--ink-muted)" }}>请在左侧选择或添加文档。</span>
+                <span style={{ color: "var(--ink-muted)" }}>请在左侧选择、拖入或粘贴文档。</span>
               )}
             </div>
           </div>
+
+          {quickSelectedText && (
+            <div
+              className="selection-quick-bar"
+              data-testid="selection-quick-bar"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="selection-quick-label" title={quickSelectedText}>
+                补脱「{quickSelectedText}」
+              </span>
+              <div className="selection-quick-actions">
+                {QUICK_DICT_CATS.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid={`quick-add-dict-${c.code}`}
+                    onClick={() => {
+                      onSaveModelTermToDict(quickSelectedText, c.code);
+                      setQuickSelectedText(null);
+                    }}
+                  >
+                    +{c.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-testid="quick-add-whitelist"
+                  onClick={() => {
+                    onAddToWhitelist(quickSelectedText);
+                    setQuickSelectedText(null);
+                  }}
+                >
+                  白名单
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-label="关闭划词工具条"
+                  onClick={() => setQuickSelectedText(null)}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
 
           {selectedMapping && (
             <div className="token-inspector" onClick={(e) => e.stopPropagation()}>
@@ -457,12 +627,28 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   加入白名单
                 </button>
                 {selectedMapping.source === "model" && (
-                  <button
-                    className="btn btn-sm btn-primary"
-                    onClick={() => onSaveModelTermToDict(selectedMapping.orig, "人")}
-                  >
-                    存为词库
-                  </button>
+                  <>
+                    <select
+                      className="select select-sm"
+                      aria-label="词库分类"
+                      data-testid="inspector-cat-select"
+                      value={inspectorCatCode}
+                      onChange={(e) => setInspectorCatCode(e.target.value)}
+                    >
+                      {QUICK_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      data-testid="inspector-save-dict-btn"
+                      onClick={() => onSaveModelTermToDict(selectedMapping.orig, inspectorCatCode)}
+                    >
+                      存为词库
+                    </button>
+                  </>
                 )}
                 <button
                   className="btn btn-sm btn-ghost"

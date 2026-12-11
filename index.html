@@ -3,8 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/png" href="/src-tauri/icons/32x32.png" />
     <title>悟鸣文档脱敏专家</title>
+    <script>
+      (() => {
+        let mode = "system";
+        try {
+          mode = localStorage.getItem("wuming_theme_mode") || "system";
+        } catch {}
+        const dark =
+          mode === "dark" ||
+          (mode === "system" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

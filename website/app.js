@@ -198,16 +198,33 @@
 
   async function init() {
     const recId = await detectRecommendedPlatform();
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
-      const res = await fetch("./releases.json", { cache: "no-store" });
+      const res = await fetch("./releases.json", {
+        cache: "no-store",
+        signal: controller ? controller.signal : undefined,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const manifest = await res.json();
       renderDownloads(manifest, recId);
     } catch (_) {
       const grid = document.getElementById("download-grid");
       if (grid) {
-        grid.innerHTML = `<p style="color:var(--ink2)">版本清单加载失败，请稍后刷新重试。</p>`;
+        grid.innerHTML = `<article class="dl-card is-recommended" style="grid-column: 1 / -1">
+          <div class="dl-top">
+            <div>
+              <h3 class="dl-os">前往 GitHub Releases 获取安装包</h3>
+              <p class="dl-arch">版本清单暂未加载成功，可直接从开源发布页下载 macOS / Windows 安装包。</p>
+            </div>
+          </div>
+          <div class="dl-actions">
+            <a class="dl-btn" href="https://github.com/chujianyun/wuming-redaction/releases" target="_blank" rel="noopener noreferrer">打开 GitHub Releases →</a>
+          </div>
+        </article>`;
       }
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -248,6 +265,11 @@
 
   function openPreviewLightbox() {
     if (!previewLightbox) return;
+    const lightboxImg = previewLightbox.querySelector(".lightbox-img");
+    if (lightboxImg) {
+      const isDark = document.documentElement.dataset.theme === "dark";
+      lightboxImg.src = isDark ? "./app-preview-dark.png" : "./app-preview.png";
+    }
     previewLightbox.hidden = false;
     document.body.style.overflow = "hidden";
   }

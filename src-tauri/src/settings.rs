@@ -173,6 +173,12 @@ mod tests {
         assert!(!loaded.auto_check_updates);
         assert_eq!(loaded.accepted_disclaimer_version, 0);
         assert!(!loaded.onboarding_completed);
+        assert_eq!(loaded.rules, crate::domain::RuleConfig::default());
+        assert!(loaded.append_guard_prompt);
+        assert!(loaded.highlight_restored);
+        assert!(loaded.auto_open_folder);
+        assert!(!loaded.auto_add_model_terms);
+        assert_eq!(loaded.theme_mode, crate::domain::ThemeMode::System);
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -181,10 +187,16 @@ mod tests {
     fn save_and_load_settings_round_trips_disclaimer_and_onboarding_atomically() {
         let dir = unique_temp_dir("roundtrip");
         let path = dir.join("nested").join("settings.json");
+        let mut custom_rules = crate::domain::RuleConfig::default();
+        custom_rules.tech = false;
+        custom_rules.placeholder_style = crate::domain::PlaceholderStyle::Lenticular;
         let expected = AppSettings {
             strict_offline_mode: true,
             accepted_disclaimer_version: 2,
             onboarding_completed: true,
+            rules: custom_rules,
+            append_guard_prompt: false,
+            theme_mode: crate::domain::ThemeMode::Dark,
             ..AppSettings::default()
         };
 

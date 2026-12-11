@@ -350,6 +350,15 @@ fn default_enabled_model_ids() -> Vec<String> {
     vec!["astrlink".to_string()]
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -373,6 +382,18 @@ pub struct AppSettings {
     pub accepted_disclaimer_version: u32,
     #[serde(default)]
     pub onboarding_completed: bool,
+    #[serde(default)]
+    pub rules: RuleConfig,
+    #[serde(default = "default_true")]
+    pub append_guard_prompt: bool,
+    #[serde(default = "default_true")]
+    pub highlight_restored: bool,
+    #[serde(default = "default_true")]
+    pub auto_open_folder: bool,
+    #[serde(default)]
+    pub auto_add_model_terms: bool,
+    #[serde(default)]
+    pub theme_mode: ThemeMode,
 }
 
 impl Default for AppSettings {
@@ -388,6 +409,12 @@ impl Default for AppSettings {
             auto_check_updates: true,
             accepted_disclaimer_version: 0,
             onboarding_completed: false,
+            rules: RuleConfig::default(),
+            append_guard_prompt: true,
+            highlight_restored: true,
+            auto_open_folder: true,
+            auto_add_model_terms: false,
+            theme_mode: ThemeMode::System,
         }
     }
 }

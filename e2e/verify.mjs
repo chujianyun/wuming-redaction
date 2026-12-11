@@ -1255,6 +1255,136 @@ async function run() {
       assert.ok(/(?:共享映射|独立映射)：0\s*条/.test(statusBurn), `expected 0 mappings after burn, got: ${statusBurn}`);
     });
 
+    await checkTour("E2E-30", "批量还原页空态直接粘贴、文件导入与加密口令弹窗 (PassphraseSheet)", "30-restore-import-passphrase.png", async () => {
+      // Load sample docs from empty-state quick action so we have active mappings
+      await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
+      await tourPage.waitForSelector(".preview-surface .tok");
+
+      // Switch to Restore tab, clear existing restore items to test empty-queue direct paste
+      await tourPage.locator(".segmented .seg-btn", { hasText: "批量还原" }).click();
+      await tourPage.waitForSelector('[data-testid="restore-dropzone"]');
+
+      // Remove existing demo items until empty
+      while ((await tourPage.locator(".queue-item .queue-remove").count()) > 0) {
+        await tourPage.locator(".queue-item .queue-remove").first().click({ force: true });
+      }
+      assert.equal(await tourPage.locator(".queue-item").count(), 0, "restore queue should be empty");
+
+      // Direct paste/type into empty restore textarea must auto-create a restore doc and restore tokens
+      const aiArea = tourPage.locator('[data-testid="restore-ai-textarea"]');
+      assert.equal(await aiArea.isDisabled(), false, "empty restore textarea must NOT be disabled");
+      await aiArea.fill("外部 AI 润色回复：请 〔企01〕 安排推进 〔项01〕。");
+      await tourPage.waitForTimeout(250);
+      assert.equal(await tourPage.locator(".queue-item").count(), 1, "typing into empty restore area should create a restore doc");
+      const restoredPreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(restoredPreview.includes("华东能源集团有限公司"), "token 〔企01〕 should restore to original org");
+
+      // File import into restore queue
+      await tourPage.locator('[data-testid="restore-file-input"]').setInputFiles({
+        name: "AI修改回传.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("补充说明：〔企01〕已确认 [项01] 预算。", "utf8"),
+      });
+      await tourPage.waitForTimeout(200);
+      assert.equal(await tourPage.locator(".queue-item").count(), 2, "importing file should append to restore queue");
+
+      // Verify .wmap export uses PassphraseSheet (masked password) instead of window.prompt and closes on Esc
+      await tourPage.getByRole("button", { name: /导出统一还原钥匙/ }).click();
+      const passSheet = tourPage.locator('[data-testid="passphrase-sheet"]');
+      await passSheet.waitFor({ state: "visible" });
+      assert.equal(
+        await tourPage.locator('[data-testid="passphrase-input"]').getAttribute("type"),
+        "password",
+        "passphrase input must be masked password field"
+      );
+      await tourPage.keyboard.press("Escape");
+      await passSheet.waitFor({ state: "detached" });
+    });
+
+    await checkTour("E2E-31", "划词一键补脱入库、来源分布筛选与规则偏好持久化", "31-selection-quick-dict-and-persist.png", async () => {
+      await tourPage.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await tourPage.waitForSelector(".preview-surface .tok");
+
+      // Verify source breakdown chips exist and filter works
+      const breakdown = tourPage.locator('[data-testid="source-breakdown"]');
+      await breakdown.waitFor({ state: "visible" });
+      const firstChip = breakdown.locator(".source-count-chip").first();
+      await firstChip.click();
+      assert.ok((await firstChip.getAttribute("class")).includes("active"), "source chip should toggle active");
+      await firstChip.click();
+
+      // Add a doc with an unrecognized entity and select it in the textarea to trigger quick-add bar
+      await tourPage.getByRole("button", { name: "+ 空白" }).click();
+      const editor = tourPage.locator("textarea.editor-textarea");
+      await editor.fill("关于天枢智造实验室联合研发的说明");
+      await tourPage.waitForTimeout(200);
+      await editor.evaluate((el) => {
+        el.focus();
+        el.setSelectionRange(2, 9); // "天枢智造实验室"
+      });
+      await editor.dispatchEvent("mouseup");
+
+      const quickBar = tourPage.locator('[data-testid="selection-quick-bar"]');
+      await quickBar.waitFor({ state: "visible" });
+      assert.ok((await quickBar.innerText()).includes("天枢智造实验室"));
+      await tourPage.locator('[data-testid="quick-add-dict-企"]').click();
+      await tourPage.waitForTimeout(250);
+      const afterPreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(!afterPreview.includes("天枢智造实验室"), "selected entity must be redacted immediately after quick-add");
+
+      // Toggle a rule switch and verify persistence across reload
+      const techCheckbox = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
+      assert.equal(await techCheckbox.isChecked(), true);
+      await techCheckbox.uncheck();
+      await tourPage.waitForTimeout(150);
+
+      await tourPage.reload({ waitUntil: "networkidle" });
+      await tourPage.waitForSelector(".preview-surface .tok");
+      const techAfterReload = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
+      assert.equal(await techAfterReload.isChecked(), false, "rule switch state must persist across reload");
+      // Restore tech switch to checked for clean baseline
+      await techAfterReload.check();
+      await tourPage.waitForTimeout(150);
+    });
+
+    await checkTour("E2E-32", "原生暗黑模式切换、无闪烁持久化与双版官网预览图采集", "32-dark-mode-workspace.png", async () => {
+      // First capture clean Light Mode main screenshot for website
+      await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await tourPage.waitForSelector(".settings-sheet");
+      await tourPage.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+
+      // Verify dead placebo burnOnClose checkbox is replaced by honest memory-only statement
+      const settingsText = await tourPage.locator(".settings-sheet").innerText();
+      assert.ok(settingsText.includes("内存零落盘保障"), "settings should show honest memory-only statement");
+      assert.ok(!settingsText.includes("关闭窗口时自动阅后即焚"), "placebo burnOnClose toggle must be removed");
+
+      await tourPage.locator('[data-testid="theme-mode-light"]').check();
+      await tourPage.keyboard.press("Escape"); // Verify SettingsSheet closes via Esc
+      await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
+      await tourPage.waitForTimeout(150);
+      assert.equal(await tourPage.evaluate(() => document.documentElement.dataset.theme), "light");
+      await tourPage.screenshot({ path: path.resolve("website/app-preview.png"), fullPage: false });
+
+      // Switch to Dark Mode via Settings and verify persistence across reload
+      await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await tourPage.waitForSelector(".settings-sheet");
+      await tourPage.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await tourPage.locator('[data-testid="theme-mode-dark"]').check();
+      await tourPage.keyboard.press("Escape");
+      await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
+      await tourPage.waitForTimeout(150);
+      assert.equal(await tourPage.evaluate(() => document.documentElement.dataset.theme), "dark");
+
+      await tourPage.reload({ waitUntil: "networkidle" });
+      await tourPage.waitForSelector(".preview-surface .tok");
+      assert.equal(
+        await tourPage.evaluate(() => document.documentElement.dataset.theme),
+        "dark",
+        "dark theme must persist across reload without reverting"
+      );
+      await tourPage.screenshot({ path: path.resolve("website/app-preview-dark.png"), fullPage: false });
+    });
+
     await tourContext.close();
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);

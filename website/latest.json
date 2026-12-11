@@ -1,19 +1,19 @@
 {
-  "version": "0.2.7",
-  "notes": "修复 Windows 系统缺少 MSVCP140.dll 无法启动的问题，内置官方 VC++ 14.44 运行时与 DirectML 依赖，支持离线免安装运行库直接启动。",
-  "pub_date": "2026-12-09T02:26:05Z",
+  "version": "0.2.8",
+  "notes": "Yetone 体验与保真优化（v0.2.8）：1. 修复 DOCX/XLSX 保留金额单位导出误伤非金额数字，增强局部样式、批注与富文本保真并防覆盖；2. 接入 Tauri 原生文件拖拽，补齐批量还原导入与空态直接粘贴；3. 新增划词一键入库、来源计数筛选、暗黑模式、全局快捷键与规则持久化，替换 .wmap 明文口令弹窗。",
+  "pub_date": "2026-12-09T03:43:25Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmMlpJdHJ5N2RRUCtKUXYvM3pFWFRENkxKZzhudDYwTXdLMVIzaitIdEsrU1QxVm1HOUFCZWVnN0crN1V2MDI1SmNpazAvcmV6M1Z3b2tsaTJMWndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjE3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuNwpIVGYvRnlHb1RkdUsyc0R0VHRHZ1pSa1BVMjcwVFdIbzNzZVkyUFZ2MTNPYkhuYWNzSU54Y2VEenREVlR6ZFFzeXIwWFpuTmo2blIvZWlQdE1RVjBDQT09Cg==",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHNDeW41aVZDVnJDNStiRXYvc0I3UVFUaHZpNnNpMkVpZVE5eUVLNGdEUjhYc0F0MHR4K3ZrdVA5OHFoamV1aGwrdEZtL1NFdDU4eXFEaFlnZEttZ0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg3ODI4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuOApuRXVpUDJQTmhMMUl6ZmlKcFJIUGs2NEFsSGVBRE9DZ3RSaDdYZDlDbjM2NThrYkd1TjJCbDk4Y1ByRkV6L21vMGF0emhVTE1QL0VuYVd2bHd1VDVDZz09Cg==",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.8/wuming-redaction_0.2.8_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGd0QkplcjNtSVp6czlQeWRLd2k3SkFMR1pCMzZweElDN1RDZGNuRkliMXJ6NzdmYzNFMXVMQi9VcHM0Y1pJSUU4YVlrbEU3SWJ2QnI1N1dNcmlHTVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjUxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi43X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuNwpYWHZRbU02WWhld3pGSlFMUkg0akJzNjV2TE1XQy9jM2doMGl6VkM4cDg0dXkvOUl6MUlRQ3BQV2g2bUZHU2Mzc3pENFU4cE5Ockp6Y3paNTNYZW9BZz09Cg==",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZGV2xsNkd4K1pwYXZRZDU4dUtNT24zcldZd0VSRHRGY3ZxV1crcVRDOE5zWUhQSGFBNzRta3ZQR0RWaXcxNVNNWE8vNnNjY2hrd0xrVWduNUNubXc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg3OTQxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi44X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuOApiZXhJd05mRFZTd2o1S2k3MG5rSXZYc2NWRlFOV25jb28yQjZLV2Z0aFNvS0IxcFJTaDhkT2RwR0tkaFd2T1NHOHBRRVlsMFUyZzVJNWlqcGpkeWNBZz09Cg==",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.8/wuming-redaction_0.2.8_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHV6R0RVdURhNjFPVTlqVVo1czhLOGs3Vk4wTENjcE14YzB3YTlGQk9NS1FmY2ZIbWM2dGxERTJ3OWJwcFBWK0ZPNUlDZTJZSWhXd3VFL3pNanE4M0FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzgzMjg1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi43X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi43Cnh0YS9lbTBuc2g3UHJTWFdoQ29TMmxDUnhMNlZiU3ROZ09sd1hUdWpHVmRkWFFPVGhGSFNlOEdPUkZIbjlJUmpNejBYakFtVFFFcE5oU1FKNS9sZkNnPT0K",
-      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.7/wuming-redaction_0.2.7_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlLUHlmSWYycDE4Ym9XUSttWmNDQWhKUENNZFFjcDUxYTF3ejU3aENrR2tjNDhNdGFZNERoUUwyd3NYNWpCVFJ3UGNzaVNvVmtCVFBRRmcxd3JPdkE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Nzg4MDI4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMi44X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi44CmdyY1U0bGtucFZXc0NGRlJrOFVka1VWTG9LM3ZYcEsvQjFSQTk5TitKaU12MktGZG1vWGNETCs1Q001cmpWTlNJUlFtUlRJWng3MHJZZUlDc2RaSkJ3PT0K",
+      "url": "http://redaction.wumingai.xyz:8789/downloads/v0.2.8/wuming-redaction_0.2.8_windows-arm64-setup.exe"
     }
   }
 }

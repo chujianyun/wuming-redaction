@@ -1,5 +1,5 @@
 {
-  "version": "0.2.7",
+  "version": "0.2.8",
   "releasedAt": "2026-12-09",
   "artifacts": [
     {
@@ -7,18 +7,18 @@
       "label": "macOS (Apple Silicon)",
       "subtitle": "适用于 M1 / M2 / M3 / M4 芯片 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.2.7_macos-arm64.dmg",
-      "url": "./downloads/v0.2.7/wuming-redaction_0.2.7_macos-arm64.dmg",
-      "sizeBytes": 18750756,
-      "sizeText": "17.88 MB",
-      "sha256": "476b41d2ac224c953d7a54e1cd2b877ffc308ce7b92dfb02a0a9d03533763c3f"
+      "filename": "wuming-redaction_0.2.8_macos-arm64.dmg",
+      "url": "./downloads/v0.2.8/wuming-redaction_0.2.8_macos-arm64.dmg",
+      "sizeBytes": 18757958,
+      "sizeText": "17.89 MB",
+      "sha256": "4f7168a80b8e881b6498c5b0edd63342afb40b0be317d19545b7f8bb01107e30"
     },
     {
       "id": "macos-intel",
       "label": "macOS (Intel 芯片)",
       "subtitle": "适用于 Intel 处理器 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.2.7_macos-x64.dmg",
+      "filename": "wuming-redaction_0.2.8_macos-x64.dmg",
       "url": null,
       "sizeBytes": 0,
       "sizeText": "--",
@@ -29,22 +29,22 @@
       "label": "Windows 64 位 (x64)",
       "subtitle": "适用于主流 Intel / AMD 处理器 PC",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.2.7_windows-x64-setup.exe",
-      "url": "./downloads/v0.2.7/wuming-redaction_0.2.7_windows-x64-setup.exe",
-      "sizeBytes": 20212847,
-      "sizeText": "19.28 MB",
-      "sha256": "f9c4206b9713d08a6deae42edaf7f50841f61c9e22ef1abc4b5e7b8e9a3ddf80"
+      "filename": "wuming-redaction_0.2.8_windows-x64-setup.exe",
+      "url": "./downloads/v0.2.8/wuming-redaction_0.2.8_windows-x64-setup.exe",
+      "sizeBytes": 20231302,
+      "sizeText": "19.29 MB",
+      "sha256": "d9249a7f0a08cc1d7c2e5f7bd772d221fd1efbd69798861077d4f3bd5c02683a"
     },
     {
       "id": "windows-arm64",
       "label": "Windows ARM64",
       "subtitle": "适用于高通 Snapdragon X / ARM 设备",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.2.7_windows-arm64-setup.exe",
-      "url": "./downloads/v0.2.7/wuming-redaction_0.2.7_windows-arm64-setup.exe",
-      "sizeBytes": 19120357,
-      "sizeText": "18.23 MB",
-      "sha256": "4f50b673f08c56263c2048fdab7f1f190afbbaf3af22f387e867b855b285adb3"
+      "filename": "wuming-redaction_0.2.8_windows-arm64-setup.exe",
+      "url": "./downloads/v0.2.8/wuming-redaction_0.2.8_windows-arm64-setup.exe",
+      "sizeBytes": 19151265,
+      "sizeText": "18.26 MB",
+      "sha256": "0145d4d52ce2e168654c1c00a241c94e839da3321374427c6397126c798a7a3d"
     }
   ]
 }
