@@ -1,24 +1,24 @@
 {
-  "version": "0.2.9",
-  "releasedAt": "2026-12-11",
+  "version": "0.3.0",
+  "releasedAt": "2026-12-12",
   "artifacts": [
     {
       "id": "macos-arm64",
       "label": "macOS (Apple Silicon)",
       "subtitle": "适用于 M1 / M2 / M3 / M4 芯片 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.2.9_macos-arm64.dmg",
-      "url": "./downloads/v0.2.9/wuming-redaction_0.2.9_macos-arm64.dmg",
-      "sizeBytes": 18780571,
-      "sizeText": "17.91 MB",
-      "sha256": "754f94f7423be081838b8821b649e428c2f6d649dbce92b76f5a0e9d06f5ad9b"
+      "filename": "wuming-redaction_0.3.0_macos-arm64.dmg",
+      "url": "./downloads/v0.3.0/wuming-redaction_0.3.0_macos-arm64.dmg",
+      "sizeBytes": 19308705,
+      "sizeText": "18.41 MB",
+      "sha256": "0b76bcd399fc7a793cf1b958aa74ac54f97c09aa6adc6cf1cc5dad5563ad76ec"
     },
     {
       "id": "macos-intel",
       "label": "macOS (Intel 芯片)",
       "subtitle": "适用于 Intel 处理器 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.2.9_macos-x64.dmg",
+      "filename": "wuming-redaction_0.3.0_macos-x64.dmg",
       "url": null,
       "sizeBytes": 0,
       "sizeText": "--",
@@ -29,22 +29,22 @@
       "label": "Windows 64 位 (x64)",
       "subtitle": "适用于主流 Intel / AMD 处理器 PC",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.2.9_windows-x64-setup.exe",
-      "url": "./downloads/v0.2.9/wuming-redaction_0.2.9_windows-x64-setup.exe",
-      "sizeBytes": 20248534,
-      "sizeText": "19.31 MB",
-      "sha256": "eda42d5c1abb6faf1662345b5aaa639502de062be9f262f035242894304226af"
+      "filename": "wuming-redaction_0.3.0_windows-x64-setup.exe",
+      "url": "./downloads/v0.3.0/wuming-redaction_0.3.0_windows-x64-setup.exe",
+      "sizeBytes": 20529837,
+      "sizeText": "19.58 MB",
+      "sha256": "a634587d50a5fab42a0c81e66c4818a68271b1cdd4bc0872b6462249eab49452"
     },
     {
       "id": "windows-arm64",
       "label": "Windows ARM64",
       "subtitle": "适用于高通 Snapdragon X / ARM 设备",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.2.9_windows-arm64-setup.exe",
-      "url": "./downloads/v0.2.9/wuming-redaction_0.2.9_windows-arm64-setup.exe",
-      "sizeBytes": 19155021,
-      "sizeText": "18.27 MB",
-      "sha256": "ea51d9359f5a83ee8bf688b4b6d652a6f733e76322db177d4584b986719e2faa"
+      "filename": "wuming-redaction_0.3.0_windows-arm64-setup.exe",
+      "url": "./downloads/v0.3.0/wuming-redaction_0.3.0_windows-arm64-setup.exe",
+      "sizeBytes": 19401760,
+      "sizeText": "18.50 MB",
+      "sha256": "be790985f4276baf589f6be4ea75e9f88f3c6d7e3c1d11633c4d925c715e2a5d"
     }
   ]
 }
