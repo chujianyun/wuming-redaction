@@ -20,9 +20,11 @@ import {
   importDepartmentTomlApi,
   importOfflineModelPackageApi,
   importWmapApi,
+  inspectDocumentsMetadataApi,
   installReadyUpdateApi,
   listenAppUpdateStatus,
   listenModelDownloadProgress,
+  listenQuickClipboardAction,
   listenTauriFileDrop,
   listModelsApi,
   loadDictionaryProfileApi,
@@ -32,12 +34,14 @@ import {
   openModelsDirApi,
   pickAndLoadDocuments,
   pickExportDirApi,
+  readClipboardTextApi,
   redactBatchApi,
   rescanModelsApi,
   restoreBatchApi,
   saveDictionaryProfileApi,
   saveSettingsApi,
   uninstallModelApi,
+  writeClipboardTextApi,
 } from "./api";
 import { DictView } from "./components/DictView";
 import { upsertDictRawTerm } from "./utils/dictUpsert";
@@ -47,6 +51,7 @@ import {
   DiscoverSheet,
   ExportSheet,
   PassphraseSheet,
+  QuickClipboardSheet,
   SettingsSheet,
 } from "./components/Modals";
 import { OnboardingTour, TourStep } from "./components/OnboardingTour";
@@ -64,9 +69,11 @@ import {
   AppTab,
   CATEGORY_CODE,
   ComputePreference,
+  DictGroup,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  DocumentMetadataSummary,
   ExportDirInfo,
   HardwareAccelerationInfo,
   MappingEntry,
@@ -190,6 +197,28 @@ export const App: React.FC = () => {
   const [customExportDir, setCustomExportDir] = useState<string | null>(
     DEFAULT_APP_SETTINGS.customExportDir
   );
+  const [scrubOfficeMetadata, setScrubOfficeMetadata] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.scrubOfficeMetadata
+  );
+  const [globalShortcutEnabled, setGlobalShortcutEnabled] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.globalShortcutEnabled
+  );
+  const [globalShortcut, setGlobalShortcut] = useState<string>(
+    DEFAULT_APP_SETTINGS.globalShortcut
+  );
+  const [metadataSummaries, setMetadataSummaries] = useState<DocumentMetadataSummary[]>([]);
+  const [sessionOnlyTerms, setSessionOnlyTerms] = useState<DictGroup[]>([]);
+
+  const [quickClipOpen, setQuickClipOpen] = useState(false);
+  const [quickClipMode, setQuickClipMode] = useState<"redact" | "restore">("redact");
+  const [quickClipInput, setQuickClipInput] = useState("");
+  const [quickClipRedactResult, setQuickClipRedactResult] = useState<DocRedactionResult | null>(
+    null
+  );
+  const [quickClipRestoreResult, setQuickClipRestoreResult] = useState<DocRestoreResult | null>(
+    null
+  );
+  const [lastQuickMappings, setLastQuickMappings] = useState<MappingEntry[]>([]);
   const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
     defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
     effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
@@ -248,6 +277,9 @@ export const App: React.FC = () => {
       autoAddModelTerms,
       themeMode,
       customExportDir,
+      scrubOfficeMetadata,
+      globalShortcutEnabled,
+      globalShortcut,
     };
   }, [
     strictOfflineMode,
@@ -266,6 +298,9 @@ export const App: React.FC = () => {
     autoAddModelTerms,
     themeMode,
     customExportDir,
+    scrubOfficeMetadata,
+    globalShortcutEnabled,
+    globalShortcut,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -576,6 +611,9 @@ export const App: React.FC = () => {
         setAutoAddModelTerms(Boolean(loadedSettings.autoAddModelTerms));
         setThemeMode(loadedSettings.themeMode ?? "system");
         setCustomExportDir(loadedSettings.customExportDir);
+        setScrubOfficeMetadata(loadedSettings.scrubOfficeMetadata ?? true);
+        setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
+        setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
         if (exportDirRes.status === "fulfilled") {
           setExportDirInfo(exportDirRes.value);
         }
@@ -751,6 +789,7 @@ export const App: React.FC = () => {
       offlineModelEnabled: hasEnabledModel,
       enabledModelIds,
       computePreference,
+      sessionTerms: sessionOnlyTerms,
     }).then((out) => {
       if (cancelled) return;
       const map: Record<string, DocRedactionResult> = {};
@@ -792,6 +831,7 @@ export const App: React.FC = () => {
     computePreference,
     autoAddModelTerms,
     applyDictRawChange,
+    sessionOnlyTerms,
   ]);
 
   // Re-run restore whenever restoreDocs or globalMappings change.
@@ -1139,6 +1179,170 @@ export const App: React.FC = () => {
     showToast("已复制当前文档原文");
   };
 
+  const handleQuickSessionRedactTerm = useCallback(
+    (rawTerm: string) => {
+      const term = rawTerm.trim();
+      if (!term) return;
+      const wasInWhitelist = whitelistRef.current.includes(term);
+      if (wasInWhitelist) {
+        applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
+      }
+      setSessionOnlyTerms((prev) => {
+        if (prev.some((g) => g.primary === term)) return prev;
+        return [
+          ...prev,
+          { primary: term, aliases: [], category: "term", autoAdded: false },
+        ];
+      });
+      if (!rules.orgPerson) {
+        setRules((prev) => {
+          const next = { ...prev, orgPerson: true };
+          void persistSettings({ rules: next });
+          return next;
+        });
+      }
+      setSelectedMapping(null);
+      showToast(`已仅在本次会话脱敏「${term}」（未写入永久词库）`);
+    },
+    [applyWhitelistChange, persistSettings, rules.orgPerson, showToast]
+  );
+
+  // Inspect Office metadata whenever ExportSheet opens
+  useEffect(() => {
+    if (!exportOpen) return;
+    let cancelled = false;
+    const selectedOffice = docs.filter(
+      (d) => d.selected && (d.ext === "docx" || d.ext === "xlsx")
+    );
+    if (selectedOffice.length === 0) {
+      setMetadataSummaries([]);
+      return;
+    }
+    void inspectDocumentsMetadataApi(selectedOffice).then((list) => {
+      if (!cancelled) setMetadataSummaries(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [exportOpen, docs]);
+
+  // Quick clipboard micro-interaction: live redact/restore calculation
+  const mergedQuickMappings = useMemo(() => {
+    const map = new Map<string, MappingEntry>();
+    for (const m of globalMappings) map.set(m.token, m);
+    for (const m of lastQuickMappings) map.set(m.token, m);
+    return Array.from(map.values());
+  }, [globalMappings, lastQuickMappings]);
+
+  useEffect(() => {
+    if (!quickClipOpen || !quickClipInput) {
+      setQuickClipRedactResult(null);
+      setQuickClipRestoreResult(null);
+      return;
+    }
+    let cancelled = false;
+    if (quickClipMode === "redact") {
+      void redactBatchApi({
+        docs: [{ id: "quick_clip", name: "剪贴板速脱.txt", content: quickClipInput }],
+        whitelist,
+        dictRaw,
+        autoDictTerms: Array.from(autoDictTerms),
+        rules,
+        offlineModelEnabled: hasEnabledModel,
+        enabledModelIds,
+        computePreference,
+        sessionTerms: sessionOnlyTerms,
+      }).then((out) => {
+        if (cancelled) return;
+        setQuickClipRedactResult(out.results[0] ?? null);
+      });
+    } else {
+      void restoreBatchApi([
+        {
+          docId: "quick_clip_restore",
+          aiText: quickClipInput,
+          mappings: mergedQuickMappings,
+          fuzzyConfirmed: true,
+        },
+      ]).then((resList) => {
+        if (cancelled) return;
+        setQuickClipRestoreResult(resList[0] ?? null);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    quickClipOpen,
+    quickClipMode,
+    quickClipInput,
+    whitelist,
+    dictRaw,
+    autoDictTerms,
+    rules,
+    hasEnabledModel,
+    enabledModelIds,
+    computePreference,
+    sessionOnlyTerms,
+    mergedQuickMappings,
+  ]);
+
+  const openQuickClipboard = useCallback(async (mode: "redact" | "restore") => {
+    setQuickClipMode(mode);
+    setQuickClipOpen(true);
+    const clip = await readClipboardTextApi().catch(() => "");
+    if (clip) {
+      setQuickClipInput((prev) => (prev ? prev : clip));
+    }
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    listenQuickClipboardAction((mode) => {
+      if (!disposed) {
+        void openQuickClipboard(mode);
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [openQuickClipboard]);
+
+  const handleQuickClipboardWriteBack = useCallback(async () => {
+    if (quickClipMode === "redact") {
+      if (!quickClipRedactResult) return;
+      const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
+      const guard = appendGuardPrompt
+        ? `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。`
+        : "";
+      await writeClipboardTextApi(quickClipRedactResult.redactedText + guard);
+      if (quickClipRedactResult.mappings.length > 0) {
+        setLastQuickMappings(quickClipRedactResult.mappings);
+      }
+      setQuickClipOpen(false);
+      showToast(
+        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处，已缓存还原映射）`
+      );
+    } else {
+      if (!quickClipRestoreResult) return;
+      await writeClipboardTextApi(quickClipRestoreResult.restoredText);
+      setQuickClipOpen(false);
+      showToast(`已写回还原终稿至剪贴板（还原 ${quickClipRestoreResult.exactCount} 处）`);
+    }
+  }, [
+    quickClipMode,
+    quickClipRedactResult,
+    quickClipRestoreResult,
+    rules.placeholderStyle,
+    appendGuardPrompt,
+    showToast,
+  ]);
+
   const handleConfirmBatchExport = async (alsoWmap: boolean, passphrase: string) => {
     const selected = docs.filter((d) => d.selected);
     try {
@@ -1153,6 +1357,7 @@ export const App: React.FC = () => {
         autoOpenFolder,
         rules,
         whitelist,
+        scrubOfficeMetadata,
       });
       if (alsoWmap && passphrase) {
         await exportWmapApi(globalMappings, passphrase, false);
@@ -1245,6 +1450,8 @@ export const App: React.FC = () => {
     setActiveRestoreId(null);
     setSelectedMapping(null);
     setDismissedSecrets({});
+    setSessionOnlyTerms([]);
+    setLastQuickMappings([]);
     showToast("已清空队列与所有内存映射");
   };
 
@@ -1299,6 +1506,7 @@ export const App: React.FC = () => {
     exportOpen ||
     discoverOpen ||
     passphraseMode !== null ||
+    quickClipOpen ||
     contactOpen ||
     onboardingOpen;
 
@@ -1475,6 +1683,14 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="titlebar-right">
+          <button
+            className="btn"
+            data-testid="quick-clipboard-btn"
+            title="从剪贴板极速脱敏或一键速还"
+            onClick={() => void openQuickClipboard("redact")}
+          >
+            剪贴板速脱
+          </button>
           <button className="btn" onClick={handleAddFiles}>
             添加文档
           </button>
@@ -1593,6 +1809,7 @@ export const App: React.FC = () => {
           onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
           onSelectToken={setSelectedMapping}
           onAddToWhitelist={(term) => {
+            setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
             if (!whitelistRef.current.includes(term)) {
               applyWhitelistChange([...whitelistRef.current, term]);
               showToast(`已将「${term}」加入永不脱敏白名单`);
@@ -1606,6 +1823,7 @@ export const App: React.FC = () => {
             showToast(`已将「${term}」收入本单位必脱词库（${catCode}）`);
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
+          onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
           onOpenDiscoverSheet={() => setDiscoverOpen(true)}
           onAddAllDiscovered={() => {
             if (discoveredTerms.length === 0) return;
@@ -2049,6 +2267,13 @@ export const App: React.FC = () => {
           setAutoOpenFolder(enabled);
           void persistSettings({ autoOpenFolder: enabled });
         }}
+        globalShortcutEnabled={globalShortcutEnabled}
+        globalShortcut={globalShortcut}
+        onToggleGlobalShortcut={(enabled) => {
+          setGlobalShortcutEnabled(enabled);
+          void persistSettings({ globalShortcutEnabled: enabled });
+          showToast(enabled ? "已开启全局快捷键唤起剪贴板速脱" : "已关闭全局快捷键");
+        }}
         onOpenExportDir={async () => {
           try {
             const dir = await openExportDirApi();
@@ -2112,6 +2337,12 @@ export const App: React.FC = () => {
         open={exportOpen}
         docs={docs}
         resultsMap={resultsMap}
+        scrubOfficeMetadata={scrubOfficeMetadata}
+        metadataSummaries={metadataSummaries}
+        onToggleScrubOfficeMetadata={(checked) => {
+          setScrubOfficeMetadata(checked);
+          void persistSettings({ scrubOfficeMetadata: checked });
+        }}
         onClose={() => setExportOpen(false)}
         onConfirmExport={handleConfirmBatchExport}
         onGoToRestoreDemo={() => {
@@ -2119,6 +2350,30 @@ export const App: React.FC = () => {
           buildRestoreDemoFromSelected();
           setTab("restore");
         }}
+      />
+
+      <QuickClipboardSheet
+        open={quickClipOpen}
+        mode={quickClipMode}
+        inputText={quickClipInput}
+        redactResult={quickClipRedactResult}
+        restoreResult={quickClipRestoreResult}
+        cachedMappingCount={mergedQuickMappings.length}
+        shortcutLabel={
+          navigator.userAgent.toLowerCase().includes("windows")
+            ? globalShortcut
+            : globalShortcut.replace("Alt+", "Option+")
+        }
+        onChangeMode={setQuickClipMode}
+        onChangeInput={setQuickClipInput}
+        onReadClipboard={() => {
+          void readClipboardTextApi().then((t) => {
+            setQuickClipInput(t);
+            showToast(t ? "已重新读取系统剪贴板" : "当前剪贴板为空，可直接粘贴文本");
+          });
+        }}
+        onWriteBack={() => void handleQuickClipboardWriteBack()}
+        onClose={() => setQuickClipOpen(false)}
       />
 
       <DiscoverSheet

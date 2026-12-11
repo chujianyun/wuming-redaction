@@ -5,9 +5,13 @@ use tempfile::tempdir;
 use wuming_redaction_lib::domain::{
     DocInput, EntityCategory, MappingEntry, MatchSource, RuleConfig,
 };
-use wuming_redaction_lib::formats::docx::{read_docx_text, transform_docx_file};
+use wuming_redaction_lib::formats::docx::{
+    inspect_docx_metadata, read_docx_text, transform_docx_file, transform_docx_file_with_options,
+};
 use wuming_redaction_lib::formats::txt::read_text_with_fallback;
-use wuming_redaction_lib::formats::xlsx::{read_xlsx_text, transform_xlsx_file};
+use wuming_redaction_lib::formats::xlsx::{
+    inspect_xlsx_metadata, read_xlsx_text, transform_xlsx_file, transform_xlsx_file_with_options,
+};
 use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch};
 use wuming_redaction_lib::restore::restore_document;
 use zip::write::SimpleFileOptions;
@@ -64,6 +68,7 @@ fn docx_cross_run_redaction_and_restoration_preserves_styles() {
         orig: "华东能源集团有限公司".into(),
         category: EntityCategory::Org,
         source: MatchSource::Dict,
+        confidence: None,
     }];
     transform_docx_file(&ai_split, &restored, &|s| {
         restore_document("d1", s, &mappings, false).restored_text
@@ -206,12 +211,14 @@ fn docx_preserves_surrounding_run_styles_line_breaks_and_redacts_comments() {
             orig: "华东能源集团有限公司".into(),
             category: EntityCategory::Org,
             source: MatchSource::Dict,
+            confidence: None,
         },
         MappingEntry {
             token: "〔金01〕".into(),
             orig: "100".into(),
             category: EntityCategory::Amount,
             source: MatchSource::Regex,
+            confidence: None,
         },
     ];
     let rules = RuleConfig::default();
@@ -290,12 +297,14 @@ fn xlsx_redacts_richtext_split_runs_and_inline_strings() {
             orig: "华东能源集团有限公司".into(),
             category: EntityCategory::Org,
             source: MatchSource::Dict,
+            confidence: None,
         },
         MappingEntry {
             token: "〔金01〕".into(),
             orig: "100".into(),
             category: EntityCategory::Amount,
             source: MatchSource::Regex,
+            confidence: None,
         },
     ];
     let rules = RuleConfig::default();
@@ -374,12 +383,14 @@ fn docx_scrubs_core_xml_author_metadata_and_redacts_footnotes_endnotes_and_tabs(
             orig: "华东能源集团有限公司".into(),
             category: EntityCategory::Org,
             source: MatchSource::Dict,
+            confidence: None,
         },
         MappingEntry {
             token: "〔金01〕".into(),
             orig: "100".into(),
             category: EntityCategory::Amount,
             source: MatchSource::Regex,
+            confidence: None,
         },
     ];
     let rules = RuleConfig::default();
@@ -411,4 +422,107 @@ fn docx_scrubs_core_xml_author_metadata_and_redacts_footnotes_endnotes_and_tabs(
     assert!(!out_core.contains("李敏"), "cp:lastModifiedBy must be scrubbed");
     assert!(!out_core.contains("绝密内部合同"), "dc:title must be scrubbed");
     assert!(out_core.contains("<cp:revision>3</cp:revision>"), "non-privacy XML remains intact");
+
+    // Inspect metadata on source DOCX
+    let meta = inspect_docx_metadata(&src).unwrap();
+    let details: Vec<&str> = meta.iter().map(|m| m.detail.as_str()).collect();
+    assert!(details.contains(&"作者「张伟」"));
+    assert!(details.contains(&"最后修改人「李敏」"));
+    assert!(details.contains(&"脚注 1 条"));
+    assert!(details.contains(&"尾注 1 条"));
+
+    // Verify scrub_metadata=false preserves core.xml author
+    let out_keep = dir.path().join("meta_keep.docx");
+    transform_docx_file_with_options(&src, &out_keep, &|s| s.to_string(), false).unwrap();
+    let mut keep_archive = ZipArchive::new(File::open(&out_keep).unwrap()).unwrap();
+    let mut keep_core = String::new();
+    keep_archive.by_name("docProps/core.xml").unwrap().read_to_string(&mut keep_core).unwrap();
+    assert!(keep_core.contains("张伟"));
+}
+
+#[test]
+fn xlsx_inspects_hidden_metadata_sheet_names_and_redacts_comments() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("budget.xlsx");
+    let out = dir.path().join("budget_out.xlsx");
+
+    {
+        let file = File::create(&src).unwrap();
+        let mut zip = ZipWriter::new(file);
+        let opts = SimpleFileOptions::default();
+        zip.start_file("docProps/core.xml", opts).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:creator>王总</dc:creator>
+  <cp:lastModifiedBy>赵会计</cp:lastModifiedBy>
+</cp:coreProperties>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.start_file("docProps/app.xml", opts).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+  <Company>华东能源集团有限公司</Company>
+</Properties>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.start_file("xl/workbook.xml", opts).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheets>
+    <sheet name="华东能源报价明细" sheetId="1"/>
+    <sheet name="Sheet2" sheetId="2"/>
+  </sheets>
+</workbook>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.start_file("xl/comments1.xml", opts).unwrap();
+        zip.write_all(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <commentList>
+    <comment ref="A1"><text><t>请找华东能源集团有限公司确认</t></text></comment>
+  </commentList>
+</comments>"#
+                .as_bytes(),
+        )
+        .unwrap();
+        zip.finish().unwrap();
+    }
+
+    let meta = inspect_xlsx_metadata(&src).unwrap();
+    let details: Vec<&str> = meta.iter().map(|m| m.detail.as_str()).collect();
+    assert!(details.contains(&"作者「王总」"));
+    assert!(details.contains(&"最后修改人「赵会计」"));
+    assert!(details.contains(&"公司「华东能源集团有限公司」"));
+    assert!(details.contains(&"工作表名（华东能源报价明细）"));
+    assert!(details.contains(&"批注 1 条"));
+
+    transform_xlsx_file_with_options(
+        &src,
+        &out,
+        &|s| s.replace("华东能源集团有限公司", "〔企01〕"),
+        true,
+    )
+    .unwrap();
+
+    let mut archive = ZipArchive::new(File::open(&out).unwrap()).unwrap();
+    let mut out_core = String::new();
+    archive.by_name("docProps/core.xml").unwrap().read_to_string(&mut out_core).unwrap();
+    assert!(!out_core.contains("王总"));
+    assert!(!out_core.contains("赵会计"));
+
+    let mut out_app = String::new();
+    archive.by_name("docProps/app.xml").unwrap().read_to_string(&mut out_app).unwrap();
+    assert!(!out_app.contains("华东能源集团有限公司"));
+
+    let mut out_comments = String::new();
+    archive.by_name("xl/comments1.xml").unwrap().read_to_string(&mut out_comments).unwrap();
+    assert!(out_comments.contains("请找〔企01〕确认"));
+    assert!(!out_comments.contains("华东能源集团有限公司"));
 }

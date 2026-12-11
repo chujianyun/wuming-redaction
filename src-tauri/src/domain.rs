@@ -136,7 +136,7 @@ pub struct DictGroup {
     pub auto_added: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Span {
     pub start: usize,
@@ -144,15 +144,45 @@ pub struct Span {
     pub text: String,
     pub category: EntityCategory,
     pub source: MatchSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MappingEntry {
     pub token: String,
     pub orig: String,
     pub category: EntityCategory,
     pub source: MatchSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerHitStats {
+    pub dict_count: usize,
+    pub regex_count: usize,
+    pub model_count: usize,
+    pub low_confidence_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenMetadataItem {
+    pub kind: String,
+    pub label: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentMetadataSummary {
+    pub doc_path: String,
+    pub doc_name: String,
+    pub items: Vec<HiddenMetadataItem>,
+    pub total_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,7 +200,7 @@ pub struct DocInput {
     pub content: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RedactedSegment {
     Plain {
@@ -181,10 +211,12 @@ pub enum RedactedSegment {
         orig: String,
         category: EntityCategory,
         source: MatchSource,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confidence: Option<f32>,
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocRedactionResult {
     pub doc_id: String,
@@ -193,6 +225,8 @@ pub struct DocRedactionResult {
     pub mappings: Vec<MappingEntry>,
     pub secret_hits: Vec<String>,
     pub discovered_terms: Vec<DiscoveredTerm>,
+    #[serde(default)]
+    pub layer_stats: LayerHitStats,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,7 +238,7 @@ pub struct ActiveModelBackendInfo {
     pub fallback_reason: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchRedactionOutput {
     pub results: Vec<DocRedactionResult>,
@@ -350,6 +384,10 @@ fn default_enabled_model_ids() -> Vec<String> {
     vec!["astrlink".to_string()]
 }
 
+fn default_global_shortcut() -> String {
+    "Alt+Shift+R".to_string()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeMode {
@@ -396,6 +434,12 @@ pub struct AppSettings {
     pub theme_mode: ThemeMode,
     #[serde(default)]
     pub custom_export_dir: Option<String>,
+    #[serde(default = "default_true")]
+    pub scrub_office_metadata: bool,
+    #[serde(default = "default_true")]
+    pub global_shortcut_enabled: bool,
+    #[serde(default = "default_global_shortcut")]
+    pub global_shortcut: String,
 }
 
 impl Default for AppSettings {
@@ -418,6 +462,9 @@ impl Default for AppSettings {
             auto_add_model_terms: false,
             theme_mode: ThemeMode::System,
             custom_export_dir: None,
+            scrub_office_metadata: true,
+            global_shortcut_enabled: true,
+            global_shortcut: default_global_shortcut(),
         }
     }
 }

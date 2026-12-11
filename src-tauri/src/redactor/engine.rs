@@ -1,7 +1,7 @@
 use crate::domain::{
     ActiveModelBackendInfo, BatchRedactionOutput, DictGroup, DiscoveredTerm, DocInput,
-    DocRedactionResult, EntityCategory, MappingEntry, MatchSource, OfflineModelInfo,
-    RedactedSegment, RuleConfig, Span,
+    DocRedactionResult, EntityCategory, LayerHitStats, MappingEntry, MatchSource,
+    OfflineModelInfo, RedactedSegment, RuleConfig, Span,
 };
 use crate::redactor::dictionary::DictionaryMatcher;
 use crate::redactor::hardware::ExecutionContext;
@@ -58,6 +58,7 @@ impl TokenAllocator {
             orig: span.text.clone(),
             category: span.category,
             source: span.source,
+            confidence: span.confidence,
         };
         self.orig_to_entry.insert(span.text.clone(), entry.clone());
         self.ordered.push(entry.clone());
@@ -252,6 +253,7 @@ fn redact_batch_internal(
         let mut doc_mapping_tokens = HashSet::new();
         let mut doc_discovered = Vec::new();
         let mut doc_discovered_seen = HashSet::new();
+        let mut layer_stats = LayerHitStats::default();
 
         let mut cursor = 0usize;
         for span in &accepted {
@@ -264,12 +266,26 @@ fn redact_batch_internal(
             }
 
             let entry = allocator.allocate(span, config);
+            let seg_confidence = span.confidence.or(entry.confidence);
+            match entry.source {
+                MatchSource::Dict => layer_stats.dict_count += 1,
+                MatchSource::Regex => layer_stats.regex_count += 1,
+                MatchSource::Model => {
+                    layer_stats.model_count += 1;
+                    if let Some(conf) = seg_confidence {
+                        if conf < 0.85 {
+                            layer_stats.low_confidence_count += 1;
+                        }
+                    }
+                }
+            }
             redacted_text.push_str(&entry.token);
             segments.push(RedactedSegment::Token {
                 token: entry.token.clone(),
                 orig: entry.orig.clone(),
                 category: entry.category,
                 source: entry.source,
+                confidence: seg_confidence,
             });
 
             if doc_mapping_tokens.insert(entry.token.clone()) {
@@ -312,6 +328,7 @@ fn redact_batch_internal(
             mappings: doc_mappings,
             secret_hits,
             discovered_terms: doc_discovered,
+            layer_stats,
         });
     }
 
@@ -407,6 +424,7 @@ pub fn apply_mappings_safely(
                 text: span.text,
                 category: entry.category,
                 source: entry.source,
+                confidence: entry.confidence,
             });
         }
     }
@@ -451,6 +469,7 @@ pub fn apply_mappings_safely(
                     text: entry.orig.clone(),
                     category: entry.category,
                     source: entry.source,
+                    confidence: entry.confidence,
                 });
             }
         }

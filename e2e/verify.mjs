@@ -1220,7 +1220,7 @@ async function run() {
       assert.ok(!(await exportSheet.innerText()).includes("导出后清空"), "export sheet should stay minimal without auto-clear toggle");
 
       // Uncheck .wmap so we can click export immediately
-      const wmapCheckbox = exportSheet.locator('input[type="checkbox"]').first();
+      const wmapCheckbox = exportSheet.locator("label", { hasText: ".wmap" }).locator('input[type="checkbox"]');
       if (await wmapCheckbox.isChecked()) {
         await wmapCheckbox.uncheck();
       }
@@ -1553,6 +1553,57 @@ async function run() {
         "dark theme must persist across reload without reverting"
       );
       await tourPage.screenshot({ path: path.resolve("website/app-preview-dark.png"), fullPage: false });
+    });
+
+    await checkTour("E2E-34", "第一批增量：剪贴板速脱速还、仅本次划词补脱、低置信度核对与元数据净化明细", "34-batch1-incremental.png", async () => {
+      // Load sample docs so we have Office files (.docx/.xlsx) + model hits
+      await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
+      await tourPage.waitForSelector(".preview-surface .tok");
+
+      // 1) Low-confidence review navigation button & ArrowDown jump
+      const lowConfBtn = tourPage.locator('[data-testid="next-low-conf-btn"]');
+      if ((await lowConfBtn.count()) > 0) {
+        await lowConfBtn.click();
+        await tourPage.locator(".token-inspector").waitFor({ state: "visible" });
+        await tourPage.locator(".token-inspector button", { hasText: "关闭" }).click();
+      }
+
+      // 2) ExportSheet Office metadata inspection summary & scrub toggle persistence
+      await tourPage.getByRole("button", { name: /批量脱敏导出/ }).click();
+      const scrubToggle = tourPage.locator('[data-testid="scrub-metadata-toggle"]');
+      await scrubToggle.waitFor({ state: "visible" });
+      assert.equal(await scrubToggle.isChecked(), true, "scrubOfficeMetadata must default to true");
+      const metaSummary = await tourPage.locator('[data-testid="metadata-summary-bar"]').innerText();
+      assert.ok(metaSummary.includes("已发现"), `expected metadata summary, got: ${metaSummary}`);
+      await tourPage.keyboard.press("Escape");
+      await scrubToggle.waitFor({ state: "detached" });
+
+      // 3) Settings global shortcut toggle
+      await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await tourPage.locator(".settings-nav-btn", { hasText: "脱敏与还原" }).click();
+      const gsToggle = tourPage.locator('[data-testid="global-shortcut-toggle"]');
+      await gsToggle.waitFor({ state: "visible" });
+      assert.equal(await gsToggle.isChecked(), true, "global shortcut should default to enabled");
+      await tourPage.keyboard.press("Escape");
+      await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
+
+      // 4) Quick Clipboard Redact -> Restore micro-interaction
+      await tourPage.locator('[data-testid="quick-clipboard-btn"]').click();
+      const quickSheet = tourPage.locator('[data-testid="quick-clipboard-sheet"]');
+      await quickSheet.waitFor({ state: "visible" });
+      const quickInput = tourPage.locator('[data-testid="quick-clip-input"]');
+      await quickInput.fill("请华东能源集团有限公司王经理核对手机号 13800138000。");
+      await tourPage.waitForTimeout(250);
+      const quickPreviewText = await tourPage.locator('[data-testid="quick-clip-preview"]').innerText();
+      assert.ok(quickPreviewText.includes("〔企01〕"), "quick redact must redact org");
+      assert.ok(!quickPreviewText.includes("13800138000"), "quick redact must redact phone");
+
+      // Switch to Quick Restore tab and verify restore preview works
+      await tourPage.locator('[data-testid="quick-mode-restore"]').click();
+      await quickInput.fill("AI润色回复：已通知 〔企01〕 核实。");
+      await tourPage.waitForTimeout(250);
+      const quickRestoreText = await tourPage.locator('[data-testid="quick-clip-preview"]').innerText();
+      assert.ok(quickRestoreText.includes("华东能源集团有限公司"), "quick restore must restore org token");
     });
 
     await tourContext.close();

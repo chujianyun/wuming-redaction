@@ -7,6 +7,8 @@
     "core:default",
     "dialog:default",
     "updater:default",
-    "process:default"
+    "process:default",
+    "clipboard-manager:default",
+    "global-shortcut:default"
   ]
 }

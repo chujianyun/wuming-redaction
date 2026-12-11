@@ -1,12 +1,12 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap};
 use crate::domain::{
     AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DictionaryProfile, DocInput,
-    DocRestoreResult, HardwareAccelerationInfo, LoadedDictionaryProfile, MappingEntry,
-    OfflineModelInfo, RuleConfig,
+    DocRestoreResult, DocumentMetadataSummary, HardwareAccelerationInfo, LoadedDictionaryProfile,
+    MappingEntry, OfflineModelInfo, RuleConfig,
 };
 use crate::formats::{
-    export_document, load_document, open_directory_in_file_manager, reveal_in_file_manager,
-    LoadedFile,
+    export_document, export_document_with_options, inspect_document_metadata, load_document,
+    open_directory_in_file_manager, reveal_in_file_manager, LoadedFile,
 };
 use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
@@ -34,7 +34,41 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+pub const QUICK_CLIPBOARD_ACTION_EVENT: &str = "quick-clipboard-action";
+
+pub fn trigger_quick_clipboard_action(app: &tauri::AppHandle, mode: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit(QUICK_CLIPBOARD_ACTION_EVENT, mode);
+}
+
+#[cfg(desktop)]
+pub fn sync_global_shortcut(app: &tauri::AppHandle, enabled: bool, shortcut_str: &str) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    if !enabled {
+        return;
+    }
+    let trimmed = shortcut_str.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if let Ok(parsed) = trimmed.parse::<Shortcut>() {
+        let _ = gs.on_shortcut(parsed, move |app_handle, _shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                trigger_quick_clipboard_action(app_handle, "redact");
+            }
+        });
+    }
+}
 
 pub const EXPORT_SUBDIR_REDACTED: &str = "已脱敏";
 pub const EXPORT_SUBDIR_RESTORED: &str = "已还原";
@@ -118,12 +152,15 @@ pub struct RedactBatchRequest {
     pub enabled_model_ids: Option<Vec<String>>,
     #[serde(default)]
     pub compute_preference: Option<ComputePreference>,
+    #[serde(default)]
+    pub session_terms: Vec<DictGroup>,
 }
 
 #[tauri::command]
 pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
     let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
-    let groups = parse_dict_dsl(&req.dict_raw, &auto_set);
+    let mut groups = parse_dict_dsl(&req.dict_raw, &auto_set);
+    groups.extend(req.session_terms);
     let saved_settings = load_settings().unwrap_or_default();
     let enabled_model_ids = req
         .enabled_model_ids
@@ -170,6 +207,28 @@ pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
     paths.iter().map(|p| load_document(Path::new(p))).collect()
 }
 
+#[tauri::command]
+pub fn cmd_inspect_documents_metadata(paths: Vec<String>) -> Vec<DocumentMetadataSummary> {
+    paths
+        .iter()
+        .map(|p| inspect_document_metadata(Path::new(p)))
+        .collect()
+}
+
+#[tauri::command]
+pub fn cmd_read_clipboard_text(app: tauri::AppHandle) -> Result<String, String> {
+    app.clipboard()
+        .read_text()
+        .map_err(|e| format!("读取系统剪贴板失败: {e}"))
+}
+
+#[tauri::command]
+pub fn cmd_write_clipboard_text(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    app.clipboard()
+        .write_text(text)
+        .map_err(|e| format!("写入系统剪贴板失败: {e}"))
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportRedactedItem {
@@ -189,6 +248,8 @@ pub struct ExportRedactedRequest {
     pub rules: Option<RuleConfig>,
     #[serde(default)]
     pub whitelist: Option<Vec<String>>,
+    #[serde(default)]
+    pub scrub_office_metadata: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -204,6 +265,9 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     let active_rules = req.rules.unwrap_or_default();
+    let scrub_metadata = req
+        .scrub_office_metadata
+        .unwrap_or_else(|| load_settings().unwrap_or_default().scrub_office_metadata);
     let whitelist_set: HashSet<String> = req
         .whitelist
         .unwrap_or_default()
@@ -226,12 +290,13 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
             .unwrap_or("文档");
         let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
         let out_path = unique_output_path(&out_dir, &format!("{stem}_已脱敏"), target_ext);
-        export_document(
+        export_document_with_options(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
             &item.redacted_text,
             &replacer,
             &out_path,
+            scrub_metadata,
         )?;
         exported_paths.push(out_path.to_string_lossy().to_string());
     }
@@ -438,7 +503,7 @@ pub fn cmd_get_settings() -> Result<AppSettings, String> {
 
 #[tauri::command]
 pub fn cmd_save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<(), String> {
-    let previous_pref = load_settings().unwrap_or_default().compute_preference;
+    let previous = load_settings().unwrap_or_default();
     if settings.strict_offline_mode {
         global_download_manager().cancel_all();
         global_updater().on_strict_offline_enabled(|status| {
@@ -446,8 +511,18 @@ pub fn cmd_save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result
         });
     }
     save_settings(&settings)?;
-    if previous_pref != settings.compute_preference {
+    if previous.compute_preference != settings.compute_preference {
         ModelSessionRegistry::global().invalidate_all();
+    }
+    #[cfg(desktop)]
+    if previous.global_shortcut_enabled != settings.global_shortcut_enabled
+        || previous.global_shortcut != settings.global_shortcut
+    {
+        sync_global_shortcut(
+            &app,
+            settings.global_shortcut_enabled,
+            &settings.global_shortcut,
+        );
     }
     Ok(())
 }

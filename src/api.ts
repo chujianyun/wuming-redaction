@@ -16,10 +16,12 @@ import {
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  DocumentMetadataSummary,
   EntityCategory,
   ExecutionProviderKind,
   ExportDirInfo,
   HardwareAccelerationInfo,
+  HiddenMetadataItem,
   ImportedDepartmentConfig,
   LoadedDictionaryProfile,
   LoadedFile,
@@ -84,10 +86,11 @@ function browserFallbackRedactBatch(
   rules: RuleConfig,
   offlineModelEnabled: boolean,
   enabledModelIds?: string[],
-  computePreference?: ComputePreference
+  computePreference?: ComputePreference,
+  sessionTerms?: DictGroup[]
 ): BatchRedactionOutput {
   const wl = new Set(whitelist.map((s) => s.trim()).filter(Boolean));
-  const groups = parseDictDsl(dictRaw, new Set(autoDictTerms));
+  const groups = [...parseDictDsl(dictRaw, new Set(autoDictTerms)), ...(sessionTerms ?? [])];
   const dictEntries: Array<{ term: string; category: EntityCategory }> = [];
   const dictTermSet = new Set<string>();
   for (const g of groups) {
@@ -111,6 +114,7 @@ function browserFallbackRedactBatch(
     text: string,
     category: EntityCategory,
     source: MatchSource,
+    confidence: number | undefined,
     counters: Map<EntityCategory, number>,
     origMap: Map<string, MappingEntry>,
     ordered: MappingEntry[]
@@ -120,14 +124,27 @@ function browserFallbackRedactBatch(
     const next = (counters.get(category) ?? 0) + 1;
     counters.set(category, next);
     const token = `${lb}${CATEGORY_CODE[category]}${String(next).padStart(2, "0")}${rb}`;
-    const entry: MappingEntry = { token, orig: text, category, source };
+    const entry: MappingEntry = {
+      token,
+      orig: text,
+      category,
+      source,
+      ...(confidence !== undefined ? { confidence } : {}),
+    };
     origMap.set(text, entry);
     ordered.push(entry);
     return entry;
   };
 
   const results: DocRedactionResult[] = docs.map((doc) => {
-    type Cand = { start: number; end: number; text: string; category: EntityCategory; source: MatchSource };
+    type Cand = {
+      start: number;
+      end: number;
+      text: string;
+      category: EntityCategory;
+      source: MatchSource;
+      confidence?: number;
+    };
     const cands: Cand[] = [];
 
     if (rules.orgPerson) {
@@ -143,13 +160,23 @@ function browserFallbackRedactBatch(
           /(?:联系人|负责人|经办人|签发人|审核人|汇报人|对接人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})/g;
         const reTitle =
           /([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))/g;
-        for (const re of [reLabel, reTitle]) {
+        for (const [re, conf] of [
+          [reLabel, 0.92],
+          [reTitle, 0.78],
+        ] as Array<[RegExp, number]>) {
           let m: RegExpExecArray | null;
           while ((m = re.exec(doc.content)) !== null) {
             const val = m[1];
             if (!wl.has(val)) {
               const start = m.index + m[0].indexOf(val);
-              cands.push({ start, end: start + val.length, text: val, category: "person", source: "model" });
+              cands.push({
+                start,
+                end: start + val.length,
+                text: val,
+                category: "person",
+                source: "model",
+                confidence: conf,
+              });
             }
           }
         }
@@ -269,6 +296,7 @@ function browserFallbackRedactBatch(
     const docDiscovered: DiscoveredTerm[] = [];
     const docDiscoveredSet = new Set<string>();
 
+    const layerStats = { dictCount: 0, regexCount: 0, modelCount: 0, lowConfidenceCount: 0 };
     let cursor = 0;
     for (const span of accepted) {
       if (span.start > cursor) {
@@ -276,7 +304,24 @@ function browserFallbackRedactBatch(
         redactedText += plain;
         segments.push({ kind: "plain", text: plain });
       }
-      const entry = allocate(span.text, span.category, span.source, counters, origMap, ordered);
+      const entry = allocate(
+        span.text,
+        span.category,
+        span.source,
+        span.confidence,
+        counters,
+        origMap,
+        ordered
+      );
+      const segConf = span.confidence ?? entry.confidence;
+      if (entry.source === "dict") layerStats.dictCount += 1;
+      else if (entry.source === "regex") layerStats.regexCount += 1;
+      else if (entry.source === "model") {
+        layerStats.modelCount += 1;
+        if (typeof segConf === "number" && segConf < 0.85) {
+          layerStats.lowConfidenceCount += 1;
+        }
+      }
       redactedText += entry.token;
       segments.push({
         kind: "token",
@@ -284,6 +329,7 @@ function browserFallbackRedactBatch(
         orig: entry.orig,
         category: entry.category,
         source: entry.source,
+        ...(segConf !== undefined ? { confidence: segConf } : {}),
       });
       if (!docTokenSet.has(entry.token)) {
         docTokenSet.add(entry.token);
@@ -318,6 +364,7 @@ function browserFallbackRedactBatch(
       mappings: docMappings,
       secretHits,
       discoveredTerms: docDiscovered,
+      layerStats,
     };
   });
 
@@ -464,6 +511,7 @@ export async function redactBatchApi(params: {
   offlineModelEnabled: boolean;
   enabledModelIds?: string[];
   computePreference?: ComputePreference;
+  sessionTerms?: DictGroup[];
 }): Promise<BatchRedactionOutput> {
   if (isTauriRuntime()) {
     return invoke<BatchRedactionOutput>("cmd_redact_batch", { req: params });
@@ -476,7 +524,8 @@ export async function redactBatchApi(params: {
     params.rules,
     params.offlineModelEnabled,
     params.enabledModelIds,
-    params.computePreference
+    params.computePreference,
+    params.sessionTerms
   );
 }
 
@@ -548,6 +597,7 @@ export async function exportRedactedApi(params: {
   autoOpenFolder: boolean;
   rules?: RuleConfig;
   whitelist?: string[];
+  scrubOfficeMetadata?: boolean;
 }): Promise<{ outputDir: string; exportedPaths: string[] }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
@@ -969,6 +1019,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoAddModelTerms: false,
   themeMode: "system",
   customExportDir: null,
+  scrubOfficeMetadata: true,
+  globalShortcutEnabled: true,
+  globalShortcut: "Alt+Shift+R",
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -1036,6 +1089,12 @@ function loadBrowserSettings(): AppSettings {
         typeof parsed.customExportDir === "string" && parsed.customExportDir.trim()
           ? parsed.customExportDir.trim()
           : null,
+      scrubOfficeMetadata: parsed.scrubOfficeMetadata ?? true,
+      globalShortcutEnabled: parsed.globalShortcutEnabled ?? true,
+      globalShortcut:
+        typeof parsed.globalShortcut === "string" && parsed.globalShortcut.trim()
+          ? parsed.globalShortcut.trim()
+          : "Alt+Shift+R",
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
@@ -1593,4 +1652,66 @@ export async function listenAppUpdateStatus(
   return () => {
     browserUpdateListeners.delete(handler);
   };
+}
+
+export async function inspectDocumentsMetadataApi(
+  docs: Array<{ name: string; ext: string; sourcePath?: string }>
+): Promise<DocumentMetadataSummary[]> {
+  if (isTauriRuntime()) {
+    const paths = docs
+      .filter((d) => d.sourcePath && (d.ext === "docx" || d.ext === "xlsx"))
+      .map((d) => d.sourcePath as string);
+    if (paths.length === 0) return [];
+    return invoke<DocumentMetadataSummary[]>("cmd_inspect_documents_metadata", { paths });
+  }
+  return docs
+    .filter((d) => d.ext === "docx" || d.ext === "xlsx")
+    .map((d) => {
+      const items: HiddenMetadataItem[] =
+        d.ext === "docx"
+          ? [
+              { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
+              { kind: "last_modified_by", label: "最后修改人", detail: "最后修改人" },
+              { kind: "comments", label: "批注", detail: "批注/脚注/尾注" },
+            ]
+          : [
+              { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
+              { kind: "comments", label: "批注", detail: "工作表批注" },
+            ];
+      return {
+        docPath: d.sourcePath ?? d.name,
+        docName: d.name,
+        items,
+        totalCount: items.length,
+      };
+    });
+}
+
+export async function readClipboardTextApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_read_clipboard_text");
+  }
+  try {
+    return (await navigator.clipboard.readText()) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export async function writeClipboardTextApi(text: string): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_write_clipboard_text", { text });
+  }
+  await navigator.clipboard.writeText(text);
+}
+
+export async function listenQuickClipboardAction(
+  handler: (mode: "redact" | "restore") => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<string>("quick-clipboard-action", (event) => {
+    handler(event.payload === "restore" ? "restore" : "redact");
+  });
 }

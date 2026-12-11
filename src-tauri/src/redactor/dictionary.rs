@@ -178,6 +178,7 @@ impl DictionaryMatcher {
                     text: pattern.clone(),
                     category: *category,
                     source: MatchSource::Dict,
+                    confidence: None,
                 }
             })
             .collect()

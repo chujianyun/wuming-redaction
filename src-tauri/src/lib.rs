@@ -9,14 +9,79 @@ pub mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+
+    builder
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+                use tauri::tray::TrayIconBuilder;
+                use tauri::Manager;
+
+                let show_item = MenuItem::with_id(app, "tray_show", "打开主窗口", true, None::<&str>)?;
+                let quick_redact =
+                    MenuItem::with_id(app, "tray_quick_redact", "剪贴板速脱", true, None::<&str>)?;
+                let quick_restore =
+                    MenuItem::with_id(app, "tray_quick_restore", "剪贴板速还", true, None::<&str>)?;
+                let sep = PredefinedMenuItem::separator(app)?;
+                let quit_item = MenuItem::with_id(app, "tray_quit", "退出", true, None::<&str>)?;
+                let menu = Menu::with_items(
+                    app,
+                    &[&show_item, &quick_redact, &quick_restore, &sep, &quit_item],
+                )?;
+
+                let mut tray_builder = TrayIconBuilder::new()
+                    .menu(&menu)
+                    .tooltip("悟鸣文档脱敏专家")
+                    .on_menu_event(|app_handle, event| match event.id.as_ref() {
+                        "tray_show" => {
+                            if let Some(win) = app_handle.get_webview_window("main") {
+                                let _ = win.show();
+                                let _ = win.unminimize();
+                                let _ = win.set_focus();
+                            }
+                        }
+                        "tray_quick_redact" => {
+                            commands::trigger_quick_clipboard_action(app_handle, "redact");
+                        }
+                        "tray_quick_restore" => {
+                            commands::trigger_quick_clipboard_action(app_handle, "restore");
+                        }
+                        "tray_quit" => {
+                            app_handle.exit(0);
+                        }
+                        _ => {}
+                    });
+
+                if let Some(icon) = app.default_window_icon() {
+                    tray_builder = tray_builder.icon(icon.clone());
+                }
+                let _ = tray_builder.build(app);
+
+                let saved = settings::load_settings().unwrap_or_default();
+                commands::sync_global_shortcut(
+                    app.handle(),
+                    saved.global_shortcut_enabled,
+                    &saved.global_shortcut,
+                );
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::cmd_redact_batch,
             commands::cmd_restore_batch,
             commands::cmd_load_files,
+            commands::cmd_inspect_documents_metadata,
+            commands::cmd_read_clipboard_text,
+            commands::cmd_write_clipboard_text,
             commands::cmd_export_redacted,
             commands::cmd_export_restored,
             commands::cmd_export_wmap,

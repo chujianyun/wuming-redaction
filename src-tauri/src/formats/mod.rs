@@ -3,6 +3,7 @@ pub mod pdf;
 pub mod txt;
 pub mod xlsx;
 
+use crate::domain::DocumentMetadataSummary;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
@@ -56,6 +57,32 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
     })
 }
 
+pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
+    let doc_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("未命名文档")
+        .to_string();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    let items = match ext.as_str() {
+        "docx" if path.exists() => docx::inspect_docx_metadata(path).unwrap_or_default(),
+        "xlsx" if path.exists() => xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let total_count = items.len();
+    DocumentMetadataSummary {
+        doc_path: path.to_string_lossy().to_string(),
+        doc_name,
+        items,
+        total_count,
+    }
+}
+
 pub fn export_document(
     source_path: Option<&Path>,
     ext: &str,
@@ -63,12 +90,23 @@ pub fn export_document(
     transform_fn: &dyn Fn(&str) -> String,
     output_path: &Path,
 ) -> Result<(), String> {
+    export_document_with_options(source_path, ext, transformed_text, transform_fn, output_path, true)
+}
+
+pub fn export_document_with_options(
+    source_path: Option<&Path>,
+    ext: &str,
+    transformed_text: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+    output_path: &Path,
+    scrub_metadata: bool,
+) -> Result<(), String> {
     match (ext, source_path) {
         ("docx", Some(src)) if src.exists() => {
-            docx::transform_docx_file(src, output_path, transform_fn)
+            docx::transform_docx_file_with_options(src, output_path, transform_fn, scrub_metadata)
         }
         ("xlsx", Some(src)) if src.exists() => {
-            xlsx::transform_xlsx_file(src, output_path, transform_fn)
+            xlsx::transform_xlsx_file_with_options(src, output_path, transform_fn, scrub_metadata)
         }
         _ => txt::write_utf8_text(output_path, transformed_text),
     }

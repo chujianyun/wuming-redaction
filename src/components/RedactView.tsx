@@ -63,6 +63,7 @@ interface RedactViewProps {
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
+  onQuickSessionRedactTerm: (term: string) => void;
   onOpenDiscoverSheet: () => void;
   onAddAllDiscovered: () => void;
   onToggleAppendGuard: (checked: boolean) => void;
@@ -143,6 +144,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onAddToWhitelist,
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
+  onQuickSessionRedactTerm,
   onOpenDiscoverSheet,
   onAddAllDiscovered,
   onToggleAppendGuard,
@@ -157,6 +159,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
+  const [lowConfCursor, setLowConfCursor] = useState<number>(-1);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
@@ -174,6 +177,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   useEffect(() => {
     closeSelectionPopover();
     setSourceFilter(null);
+    setLowConfCursor(-1);
   }, [activeDocId, closeSelectionPopover]);
 
   useEffect(() => {
@@ -204,6 +208,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, [closeSelectionPopover]);
 
   const sourceCounts = (() => {
+    if (activeRes?.layerStats) {
+      return {
+        dict: activeRes.layerStats.dictCount,
+        regex: activeRes.layerStats.regexCount,
+        model: activeRes.layerStats.modelCount,
+      };
+    }
     const counts = { dict: 0, regex: 0, model: 0 };
     if (!activeRes) return counts;
     for (const m of activeRes.mappings) {
@@ -211,6 +222,67 @@ export const RedactView: React.FC<RedactViewProps> = ({
     }
     return counts;
   })();
+
+  const lowConfidenceTokens = (() => {
+    if (!activeRes) return [] as Array<{ segIdx: number; entry: MappingEntry }>;
+    const list: Array<{ segIdx: number; entry: MappingEntry }> = [];
+    activeRes.segments.forEach((seg, idx) => {
+      if (
+        seg.kind === "token" &&
+        seg.source === "model" &&
+        typeof seg.confidence === "number" &&
+        seg.confidence < 0.85
+      ) {
+        list.push({
+          segIdx: idx,
+          entry: {
+            token: seg.token,
+            orig: seg.orig,
+            category: seg.category,
+            source: seg.source,
+            confidence: seg.confidence,
+          },
+        });
+      }
+    });
+    return list;
+  })();
+
+  const jumpToLowConfidence = useCallback(
+    (delta: 1 | -1) => {
+      if (lowConfidenceTokens.length === 0) return;
+      const nextIdx =
+        lowConfCursor < 0
+          ? delta > 0
+            ? 0
+            : lowConfidenceTokens.length - 1
+          : (lowConfCursor + delta + lowConfidenceTokens.length) % lowConfidenceTokens.length;
+      setLowConfCursor(nextIdx);
+      const target = lowConfidenceTokens[nextIdx];
+      onSelectToken(target.entry);
+      const el = previewSurfaceRef.current?.querySelector(
+        `[data-seg-idx="${target.segIdx}"]`
+      );
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    },
+    [lowConfCursor, lowConfidenceTokens, onSelectToken]
+  );
+
+  useEffect(() => {
+    if (lowConfidenceTokens.length === 0) return;
+    const onArrowKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      jumpToLowConfidence(e.key === "ArrowDown" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onArrowKey);
+    return () => window.removeEventListener("keydown", onArrowKey);
+  }, [jumpToLowConfidence, lowConfidenceTokens.length]);
 
   const handlePreviewSelection = useCallback(() => {
     const surface = previewSurfaceRef.current;
@@ -296,6 +368,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
     closeSelectionPopover();
     window.getSelection()?.removeAllRanges();
     onQuickAddSelectionTerm(term, catCode);
+  };
+
+  const handlePickSelectionSessionOnly = () => {
+    if (!selectionPopover) return;
+    const term = selectionPopover.term;
+    closeSelectionPopover();
+    window.getSelection()?.removeAllRanges();
+    onQuickSessionRedactTerm(term);
   };
 
   const neuralBackendSummary = (() => {
@@ -613,8 +693,20 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {neuralBackendSummary.text}
                 </span>
               )}
+              {lowConfidenceTokens.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm low-conf-nav-btn tabular-nums"
+                  data-testid="next-low-conf-btn"
+                  title="逐条核对低置信度模型识别项（支持 ↑/↓ 键跳转）"
+                  onClick={() => jumpToLowConfidence(1)}
+                >
+                  下一处待核对 ({lowConfCursor >= 0 ? `${lowConfCursor + 1}/` : ""}
+                  {lowConfidenceTokens.length})
+                </button>
+              )}
               {activeRes && activeRes.mappings.length > 0 && (
-                <div className="source-breakdown" data-testid="source-breakdown">
+                <div className="source-breakdown tabular-nums" data-testid="source-breakdown">
                   {(["dict", "regex", "model"] as MatchSource[]).map((src) => {
                     const count = sourceCounts[src];
                     if (count === 0) return null;
@@ -690,12 +782,22 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   }
                   const isSelected = selectedMapping?.token === seg.token;
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
+                  const isLowConf =
+                    seg.source === "model" &&
+                    typeof seg.confidence === "number" &&
+                    seg.confidence < 0.85;
                   return (
                     <span
                       key={idx}
+                      data-seg-idx={idx}
+                      title={
+                        isLowConf && typeof seg.confidence === "number"
+                          ? `低置信度模型识别（${Math.round(seg.confidence * 100)}%），建议点击核对`
+                          : undefined
+                      }
                       className={`tok source-${seg.source} ${isSelected ? "selected" : ""} ${
                         isDimmed ? "dimmed" : ""
-                      }`}
+                      } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectToken({
@@ -703,6 +805,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           orig: seg.orig,
                           category: seg.category,
                           source: seg.source,
+                          confidence: seg.confidence,
                         });
                       }}
                     >
@@ -743,6 +846,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     {c.code}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="selection-cat-btn selection-session-btn"
+                  data-testid="selection-session-only-btn"
+                  title="仅在当前会话脱敏该词，不写入永久词库"
+                  onClick={handlePickSelectionSessionOnly}
+                >
+                  仅本次
+                </button>
                 <div className="selection-more-wrap">
                   <button
                     type="button"
@@ -784,7 +896,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 <span className={`tok source-${selectedMapping.source}`}>
                   {selectedMapping.token}
                 </span>
-                <span className="pane-meta">{SOURCE_LABEL[selectedMapping.source]}</span>
+                <span className="pane-meta">
+                  {SOURCE_LABEL[selectedMapping.source]}
+                  {typeof selectedMapping.confidence === "number"
+                    ? ` · 置信度 ${Math.round(selectedMapping.confidence * 100)}%`
+                    : ""}
+                </span>
               </div>
               <div className="inspector-orig">{selectedMapping.orig}</div>
               <div className="inspector-meta">

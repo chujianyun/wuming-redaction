@@ -95,6 +95,27 @@ export interface MappingEntry {
   orig: string;
   category: EntityCategory;
   source: MatchSource;
+  confidence?: number;
+}
+
+export interface LayerHitStats {
+  dictCount: number;
+  regexCount: number;
+  modelCount: number;
+  lowConfidenceCount: number;
+}
+
+export interface HiddenMetadataItem {
+  kind: string;
+  label: string;
+  detail: string;
+}
+
+export interface DocumentMetadataSummary {
+  docPath: string;
+  docName: string;
+  items: HiddenMetadataItem[];
+  totalCount: number;
 }
 
 export interface DiscoveredTerm {
@@ -110,6 +131,7 @@ export type RedactedSegment =
       orig: string;
       category: EntityCategory;
       source: MatchSource;
+      confidence?: number;
     };
 
 export interface DocRedactionResult {
@@ -119,6 +141,7 @@ export interface DocRedactionResult {
   mappings: MappingEntry[];
   secretHits: string[];
   discoveredTerms: DiscoveredTerm[];
+  layerStats?: LayerHitStats;
 }
 
 export interface ActiveModelBackendInfo {
@@ -234,6 +257,9 @@ export interface AppSettings {
   autoAddModelTerms: boolean;
   themeMode: ThemeMode;
   customExportDir: string | null;
+  scrubOfficeMetadata: boolean;
+  globalShortcutEnabled: boolean;
+  globalShortcut: string;
 }
 
 export interface ExportDirInfo {

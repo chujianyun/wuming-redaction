@@ -107,12 +107,14 @@ fn single_pass_restore_prevents_chained_pollution_and_enforces_fuzzy_gate() {
             orig: "甲公司(含〔企02〕字样)".into(),
             category: EntityCategory::Org,
             source: MatchSource::Dict,
+            confidence: None,
         },
         MappingEntry {
             token: "〔企02〕".into(),
             orig: "乙公司".into(),
             category: EntityCategory::Org,
             source: MatchSource::Dict,
+            confidence: None,
         },
     ];
 
@@ -161,6 +163,7 @@ fn wmap_aes256_gcm_round_trip_and_wrong_passphrase() {
         orig: "华东能源集团有限公司".into(),
         category: EntityCategory::Org,
         source: MatchSource::Dict,
+        confidence: None,
     }];
 
     let encrypted = encrypt_wmap(&mappings, "Soe@2026!").expect("encrypt should succeed");
@@ -187,4 +190,32 @@ fn department_toml_and_dsl_round_trip() {
     let parsed = DepartmentConfig::from_toml(&toml_str).expect("parse toml");
     assert_eq!(parsed.whitelist, cfg.whitelist);
     assert_eq!(parsed.dictionary, groups);
+}
+
+#[test]
+fn quick_clipboard_redact_restore_roundtrip_and_layer_hit_stats() {
+    let dict = parse_dict_dsl("华东能源集团有限公司 => 企", &HashSet::new());
+    let clipboard_input =
+        "请华东能源集团有限公司联系人：王建国，手机 13800138000，核对预算 500万元。";
+    let docs = vec![DocInput {
+        id: "clip_1".into(),
+        name: "剪贴板速脱.txt".into(),
+        content: clipboard_input.into(),
+    }];
+    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), true);
+    let res = &out.results[0];
+
+    assert_eq!(res.layer_stats.dict_count, 1);
+    assert_eq!(res.layer_stats.regex_count, 2); // phone + amount
+    assert_eq!(res.layer_stats.model_count, 1); // 王建国
+    assert!(!res.redacted_text.contains("华东能源集团有限公司"));
+    assert!(!res.redacted_text.contains("13800138000"));
+    assert!(!res.redacted_text.contains("王建国"));
+
+    // Simulate AI editing the redacted clipboard text and restoring with cached mappings.
+    let ai_reply = format!("润色版：{}", res.redacted_text);
+    let restored = restore_document("clip_restore", &ai_reply, &out.global_mappings, false);
+    assert_eq!(restored.fuzzy_count, 0);
+    assert_eq!(restored.exact_count, 4);
+    assert_eq!(restored.restored_text, format!("润色版：{clipboard_input}"));
 }

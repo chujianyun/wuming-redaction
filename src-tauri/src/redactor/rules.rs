@@ -151,6 +151,7 @@ fn push_capture_spans(
                 text: val.to_string(),
                 category,
                 source: MatchSource::Regex,
+                confidence: None,
             });
         }
     }
@@ -204,6 +205,7 @@ fn push_amount_spans(
             text: target_val.to_string(),
             category: EntityCategory::Amount,
             source: MatchSource::Regex,
+            confidence: None,
         });
     }
 }

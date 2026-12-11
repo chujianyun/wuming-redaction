@@ -1,4 +1,8 @@
-use crate::formats::docx::{compute_run_preserving_replacements, scrub_core_properties_xml};
+use crate::domain::HiddenMetadataItem;
+use crate::formats::docx::{
+    compute_run_preserving_replacements, extract_xml_tag_values, scrub_app_properties_xml,
+    scrub_core_properties_xml,
+};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::collections::HashMap;
@@ -18,6 +22,118 @@ fn local_name(name: &[u8]) -> &[u8] {
 fn is_xlsx_text_part(name: &str) -> bool {
     name == "xl/sharedStrings.xml"
         || (name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml"))
+}
+
+fn is_xlsx_comment_part(name: &str) -> bool {
+    name.starts_with("xl/comments") && name.ends_with(".xml")
+}
+
+pub fn inspect_xlsx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, String> {
+    let file = File::open(path).map_err(|e| format!("打开 XLSX 失败: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 XLSX 失败: {e}"))?;
+    let mut items = Vec::new();
+
+    if let Ok(mut entry) = archive.by_name("docProps/core.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            items.extend(extract_xml_tag_values(
+                &xml,
+                &[
+                    (b"creator", "author", "作者"),
+                    (b"lastModifiedBy", "last_modified_by", "最后修改人"),
+                    (b"title", "title", "标题"),
+                    (b"subject", "subject", "主题"),
+                    (b"keywords", "keywords", "关键词"),
+                ],
+            ));
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("docProps/app.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            items.extend(extract_xml_tag_values(
+                &xml,
+                &[(b"Company", "company", "公司"), (b"Manager", "manager", "经理")],
+            ));
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("xl/workbook.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            let mut reader = Reader::from_str(&xml);
+            let mut custom_sheets = Vec::new();
+            loop {
+                match reader.read_event() {
+                    Ok(Event::Empty(s)) | Ok(Event::Start(s))
+                        if local_name(s.name().as_ref()) == b"sheet" =>
+                    {
+                        for attr in s.attributes().flatten() {
+                            if local_name(attr.key.as_ref()) == b"name" {
+                                if let Ok(v) = attr.unescape_value() {
+                                    let sheet_name = v.trim();
+                                    let is_generic = sheet_name.starts_with("Sheet")
+                                        && sheet_name[5..].chars().all(|c| c.is_ascii_digit());
+                                    if !sheet_name.is_empty() && !is_generic {
+                                        custom_sheets.push(sheet_name.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Ok(Event::Eof) | Err(_) => break,
+                    _ => {}
+                }
+            }
+            if !custom_sheets.is_empty() {
+                items.push(HiddenMetadataItem {
+                    kind: "sheet_names".into(),
+                    label: "工作表名".into(),
+                    detail: format!("工作表名（{}）", custom_sheets.join("、")),
+                });
+            }
+        }
+    }
+
+    let comment_parts: Vec<String> = (0..archive.len())
+        .filter_map(|i| {
+            let name = archive.by_index(i).ok()?.name().to_string();
+            if is_xlsx_comment_part(&name) {
+                Some(name)
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    let mut total_comments = 0usize;
+    for part in comment_parts {
+        if let Ok(mut entry) = archive.by_name(&part) {
+            let mut xml = String::new();
+            if entry.read_to_string(&mut xml).is_ok() {
+                let mut reader = Reader::from_str(&xml);
+                loop {
+                    match reader.read_event() {
+                        Ok(Event::Start(s)) if local_name(s.name().as_ref()) == b"comment" => {
+                            total_comments += 1;
+                        }
+                        Ok(Event::Eof) | Err(_) => break,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    if total_comments > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "comments".into(),
+            label: "批注".into(),
+            detail: format!("批注 {total_comments} 条"),
+        });
+    }
+
+    Ok(items)
 }
 
 fn extract_grouped_text(xml: &str, container_tag: &[u8]) -> Result<Vec<String>, String> {
@@ -247,6 +363,15 @@ pub fn transform_xlsx_file(
     output_path: &Path,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<(), String> {
+    transform_xlsx_file_with_options(source_path, output_path, transform_fn, true)
+}
+
+pub fn transform_xlsx_file_with_options(
+    source_path: &Path,
+    output_path: &Path,
+    transform_fn: &dyn Fn(&str) -> String,
+    scrub_metadata: bool,
+) -> Result<(), String> {
     let src = File::open(source_path).map_err(|e| format!("打开源 XLSX 失败: {e}"))?;
     let mut archive = ZipArchive::new(src).map_err(|e| format!("解压源 XLSX 失败: {e}"))?;
 
@@ -272,7 +397,7 @@ pub fn transform_xlsx_file(
             .start_file(&name, options)
             .map_err(|e| e.to_string())?;
 
-        if is_xlsx_text_part(&name) {
+        if is_xlsx_text_part(&name) || (scrub_metadata && is_xlsx_comment_part(&name)) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
@@ -281,12 +406,21 @@ pub fn transform_xlsx_file(
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if name == "docProps/core.xml" {
+        } else if scrub_metadata && name == "docProps/core.xml" {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_core_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if scrub_metadata && name == "docProps/app.xml" {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_app_properties_xml(&xml)?;
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;

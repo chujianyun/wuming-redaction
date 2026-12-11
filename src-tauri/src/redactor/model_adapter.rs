@@ -361,6 +361,7 @@ impl ModelDetector for BaselineLocalDetector {
                         text: name.to_string(),
                         category: EntityCategory::Person,
                         source: MatchSource::Model,
+                        confidence: None,
                     });
                 }
             }
@@ -377,6 +378,7 @@ impl ModelDetector for BaselineLocalDetector {
                         text: name.to_string(),
                         category: EntityCategory::Person,
                         source: MatchSource::Model,
+                        confidence: None,
                     });
                 }
             }
@@ -393,6 +395,7 @@ impl ModelDetector for BaselineLocalDetector {
                         text: name.clone(),
                         category: EntityCategory::Person,
                         source: MatchSource::Model,
+                        confidence: None,
                     });
                 }
             }

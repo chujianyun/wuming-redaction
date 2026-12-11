@@ -4,6 +4,8 @@ import {
   ComputePreference,
   DiscoveredTerm,
   DocRedactionResult,
+  DocRestoreResult,
+  DocumentMetadataSummary,
   ExecutionProviderKind,
   ExportDirInfo,
   HardwareAccelerationInfo,
@@ -117,6 +119,9 @@ interface SettingsSheetProps {
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
   onToggleAppendGuard: (enabled: boolean) => void;
   onToggleAutoOpenFolder: (enabled: boolean) => void;
+  globalShortcutEnabled: boolean;
+  globalShortcut: string;
+  onToggleGlobalShortcut: (enabled: boolean) => void;
   onOpenExportDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
@@ -166,6 +171,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onToggleAutoAddModelTerms,
   onToggleAppendGuard,
   onToggleAutoOpenFolder,
+  globalShortcutEnabled,
+  globalShortcut,
+  onToggleGlobalShortcut,
   onOpenExportDir,
   onChangeExportDir,
   onResetExportDir,
@@ -711,6 +719,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onChange={(e) => onToggleAppendGuard(e.target.checked)}
                   />
                 </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">
+                      全局快捷键唤起「剪贴板速脱」（
+                      {navigator.userAgent.toLowerCase().includes("windows")
+                        ? globalShortcut
+                        : globalShortcut.replace("Alt+", "Option+")}
+                      ）
+                    </div>
+                    <div className="setting-desc">
+                      在任意软件复制文本后，按全局快捷键或点击系统托盘图标即可极速脱敏并写回剪贴板。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="global-shortcut-toggle"
+                    checked={globalShortcutEnabled}
+                    onChange={(e) => onToggleGlobalShortcut(e.target.checked)}
+                  />
+                </div>
               </>
             )}
 
@@ -1028,6 +1057,9 @@ interface ExportSheetProps {
   open: boolean;
   docs: QueueDoc[];
   resultsMap: Record<string, DocRedactionResult>;
+  scrubOfficeMetadata: boolean;
+  metadataSummaries: DocumentMetadataSummary[];
+  onToggleScrubOfficeMetadata: (checked: boolean) => void;
   onClose: () => void;
   onConfirmExport: (alsoExportWmap: boolean, passphrase: string) => void;
   onGoToRestoreDemo: () => void;
@@ -1037,6 +1069,9 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   open,
   docs,
   resultsMap,
+  scrubOfficeMetadata,
+  metadataSummaries,
+  onToggleScrubOfficeMetadata,
   onClose,
   onConfirmExport,
   onGoToRestoreDemo,
@@ -1089,6 +1124,40 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
               </div>
             ))}
           </div>
+
+          {selected.some((d) => d.ext === "docx" || d.ext === "xlsx") && (
+            <div className="metadata-scrub-box" data-testid="metadata-scrub-box">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  data-testid="scrub-metadata-toggle"
+                  checked={scrubOfficeMetadata}
+                  onChange={(e) => onToggleScrubOfficeMetadata(e.target.checked)}
+                />
+                <span>同步脱敏批注/脚注，并清空文档作者与修改人元数据</span>
+              </label>
+              {(() => {
+                const allItems = metadataSummaries.flatMap((s) => s.items);
+                const previewDetails = Array.from(new Set(allItems.map((i) => i.detail))).slice(
+                  0,
+                  4
+                );
+                return (
+                  <div className="metadata-summary-line" data-testid="metadata-summary-bar">
+                    {allItems.length > 0
+                      ? `已发现 ${allItems.length} 项隐藏属性：${previewDetails.join("、")}${
+                          allItems.length > previewDetails.length ? " 等" : ""
+                        }，导出时${scrubOfficeMetadata ? "自动清理/脱敏" : "已保留（未清理）"}`
+                      : "未检出作者/批注等隐形属性，导出时将自动保护文档结构。"}
+                  </div>
+                );
+              })()}
+              <div className="metadata-honest-note">
+                注：清空的文件属性（作者、最后修改人、公司等）在还原阶段不会回填。
+              </div>
+            </div>
+          )}
+
           <label className="checkbox-row" style={{ marginBottom: 8 }}>
             <input
               type="checkbox"
@@ -1590,6 +1659,210 @@ export const ContactSheet: React.FC<{
           <button className="btn btn-primary" onClick={onClose}>
             关闭
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface QuickClipboardSheetProps {
+  open: boolean;
+  mode: "redact" | "restore";
+  inputText: string;
+  redactResult: DocRedactionResult | null;
+  restoreResult: DocRestoreResult | null;
+  cachedMappingCount: number;
+  shortcutLabel: string;
+  onChangeMode: (mode: "redact" | "restore") => void;
+  onChangeInput: (text: string) => void;
+  onReadClipboard: () => void;
+  onWriteBack: () => void;
+  onClose: () => void;
+}
+
+export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
+  open,
+  mode,
+  inputText,
+  redactResult,
+  restoreResult,
+  cachedMappingCount,
+  shortcutLabel,
+  onChangeMode,
+  onChangeInput,
+  onReadClipboard,
+  onWriteBack,
+  onClose,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (
+        e.key === "Enter" &&
+        (e.metaKey || e.ctrlKey || (e.target as HTMLElement | null)?.tagName !== "TEXTAREA")
+      ) {
+        if (inputText.trim().length > 0) {
+          e.preventDefault();
+          onWriteBack();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, inputText, onWriteBack, onClose]);
+
+  if (!open) return null;
+
+  const hitCount =
+    mode === "redact"
+      ? redactResult?.mappings.length ?? 0
+      : (restoreResult?.exactCount ?? 0) + (restoreResult?.fuzzyCount ?? 0);
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div
+        className="sheet quick-clipboard-sheet"
+        data-testid="quick-clipboard-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-header">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span>剪贴板速脱 / 速还</span>
+            <span className="pane-meta">{shortcutLabel}</span>
+          </div>
+          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="sheet-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div className="segmented" style={{ margin: 0 }}>
+              <button
+                type="button"
+                className={`seg-btn ${mode === "redact" ? "active" : ""}`}
+                data-testid="quick-mode-redact"
+                onClick={() => onChangeMode("redact")}
+              >
+                剪贴板速脱
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${mode === "restore" ? "active" : ""}`}
+                data-testid="quick-mode-restore"
+                onClick={() => onChangeMode("restore")}
+              >
+                剪贴板速还 ({cachedMappingCount} 条映射)
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="quick-read-clipboard-btn"
+              onClick={onReadClipboard}
+            >
+              重新读取剪贴板
+            </button>
+          </div>
+
+          <div className="quick-clip-grid">
+            <div className="quick-clip-col">
+              <div className="quick-clip-label">
+                {mode === "redact" ? "剪贴板原文（可直接粘贴修改）" : "剪贴板 AI 返回稿"}
+              </div>
+              <textarea
+                className="quick-clip-textarea"
+                data-testid="quick-clip-input"
+                placeholder={
+                  mode === "redact"
+                    ? "粘贴或自动读取剪贴板中的敏感文本..."
+                    : "粘贴或自动读取外部 AI 返回的含占位符文本..."
+                }
+                value={inputText}
+                onChange={(e) => onChangeInput(e.target.value)}
+              />
+            </div>
+
+            <div className="quick-clip-col">
+              <div className="quick-clip-label">
+                <span>{mode === "redact" ? "脱敏结果预览" : "无损还原预览"}</span>
+                <span className="pane-meta tabular-nums">
+                  {mode === "redact"
+                    ? `命中 ${hitCount} 处`
+                    : `还原 ${restoreResult?.exactCount ?? 0} 处${
+                        restoreResult && restoreResult.fuzzyCount > 0
+                          ? ` · ${restoreResult.fuzzyCount} 疑似`
+                          : ""
+                      }`}
+                </span>
+              </div>
+              <div className="quick-clip-preview" data-testid="quick-clip-preview">
+                {mode === "redact" ? (
+                  redactResult && inputText ? (
+                    redactResult.segments.map((seg, idx) =>
+                      seg.kind === "plain" ? (
+                        <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                      ) : (
+                        <span
+                          key={idx}
+                          className={`tok source-${seg.source}`}
+                          title={`原文：${seg.orig}`}
+                        >
+                          {seg.token}
+                        </span>
+                      )
+                    )
+                  ) : (
+                    <span style={{ color: "var(--ink-muted)" }}>等待剪贴板文本…</span>
+                  )
+                ) : restoreResult && inputText ? (
+                  restoreResult.segments.map((seg, idx) =>
+                    seg.kind === "plain" ? (
+                      <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                    ) : seg.kind === "restored" ? (
+                      <span key={idx} className="tok-restored" title={`由 ${seg.token} 还原`}>
+                        {seg.orig}
+                      </span>
+                    ) : (
+                      <span key={idx} className="tok-fuzzy" title={`疑似 ${seg.expectedToken}`}>
+                        {seg.raw}
+                      </span>
+                    )
+                  )
+                ) : (
+                  <span style={{ color: "var(--ink-muted)" }}>
+                    {cachedMappingCount === 0
+                      ? "暂无速脱映射缓存，请先执行一次「剪贴板速脱」或批量脱敏。"
+                      : "等待粘贴 AI 返回稿…"}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="sheet-footer">
+          <span className="pane-meta">
+            {mode === "redact"
+              ? "写回剪贴板后会自动缓存本次映射，供 AI 回复后一键速还"
+              : "单遍无损还原，不污染正文"}
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn" onClick={onClose}>
+              关闭 (Esc)
+            </button>
+            <button
+              className="btn btn-primary"
+              data-testid="quick-write-clipboard-btn"
+              disabled={!inputText.trim()}
+              onClick={onWriteBack}
+            >
+              写回剪贴板 (⌘/Ctrl+Enter)
+            </button>
+          </div>
         </div>
       </div>
     </div>

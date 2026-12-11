@@ -1,3 +1,4 @@
+use crate::domain::HiddenMetadataItem;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -384,6 +385,14 @@ fn is_core_props_part(name: &str) -> bool {
     name == "docProps/core.xml"
 }
 
+fn is_app_props_part(name: &str) -> bool {
+    name == "docProps/app.xml"
+}
+
+fn is_annotation_xml_part(name: &str) -> bool {
+    name == "word/comments.xml" || name == "word/footnotes.xml" || name == "word/endnotes.xml"
+}
+
 fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
     matches!(
         ln,
@@ -396,6 +405,198 @@ fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
             | b"category"
             | b"lastPrinted"
     )
+}
+
+fn is_app_privacy_tag(ln: &[u8]) -> bool {
+    matches!(ln, b"Company" | b"Manager")
+}
+
+/// Scrubs privacy-sensitive fields (`Company`, `Manager`) inside `docProps/app.xml`.
+pub fn scrub_app_properties_xml(xml: &str) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut scrub_depth = 0usize;
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 docProps/app.xml 失败: {e}")),
+        };
+
+        match &ev {
+            Event::Start(s) => {
+                if is_app_privacy_tag(local_name(s.name().as_ref())) {
+                    scrub_depth += 1;
+                }
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+            Event::End(e) => {
+                if is_app_privacy_tag(local_name(e.name().as_ref())) && scrub_depth > 0 {
+                    scrub_depth -= 1;
+                }
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+            Event::Text(_) | Event::CData(_) if scrub_depth > 0 => {}
+            _ => {
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    let out = writer.into_inner().into_inner();
+    String::from_utf8(out).map_err(|e| format!("app.xml UTF-8 编码失败: {e}"))
+}
+
+pub(crate) fn extract_xml_tag_values(xml: &str, targets: &[(&[u8], &str, &str)]) -> Vec<HiddenMetadataItem> {
+    let mut reader = Reader::from_str(xml);
+    let mut active: Option<(&str, &str)> = None;
+    let mut buf = String::new();
+    let mut items = Vec::new();
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) => {
+                let name = s.name();
+                let ln = local_name(name.as_ref());
+                active = targets
+                    .iter()
+                    .find(|(tag, _, _)| *tag == ln)
+                    .map(|(_, kind, label)| (*kind, *label));
+                buf.clear();
+            }
+            Ok(Event::Text(t)) if active.is_some() => {
+                if let Ok(u) = t.unescape() {
+                    buf.push_str(&u);
+                }
+            }
+            Ok(Event::End(_)) => {
+                if let Some((kind, label)) = active.take() {
+                    let val = buf.trim().to_string();
+                    if !val.is_empty() {
+                        items.push(HiddenMetadataItem {
+                            kind: kind.to_string(),
+                            label: label.to_string(),
+                            detail: format!("{label}「{val}」"),
+                        });
+                    }
+                    buf.clear();
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+    }
+    items
+}
+
+fn count_xml_elements(xml: &str, target_tag: &[u8], skip_builtin_note_ids: bool) -> usize {
+    let mut reader = Reader::from_str(xml);
+    let mut count = 0usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) => {
+                let name = s.name();
+                if local_name(name.as_ref()) == target_tag {
+                    let mut skip = false;
+                    if skip_builtin_note_ids {
+                        for attr in s.attributes().flatten() {
+                            if local_name(attr.key.as_ref()) == b"id" {
+                                if let Ok(v) = attr.unescape_value() {
+                                    if v == "-1" || v == "0" {
+                                        skip = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !skip {
+                        count += 1;
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    count
+}
+
+pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, String> {
+    let file = File::open(path).map_err(|e| format!("打开 DOCX 失败: {e}"))?;
+    let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 DOCX 失败: {e}"))?;
+    let mut items = Vec::new();
+
+    if let Ok(mut entry) = archive.by_name("docProps/core.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            items.extend(extract_xml_tag_values(
+                &xml,
+                &[
+                    (b"creator", "author", "作者"),
+                    (b"lastModifiedBy", "last_modified_by", "最后修改人"),
+                    (b"title", "title", "标题"),
+                    (b"subject", "subject", "主题"),
+                    (b"keywords", "keywords", "关键词"),
+                ],
+            ));
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("docProps/app.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            items.extend(extract_xml_tag_values(
+                &xml,
+                &[(b"Company", "company", "公司"), (b"Manager", "manager", "经理")],
+            ));
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("word/comments.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            let n = count_xml_elements(&xml, b"comment", false);
+            if n > 0 {
+                items.push(HiddenMetadataItem {
+                    kind: "comments".into(),
+                    label: "批注".into(),
+                    detail: format!("批注 {n} 条"),
+                });
+            }
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("word/footnotes.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            let n = count_xml_elements(&xml, b"footnote", true);
+            if n > 0 {
+                items.push(HiddenMetadataItem {
+                    kind: "footnotes".into(),
+                    label: "脚注".into(),
+                    detail: format!("脚注 {n} 条"),
+                });
+            }
+        }
+    }
+
+    if let Ok(mut entry) = archive.by_name("word/endnotes.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            let n = count_xml_elements(&xml, b"endnote", true);
+            if n > 0 {
+                items.push(HiddenMetadataItem {
+                    kind: "endnotes".into(),
+                    label: "尾注".into(),
+                    detail: format!("尾注 {n} 条"),
+                });
+            }
+        }
+    }
+
+    Ok(items)
 }
 
 /// Scrubs privacy-sensitive Office document metadata (author, lastModifiedBy, etc.)
@@ -443,6 +644,15 @@ pub fn transform_docx_file(
     output_path: &Path,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<(), String> {
+    transform_docx_file_with_options(source_path, output_path, transform_fn, true)
+}
+
+pub fn transform_docx_file_with_options(
+    source_path: &Path,
+    output_path: &Path,
+    transform_fn: &dyn Fn(&str) -> String,
+    scrub_metadata: bool,
+) -> Result<(), String> {
     let src = File::open(source_path).map_err(|e| format!("打开源 DOCX 失败: {e}"))?;
     let mut archive = ZipArchive::new(src).map_err(|e| format!("解压源 DOCX 失败: {e}"))?;
 
@@ -468,7 +678,10 @@ pub fn transform_docx_file(
             .start_file(&name, options)
             .map_err(|e| e.to_string())?;
 
-        if is_word_xml_part(&name) {
+        let should_transform_word = is_word_xml_part(&name)
+            && (scrub_metadata || !is_annotation_xml_part(&name));
+
+        if should_transform_word {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
@@ -477,12 +690,21 @@ pub fn transform_docx_file(
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if is_core_props_part(&name) {
+        } else if scrub_metadata && is_core_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_core_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if scrub_metadata && is_app_props_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_app_properties_xml(&xml)?;
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;

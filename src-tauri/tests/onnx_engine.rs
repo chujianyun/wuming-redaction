@@ -480,6 +480,15 @@ fn auto_and_cpu_only_record_active_provider_and_handle_fallback() {
         .detect_result(text, &HashSet::new())
         .expect("Auto mode inference should succeed");
     assert_eq!(spans.len(), 4);
+    for span in &spans {
+        let conf = span
+            .confidence
+            .expect("ONNX NER span must propagate confidence score");
+        assert!(
+            conf > 0.5 && conf <= 1.0,
+            "confidence must be valid probability, got {conf}"
+        );
+    }
 
     if auto_classifier.fell_back_to_cpu() {
         assert_eq!(auto_classifier.active_provider(), ExecutionProviderKind::Cpu);

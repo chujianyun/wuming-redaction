@@ -567,12 +567,16 @@ fn deduplicate_candidates(mut candidates: Vec<CandidateSpan>) -> Vec<Span> {
     accepted.sort_by_key(|s| s.start);
     accepted
         .into_iter()
-        .map(|c| Span {
-            start: c.start,
-            end: c.end,
-            text: c.text,
-            category: c.category,
-            source: MatchSource::Model,
+        .map(|c| {
+            let score = c.avg_score();
+            Span {
+                start: c.start,
+                end: c.end,
+                text: c.text,
+                category: c.category,
+                source: MatchSource::Model,
+                confidence: Some(score),
+            }
         })
         .collect()
 }
