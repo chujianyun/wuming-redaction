@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
@@ -30,8 +31,11 @@ import {
   RedactedSegment,
   RestoreSegment,
   RuleConfig,
+  ThemeMode,
   UpdateStatus,
 } from "./types";
+
+export const APP_FALLBACK_VERSION = appVersion;
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -485,6 +489,34 @@ export async function restoreBatchApi(
   return browserFallbackRestoreBatch(docs);
 }
 
+export async function loadFilesByPathsApi(
+  paths: string[]
+): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+  if (!isTauriRuntime() || paths.length === 0) {
+    return [];
+  }
+  const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", { paths });
+  return raw.map((item) => ({ ok: item.Ok, err: item.Err }));
+}
+
+export async function listenTauriFileDrop(
+  handler: (event: { type: "over" | "drop" | "leave"; paths: string[] }) => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return getCurrentWebview().onDragDropEvent((event) => {
+    const payload = event.payload;
+    if (payload.type === "over" || payload.type === "enter") {
+      handler({ type: "over", paths: "paths" in payload ? payload.paths : [] });
+    } else if (payload.type === "drop") {
+      handler({ type: "drop", paths: payload.paths });
+    } else {
+      handler({ type: "leave", paths: [] });
+    }
+  });
+}
+
 export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
   if (!isTauriRuntime()) {
     return [];
@@ -494,14 +526,13 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
     filters: [
       {
         name: "办公文档",
-        extensions: ["docx", "doc", "xlsx", "xls", "csv", "pdf", "md", "markdown", "txt"],
+        extensions: ["docx", "xlsx", "csv", "pdf", "md", "markdown", "txt"],
       },
     ],
   });
   if (!selected) return [];
   const paths = Array.isArray(selected) ? selected : [selected];
-  const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", { paths });
-  return raw.map((item) => ({ ok: item.Ok, err: item.Err }));
+  return loadFilesByPathsApi(paths);
 }
 
 const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
@@ -515,6 +546,8 @@ export async function exportRedactedApi(params: {
   items: Array<{ name: string; ext: string; sourcePath?: string; redactedText: string }>;
   mappings: MappingEntry[];
   autoOpenFolder: boolean;
+  rules?: RuleConfig;
+  whitelist?: string[];
 }): Promise<{ outputDir: string; exportedPaths: string[] }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
@@ -908,6 +941,16 @@ export function mergeImportedDepartmentConfig(
   };
 }
 
+export const DEFAULT_RULE_CONFIG: RuleConfig = {
+  orgPerson: true,
+  contact: true,
+  amount: true,
+  tech: true,
+  sharedMapping: true,
+  placeholderStyle: "hex",
+  keepAmountUnit: true,
+};
+
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,
   strictOfflineMode: false,
@@ -919,7 +962,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   acceptedDisclaimerVersion: 0,
   onboardingCompleted: false,
+  rules: { ...DEFAULT_RULE_CONFIG },
+  appendGuardPrompt: true,
+  highlightRestored: true,
   autoOpenFolder: true,
+  autoAddModelTerms: false,
+  themeMode: "system",
   customExportDir: null,
 };
 
@@ -936,10 +984,26 @@ function emitBrowserDownloadProgress(progress: ModelDownloadProgress) {
   }
 }
 
+function normalizeRules(raw?: Partial<RuleConfig>): RuleConfig {
+  return {
+    orgPerson: raw?.orgPerson ?? DEFAULT_RULE_CONFIG.orgPerson,
+    contact: raw?.contact ?? DEFAULT_RULE_CONFIG.contact,
+    amount: raw?.amount ?? DEFAULT_RULE_CONFIG.amount,
+    tech: raw?.tech ?? DEFAULT_RULE_CONFIG.tech,
+    sharedMapping: raw?.sharedMapping ?? DEFAULT_RULE_CONFIG.sharedMapping,
+    placeholderStyle: raw?.placeholderStyle === "lenticular" ? "lenticular" : "hex",
+    keepAmountUnit: raw?.keepAmountUnit ?? DEFAULT_RULE_CONFIG.keepAmountUnit,
+  };
+}
+
+function normalizeThemeMode(raw?: unknown): ThemeMode {
+  return raw === "light" || raw === "dark" ? raw : "system";
+}
+
 function loadBrowserSettings(): AppSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_APP_SETTINGS };
+    if (!raw) return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       version: parsed.version ?? 1,
@@ -962,14 +1026,19 @@ function loadBrowserSettings(): AppSettings {
           ? Math.floor(parsed.acceptedDisclaimerVersion)
           : 0,
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
+      rules: normalizeRules(parsed.rules),
+      appendGuardPrompt: parsed.appendGuardPrompt ?? true,
+      highlightRestored: parsed.highlightRestored ?? true,
       autoOpenFolder: parsed.autoOpenFolder ?? true,
+      autoAddModelTerms: Boolean(parsed.autoAddModelTerms),
+      themeMode: normalizeThemeMode(parsed.themeMode),
       customExportDir:
         typeof parsed.customExportDir === "string" && parsed.customExportDir.trim()
           ? parsed.customExportDir.trim()
           : null,
     };
   } catch {
-    return { ...DEFAULT_APP_SETTINGS };
+    return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
   }
 }
 

@@ -8,6 +8,9 @@ use zip::{ZipArchive, ZipWriter};
 
 fn is_word_xml_part(name: &str) -> bool {
     name == "word/document.xml"
+        || name == "word/comments.xml"
+        || name == "word/footnotes.xml"
+        || name == "word/endnotes.xml"
         || (name.starts_with("word/header") && name.ends_with(".xml"))
         || (name.starts_with("word/footer") && name.ends_with(".xml"))
 }
@@ -94,14 +97,104 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     Ok(all_paragraphs.join("\n"))
 }
 
-/// Transforms all `<w:p>` paragraphs in a Word XML part by merging cross-`<w:t>` runs before
-/// applying `transform_fn`. Unchanged paragraphs keep their exact original runs and formatting.
+enum ParagraphItem {
+    Ev(Event<'static>),
+    RawXml(Vec<u8>),
+}
+
+/// Computes per-run replacement text for a contiguous inline sequence of `<w:t>` runs.
+/// Returns `None` when `transform_fn` leaves the merged text unchanged.
+/// Untouched prefix/suffix runs keep their exact original text and XML styling.
+pub(crate) fn compute_run_preserving_replacements(
+    runs: &[String],
+    transform_fn: &dyn Fn(&str) -> String,
+) -> Option<Vec<String>> {
+    if runs.is_empty() {
+        return None;
+    }
+
+    let mut merged = String::new();
+    let mut offsets: Vec<(usize, usize)> = Vec::with_capacity(runs.len());
+    for r in runs {
+        let start = merged.len();
+        merged.push_str(r);
+        offsets.push((start, merged.len()));
+    }
+
+    let transformed = transform_fn(&merged);
+    if transformed == merged {
+        return None;
+    }
+
+    let mut prefix_bytes = 0usize;
+    for (c1, c2) in merged.chars().zip(transformed.chars()) {
+        if c1 == c2 {
+            prefix_bytes += c1.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let mut suffix_bytes = 0usize;
+    for (c1, c2) in merged[prefix_bytes..]
+        .chars()
+        .rev()
+        .zip(transformed[prefix_bytes..].chars().rev())
+    {
+        if c1 == c2 {
+            suffix_bytes += c1.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let edit_start = prefix_bytes;
+    let edit_end = merged.len() - suffix_bytes;
+    let new_mid = &transformed[edit_start..transformed.len() - suffix_bytes];
+
+    let (first_affected, last_affected) = if edit_start == edit_end {
+        let idx = offsets
+            .iter()
+            .position(|&(_, re)| re >= edit_start)
+            .unwrap_or(runs.len() - 1);
+        (idx, idx)
+    } else {
+        let first = offsets
+            .iter()
+            .position(|&(_, re)| re > edit_start)
+            .unwrap_or(runs.len() - 1);
+        let last = offsets
+            .iter()
+            .rposition(|&(rs, _)| rs < edit_end)
+            .unwrap_or(first)
+            .max(first);
+        (first, last)
+    };
+
+    let mut out = runs.to_vec();
+    let kept_head = &merged[offsets[first_affected].0..edit_start];
+    let kept_tail = &merged[edit_end..offsets[last_affected].1];
+
+    if first_affected == last_affected {
+        out[first_affected] = format!("{kept_head}{new_mid}{kept_tail}");
+    } else {
+        out[first_affected] = format!("{kept_head}{new_mid}");
+        for slot in out.iter_mut().take(last_affected).skip(first_affected + 1) {
+            slot.clear();
+        }
+        out[last_affected] = kept_tail.to_string();
+    }
+
+    Some(out)
+}
+
+/// Transforms all `<w:p>` paragraphs in a Word XML part by merging cross-`<w:t>` runs per inline
+/// segment (preserving `<w:br/>`, `<w:tab/>`, nested text-box `<w:p>`, and untouched run styles)
+/// before applying `transform_fn`. Unchanged paragraphs keep their exact original XML untouched.
 pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
-
-    let mut p_depth = 0usize;
-    let mut p_events: Vec<Event<'static>> = Vec::new();
+    let mut p_stack: Vec<Vec<ParagraphItem>> = Vec::new();
 
     loop {
         let ev = match reader.read_event() {
@@ -114,18 +207,24 @@ pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
         let is_p_end = matches!(&ev, Event::End(e) if local_name(e.name().as_ref()) == b"p");
 
         if is_p_start {
-            p_depth += 1;
-            p_events.push(ev);
+            p_stack.push(vec![ParagraphItem::Ev(ev)]);
             continue;
         }
 
-        if p_depth > 0 {
-            p_events.push(ev);
+        if let Some(current) = p_stack.last_mut() {
+            current.push(ParagraphItem::Ev(ev));
             if is_p_end {
-                p_depth -= 1;
-                if p_depth == 0 {
-                    flush_paragraph(&p_events, transform_fn, &mut writer)?;
-                    p_events.clear();
+                let completed = p_stack.pop().unwrap();
+                let mut inner_writer = Writer::new(Cursor::new(Vec::new()));
+                flush_paragraph(&completed, transform_fn, &mut inner_writer)?;
+                let rendered = inner_writer.into_inner().into_inner();
+                if let Some(parent) = p_stack.last_mut() {
+                    parent.push(ParagraphItem::RawXml(rendered));
+                } else {
+                    writer
+                        .get_mut()
+                        .write_all(&rendered)
+                        .map_err(|e| format!("写入 DOCX XML 失败: {e}"))?;
                 }
             }
             continue;
@@ -136,90 +235,141 @@ pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
             .map_err(|e| format!("写入 DOCX XML 失败: {e}"))?;
     }
 
+    // Flush any unclosed frames defensively.
+    for remaining in p_stack {
+        flush_paragraph(&remaining, transform_fn, &mut writer)?;
+    }
+
     let out = writer.into_inner().into_inner();
     String::from_utf8(out).map_err(|e| format!("DOCX UTF-8 编码失败: {e}"))
 }
 
 fn flush_paragraph(
-    events: &[Event<'static>],
+    items: &[ParagraphItem],
     transform_fn: &dyn Fn(&str) -> String,
     writer: &mut Writer<Cursor<Vec<u8>>>,
 ) -> Result<(), String> {
-    let mut merged = String::new();
-    let mut in_t = false;
-    let mut has_t = false;
+    // Partition `<w:t>` elements into inline groups separated by `<w:br/>`, `<w:cr/>`, `<w:tab/>`,
+    // or nested `<w:p>` RawXml blocks so line breaks, tabs, and surrounding run styles stay intact.
+    struct TRunInfo {
+        start_item_idx: usize,
+        text: String,
+    }
 
-    for ev in events {
-        match ev {
-            Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
-                in_t = true;
-                has_t = true;
+    let mut groups: Vec<Vec<TRunInfo>> = Vec::new();
+    let mut current_group: Vec<TRunInfo> = Vec::new();
+    let mut active_t_start: Option<usize> = None;
+    let mut active_t_text = String::new();
+
+    for (idx, item) in items.iter().enumerate() {
+        match item {
+            ParagraphItem::RawXml(_) => {
+                if !current_group.is_empty() {
+                    groups.push(std::mem::take(&mut current_group));
+                }
             }
-            Event::End(e) if local_name(e.name().as_ref()) == b"t" => {
-                in_t = false;
+            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"t" => {
+                active_t_start = Some(idx);
+                active_t_text.clear();
             }
-            Event::Text(t) if in_t => {
+            ParagraphItem::Ev(Event::Text(t)) if active_t_start.is_some() => {
                 if let Ok(u) = t.unescape() {
-                    merged.push_str(&u);
+                    active_t_text.push_str(&u);
+                }
+            }
+            ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => {
+                if let Some(start_idx) = active_t_start.take() {
+                    current_group.push(TRunInfo {
+                        start_item_idx: start_idx,
+                        text: std::mem::take(&mut active_t_text),
+                    });
+                }
+            }
+            ParagraphItem::Ev(Event::Empty(e))
+                if matches!(local_name(e.name().as_ref()), b"br" | b"cr" | b"tab") =>
+            {
+                if !current_group.is_empty() {
+                    groups.push(std::mem::take(&mut current_group));
                 }
             }
             _ => {}
         }
     }
+    if !current_group.is_empty() {
+        groups.push(current_group);
+    }
 
-    if !has_t {
-        for ev in events {
-            writer
-                .write_event(ev.clone())
-                .map_err(|e| format!("写入段落失败: {e}"))?;
+    let mut replacement_by_t_start: std::collections::HashMap<usize, String> =
+        std::collections::HashMap::new();
+    let mut any_changed = false;
+
+    for group in &groups {
+        let run_texts: Vec<String> = group.iter().map(|r| r.text.clone()).collect();
+        if let Some(updated_runs) = compute_run_preserving_replacements(&run_texts, transform_fn) {
+            any_changed = true;
+            for (info, new_text) in group.iter().zip(updated_runs.into_iter()) {
+                if new_text != info.text {
+                    replacement_by_t_start.insert(info.start_item_idx, new_text);
+                }
+            }
+        }
+    }
+
+    if !any_changed {
+        for item in items {
+            match item {
+                ParagraphItem::Ev(ev) => writer
+                    .write_event(ev.clone())
+                    .map_err(|e| format!("写入未变更段落失败: {e}"))?,
+                ParagraphItem::RawXml(bytes) => writer
+                    .get_mut()
+                    .write_all(bytes)
+                    .map_err(|e| format!("写入嵌套段落失败: {e}"))?,
+            }
         }
         return Ok(());
     }
 
-    let transformed = transform_fn(&merged);
-    if transformed == merged {
-        for ev in events {
-            writer
-                .write_event(ev.clone())
-                .map_err(|e| format!("写入未变更段落失败: {e}"))?;
-        }
-        return Ok(());
-    }
-
-    let mut wrote_first_t = false;
-    let mut inside_t = false;
-
-    for ev in events {
-        match ev {
-            Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
-                inside_t = true;
-                if !wrote_first_t {
+    let mut skipping_t_text = false;
+    for (idx, item) in items.iter().enumerate() {
+        match item {
+            ParagraphItem::RawXml(bytes) => {
+                writer
+                    .get_mut()
+                    .write_all(bytes)
+                    .map_err(|e| format!("写入嵌套段落失败: {e}"))?;
+            }
+            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"t" => {
+                if let Some(new_text) = replacement_by_t_start.get(&idx) {
+                    skipping_t_text = true;
                     let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
                     let mut elem = BytesStart::new(tag_name);
                     elem.push_attribute(("xml:space", "preserve"));
                     writer
                         .write_event(Event::Start(elem))
                         .map_err(|e| e.to_string())?;
-                    writer
-                        .write_event(Event::Text(BytesText::new(&transformed)))
-                        .map_err(|e| e.to_string())?;
-                    wrote_first_t = true;
+                    if !new_text.is_empty() {
+                        writer
+                            .write_event(Event::Text(BytesText::new(new_text)))
+                            .map_err(|e| e.to_string())?;
+                    }
                 } else {
+                    skipping_t_text = false;
                     writer
-                        .write_event(ev.clone())
+                        .write_event(Event::Start(s.clone()))
                         .map_err(|e| e.to_string())?;
                 }
             }
-            Event::Text(_) if inside_t => {
-                // Already emitted merged transformed text in the first <w:t>.
+            ParagraphItem::Ev(Event::Text(_)) if skipping_t_text => {
+                // Already emitted updated text for this `<w:t>`.
             }
-            Event::End(e) if local_name(e.name().as_ref()) == b"t" => {
-                inside_t = false;
+            ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => {
+                skipping_t_text = false;
                 writer
                     .write_event(Event::End(e.clone()))
                     .map_err(|e| e.to_string())?;
             }
-            _ => {
+            ParagraphItem::Ev(ev) => {
                 writer
                     .write_event(ev.clone())
                     .map_err(|e| e.to_string())?;

@@ -112,13 +112,19 @@ async function run() {
       fullPage: true,
     });
 
-    // Test interactive redaction preview toggle
+    // Test interactive redaction preview toggle (aligned with real 〔企01〕 placeholder)
     const firstEntity = page.locator("#demo-doc .entity").first();
-    assert.equal((await firstEntity.textContent()).trim(), "[机构_01]");
+    assert.equal((await firstEntity.textContent()).trim(), "〔企01〕");
     await page.click("#btn-mode-original");
     assert.equal((await firstEntity.textContent()).trim(), "杭州星河智能科技有限公司");
     await page.click("#btn-mode-redacted");
-    assert.equal((await firstEntity.textContent()).trim(), "[机构_01]");
+    assert.equal((await firstEntity.textContent()).trim(), "〔企01〕");
+
+    // Verify no fake Mac window dots and FAQ + JSON-LD exist
+    assert.equal(await page.locator(".window-dots").count(), 0, "fake Mac window dots must be removed");
+    assert.ok((await page.locator("#faq details.faq-item").count()) >= 4, "native <details> FAQ items must exist");
+    const hasJsonLd = await page.locator('script[type="application/ld+json"]').count();
+    assert.ok(hasJsonLd >= 1, "JSON-LD structured data must be present");
 
     // Test downloads rendered, Magpie-style logo above heading & SHA-256 toggle
     const dlLogo = page.locator("#downloads .downloads-logo");
@@ -181,6 +187,11 @@ async function run() {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     await page.click("#theme-toggle"); // light -> dark
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+    const darkPreviewReady = await page.evaluate(() => {
+      const darkImg = document.querySelector(".app-preview-img.for-dark");
+      return Boolean(darkImg && darkImg.complete && darkImg.naturalWidth > 0 && getComputedStyle(darkImg).display !== "none");
+    });
+    assert.equal(darkPreviewReady, true, "dark mode preview screenshot must load and display in dark mode");
     await page.screenshot({
       path: path.join(OUT_DIR, "website-desktop-dark-hero.png"),
       fullPage: false,

@@ -1,10 +1,14 @@
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use tempfile::tempdir;
-use wuming_redaction_lib::domain::{EntityCategory, MappingEntry, MatchSource};
+use wuming_redaction_lib::domain::{
+    DocInput, EntityCategory, MappingEntry, MatchSource, RuleConfig,
+};
 use wuming_redaction_lib::formats::docx::{read_docx_text, transform_docx_file};
 use wuming_redaction_lib::formats::txt::read_text_with_fallback;
 use wuming_redaction_lib::formats::xlsx::{read_xlsx_text, transform_xlsx_file};
+use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch};
 use wuming_redaction_lib::restore::restore_document;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -130,4 +134,186 @@ fn txt_reader_falls_back_to_gb18030_for_legacy_windows_files() {
 
     let text = read_text_with_fallback(&path).unwrap();
     assert_eq!(text, "华东能源集团请示文件");
+}
+
+#[test]
+fn apply_mappings_safely_never_corrupts_non_amount_numbers_in_office_export() {
+    let docs = vec![DocInput {
+        id: "d1".into(),
+        name: "contract.docx".into(),
+        content: "本项目预算100万元，完成率100%，采购1000台设备，依据第100条执行。".into(),
+    }];
+    let rules = RuleConfig::default();
+    let out = redact_batch(&docs, &[], &[], &rules, false);
+    assert_eq!(
+        out.results[0].redacted_text,
+        "本项目预算〔金01〕万元，完成率100%，采购1000台设备，依据第100条执行。"
+    );
+
+    let safe = apply_mappings_safely(
+        &docs[0].content,
+        &out.global_mappings,
+        &rules,
+        &HashSet::new(),
+    );
+    assert_eq!(
+        safe,
+        "本项目预算〔金01〕万元，完成率100%，采购1000台设备，依据第100条执行。"
+    );
+}
+
+#[test]
+fn docx_preserves_surrounding_run_styles_line_breaks_and_redacts_comments() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("styled.docx");
+    let out = dir.path().join("styled_out.docx");
+
+    let doc_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:r><w:rPr><w:b/></w:rPr><w:t>甲方：</w:t></w:r>
+      <w:r><w:t>华东</w:t></w:r>
+      <w:r><w:t>能源集团有限公司</w:t></w:r>
+      <w:r><w:br/></w:r>
+      <w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>预算100万元，完成率100%</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>"#;
+
+    let comments_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:comment w:id="0"><w:p><w:r><w:t>批注：请核对华东能源集团有限公司资质</w:t></w:r></w:p></w:comment>
+</w:comments>"#;
+
+    {
+        let file = File::create(&src).unwrap();
+        let mut zip = ZipWriter::new(file);
+        let opts = SimpleFileOptions::default();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(doc_xml.as_bytes()).unwrap();
+        zip.start_file("word/comments.xml", opts).unwrap();
+        zip.write_all(comments_xml.as_bytes()).unwrap();
+        zip.finish().unwrap();
+    }
+
+    let extracted = read_docx_text(&src).unwrap();
+    assert!(extracted.contains("批注：请核对华东能源集团有限公司资质"));
+
+    let mappings = vec![
+        MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "华东能源集团有限公司".into(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+        },
+        MappingEntry {
+            token: "〔金01〕".into(),
+            orig: "100".into(),
+            category: EntityCategory::Amount,
+            source: MatchSource::Regex,
+        },
+    ];
+    let rules = RuleConfig::default();
+    let wl = HashSet::new();
+    transform_docx_file(&src, &out, &|s| apply_mappings_safely(s, &mappings, &rules, &wl))
+        .unwrap();
+
+    let mut archive = ZipArchive::new(File::open(&out).unwrap()).unwrap();
+    let mut out_doc_xml = String::new();
+    archive
+        .by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut out_doc_xml)
+        .unwrap();
+    let mut out_comments_xml = String::new();
+    archive
+        .by_name("word/comments.xml")
+        .unwrap()
+        .read_to_string(&mut out_comments_xml)
+        .unwrap();
+
+    // Bold prefix run and red suffix run + line break stay intact; 100% is untouched.
+    assert!(out_doc_xml.contains("<w:b/></w:rPr><w:t>甲方：</w:t>"));
+    assert!(out_doc_xml.contains("〔企01〕"));
+    assert!(out_doc_xml.contains("<w:br/>"));
+    assert!(out_doc_xml.contains("FF0000"));
+    assert!(out_doc_xml.contains("预算〔金01〕万元，完成率100%"));
+    assert!(!out_doc_xml.contains("华东能源集团有限公司"));
+
+    // Comments are redacted too.
+    assert!(out_comments_xml.contains("批注：请核对〔企01〕资质"));
+    assert!(!out_comments_xml.contains("华东能源集团有限公司"));
+}
+
+#[test]
+fn xlsx_redacts_richtext_split_runs_and_inline_strings() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("rich.xlsx");
+    let out = dir.path().join("rich_out.xlsx");
+
+    let file = File::create(&src).unwrap();
+    let mut zip = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default();
+    zip.start_file("xl/sharedStrings.xml", opts).unwrap();
+    zip.write_all(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <si><r><t>华东</t></r><r><t>能源集团有限公司</t></r></si>
+</sst>"#
+            .as_bytes(),
+    )
+    .unwrap();
+    zip.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+    zip.write_all(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="1">
+      <c r="A1" t="inlineStr"><is><t>联系人：华东能源集团有限公司，预算100万元，占比100%</t></is></c>
+      <c r="B1"><f>SUM(C1:C5)</f><v>100</v></c>
+    </row>
+  </sheetData>
+</worksheet>"#
+            .as_bytes(),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+
+    let preview = read_xlsx_text(&src).unwrap();
+    assert!(preview.contains("华东能源集团有限公司"));
+    assert!(preview.contains("占比100%"));
+
+    let mappings = vec![
+        MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "华东能源集团有限公司".into(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+        },
+        MappingEntry {
+            token: "〔金01〕".into(),
+            orig: "100".into(),
+            category: EntityCategory::Amount,
+            source: MatchSource::Regex,
+        },
+    ];
+    let rules = RuleConfig::default();
+    let wl = HashSet::new();
+    transform_xlsx_file(&src, &out, &|s| apply_mappings_safely(s, &mappings, &rules, &wl))
+        .unwrap();
+
+    let after = read_xlsx_text(&out).unwrap();
+    assert!(!after.contains("华东能源集团有限公司"));
+    assert!(after.contains("〔企01〕"));
+    assert!(after.contains("预算〔金01〕万元，占比100%"));
+
+    let mut archive = ZipArchive::new(File::open(&out).unwrap()).unwrap();
+    let mut sheet_xml = String::new();
+    archive
+        .by_name("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .read_to_string(&mut sheet_xml)
+        .unwrap();
+    assert!(sheet_xml.contains("<f>SUM(C1:C5)</f><v>100</v>"));
 }

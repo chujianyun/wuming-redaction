@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { DocRestoreResult, RestoreDoc } from "../types";
 
 interface RestoreViewProps {
@@ -7,7 +7,12 @@ interface RestoreViewProps {
   restoreResultsMap: Record<string, DocRestoreResult>;
   globalMappingCount: number;
   highlightRestored: boolean;
+  isDraggingFile?: boolean;
   onSelectRestoreDoc: (id: string) => void;
+  onAddRestoreFiles: () => void;
+  onDropRestoreLocalFiles: (files: FileList) => void;
+  onAddBlankRestoreDoc: (initialText?: string) => void;
+  onRemoveRestoreDoc: (id: string) => void;
   onUpdateAiText: (id: string, text: string) => void;
   onConfirmCurrentFuzzy: () => void;
   onConfirmAllFuzzy: () => void;
@@ -25,7 +30,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   restoreResultsMap,
   globalMappingCount,
   highlightRestored,
+  isDraggingFile = false,
   onSelectRestoreDoc,
+  onAddRestoreFiles,
+  onDropRestoreLocalFiles,
+  onAddBlankRestoreDoc,
+  onRemoveRestoreDoc,
   onUpdateAiText,
   onConfirmCurrentFuzzy,
   onConfirmAllFuzzy,
@@ -36,6 +46,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onCopyRestored,
   onBatchRestoreExport,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const activeDoc = restoreDocs.find((d) => d.id === activeRestoreId) ?? null;
   const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
 
@@ -89,11 +100,60 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         <aside className="pane queue-pane">
           <div className="pane-header">
             <span className="pane-title">待还原队列 ({restoreDocs.length})</span>
-            <button className="btn btn-sm" onClick={onImportKey}>
-              导入钥匙
-            </button>
+            <div className="queue-header-actions">
+              <button
+                className="btn btn-sm"
+                data-testid="restore-import-key-btn"
+                onClick={onImportKey}
+              >
+                导入钥匙
+              </button>
+              <button
+                className="btn btn-sm"
+                data-testid="restore-add-blank-btn"
+                onClick={() => onAddBlankRestoreDoc("")}
+              >
+                + 空白
+              </button>
+            </div>
           </div>
           <div className="pane-body">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".docx,.xlsx,.csv,.md,.markdown,.txt"
+              data-testid="restore-file-input"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onDropRestoreLocalFiles(e.target.files);
+                  e.target.value = "";
+                }
+              }}
+            />
+            <div
+              className={`dropzone ${isDraggingFile ? "drag-over" : ""}`}
+              data-testid="restore-dropzone"
+              onClick={() => {
+                if ("__TAURI_INTERNALS__" in window) {
+                  onAddRestoreFiles();
+                } else {
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (!("__TAURI_INTERNALS__" in window) && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                  onDropRestoreLocalFiles(e.dataTransfer.files);
+                }
+              }}
+            >
+              {isDraggingFile
+                ? "松开即可导入 AI 返回稿"
+                : "拖入或点此导入 AI 返回稿：.docx / .xlsx / .md / .txt"}
+            </div>
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
@@ -117,6 +177,16 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                         )}
                       </div>
                     </div>
+                    <button
+                      className="queue-remove"
+                      title="移出待还原队列"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveRestoreDoc(doc.id);
+                      }}
+                    >
+                      ×
+                    </button>
                   </div>
                 );
               })}
@@ -137,17 +207,23 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         <section className="pane">
           <div className="pane-header">
             <span className="pane-title">
-              AI 返回稿 · {activeDoc ? activeDoc.name : "暂无文档"}
+              AI 返回稿 · {activeDoc ? activeDoc.name : "可直接粘贴文本"}
             </span>
-            <span className="pane-meta">可编辑测试容错</span>
+            <span className="pane-meta">支持粘贴或拖入还原</span>
           </div>
           <div className="pane-body">
             <textarea
               className="editor-textarea"
-              placeholder="粘贴或拖入外部 AI 修改后的文档..."
+              data-testid="restore-ai-textarea"
+              placeholder="直接粘贴外部 AI 修改后的文本（空队列时粘贴将自动新建待还原稿），或在左侧拖入 AI 返回文档..."
               value={activeDoc?.aiText ?? ""}
-              disabled={!activeDoc}
-              onChange={(e) => activeDoc && onUpdateAiText(activeDoc.id, e.target.value)}
+              onChange={(e) => {
+                if (activeDoc) {
+                  onUpdateAiText(activeDoc.id, e.target.value);
+                } else if (e.target.value.length > 0) {
+                  onAddBlankRestoreDoc(e.target.value);
+                }
+              }}
             />
           </div>
           <div className="pane-footer">

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  APP_FALLBACK_VERSION,
   bracketsForStyle,
   cancelModelDownloadApi,
   checkForUpdateApi,
   DEFAULT_APP_SETTINGS,
+  DEFAULT_RULE_CONFIG,
   downloadModelApi,
   exitAppApi,
   exportDepartmentTomlApi,
@@ -21,8 +23,10 @@ import {
   installReadyUpdateApi,
   listenAppUpdateStatus,
   listenModelDownloadProgress,
+  listenTauriFileDrop,
   listModelsApi,
   loadDictionaryProfileApi,
+  loadFilesByPathsApi,
   mergeImportedDepartmentConfig,
   openExportDirApi,
   openModelsDirApi,
@@ -41,6 +45,7 @@ import {
   DisclaimerSheet,
   DiscoverSheet,
   ExportSheet,
+  PassphraseSheet,
   SettingsSheet,
 } from "./components/Modals";
 import { OnboardingTour, TourStep } from "./components/OnboardingTour";
@@ -70,8 +75,11 @@ import {
   QueueDoc,
   RestoreDoc,
   RuleConfig,
+  ThemeMode,
   UpdateStatus,
 } from "./types";
+
+const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "xlsx", "xls", "pdf"]);
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
 export const CURRENT_DISCLAIMER_VERSION = 1;
@@ -144,20 +152,14 @@ export const App: React.FC = () => {
   const [docs, setDocs] = useState<QueueDoc[]>(INITIAL_DOCS);
   const [activeDocId, setActiveDocId] = useState<string | null>(INITIAL_DOCS[0].id);
 
-  const [rules, setRules] = useState<RuleConfig>({
-    orgPerson: true,
-    contact: true,
-    amount: true,
-    tech: true,
-    sharedMapping: true,
-    placeholderStyle: "hex",
-    keepAmountUnit: true,
-  });
+  const [rules, setRules] = useState<RuleConfig>(() => ({ ...DEFAULT_RULE_CONFIG }));
 
   const [whitelist, setWhitelist] = useState<string[]>(DEFAULT_WHITELIST);
   const [dictRaw, setDictRaw] = useState<string>(DEFAULT_DICT_RAW);
   const [autoDictTerms, setAutoDictTerms] = useState<Set<string>>(() => new Set());
-  const [autoAddModelTerms, setAutoAddModelTerms] = useState(false);
+  const [autoAddModelTerms, setAutoAddModelTerms] = useState(
+    DEFAULT_APP_SETTINGS.autoAddModelTerms
+  );
 
   const [strictOfflineMode, setStrictOfflineMode] = useState(
     DEFAULT_APP_SETTINGS.strictOfflineMode
@@ -174,6 +176,7 @@ export const App: React.FC = () => {
   const [computePreference, setComputePreference] = useState<ComputePreference>(
     DEFAULT_APP_SETTINGS.computePreference
   );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(DEFAULT_APP_SETTINGS.themeMode);
   const [acceptedDisclaimerVersion, setAcceptedDisclaimerVersion] = useState<number>(
     DEFAULT_APP_SETTINGS.acceptedDisclaimerVersion
   );
@@ -195,7 +198,7 @@ export const App: React.FC = () => {
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
   );
-  const [appVersion, setAppVersion] = useState<string>("0.2.4");
+  const [appVersion, setAppVersion] = useState<string>(APP_FALLBACK_VERSION);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ kind: "idle" });
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState<boolean>(false);
   const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
@@ -206,6 +209,13 @@ export const App: React.FC = () => {
     Record<string, ModelDownloadProgress>
   >({});
 
+  const [appendGuardPrompt, setAppendGuardPrompt] = useState(
+    DEFAULT_APP_SETTINGS.appendGuardPrompt
+  );
+  const [highlightRestored, setHighlightRestored] = useState(
+    DEFAULT_APP_SETTINGS.highlightRestored
+  );
+
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
   const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictRawRef = useRef<string>(DEFAULT_DICT_RAW);
@@ -213,6 +223,8 @@ export const App: React.FC = () => {
   const dictSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictDebounceTimerRef = useRef<number | null>(null);
   const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
+  const tabRef = useRef<AppTab>(tab);
+  tabRef.current = tab;
   useEffect(() => {
     downloadProgressMapRef.current = downloadProgressMap;
   }, [downloadProgressMap]);
@@ -228,7 +240,12 @@ export const App: React.FC = () => {
       autoCheckUpdates,
       acceptedDisclaimerVersion,
       onboardingCompleted,
+      rules,
+      appendGuardPrompt,
+      highlightRestored,
       autoOpenFolder,
+      autoAddModelTerms,
+      themeMode,
       customExportDir,
     };
   }, [
@@ -241,14 +258,14 @@ export const App: React.FC = () => {
     models,
     acceptedDisclaimerVersion,
     onboardingCompleted,
+    rules,
+    appendGuardPrompt,
+    highlightRestored,
     autoOpenFolder,
+    autoAddModelTerms,
+    themeMode,
     customExportDir,
   ]);
-
-  const [appendGuardPrompt, setAppendGuardPrompt] = useState(true);
-  const [highlightRestored, setHighlightRestored] = useState(true);
-  const [burnOnClose, setBurnOnClose] = useState(true);
-
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
   const [discoveredTerms, setDiscoveredTerms] = useState<DiscoveredTerm[]>([]);
@@ -267,11 +284,13 @@ export const App: React.FC = () => {
   const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -415,6 +434,27 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  // Apply light/dark theme to <html data-theme> without flicker.
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const resolved = themeMode === "system" ? (mq.matches ? "dark" : "light") : themeMode;
+      document.documentElement.dataset.theme = resolved;
+      try {
+        if (themeMode === "system") {
+          window.localStorage.removeItem("wuming_theme_mode");
+        } else {
+          window.localStorage.setItem("wuming_theme_mode", themeMode);
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [themeMode]);
+
   // Detect Windows vs macOS styling tokens once on mount, and load persisted settings + models.
   useEffect(() => {
     const isWin = navigator.userAgent.toLowerCase().includes("windows");
@@ -426,7 +466,7 @@ export const App: React.FC = () => {
       getSettingsApi(),
       listModelsApi(),
       loadDictionaryProfileApi(),
-      getAppVersionApi().catch(() => "0.2.4"),
+      getAppVersionApi().catch(() => APP_FALLBACK_VERSION),
       getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
       getExportDirInfoApi().catch(
         (): ExportDirInfo => ({
@@ -441,7 +481,7 @@ export const App: React.FC = () => {
         const loadedSettings =
           settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
         const loadedVersion =
-          versionRes.status === "fulfilled" ? versionRes.value : "0.2.4";
+          versionRes.status === "fulfilled" ? versionRes.value : APP_FALLBACK_VERSION;
         const initialUpdateStatus: UpdateStatus =
           updateRes.status === "fulfilled" ? updateRes.value : { kind: "idle" };
 
@@ -453,7 +493,14 @@ export const App: React.FC = () => {
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
-        setAutoOpenFolder(loadedSettings.autoOpenFolder);
+        if (loadedSettings.rules) {
+          setRules({ ...DEFAULT_RULE_CONFIG, ...loadedSettings.rules });
+        }
+        setAppendGuardPrompt(loadedSettings.appendGuardPrompt ?? true);
+        setHighlightRestored(loadedSettings.highlightRestored ?? true);
+        setAutoOpenFolder(loadedSettings.autoOpenFolder ?? true);
+        setAutoAddModelTerms(Boolean(loadedSettings.autoAddModelTerms));
+        setThemeMode(loadedSettings.themeMode ?? "system");
         setCustomExportDir(loadedSettings.customExportDir);
         if (exportDirRes.status === "fulfilled") {
           setExportDirInfo(exportDirRes.value);
@@ -728,39 +775,120 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleAddFiles = async () => {
+  const ingestLoadedFilesToRedact = useCallback(
+    (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
+      const added: QueueDoc[] = [];
+      for (const item of loaded) {
+        if (item.err) {
+          showToast(item.err);
+        } else if (item.ok) {
+          const hasSecret = SECRET_RE.test(item.ok.content);
+          added.push({
+            id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: item.ok.name,
+            ext: item.ok.ext,
+            sourcePath: item.ok.path,
+            selected: !hasSecret,
+            content: item.ok.content,
+            warning: item.ok.warning ?? undefined,
+          });
+          if (item.ok.warning) showToast(item.ok.warning);
+        }
+      }
+      if (added.length > 0) {
+        clearUndoSnapshotRef.current = null;
+        setDocs((prev) => [...added, ...prev]);
+        setActiveDocId(added[0].id);
+        showToast(`已导入 ${added.length} 份文档`);
+      }
+    },
+    [showToast]
+  );
+
+  const ingestLoadedFilesToRestore = useCallback(
+    (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
+      const added: RestoreDoc[] = [];
+      for (const item of loaded) {
+        if (item.err) {
+          showToast(item.err);
+        } else if (item.ok) {
+          added.push({
+            id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: item.ok.name,
+            ext: item.ok.ext,
+            sourcePath: item.ok.path,
+            aiText: item.ok.content,
+            fuzzyConfirmed: false,
+          });
+        }
+      }
+      if (added.length > 0) {
+        setRestoreDocs((prev) => [...added, ...prev]);
+        setActiveRestoreId(added[0].id);
+        showToast(`已导入 ${added.length} 份待还原文档`);
+      }
+    },
+    [showToast]
+  );
+
+  // Subscribe to Tauri native drag-and-drop so Office/PDF files load via Rust with full sourcePath.
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+
+    listenTauriFileDrop((ev) => {
+      if (disposed) return;
+      if (ev.type === "over") {
+        setIsDraggingFile(true);
+      } else if (ev.type === "leave") {
+        setIsDraggingFile(false);
+      } else if (ev.type === "drop") {
+        setIsDraggingFile(false);
+        if (ev.paths.length === 0) return;
+        void loadFilesByPathsApi(ev.paths).then((loaded) => {
+          if (disposed || loaded.length === 0) return;
+          if (tabRef.current === "restore") {
+            ingestLoadedFilesToRestore(loaded);
+          } else {
+            if (tabRef.current !== "redact") setTab("redact");
+            ingestLoadedFilesToRedact(loaded);
+          }
+        });
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [ingestLoadedFilesToRedact, ingestLoadedFilesToRestore]);
+
+  const handleAddFiles = useCallback(async () => {
     const loaded = await pickAndLoadDocuments();
     if (loaded.length === 0) return;
-    const added: QueueDoc[] = [];
-    for (const item of loaded) {
-      if (item.err) {
-        showToast(item.err);
-      } else if (item.ok) {
-        const hasSecret = SECRET_RE.test(item.ok.content);
-        added.push({
-          id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: item.ok.name,
-          ext: item.ok.ext,
-          sourcePath: item.ok.path,
-          selected: !hasSecret,
-          content: item.ok.content,
-          warning: item.ok.warning ?? undefined,
-        });
-        if (item.ok.warning) showToast(item.ok.warning);
-      }
-    }
-    if (added.length > 0) {
-      clearUndoSnapshotRef.current = null;
-      setDocs((prev) => [...added, ...prev]);
-      setActiveDocId(added[0].id);
-      showToast(`已导入 ${added.length} 份文档`);
-    }
-  };
+    ingestLoadedFilesToRedact(loaded);
+  }, [ingestLoadedFilesToRedact]);
+
+  const handleAddRestoreFiles = useCallback(async () => {
+    const loaded = await pickAndLoadDocuments();
+    if (loaded.length === 0) return;
+    ingestLoadedFilesToRestore(loaded);
+  }, [ingestLoadedFilesToRestore]);
 
   const handleDropBrowserFiles = async (fileList: FileList) => {
     const added: QueueDoc[] = [];
     for (const file of Array.from(fileList)) {
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
+      if (BINARY_OFFICE_EXTS.has(ext)) {
+        showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        continue;
+      }
       const content = await file.text();
       const hasSecret = SECRET_RE.test(content);
       added.push({
@@ -779,6 +907,45 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDropRestoreBrowserFiles = async (fileList: FileList) => {
+    const added: RestoreDoc[] = [];
+    for (const file of Array.from(fileList)) {
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
+      if (BINARY_OFFICE_EXTS.has(ext)) {
+        showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        continue;
+      }
+      const aiText = await file.text();
+      added.push({
+        id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: file.name,
+        ext,
+        aiText,
+        fuzzyConfirmed: false,
+      });
+    }
+    if (added.length > 0) {
+      setRestoreDocs((prev) => [...added, ...prev]);
+      setActiveRestoreId(added[0].id);
+      showToast(`已导入 ${added.length} 份待还原文档`);
+    }
+  };
+
+  const handleAddBlankRestoreDoc = useCallback((initialText = "") => {
+    const id = `r_paste_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    setRestoreDocs((prev) => [
+      {
+        id,
+        name: `AI粘贴稿_${prev.length + 1}.txt`,
+        ext: "txt",
+        aiText: initialText,
+        fuzzyConfirmed: false,
+      },
+      ...prev,
+    ]);
+    setActiveRestoreId(id);
+  }, []);
+
   const handleAddBlankDoc = () => {
     clearUndoSnapshotRef.current = null;
     const id = `paste_${Date.now()}`;
@@ -791,6 +958,39 @@ export const App: React.FC = () => {
     };
     setDocs((prev) => [doc, ...prev]);
     setActiveDocId(id);
+  };
+
+  const handlePasteQuickRedact = async () => {
+    clearUndoSnapshotRef.current = null;
+    let clipText = "";
+    try {
+      clipText = (await navigator.clipboard.readText()) ?? "";
+    } catch {
+      clipText = "";
+    }
+    const id = `paste_${Date.now()}`;
+    const doc: QueueDoc = {
+      id,
+      name: `剪贴板速脱_${docs.length + 1}.txt`,
+      ext: "txt",
+      selected: !SECRET_RE.test(clipText),
+      content: clipText,
+    };
+    setDocs((prev) => [doc, ...prev]);
+    setActiveDocId(id);
+    if (clipText.trim()) {
+      showToast("已读取剪贴板并完成实时脱敏");
+    } else {
+      showToast("已新建空白速脱文档，请直接粘贴文本");
+    }
+  };
+
+  const handleLoadSampleDocs = () => {
+    clearUndoSnapshotRef.current = null;
+    setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
+    setActiveDocId(INITIAL_DOCS[0].id);
+    setDismissedSecrets({});
+    showToast(`已加载 ${INITIAL_DOCS.length} 份示例文档`);
   };
 
   const handleUndoClearQueue = useCallback(() => {
@@ -856,6 +1056,8 @@ export const App: React.FC = () => {
         })),
         mappings: globalMappings,
         autoOpenFolder,
+        rules,
+        whitelist,
       });
       if (alsoWmap && passphrase) {
         await exportWmapApi(globalMappings, passphrase, false);
@@ -871,22 +1073,33 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleExportWmapInteractive = async () => {
-    const pass = window.prompt("请设置 .wmap 还原钥匙口令（AES-256-GCM 本地加密）：");
-    if (!pass || !pass.trim()) return;
-    try {
-      const path = await exportWmapApi(globalMappings, pass.trim(), autoOpenFolder);
-      showToast(`已保存加密还原钥匙：${path}`);
-    } catch (e) {
-      showToast(String(e));
+  const handleExportWmapInteractive = () => {
+    if (globalMappings.length === 0) {
+      showToast("当前会话暂无可导出的还原映射");
+      return;
     }
+    setPassphraseMode("export");
   };
 
-  const handleImportWmapInteractive = async () => {
-    const pass = window.prompt("请输入 .wmap 还原钥匙口令：");
-    if (!pass || !pass.trim()) return;
+  const handleImportWmapInteractive = () => {
+    setPassphraseMode("import");
+  };
+
+  const handlePassphraseConfirm = async (passphrase: string) => {
+    const mode = passphraseMode;
+    setPassphraseMode(null);
+    if (!mode) return;
+    if (mode === "export") {
+      try {
+        const path = await exportWmapApi(globalMappings, passphrase, autoOpenFolder);
+        showToast(`已保存加密还原钥匙：${path}`);
+      } catch (e) {
+        showToast(String(e));
+      }
+      return;
+    }
     try {
-      const loaded = await importWmapApi(pass.trim());
+      const loaded = await importWmapApi(passphrase);
       if (loaded) {
         setGlobalMappings(loaded);
         showToast(`已导入 ${loaded.length} 条还原映射`);
@@ -983,6 +1196,95 @@ export const App: React.FC = () => {
 
   const disclaimerGateOpen =
     settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
+
+  const anyModalOpen =
+    disclaimerGateOpen ||
+    disclaimerOpen ||
+    settingsOpen ||
+    exportOpen ||
+    discoverOpen ||
+    passphraseMode !== null ||
+    contactOpen ||
+    onboardingOpen;
+
+  // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (anyModalOpen) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+
+      if (key === ",") {
+        e.preventDefault();
+        setSettingsTab("models");
+        setSettingsOpen(true);
+        return;
+      }
+      if (key === "1") {
+        e.preventDefault();
+        setTab("redact");
+        return;
+      }
+      if (key === "2") {
+        e.preventDefault();
+        setTab("restore");
+        if (restoreDocs.length === 0 && docs.some((d) => d.selected)) {
+          buildRestoreDemoFromSelected();
+        }
+        return;
+      }
+      if (key === "3") {
+        e.preventDefault();
+        setTab("dict");
+        return;
+      }
+      if (key === "o") {
+        e.preventDefault();
+        if (tab === "restore") {
+          void handleAddRestoreFiles();
+        } else {
+          void handleAddFiles();
+        }
+        return;
+      }
+      if (key === "e") {
+        e.preventDefault();
+        if (tab === "redact" && docs.some((d) => d.selected)) {
+          setExportOpen(true);
+        } else if (tab === "restore" && restoreDocs.length > 0) {
+          void handleBatchRestoreExport();
+        }
+        return;
+      }
+      if (e.shiftKey && key === "c") {
+        e.preventDefault();
+        if (tab === "redact") {
+          void handleCopyRedacted();
+        } else if (tab === "restore") {
+          const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
+          if (active) {
+            void navigator.clipboard.writeText(active.restoredText).then(() => {
+              showToast("已复制当前还原终稿");
+            });
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    anyModalOpen,
+    tab,
+    docs,
+    restoreDocs,
+    activeRestoreId,
+    restoreResultsMap,
+    buildRestoreDemoFromSelected,
+    handleAddFiles,
+    handleAddRestoreFiles,
+    showToast,
+  ]);
 
   const startOnboardingTour = useCallback(() => {
     setSettingsOpen(false);
@@ -1150,7 +1452,14 @@ export const App: React.FC = () => {
           discoveredTerms={discoveredTerms}
           autoAddModelTerms={autoAddModelTerms}
           appendGuardPrompt={appendGuardPrompt}
-          onToggleRule={(key) => setRules((prev) => ({ ...prev, [key]: !prev[key] }))}
+          isDraggingFile={isDraggingFile}
+          onToggleRule={(key) => {
+            setRules((prev) => {
+              const next = { ...prev, [key]: !prev[key] };
+              void persistSettings({ rules: next });
+              return next;
+            });
+          }}
           onOpenModelSettings={() => {
             setSettingsTab("models");
             setSettingsOpen(true);
@@ -1169,6 +1478,8 @@ export const App: React.FC = () => {
             setDocs((prev) => prev.map((d) => ({ ...d, selected: !allSelected })));
           }}
           onAddBlankDoc={handleAddBlankDoc}
+          onPasteQuickRedact={handlePasteQuickRedact}
+          onLoadSampleDocs={handleLoadSampleDocs}
           onAddFiles={handleAddFiles}
           onDropLocalFiles={handleDropBrowserFiles}
           onRemoveDoc={(id) => {
@@ -1198,7 +1509,7 @@ export const App: React.FC = () => {
               : `${term} => ${catCode}`;
             applyDictRawChange(nextRaw);
             setSelectedMapping(null);
-            showToast(`已将「${term}」收入本单位必脱词库`);
+            showToast(`已将「${term}」收入本单位必脱词库（${catCode}）`);
           }}
           onOpenDiscoverSheet={() => setDiscoverOpen(true)}
           onAddAllDiscovered={() => {
@@ -1212,7 +1523,10 @@ export const App: React.FC = () => {
             applyDictRawChange(nextRaw);
             showToast(`已收纳 ${discoveredTerms.length} 个词到必脱词库`);
           }}
-          onToggleAppendGuard={setAppendGuardPrompt}
+          onToggleAppendGuard={(checked) => {
+            setAppendGuardPrompt(checked);
+            void persistSettings({ appendGuardPrompt: checked });
+          }}
           onCopyOriginal={handleCopyOriginal}
           onCopyRedacted={handleCopyRedacted}
           onOpenBatchExport={() => setExportOpen(true)}
@@ -1226,7 +1540,18 @@ export const App: React.FC = () => {
           restoreResultsMap={restoreResultsMap}
           globalMappingCount={globalMappings.length}
           highlightRestored={highlightRestored}
+          isDraggingFile={isDraggingFile}
           onSelectRestoreDoc={setActiveRestoreId}
+          onAddRestoreFiles={handleAddRestoreFiles}
+          onDropRestoreLocalFiles={handleDropRestoreBrowserFiles}
+          onAddBlankRestoreDoc={handleAddBlankRestoreDoc}
+          onRemoveRestoreDoc={(id) => {
+            setRestoreDocs((prev) => {
+              const next = prev.filter((d) => d.id !== id);
+              if (activeRestoreId === id) setActiveRestoreId(next[0]?.id ?? null);
+              return next;
+            });
+          }}
           onUpdateAiText={(id, aiText) =>
             setRestoreDocs((prev) =>
               prev.map((d) => (d.id === id ? { ...d, aiText, fuzzyConfirmed: false } : d))
@@ -1249,7 +1574,10 @@ export const App: React.FC = () => {
           }}
           onImportKey={handleImportWmapInteractive}
           onExportKey={handleExportWmapInteractive}
-          onToggleHighlightRestored={setHighlightRestored}
+          onToggleHighlightRestored={(checked) => {
+            setHighlightRestored(checked);
+            void persistSettings({ highlightRestored: checked });
+          }}
           onCopyRestored={async () => {
             const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
             if (!active) return;
@@ -1383,9 +1711,13 @@ export const App: React.FC = () => {
           <div className="setting-title" style={{ marginBottom: 6 }}>
             {strictOfflineMode ? "严格纯离线模式已开启" : "文档处理纯本机离线保障"}
           </div>
+          <div className="trust-metrics">
+            <span className="trust-metric-pill">文档外传请求：0 次</span>
+            <span className="trust-metric-pill">会话映射：{globalMappings.length} 条（仅驻留内存）</span>
+          </div>
           {strictOfflineMode ? (
             <div className="setting-desc">
-              • 已彻底禁止应用内模型在线下载，软件零网络请求
+              • 已彻底禁止应用内模型在线下载与自动更新，软件零网络请求
               <br />
               • 文档解析、脱敏与还原映射全程纯本机离线
               <br />
@@ -1398,7 +1730,7 @@ export const App: React.FC = () => {
               <br />
               • 文档解析、脱敏与还原映射全程纯本机离线，绝不向外部发送任何文本
               <br />
-              • 仅在您手动点击「下载」扩展模型时按需联网；可在「设置 → 安全与数据」开启严格纯离线模式
+              • 仅在您手动点击「下载」扩展模型或检查更新时按需联网；可在「设置 → 安全与数据」开启严格纯离线模式
               <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
             </div>
           )}
@@ -1420,9 +1752,9 @@ export const App: React.FC = () => {
         placeholderStyle={rules.placeholderStyle}
         autoAddModelTerms={autoAddModelTerms}
         appendGuardPrompt={appendGuardPrompt}
-        burnOnClose={burnOnClose}
         autoOpenFolder={autoOpenFolder}
         exportDirInfo={exportDirInfo}
+        themeMode={themeMode}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
         updateStatus={updateStatus}
@@ -1603,12 +1935,21 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           }
         }}
-        onChangePlaceholderStyle={(style) =>
-          setRules((prev) => ({ ...prev, placeholderStyle: style }))
-        }
-        onToggleAutoAddModelTerms={setAutoAddModelTerms}
-        onToggleAppendGuard={setAppendGuardPrompt}
-        onToggleBurnOnClose={setBurnOnClose}
+        onChangePlaceholderStyle={(style) => {
+          setRules((prev) => {
+            const next = { ...prev, placeholderStyle: style };
+            void persistSettings({ rules: next });
+            return next;
+          });
+        }}
+        onToggleAutoAddModelTerms={(enabled) => {
+          setAutoAddModelTerms(enabled);
+          void persistSettings({ autoAddModelTerms: enabled });
+        }}
+        onToggleAppendGuard={(enabled) => {
+          setAppendGuardPrompt(enabled);
+          void persistSettings({ appendGuardPrompt: enabled });
+        }}
         onToggleAutoOpenFolder={(enabled) => {
           setAutoOpenFolder(enabled);
           void persistSettings({ autoOpenFolder: enabled });
@@ -1645,6 +1986,10 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           }
         }}
+        onChangeThemeMode={(mode) => {
+          setThemeMode(mode);
+          void persistSettings({ themeMode: mode });
+        }}
         onOpenModelsDir={async () => {
           const dir = await openModelsDirApi();
           showToast(`已打开模型目录：${dir}`);
@@ -1659,6 +2004,13 @@ export const App: React.FC = () => {
           });
           showToast(`已导出配置包：${path}`);
         }}
+      />
+
+      <PassphraseSheet
+        open={passphraseMode !== null}
+        mode={passphraseMode ?? "export"}
+        onClose={() => setPassphraseMode(null)}
+        onConfirm={handlePassphraseConfirm}
       />
 
       <ExportSheet

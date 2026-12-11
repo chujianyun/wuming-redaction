@@ -11,7 +11,7 @@ use crate::formats::{
 use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
 };
-use crate::redactor::engine::redact_batch_with_models;
+use crate::redactor::engine::{apply_mappings_safely, redact_batch_with_models};
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
     builtin_model_catalog, catalog_definitions_with_manifest, default_models_dir,
@@ -185,6 +185,10 @@ pub struct ExportRedactedRequest {
     pub items: Vec<ExportRedactedItem>,
     pub mappings: Vec<MappingEntry>,
     pub auto_open_folder: bool,
+    #[serde(default)]
+    pub rules: Option<RuleConfig>,
+    #[serde(default)]
+    pub whitelist: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -199,23 +203,19 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let out_dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
-    // Build deterministic longest-first replacer from active mappings so DOCX/XLSX XML
-    // transforms use the exact same tokens as the preview.
-    let mut pairs: Vec<(&str, &str)> = req
-        .mappings
-        .iter()
-        .map(|m| (m.orig.as_str(), m.token.as_str()))
+    let active_rules = req.rules.unwrap_or_default();
+    let whitelist_set: HashSet<String> = req
+        .whitelist
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .collect();
-    pairs.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
 
+    // Context-aware single-pass replacer: prevents bare amount numbers (e.g. "100" from "100万元")
+    // from corrupting unrelated numbers like "100%", "1000", or "第100条" in DOCX/XLSX XML.
     let replacer = |text: &str| -> String {
-        let mut s = text.to_string();
-        for (orig, token) in &pairs {
-            if !orig.is_empty() && s.contains(orig) {
-                s = s.replace(orig, token);
-            }
-        }
-        s
+        apply_mappings_safely(text, &req.mappings, &active_rules, &whitelist_set)
     };
 
     let mut exported_paths = Vec::new();

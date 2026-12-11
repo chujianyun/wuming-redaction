@@ -47,7 +47,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2MDBGN0I4OEQ5NkNCNUUKUldSZXk1YU51UGNBdHJNaWFhR1NVU28vczRtK3Zxd0x6bWFOaDBIREJMN1BCY1lkRGpyMjROVXYK",
       "endpoints": [
-        "http://118.31.4.112:8789/latest.json"
+        "https://redaction.wumingai.xyz/latest.json"
       ],
       "dangerousInsecureTransportProtocol": true
     }

@@ -193,6 +193,9 @@ mkdir -p "$STAGE_DIR/downloads/v${VERSION}"
 
 cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" \
   "$WEBSITE_DIR/app-preview.png" "$WEBSITE_DIR/wechat-qr.jpg" "$WEBSITE_DIR/official-account-qr.jpg" "$STAGE_DIR/"
+if [[ -f "$WEBSITE_DIR/app-preview-dark.png" ]]; then
+  cp "$WEBSITE_DIR/app-preview-dark.png" "$STAGE_DIR/"
+fi
 
 python3 - "$VERSION" "$PRODUCT_NAME" "$RELEASED_AT" "$PUB_DATE" "$RELEASE_NOTES" \
   "$SITE_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \

@@ -1,5 +1,7 @@
-use quick_xml::events::{BytesText, Event};
+use crate::formats::docx::compute_run_preserving_replacements;
+use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
@@ -18,6 +20,51 @@ fn is_xlsx_text_part(name: &str) -> bool {
         || (name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml"))
 }
 
+fn extract_grouped_text(xml: &str, container_tag: &[u8]) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut lines = Vec::new();
+    let mut in_container = false;
+    let mut in_t = false;
+    let mut current = String::new();
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) => {
+                let name = s.name();
+                let ln = local_name(name.as_ref());
+                if ln == container_tag {
+                    in_container = true;
+                    current.clear();
+                } else if in_container && ln == b"t" {
+                    in_t = true;
+                }
+            }
+            Ok(Event::Text(t)) if in_t => {
+                if let Ok(u) = t.unescape() {
+                    current.push_str(&u);
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = e.name();
+                let ln = local_name(name.as_ref());
+                if ln == b"t" {
+                    in_t = false;
+                } else if ln == container_tag && in_container {
+                    in_container = false;
+                    if !current.trim().is_empty() {
+                        lines.push(current.clone());
+                    }
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
+            _ => {}
+        }
+    }
+
+    Ok(lines)
+}
+
 pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("打开 XLSX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 XLSX 失败: {e}"))?;
@@ -26,56 +73,118 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
     if let Ok(mut ss) = archive.by_name("xl/sharedStrings.xml") {
         let mut xml = String::new();
         ss.read_to_string(&mut xml).map_err(|e| e.to_string())?;
-        let mut reader = Reader::from_str(&xml);
-        let mut in_si = false;
-        let mut in_t = false;
-        let mut current = String::new();
+        lines.extend(extract_grouped_text(&xml, b"si")?);
+    }
 
-        loop {
-            match reader.read_event() {
-                Ok(Event::Start(s)) => {
-                    let name = s.name();
-                    let ln = local_name(name.as_ref());
-                    if ln == b"si" {
-                        in_si = true;
-                        current.clear();
-                    } else if in_si && ln == b"t" {
-                        in_t = true;
-                    }
-                }
-                Ok(Event::Text(t)) if in_t => {
-                    if let Ok(u) = t.unescape() {
-                        current.push_str(&u);
-                    }
-                }
-                Ok(Event::End(e)) => {
-                    let name = e.name();
-                    let ln = local_name(name.as_ref());
-                    if ln == b"t" {
-                        in_t = false;
-                    } else if ln == b"si" && in_si {
-                        in_si = false;
-                        if !current.trim().is_empty() {
-                            lines.push(current.clone());
-                        }
-                    }
-                }
-                Ok(Event::Eof) => break,
-                Err(e) => return Err(format!("解析 sharedStrings.xml 失败: {e}")),
-                _ => {}
+    // Also extract inline strings `<is><t>...</t></is>` from worksheets so preview matches export.
+    let sheet_names: Vec<String> = (0..archive.len())
+        .filter_map(|i| {
+            let name = archive.by_index(i).ok()?.name().to_string();
+            if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
+                Some(name)
+            } else {
+                None
             }
+        })
+        .collect();
+
+    for sheet_name in sheet_names {
+        if let Ok(mut sheet) = archive.by_name(&sheet_name) {
+            let mut xml = String::new();
+            sheet.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+            lines.extend(extract_grouped_text(&xml, b"is")?);
         }
     }
 
     Ok(lines.join("\n"))
 }
 
-/// Transforms `<t>` text nodes in XLSX sharedStrings/inline strings while leaving `<f>` formulas
-/// and `<v>` numeric cells completely untouched.
+fn flush_xlsx_container(
+    events: &[Event<'static>],
+    transform_fn: &dyn Fn(&str) -> String,
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+) -> Result<(), String> {
+    let mut t_runs: Vec<(usize, String)> = Vec::new();
+    let mut active_start: Option<usize> = None;
+    let mut active_text = String::new();
+
+    for (idx, ev) in events.iter().enumerate() {
+        match ev {
+            Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
+                active_start = Some(idx);
+                active_text.clear();
+            }
+            Event::Text(t) if active_start.is_some() => {
+                if let Ok(u) = t.unescape() {
+                    active_text.push_str(&u);
+                }
+            }
+            Event::End(e) if local_name(e.name().as_ref()) == b"t" => {
+                if let Some(start_idx) = active_start.take() {
+                    t_runs.push((start_idx, std::mem::take(&mut active_text)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let run_texts: Vec<String> = t_runs.iter().map(|(_, t)| t.clone()).collect();
+    let Some(updated_runs) = compute_run_preserving_replacements(&run_texts, transform_fn) else {
+        for ev in events {
+            writer.write_event(ev.clone()).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    };
+
+    let mut replacement_by_start: HashMap<usize, String> = HashMap::new();
+    for ((start_idx, old_text), new_text) in t_runs.into_iter().zip(updated_runs.into_iter()) {
+        if new_text != old_text {
+            replacement_by_start.insert(start_idx, new_text);
+        }
+    }
+
+    let mut skipping_text = false;
+    for (idx, ev) in events.iter().enumerate() {
+        match ev {
+            Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
+                if let Some(new_text) = replacement_by_start.get(&idx) {
+                    skipping_text = true;
+                    let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
+                    let mut elem = BytesStart::new(tag_name);
+                    elem.push_attribute(("xml:space", "preserve"));
+                    writer.write_event(Event::Start(elem)).map_err(|e| e.to_string())?;
+                    if !new_text.is_empty() {
+                        writer
+                            .write_event(Event::Text(BytesText::new(new_text)))
+                            .map_err(|e| e.to_string())?;
+                    }
+                } else {
+                    skipping_text = false;
+                    writer.write_event(Event::Start(s.clone())).map_err(|e| e.to_string())?;
+                }
+            }
+            Event::Text(_) if skipping_text => {}
+            Event::End(e) if local_name(e.name().as_ref()) == b"t" => {
+                skipping_text = false;
+                writer.write_event(Event::End(e.clone())).map_err(|e| e.to_string())?;
+            }
+            other => {
+                writer.write_event(other.clone()).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Transforms `<si>` shared strings and `<is>` inline strings (including rich-text multi-`<t>`
+/// runs) in XLSX XML while leaving `<f>` formulas and `<v>` numeric cells completely untouched.
 pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
-    let mut in_t = false;
+    let mut container_tag: Option<Vec<u8>> = None;
+    let mut container_events: Vec<Event<'static>> = Vec::new();
+    let mut standalone_in_t = false;
 
     loop {
         let ev = match reader.read_event() {
@@ -84,26 +193,49 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
             Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
         };
 
-        match ev {
+        if let Some(ref tag) = container_tag {
+            let is_end = matches!(&ev, Event::End(e) if local_name(e.name().as_ref()) == tag.as_slice());
+            container_events.push(ev);
+            if is_end {
+                flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
+                container_events.clear();
+                container_tag = None;
+            }
+            continue;
+        }
+
+        match &ev {
+            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"is") => {
+                container_tag = Some(local_name(s.name().as_ref()).to_vec());
+                container_events.push(ev);
+                continue;
+            }
             Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
-                in_t = true;
-                writer.write_event(Event::Start(s)).map_err(|e| e.to_string())?;
+                standalone_in_t = true;
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+                continue;
             }
             Event::End(e) if local_name(e.name().as_ref()) == b"t" => {
-                in_t = false;
-                writer.write_event(Event::End(e)).map_err(|e| e.to_string())?;
+                standalone_in_t = false;
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+                continue;
             }
-            Event::Text(t) if in_t => {
+            Event::Text(t) if standalone_in_t => {
                 let raw = t.unescape().map_err(|e| e.to_string())?;
                 let replaced = transform_fn(&raw);
                 writer
                     .write_event(Event::Text(BytesText::new(&replaced)))
                     .map_err(|e| e.to_string())?;
+                continue;
             }
-            other => {
-                writer.write_event(other).map_err(|e| e.to_string())?;
-            }
+            _ => {}
         }
+
+        writer.write_event(ev).map_err(|e| e.to_string())?;
+    }
+
+    if !container_events.is_empty() {
+        flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
     }
 
     let out = writer.into_inner().into_inner();

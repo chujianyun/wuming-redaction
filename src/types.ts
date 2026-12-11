@@ -161,6 +161,8 @@ export type ModelSelectMode = "single" | "multi";
 
 export type ComputePreference = "auto" | "cpu_only";
 
+export type ThemeMode = "system" | "light" | "dark";
+
 export type ExecutionProviderKind = "coreml" | "metal" | "directml" | "cuda" | "cpu";
 
 export interface HardwareAccelerationInfo {
@@ -225,7 +227,12 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   acceptedDisclaimerVersion: number;
   onboardingCompleted: boolean;
+  rules: RuleConfig;
+  appendGuardPrompt: boolean;
+  highlightRestored: boolean;
   autoOpenFolder: boolean;
+  autoAddModelTerms: boolean;
+  themeMode: ThemeMode;
   customExportDir: string | null;
 }
 

@@ -11,6 +11,7 @@ use crate::redactor::model_adapter::{
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
 use crate::redactor::session_registry::ModelSessionRegistry;
+use aho_corasick::{AhoCorasickBuilder, MatchKind};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -349,4 +350,132 @@ fn redact_batch_internal(
         active_inference_backends,
         model_warnings,
     }
+}
+
+fn is_ascii_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+}
+
+fn has_clean_ascii_boundary(text: &str, start: usize, end: usize) -> bool {
+    let bytes = text.as_bytes();
+    if start < end && is_ascii_word_byte(bytes[start]) && start > 0 && is_ascii_word_byte(bytes[start - 1]) {
+        return false;
+    }
+    if start < end && is_ascii_word_byte(bytes[end - 1]) && end < bytes.len() && is_ascii_word_byte(bytes[end]) {
+        return false;
+    }
+    true
+}
+
+/// Applies pre-allocated redaction mappings to an arbitrary text chunk (such as a DOCX paragraph
+/// or XLSX shared string) in a single deterministic pass without corrupting unrelated substrings.
+///
+/// Key guarantees:
+/// - `Amount` entries (which may be bare numbers like `"100"` when `keep_amount_unit` is true)
+///   are ONLY replaced at spans confirmed by the deterministic amount regex in `text`, so `"100%"`,
+///   `"1000"`, or `"第100条"` are never corrupted.
+/// - Whitelisted terms are never replaced.
+/// - Single-pass emission eliminates chained replacement pollution.
+pub fn apply_mappings_safely(
+    text: &str,
+    mappings: &[MappingEntry],
+    rules: &RuleConfig,
+    whitelist: &HashSet<String>,
+) -> String {
+    if text.is_empty() || mappings.is_empty() {
+        return text.to_string();
+    }
+
+    let mut token_by_orig: HashMap<&str, &MappingEntry> = HashMap::with_capacity(mappings.len());
+    for entry in mappings {
+        if !entry.orig.is_empty() && !whitelist.contains(&entry.orig) {
+            token_by_orig.entry(entry.orig.as_str()).or_insert(entry);
+        }
+    }
+    if token_by_orig.is_empty() {
+        return text.to_string();
+    }
+
+    let mut candidates: Vec<Span> = Vec::new();
+
+    // 1. Context-aware regex spans (mandatory for Amount; also gives exact boundaries for IDs/phones/IPs).
+    for span in find_regex_spans(text, rules, whitelist) {
+        if let Some(entry) = token_by_orig.get(span.text.as_str()) {
+            candidates.push(Span {
+                start: span.start,
+                end: span.end,
+                text: span.text,
+                category: entry.category,
+                source: entry.source,
+            });
+        }
+    }
+
+    // 2. Non-Amount literal spans via leftmost-longest Aho-Corasick.
+    let mut literal_needles: Vec<&str> = Vec::new();
+    let mut literal_entries: Vec<&MappingEntry> = Vec::new();
+    for entry in mappings {
+        if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
+            continue;
+        }
+        if entry.category == EntityCategory::Amount {
+            continue;
+        }
+        if !literal_needles.contains(&entry.orig.as_str()) {
+            literal_needles.push(entry.orig.as_str());
+            literal_entries.push(entry);
+        }
+    }
+
+    if !literal_needles.is_empty() {
+        if let Ok(ac) = AhoCorasickBuilder::new()
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(&literal_needles)
+        {
+            for m in ac.find_iter(text) {
+                let entry = literal_entries[m.pattern().as_usize()];
+                let needs_boundary = matches!(
+                    entry.category,
+                    EntityCategory::Phone
+                        | EntityCategory::IdCard
+                        | EntityCategory::BankCard
+                        | EntityCategory::CreditCode
+                        | EntityCategory::Ip
+                );
+                if needs_boundary && !has_clean_ascii_boundary(text, m.start(), m.end()) {
+                    continue;
+                }
+                candidates.push(Span {
+                    start: m.start(),
+                    end: m.end(),
+                    text: entry.orig.clone(),
+                    category: entry.category,
+                    source: entry.source,
+                });
+            }
+        }
+    }
+
+    if candidates.is_empty() {
+        return text.to_string();
+    }
+
+    let accepted = resolve_overlaps(candidates);
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for span in accepted {
+        if span.start > cursor {
+            out.push_str(&text[cursor..span.start]);
+        }
+        if let Some(entry) = token_by_orig.get(span.text.as_str()) {
+            out.push_str(&entry.token);
+        } else {
+            out.push_str(&text[span.start..span.end]);
+        }
+        cursor = span.end;
+    }
+    if cursor < text.len() {
+        out.push_str(&text[cursor..]);
+    }
+    out
 }

@@ -11,6 +11,7 @@ import {
   OfflineModelInfo,
   PlaceholderStyle,
   QueueDoc,
+  ThemeMode,
   UpdateStatus,
 } from "../types";
 
@@ -90,9 +91,9 @@ interface SettingsSheetProps {
   placeholderStyle: PlaceholderStyle;
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
-  burnOnClose: boolean;
   autoOpenFolder: boolean;
   exportDirInfo: ExportDirInfo;
+  themeMode: ThemeMode;
   appVersion: string;
   autoCheckUpdates: boolean;
   updateStatus: UpdateStatus;
@@ -115,11 +116,11 @@ interface SettingsSheetProps {
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
   onToggleAppendGuard: (enabled: boolean) => void;
-  onToggleBurnOnClose: (enabled: boolean) => void;
   onToggleAutoOpenFolder: (enabled: boolean) => void;
   onOpenExportDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   onOpenModelsDir: () => void;
   onExportDepartmentToml: () => void;
 }
@@ -139,9 +140,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   placeholderStyle,
   autoAddModelTerms,
   appendGuardPrompt,
-  burnOnClose,
   autoOpenFolder,
   exportDirInfo,
+  themeMode,
   appVersion,
   autoCheckUpdates,
   updateStatus,
@@ -164,11 +165,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangePlaceholderStyle,
   onToggleAutoAddModelTerms,
   onToggleAppendGuard,
-  onToggleBurnOnClose,
   onToggleAutoOpenFolder,
   onOpenExportDir,
   onChangeExportDir,
   onResetExportDir,
+  onChangeThemeMode,
   onOpenModelsDir,
   onExportDepartmentToml,
 }) => {
@@ -192,6 +193,18 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       setSourcePanelOpen(false);
     }
   }, [strictOfflineMode]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -867,18 +880,42 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   )}
                 </div>
 
-                <div className="setting-row">
+                <div className="setting-row" data-testid="theme-mode-setting">
                   <div>
-                    <div className="setting-title">关闭窗口时自动阅后即焚</div>
+                    <div className="setting-title">外观主题</div>
                     <div className="setting-desc">
-                      退出软件即清空内存队列与映射表，不在磁盘留存明文历史库。
+                      默认跟随系统深浅色，支持无闪烁即时切换。
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={burnOnClose}
-                    onChange={(e) => onToggleBurnOnClose(e.target.checked)}
-                  />
+                  <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
+                    {(
+                      [
+                        { value: "system", label: "跟随系统" },
+                        { value: "light", label: "浅色" },
+                        { value: "dark", label: "深色" },
+                      ] as const
+                    ).map((opt) => (
+                      <label key={opt.value} className="checkbox-row">
+                        <input
+                          type="radio"
+                          data-testid={`theme-mode-${opt.value}`}
+                          checked={themeMode === opt.value}
+                          onChange={() => onChangeThemeMode(opt.value)}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">内存零落盘保障</div>
+                    <div className="setting-desc">
+                      文档队列与还原映射仅驻留当前会话内存，关闭软件即自动销毁，不在磁盘留存明文历史。
+                    </div>
+                  </div>
+                  <span className="pill-ok">默认生效</span>
                 </div>
 
                 <div className="setting-row">
@@ -1006,6 +1043,19 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
 }) => {
   const [alsoWmap, setAlsoWmap] = useState(true);
   const [passphrase, setPassphrase] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const selected = docs.filter((d) => d.selected);
@@ -1089,6 +1139,19 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
   onConfirmAdd,
 }) => {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const isSelected = (text: string) => checked[text] ?? true;
@@ -1127,6 +1190,100 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
             收入词库
           </button>
         </div>
+      </div>
+    </div>
+  );
+};
+
+export const PassphraseSheet: React.FC<{
+  open: boolean;
+  mode: "export" | "import";
+  onClose: () => void;
+  onConfirm: (passphrase: string) => void | Promise<void>;
+}> = ({ open, mode, onClose, onConfirm }) => {
+  const [passphrase, setPassphrase] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setPassphrase("");
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [open, mode]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const isExport = mode === "export";
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = passphrase.trim();
+    if (!trimmed) return;
+    void onConfirm(trimmed);
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div
+        className="sheet"
+        style={{ maxWidth: 440 }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="passphrase-sheet-title"
+        data-testid="passphrase-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-header">
+          <span id="passphrase-sheet-title">
+            {isExport ? "设置 .wmap 还原钥匙口令" : "输入 .wmap 还原钥匙口令"}
+          </span>
+          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <div className="sheet-body">
+            <p className="setting-desc" style={{ marginTop: 0, marginBottom: 12 }}>
+              {isExport
+                ? "使用 Argon2id + AES-256-GCM 本地加密当前会话映射表，跨天还原时需输入相同口令。"
+                : "请输入导出该 .wmap 文件时设置的本地加密口令，随后选择本地 .wmap 文件解密载入。"}
+            </p>
+            <input
+              ref={inputRef}
+              className="input"
+              type="password"
+              data-testid="passphrase-input"
+              style={{ width: "100%" }}
+              placeholder={isExport ? "输入本地加密口令..." : "输入还原钥匙口令..."}
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
+          </div>
+          <div className="sheet-footer">
+            <button type="button" className="btn" onClick={onClose}>
+              取消
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              data-testid="passphrase-confirm-btn"
+              disabled={passphrase.trim().length === 0}
+            >
+              {isExport ? "加密导出" : "继续选择文件"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
