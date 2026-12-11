@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>版本发布 · 悟鸣文档脱敏专家</title>
+    <meta
+      name="description"
+      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.0 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
+    />
+    <link rel="canonical" href="https://redaction.wumingai.xyz/releases/" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fafafa" />
+    <script>
+      (() => {
+        let mode = "system";
+        try {
+          mode = localStorage.getItem("theme") || "system";
+        } catch {}
+        const mq = window.matchMedia("(prefers-color-scheme: dark)");
+        const titles = {
+          system: "主题：跟随系统",
+          light: "主题：浅色",
+          dark: "主题：深色",
+        };
+        const apply = () => {
+          const resolved = mode === "system" ? (mq.matches ? "dark" : "light") : mode;
+          document.documentElement.dataset.theme = resolved;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = resolved === "dark" ? "#0b0b0c" : "#fafafa";
+          document.querySelectorAll("button.theme-toggle").forEach((btn) => {
+            btn.dataset.mode = mode;
+            btn.title = titles[mode] || titles.system;
+            btn.setAttribute("aria-label", titles[mode] || titles.system);
+          });
+        };
+        mq.addEventListener("change", () => {
+          if (mode === "system") apply();
+        });
+        window.setThemeMode = (next) => {
+          mode = next;
+          try {
+            if (next === "system") localStorage.removeItem("theme");
+            else localStorage.setItem("theme", next);
+          } catch {}
+          apply();
+        };
+        window.getThemeMode = () => mode;
+        apply();
+      })();
+    </script>
+    <link rel="icon" type="image/png" href="/icon.png?v=black-cat" />
+    <link rel="stylesheet" href="/styles.css?v=20261212-1" />
+    <link rel="stylesheet" href="/docs.css?v=20261212-1" />
+  </head>
+  <body>
+    <nav class="site-nav-bar" id="nav">
+      <div class="wrap">
+        <a class="brand" href="/" aria-label="返回悟鸣文档脱敏专家首页">
+          <img class="brand-icon" src="/icon.png?v=black-cat" alt="" width="24" height="24" />
+          <span>悟鸣文档脱敏专家</span>
+          <span class="brand-sep" aria-hidden="true">|</span>
+          <span class="brand-sub">版本发布</span>
+        </a>
+
+        <div class="links" id="nav-links" aria-label="主导航">
+          <a href="/">首页</a>
+          <a href="/docs/">文档</a>
+          <a href="/releases/" class="is-active" aria-current="page">版本发布</a>
+          <a href="/#downloads">下载客户端</a>
+          <a href="/#contact">联系我</a>
+          <a
+            class="in-menu"
+            href="https://github.com/chujianyun/wuming-redaction"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub 仓库
+          </a>
+        </div>
+
+        <a
+          class="icon-btn gh"
+          href="https://github.com/chujianyun/wuming-redaction"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="GitHub 仓库"
+          aria-label="访问 GitHub 仓库"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+            />
+          </svg>
+        </a>
+
+        <button
+          type="button"
+          class="icon-btn theme-toggle"
+          id="theme-toggle"
+          data-mode="system"
+          title="主题：跟随系统"
+          aria-label="切换浅色/深色主题"
+        >
+          <svg class="i-system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <path d="M8 20h8M12 16v4" />
+          </svg>
+          <svg class="i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+          </svg>
+        </button>
+
+        <a class="btn small dl" href="/#downloads">
+          下载 <span class="nav-ver" id="nav-version">v0.3.0</span>
+        </a>
+
+        <button
+          type="button"
+          class="icon-btn menu"
+          id="nav-menu-btn"
+          aria-expanded="false"
+          aria-controls="nav-links"
+          aria-label="打开导航菜单"
+        >
+          <svg class="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <svg class="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6l-12 12" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <main class="releases-shell">
+      <header class="releases-header">
+        <p class="eyebrow">更新日志 · Changelog</p>
+        <h1>版本发布，<span>每次迭代都可追溯。</span></h1>
+        <p class="lede">
+          按时间倒序记录悟鸣文档脱敏专家的真实发布历史。所有安装包均提供官网高速下载与 GitHub Releases 校验对照，未开启严格纯离线模式的桌面端也会收到非打断式自动更新提示。
+        </p>
+        <div class="releases-actions">
+          <a class="btn small" href="/#downloads">下载最新版 v0.3.0</a>
+          <a
+            class="btn small ghost"
+            href="https://github.com/chujianyun/wuming-redaction/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Releases →
+          </a>
+          <a class="btn small ghost" href="/docs/">阅读使用文档</a>
+        </div>
+      </header>
+
+      <div class="release-list">
+        <!-- v0.3.0 -->
+        <article class="release-entry is-latest" id="v0.3.0">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.0">v0.3.0</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-12">2026-12-12</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.0"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">剪贴板速脱、本地安全白盒、项目 Profile 与主路径体验闭环</h2>
+            <p class="release-summary">
+              面向高频办公与多客户协作的一次重要大版本：不用切回主窗口就能速脱剪贴板，按项目隔离词库与规则，导出前自动扫描清理 Office 隐形元数据，并通过安全白盒与 10 秒演练让离线边界一目了然。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>菜单栏 / 系统托盘剪贴板速脱与速还</strong>：通过托盘菜单或全局快捷键（<code>Option/Alt + Shift + R</code>）随时对剪贴板文本一键脱敏、一键还原，弹窗内 <code>⌘/Ctrl + Enter</code> 写回剪贴板。</li>
+                <li><strong>项目 / 客户级本地脱敏 Profile</strong>：支持新建、切换、重命名、删除独立配置（隔离必脱词库、白名单与规则），切换即实时重脱，支持单文件 <code>.json</code> 导入导出。</li>
+                <li><strong>本地安全白盒浮层 + 10 秒可交互原理演练</strong>：顶部状态栏随时查看离线状态、各层引擎命中统计与零外网请求记录，内置不污染真实队列的 10 秒交互演练。</li>
+                <li><strong>Office 隐形元数据与批注净化</strong>：自动扫描并清理 <code>.docx</code> / <code>.xlsx</code> 中的作者属性（<code>core.xml</code>）、批注、脚注/尾注及隐藏工作表名，导出前给出清晰明细提示。</li>
+                <li><strong>低置信度逐条核对流</strong>：启用本地 ONNX 模型时，低置信度命中项自动汇入核对流，方便逐条确认或跳过。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>原生文件拖拽直达</strong>：直接拖入 <code>.docx</code> / <code>.xlsx</code> / <code>.pdf</code> / <code>.txt</code> / <code>.md</code> 完成脱敏与还原。</li>
+                <li><strong>批量还原空态粘贴与导入</strong>：还原页空态可直接粘贴 AI 返回文本或导入文件，配合口令弹窗一步无损还原。</li>
+                <li><strong>干净冷启动与偏好持久化</strong>：移除首次启动的假示例数据干扰，规则开关、词库、白名单与导出目录自动持久化，并隐藏尚未开放的实验入口。</li>
+                <li><strong>浅色 / 深色双主题适配</strong>：桌面端与官网同步支持深浅色切换，阅读更舒适。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>Office 导出防误伤修复</strong>：修复 DOCX / XLSX 导出时普通短数字、页码、编号等非金额数字可能被误替换的问题，并强化 <code>core.xml</code> 作者元数据清理。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.0/wuming-redaction_0.3.0_macos-arm64.dmg"
+                download="wuming-redaction_0.3.0_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>18.41 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.0/wuming-redaction_0.3.0_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.0_windows-x64-setup.exe"
+              >
+                Windows 64 位 (x64) <span>19.58 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.0/wuming-redaction_0.3.0_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.0_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>18.50 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.9 -->
+        <article class="release-entry" id="v0.2.9">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.9">v0.2.9</a>
+            </div>
+            <time class="release-date" datetime="2026-12-11">2026-12-11</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.2.9"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">脱敏预览区划词入库与 5 秒原子撤销</h2>
+            <p class="release-summary">
+              遇到漏脱的专有名词不用再切去词库页手动敲字，直接在右侧预览区划选一下、点选分类就能实时生效。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>预览划词入库</strong>：在右侧脱敏预览区划选 1–40 字未脱敏文本，就地弹出轻量浮层，一级直出 <code>企 / 人 / 项 / 词</code>（「更多」展开其余 11 类），一步写入本机必脱词库并即时重脱。</li>
+                <li><strong>冲突兜底与 5 秒撤销</strong>：若所选词在白名单中会自动移出并入库；Toast 提供 5 秒一键撤销，完整回滚词库、白名单与规则开关。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>不打扰正常复制与编辑</strong>：跨已脱敏标记、跨行或超长选区静默不弹，绝不拦截 <code>⌘/Ctrl + C</code>；重复划词改分类时自动去重更新。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.9_macos-arm64.dmg"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                macOS (Apple Silicon) <span>17.91 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.9_windows-x64-setup.exe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Windows x64 <span>19.31 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.9_windows-arm64-setup.exe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Windows ARM64 <span>18.27 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.8 -->
+        <article class="release-entry" id="v0.2.8">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.8">v0.2.8</a>
+            </div>
+            <time class="release-date" datetime="2026-12-10">2026-12-10</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.2.8"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">导出目录按类别隔离与自定义默认导出路径</h2>
+            <p class="release-summary">
+              避免脱敏稿、还原稿和加密映射混在同一个文件夹里误发，支持自由指定默认导出根目录。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>导出目录自动分类隔离</strong>：导出产物自动归类到「已脱敏 / 已还原 / 映射与词库」三个独立子目录，并自动防止同名文件覆盖。</li>
+                <li><strong>自定义默认导出目录</strong>：支持在设置页查看、更换默认导出路径并一键打开目录。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_macos-arm64.dmg"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                macOS (Apple Silicon) <span>17.88 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-x64-setup.exe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Windows x64 <span>19.28 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-arm64-setup.exe"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Windows ARM64 <span>18.24 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.7 -->
+        <article class="release-entry" id="v0.2.7">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.7">v0.2.7</a>
+            </div>
+            <time class="release-date" datetime="2026-12-09">2026-12-09</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">Windows 安装包内置官方运行库</h2>
+            <p class="release-summary">
+              解决部分全新 Windows 电脑因缺少系统运行库导致首次启动报错的问题，做到真正开箱即用。
+            </p>
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>内置 VC++ 14.44 CRT 与 DirectML DLL</strong>：Windows x64 与 ARM64 NSIS 安装包自动打包官方运行库，无需用户手动补装依赖。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.6 -->
+        <article class="release-entry" id="v0.2.6">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.6">v0.2.6</a>
+            </div>
+            <time class="release-date" datetime="2026-12-09">2026-12-09</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">全新黑猫脱敏主题应用图标</h2>
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li>全面启用黑猫脱敏主题应用图标，覆盖 macOS 应用程序坞、Windows 安装包与官网品牌标识。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.5 -->
+        <article class="release-entry" id="v0.2.5">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.5">v0.2.5</a>
+            </div>
+            <time class="release-date" datetime="2026-12-09">2026-12-09</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">一键清空队列（5 秒撤销）与快捷导出</h2>
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>一键清空待脱敏队列</strong>：仅清理当前待处理列表而不影响内存还原映射，支持 5 秒内一键撤销。</li>
+                <li><strong>常用桌面快捷键</strong>：加入导出等高频桌面快捷键，连续处理多批文档更顺手。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.4 -->
+        <article class="release-entry" id="v0.2.4">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.4">v0.2.4</a>
+            </div>
+            <time class="release-date" datetime="2026-12-08">2026-12-08</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">应用内交流反馈入口与官网视觉升级</h2>
+            <div class="change-group">
+              <span class="change-label">新增与优化</span>
+              <ul class="change-list">
+                <li>客户端内新增交流反馈弹窗，方便用户遇到问题直接扫码反馈。</li>
+                <li>升级官网视觉与交互式脱敏预览卡片。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.1 -->
+        <article class="release-entry" id="v0.2.1">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.1">v0.2.1</a>
+            </div>
+            <time class="release-date" datetime="2026-12-06">2026-12-06</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">本机词库持久化、规则增强与签名自动更新</h2>
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>本机词库自动持久化与 TOML 共享</strong>：必脱词库与白名单自动落盘并在重启后恢复，支持导出/导入 <code>.toml</code> 词库。</li>
+                <li><strong>非打断式签名自动更新</strong>：引入 Ed25519 签名校验与后台静默检查机制，就绪后由用户自主决定何时重启安装。</li>
+              </ul>
+            </div>
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>增强公文文号与多格式金额识别</strong>：支持更多公文发文字号样式及多币种、中文大写与保留量级单位的金额脱敏。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.2.0 -->
+        <article class="release-entry" id="v0.2.0">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.2.0">v0.2.0</a>
+            </div>
+            <time class="release-date" datetime="2026-12-06">2026-12-06</time>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">免责确认门禁、5 步新手引导与 Windows ARM64 支持</h2>
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>首次启动免责确认门禁</strong>：首次运行明确提示本地处理边界与涉密合规要求，支持声明版本升级复核。</li>
+                <li><strong>5 步聚光灯新手引导</strong>：通过免责确认后自动高亮主界面核心交互区，支持随时跳过或重播。</li>
+                <li><strong>Windows ARM64 原生安装包</strong>：打通 Windows ARM64 交叉编译与签名更新流水线。</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <div class="links">
+          <a href="/">首页</a>
+          <a href="/docs/">快速开始</a>
+          <a href="/docs/features/">核心功能</a>
+          <a href="/docs/privacy/">隐私安全</a>
+          <a href="/docs/faq/">常见问题</a>
+          <a href="/releases/">版本发布</a>
+          <a href="/#downloads">下载客户端</a>
+          <a href="/#contact">联系我</a>
+          <a href="https://github.com/chujianyun/wuming-redaction" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+        <div class="legal">
+          <span>悟鸣文档脱敏专家</span>
+          <span>本地离线运行，零数据上传</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js?v=20261212-1" defer></script>
+  </body>
+</html>

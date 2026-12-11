@@ -120,9 +120,7 @@ verify_stats_service() {
 if [[ "$SITE_ONLY" -eq 1 ]]; then
   rm -rf "$STAGE_DIR"
   mkdir -p "$STAGE_DIR"
-  cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" \
-    "$WEBSITE_DIR/app-preview.png" "$WEBSITE_DIR/wechat-qr.jpg" "$WEBSITE_DIR/official-account-qr.jpg" \
-    "$WEBSITE_DIR/releases.json" "$WEBSITE_DIR/latest.json" "$STAGE_DIR/"
+  cp -R "$WEBSITE_DIR/." "$STAGE_DIR/"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "==> Dry run (--site-only) complete. Staged files in $STAGE_DIR"
     exit 0
@@ -131,7 +129,9 @@ if [[ "$SITE_ONLY" -eq 1 ]]; then
   ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR'"
   rsync -avz --delete --exclude '/downloads/' -e "$RSYNC_SSH" "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
   deploy_stats_service
-  curl -fsS -I "${SITE_BASE_URL}/" | head -n 1
+  for p in "/" "/docs/" "/docs/features/" "/docs/privacy/" "/docs/faq/" "/releases/"; do
+    curl -fsS -I "${SITE_BASE_URL}${p}" | head -n 1
+  done
   verify_stats_service
   echo "==> Site-only deploy finished: ${SITE_BASE_URL}/  (admin: ${SITE_BASE_URL}/admin/)"
   exit 0
@@ -191,11 +191,7 @@ WIN_ARM_SRC="${TARGET_DIR}/aarch64-pc-windows-msvc/release/bundle/nsis/${PRODUCT
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/downloads/v${VERSION}"
 
-cp "$WEBSITE_DIR/index.html" "$WEBSITE_DIR/styles.css" "$WEBSITE_DIR/app.js" "$WEBSITE_DIR/icon.png" \
-  "$WEBSITE_DIR/app-preview.png" "$WEBSITE_DIR/wechat-qr.jpg" "$WEBSITE_DIR/official-account-qr.jpg" "$STAGE_DIR/"
-if [[ -f "$WEBSITE_DIR/app-preview-dark.png" ]]; then
-  cp "$WEBSITE_DIR/app-preview-dark.png" "$STAGE_DIR/"
-fi
+cp -R "$WEBSITE_DIR/." "$STAGE_DIR/"
 
 python3 - "$VERSION" "$PRODUCT_NAME" "$RELEASED_AT" "$PUB_DATE" "$RELEASE_NOTES" \
   "$SITE_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \

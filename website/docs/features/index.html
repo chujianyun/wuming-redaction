@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>核心功能指南 · 悟鸣文档脱敏专家 文档</title>
+    <meta
+      name="description"
+      content="深入了解悟鸣文档脱敏专家的全部实用功能：支持的文件格式、三层本地识别引擎、划词入库与白名单、项目 Profile、剪贴板速脱、Office 元数据净化与无损还原。"
+    />
+    <link rel="canonical" href="https://redaction.wumingai.xyz/docs/features/" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fafafa" />
+    <script>
+      (() => {
+        let mode = "system";
+        try {
+          mode = localStorage.getItem("theme") || "system";
+        } catch {}
+        const mq = window.matchMedia("(prefers-color-scheme: dark)");
+        const titles = {
+          system: "主题：跟随系统",
+          light: "主题：浅色",
+          dark: "主题：深色",
+        };
+        const apply = () => {
+          const resolved = mode === "system" ? (mq.matches ? "dark" : "light") : mode;
+          document.documentElement.dataset.theme = resolved;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = resolved === "dark" ? "#0b0b0c" : "#fafafa";
+          document.querySelectorAll("button.theme-toggle").forEach((btn) => {
+            btn.dataset.mode = mode;
+            btn.title = titles[mode] || titles.system;
+            btn.setAttribute("aria-label", titles[mode] || titles.system);
+          });
+        };
+        mq.addEventListener("change", () => {
+          if (mode === "system") apply();
+        });
+        window.setThemeMode = (next) => {
+          mode = next;
+          try {
+            if (next === "system") localStorage.removeItem("theme");
+            else localStorage.setItem("theme", next);
+          } catch {}
+          apply();
+        };
+        window.getThemeMode = () => mode;
+        apply();
+      })();
+    </script>
+    <link rel="icon" type="image/png" href="/icon.png?v=black-cat" />
+    <link rel="stylesheet" href="/styles.css?v=20261212-1" />
+    <link rel="stylesheet" href="/docs.css?v=20261212-1" />
+  </head>
+  <body>
+    <nav class="site-nav-bar" id="nav">
+      <div class="wrap">
+        <a class="brand" href="/" aria-label="返回悟鸣文档脱敏专家首页">
+          <img class="brand-icon" src="/icon.png?v=black-cat" alt="" width="24" height="24" />
+          <span>悟鸣文档脱敏专家</span>
+          <span class="brand-sep" aria-hidden="true">|</span>
+          <span class="brand-sub">文档</span>
+        </a>
+
+        <div class="links" id="nav-links" aria-label="主导航">
+          <a href="/">首页</a>
+          <a href="/docs/" class="is-active" aria-current="page">文档</a>
+          <a href="/releases/">版本发布</a>
+          <a href="/#downloads">下载客户端</a>
+          <a href="/#contact">联系我</a>
+          <a
+            class="in-menu"
+            href="https://github.com/chujianyun/wuming-redaction"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub 仓库
+          </a>
+        </div>
+
+        <a
+          class="icon-btn gh"
+          href="https://github.com/chujianyun/wuming-redaction"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="GitHub 仓库"
+          aria-label="访问 GitHub 仓库"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+            />
+          </svg>
+        </a>
+
+        <button
+          type="button"
+          class="icon-btn theme-toggle"
+          id="theme-toggle"
+          data-mode="system"
+          title="主题：跟随系统"
+          aria-label="切换浅色/深色主题"
+        >
+          <svg class="i-system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <path d="M8 20h8M12 16v4" />
+          </svg>
+          <svg class="i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="i-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+          </svg>
+        </button>
+
+        <a class="btn small dl" href="/#downloads">
+          下载 <span class="nav-ver" id="nav-version">v0.3.0</span>
+        </a>
+
+        <button
+          type="button"
+          class="icon-btn menu"
+          id="nav-menu-btn"
+          aria-expanded="false"
+          aria-controls="nav-links"
+          aria-label="打开导航菜单"
+        >
+          <svg class="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <svg class="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6l-12 12" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <div class="toc-bar">
+      <div class="toc-bar-inner">
+        <button
+          type="button"
+          class="toc-trigger"
+          id="toc-open-btn"
+          aria-expanded="false"
+          aria-controls="doc-sidebar"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h12M4 17h14" />
+          </svg>
+          <span>文档目录</span>
+        </button>
+        <span class="toc-current-label">核心功能指南</span>
+      </div>
+    </div>
+
+    <div class="toc-scrim" id="toc-scrim"></div>
+
+    <main class="doc-shell">
+      <aside class="doc-sidebar" id="doc-sidebar" aria-label="文档目录">
+        <div class="doc-sidebar-head">
+          <p class="toc-h">文档</p>
+          <button type="button" class="toc-close" id="toc-close-btn" aria-label="关闭目录">✕</button>
+        </div>
+
+        <ul class="doc-nav-list">
+          <li>
+            <a class="doc-nav-page" href="/docs/">快速开始</a>
+          </li>
+          <li>
+            <a class="doc-nav-page is-active" href="/docs/features/" aria-current="page">核心功能指南</a>
+            <ul class="doc-sub-list">
+              <li><a href="#formats" class="is-current">支持的文件格式</a></li>
+              <li><a href="#engine">三层本地识别引擎</a></li>
+              <li><a href="#manual">手动补脱、放行与词库</a></li>
+              <li><a href="#profiles">项目 / 客户级 Profile</a></li>
+              <li><a href="#clipboard">剪贴板速脱与速还</a></li>
+              <li><a href="#export-meta">导出目录与元数据净化</a></li>
+              <li><a href="#restore">批量还原与零残留门禁</a></li>
+            </ul>
+          </li>
+          <li>
+            <a class="doc-nav-page" href="/docs/privacy/">隐私与离线安全</a>
+          </li>
+          <li>
+            <a class="doc-nav-page" href="/docs/faq/">常见问题</a>
+          </li>
+        </ul>
+
+        <div class="doc-sidebar-divider"></div>
+
+        <ul class="doc-nav-list">
+          <li><a class="doc-nav-page" href="/releases/">版本发布记录</a></li>
+          <li><a class="doc-nav-page" href="/#downloads">下载安装包</a></li>
+        </ul>
+      </aside>
+
+      <article class="doc-article">
+        <p class="eyebrow">文档 · 使用指南</p>
+        <h1>核心功能指南</h1>
+        <p class="doc-lede">
+          按日常办公最常碰到的环节，逐项说明软件能做什么、怎么做更顺手，以及有哪些明确边界。
+        </p>
+
+        <h2 id="formats">支持的文件格式</h2>
+        <p>
+          直接把一个或多个文件拖进主窗口，或点击导入按钮批量加入左侧队列。软件不会修改你的源文件，所有脱敏与还原结果都会导出为新文件。
+        </p>
+
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>格式</th>
+                <th>脱敏导出格式</th>
+                <th>排版与特性说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Word (<code>.docx</code>)</td>
+                <td>原格式 <code>.docx</code></td>
+                <td>在 XML 文档节点层面原位替换，保留标题、段落与表格排版；同时覆盖批注、脚注、尾注及作者属性净化</td>
+              </tr>
+              <tr>
+                <td>Excel (<code>.xlsx</code>)</td>
+                <td>原格式 <code>.xlsx</code></td>
+                <td>原位替换单元格文本与共享字符串，不破坏原有公式；同步检测作者属性、批注与隐藏工作表名</td>
+              </tr>
+              <tr>
+                <td>文字版 PDF (<code>.pdf</code>)</td>
+                <td>Markdown (<code>.md</code>)</td>
+                <td>提取可选中文字层并脱敏，导出为 <code>.md</code> 方便直接发给 AI，不覆盖原 PDF 排版</td>
+              </tr>
+              <tr>
+                <td>Markdown / 纯文本 / CSV</td>
+                <td>原格式 <code>.md</code> / <code>.txt</code> / <code>.csv</code></td>
+                <td>自动兼容常见中文编码回退，原样输出 UTF-8 文本</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <p class="callout-title">暂不支持的格式边界</p>
+          <p>
+            扫描件/图片版 PDF 无法直接提取文字；旧版 Office 格式（<code>.doc</code> / <code>.xls</code>）请先用 Word、Excel 或 WPS 另存为 <code>.docx</code> / <code>.xlsx</code> 后再拖入。
+          </p>
+        </div>
+
+        <h2 id="engine">三层本地识别引擎（L1 / L2 / L3）</h2>
+        <p>
+          识别时按 <strong>L1 词库 → L2 规则 → L3 离线模型</strong> 的优先级融合结果，自动处理重叠区间，并在同一批文档里保持统一编号（例如合同和附件里都出现同一家公司，都会变成 <code>〔企01〕</code>）。
+        </p>
+
+        <h3>L1 · 本机词库（最高优先级）</h3>
+        <p>
+          基于 Aho-Corasick 高速多模式匹配，包含<strong>必脱词库</strong>（支持主词 + 别名组，比如「星河科技」和「杭州星河智能科技有限公司」共用同一个占位符）和<strong>永不脱敏白名单</strong>。所有改动自动持久保存在本机。
+        </p>
+
+        <h3>L2 · 15 类确定性规则引擎</h3>
+        <p>
+          覆盖办公文档里最常见的 15 类敏感实体，支持 <code>〔企01〕</code> 和 <code>【企01】</code> 两种占位符样式，金额支持保留币种与量级单位（例如 <code>100 万元</code> → <code>〔金01〕万元</code>），且不会误伤正文里的百分比或条款编号：
+        </p>
+
+        <div class="entity-tags" aria-label="15 类敏感实体">
+          <span class="entity-tag">机构 <code>企</code></span>
+          <span class="entity-tag">人名 <code>人</code></span>
+          <span class="entity-tag">项目 <code>项</code></span>
+          <span class="entity-tag">专词 <code>词</code></span>
+          <span class="entity-tag">手机号 <code>号</code></span>
+          <span class="entity-tag">身份证号 <code>证</code></span>
+          <span class="entity-tag">银行卡号 <code>卡</code></span>
+          <span class="entity-tag">信用代码 <code>码</code></span>
+          <span class="entity-tag">邮箱 <code>邮</code></span>
+          <span class="entity-tag">地址 <code>址</code></span>
+          <span class="entity-tag">多格式金额 <code>金</code></span>
+          <span class="entity-tag">公文发文字号 <code>文</code></span>
+          <span class="entity-tag">密级标识 <code>密</code></span>
+          <span class="entity-tag">IP 地址 <code>网</code></span>
+          <span class="entity-tag">域名 <code>域</code></span>
+        </div>
+
+        <h3>L3 · 离线模型补漏（ONNX Runtime）</h3>
+        <ul>
+          <li><strong>开箱即用</strong>：默认自带零额外体积的内置启发式基线，不下载大模型也能直接使用。</li>
+          <li><strong>按需下载或手动导入</strong>：在「设置 → 离线模型」中可按需一键下载标准 HuggingFace BIO <code>TokenClassification</code> ONNX 模型包，也可以在内网/U 盘环境下手动导入离线包。</li>
+          <li><strong>硬件加速与低置信度核对</strong>：推理默认优先使用本机 GPU（macOS CoreML / Metal、Windows DirectML），不可用时自动回退 CPU，也可手动切为「仅 CPU」。启用 ONNX 模型后，低置信度命中项会自动汇入逐条核对流，方便快速确认或跳过。</li>
+        </ul>
+
+        <h2 id="manual">手动补脱、放行与词库管理</h2>
+        <p>
+          任何自动识别都不可能 100% 猜中你的内部简称或业务专词，因此三栏界面把人工纠偏做到了「点一下 / 划一下」的成本：
+        </p>
+        <ul>
+          <li><strong>点击占位符一键放行</strong>：右侧预览区中，点击任意已脱敏的彩色占位符，可以单条放行或直接加入「永不脱敏白名单」。</li>
+          <li><strong>划词补脱 / 入库</strong>：在右侧预览区直接用鼠标划选 1–40 字的未脱敏漏词，会就地弹出轻量浮层——一级直出 <code>企 / 人 / 项 / 词</code>（点「更多」展开其余 11 类），可选择「仅本次补脱」或「加入词库」立即生效，且不拦截正常的 <kbd>⌘/Ctrl</kbd> + <kbd>C</kbd> 复制。</li>
+          <li><strong>冲突兜底与 5 秒撤销</strong>：如果划选的词原本在白名单里，会自动移出并入库；如果对应规则开关被关着也会自动重新开启。操作后 5 秒内点 Toast 的「撤销」即可完整回滚。</li>
+          <li><strong>团队词库共享（TOML）</strong>：在「词库管理」页可以把本部门沉淀好的必脱词与白名单导出为 <code>.toml</code> 文件发给同事导入，避免每人重复配置。</li>
+        </ul>
+
+        <h2 id="profiles">项目 / 客户级脱敏 Profile</h2>
+        <p>
+          经常同时跟进多个客户或项目的用户（如法务、咨询、招投标、项目管理），可以在顶部 Profile 切换器里为不同客户建立独立的本地配置：
+        </p>
+        <ul>
+          <li>支持新建、切换、重命名与删除多个项目 Profile。</li>
+          <li>每个 Profile 独立隔离自己的必脱词库、白名单与规则开关，切换后当前队列会立刻按新配置重新脱敏。</li>
+          <li>支持将单个项目 Profile 导出为 <code>.json</code> 文件或从文件导入，方便归档与团队复用。</li>
+        </ul>
+
+        <h2 id="clipboard">剪贴板速脱 / 速还与系统托盘</h2>
+        <p>
+          发微信、钉钉或往网页 AI 对话框贴几段文字时，不必每次都切回主窗口导入文件：
+        </p>
+        <ul>
+          <li>软件启动后会在系统菜单栏 / 托盘驻留图标，提供「打开主窗口」「剪贴板速脱」「剪贴板速还」「退出」四个快捷项。</li>
+          <li>在任意软件里复制文本后，按全局快捷键 <kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>（Windows 为 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>）即可唤起剪贴板速脱弹窗，确认后按 <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> 直接把脱敏结果写回剪贴板。</li>
+          <li>全局快捷键可在「设置」里随时开启或关闭。</li>
+        </ul>
+
+        <h2 id="export-meta">导出目录分类与 Office 元数据净化</h2>
+        <p>
+          文档正文脱干净了，Word / Excel 文件属性里藏着的作者姓名、单位、批注和隐藏工作表名往往容易被忽略。
+        </p>
+        <ul>
+          <li><strong>隐形元数据扫描与净化</strong>：导入 <code>.docx</code> / <code>.xlsx</code> 后，软件会自动扫描作者属性（<code>core.xml</code>）、批注、脚注/尾注以及隐藏工作表名，导出前给出清晰明细提示并在导出时自动清理。</li>
+          <li><strong>导出目录自动分类隔离</strong>：导出文件会自动分到「已脱敏 / 已还原 / 映射与词库」三个独立子目录，同名文件自动编号防覆盖；默认导出根目录可在「设置」中自定义并一键在 Finder / 资源管理器中打开。</li>
+          <li><strong>附带防改写提示词</strong>：在预览区复制脱敏文本时，可选择附带一段简短的「请勿改写占位符格式」提示词，减少 AI 顺手改动编号的概率。</li>
+        </ul>
+
+        <h2 id="restore">批量还原与零残留门禁</h2>
+        <p>
+          外部或 AI 处理完脱敏稿后，切到顶部「批量还原」工作区：
+        </p>
+        <ul>
+          <li><strong>直接粘贴或拖入文件</strong>：空状态下可以直接把 AI 回复的整段文字粘进来，也可以批量拖入修改后的文档文件。</li>
+          <li><strong>加密映射口令解密</strong>：如果是同一次会话里刚脱敏的文档，内存里已有映射可直接还原；如果是隔天或换批次，点导入 <code>.wmap</code> 文件并输入当时设定的口令即可解密加载。</li>
+          <li><strong>受控模糊召回与零残留门禁</strong>：如果 AI 不小心把 <code>〔企01〕</code> 改成了 <code>[企01]</code> 或多加了空格，还原引擎会自动标出疑似残留标记并拦截导出，确认处理后再放行，避免把半成品发出去。</li>
+        </ul>
+
+        <nav class="doc-pager" aria-label="文档翻页">
+          <a class="pager-link prev" href="/docs/">
+            <span class="pager-dir">← 上一篇</span>
+            <span class="pager-title">快速开始</span>
+          </a>
+          <a class="pager-link next" href="/docs/privacy/">
+            <span class="pager-dir">下一篇 →</span>
+            <span class="pager-title">隐私与离线安全</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <div class="links">
+          <a href="/">首页</a>
+          <a href="/docs/">快速开始</a>
+          <a href="/docs/features/">核心功能</a>
+          <a href="/docs/privacy/">隐私安全</a>
+          <a href="/docs/faq/">常见问题</a>
+          <a href="/releases/">版本发布</a>
+          <a href="/#downloads">下载客户端</a>
+          <a href="/#contact">联系我</a>
+          <a href="https://github.com/chujianyun/wuming-redaction" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+        <div class="legal">
+          <span>悟鸣文档脱敏专家</span>
+          <span>本地离线运行，零数据上传</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js?v=20261212-1" defer></script>
+  </body>
+</html>

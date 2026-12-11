@@ -266,11 +266,12 @@
         if (live.ok) manifest = await live.json();
       } catch (_) {}
       if (!manifest || !Array.isArray(manifest.artifacts)) {
-        const res = await fetch("./releases.json", fetchOpts);
+        const res = await fetch("/releases.json", fetchOpts);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         manifest = await res.json();
       }
       renderDownloads(manifest, recId);
+      renderLatestReleaseChips(manifest);
     } catch (_) {
       const grid = document.getElementById("download-grid");
       if (grid) {
@@ -355,10 +356,78 @@
     });
   }
 
+  function renderLatestReleaseChips(manifest) {
+    const wrap = document.getElementById("latest-release-downloads");
+    if (!wrap || !manifest || !Array.isArray(manifest.artifacts)) return;
+    const available = manifest.artifacts.filter((item) => item.url);
+    if (available.length === 0) return;
+    wrap.innerHTML = available
+      .map(
+        (item) =>
+          `<a class="release-dl-chip" href="${item.url}" download="${item.filename || ""}">${item.label} <span>${item.sizeText || ""}</span></a>`
+      )
+      .join("");
+  }
+
+  // Docs mobile TOC drawer & scroll-spy
+  const docSidebar = document.getElementById("doc-sidebar");
+  const tocOpenBtn = document.getElementById("toc-open-btn");
+  const tocCloseBtn = document.getElementById("toc-close-btn");
+  const tocScrim = document.getElementById("toc-scrim");
+
+  function setTocOpen(open) {
+    if (!docSidebar) return;
+    docSidebar.classList.toggle("is-open", open);
+    if (tocScrim) tocScrim.classList.toggle("is-open", open);
+    if (tocOpenBtn) tocOpenBtn.setAttribute("aria-expanded", String(open));
+    document.body.style.overflow = open ? "hidden" : "";
+  }
+
+  if (tocOpenBtn) {
+    tocOpenBtn.addEventListener("click", () => setTocOpen(true));
+  }
+  if (tocCloseBtn) {
+    tocCloseBtn.addEventListener("click", () => setTocOpen(false));
+  }
+  if (tocScrim) {
+    tocScrim.addEventListener("click", () => setTocOpen(false));
+  }
+  if (docSidebar) {
+    docSidebar.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => {
+        if (docSidebar.classList.contains("is-open")) setTocOpen(false);
+      });
+    });
+  }
+
+  const subLinks = [...document.querySelectorAll('.doc-sub-list a[href^="#"]')];
+  if (subLinks.length > 0) {
+    const sections = subLinks
+      .map((a) => ({ a, el: document.getElementById(a.getAttribute("href").slice(1)) }))
+      .filter((item) => item.el);
+
+    function updateTocActive() {
+      const y = window.scrollY + 120;
+      let current = sections[0];
+      for (const item of sections) {
+        if (item.el.offsetTop <= y) current = item;
+      }
+      sections.forEach((item) => {
+        item.a.classList.toggle("is-current", item === current);
+      });
+    }
+
+    window.addEventListener("scroll", updateTocActive, { passive: true });
+    updateTocActive();
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeContactModal();
       closePreviewLightbox();
+      if (docSidebar && docSidebar.classList.contains("is-open")) {
+        setTocOpen(false);
+      }
       if (nav && nav.classList.contains("open")) {
         nav.classList.remove("open");
         if (navMenuBtn) navMenuBtn.setAttribute("aria-expanded", "false");
