@@ -1,12 +1,17 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap};
 use crate::domain::{
     AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DictionaryProfile, DocInput,
-    DocRestoreResult, DocumentMetadataSummary, HardwareAccelerationInfo, LoadedDictionaryProfile,
-    MappingEntry, OfflineModelInfo, RuleConfig,
+    DocRestoreResult, DocumentMetadataSummary, HardwareAccelerationInfo, LayerHitStats,
+    LoadedDictionaryProfile, MappingEntry, OfflineModelInfo, RedactionProfile,
+    RedactionProfileSummary, RuleConfig,
 };
 use crate::formats::{
     export_document, export_document_with_options, inspect_document_metadata, load_document,
     open_directory_in_file_manager, reveal_in_file_manager, LoadedFile,
+};
+use crate::profiles::{
+    create_profile, delete_profile, get_profile, import_profile_from_file, list_profiles,
+    rename_profile, save_profile, serialize_profile_for_export, DEFAULT_PROFILE_ID,
 };
 use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
@@ -26,6 +31,7 @@ use crate::restore::{restore_document, zero_residual_gate_passes};
 use crate::settings::{
     load_dictionary_profile, load_settings, save_dictionary_profile, save_settings,
 };
+use crate::telemetry::{format_provider_label, SecurityStatus, TelemetryState};
 use crate::updater::{
     check_for_update_tauri, global_updater, install_ready_update_tauri, UpdateStatus,
     APP_UPDATE_STATUS_EVENT,
@@ -34,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 use tauri::{Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -158,6 +165,7 @@ pub struct RedactBatchRequest {
 
 #[tauri::command]
 pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
+    let started = Instant::now();
     let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
     let mut groups = parse_dict_dsl(&req.dict_raw, &auto_set);
     groups.extend(req.session_terms);
@@ -171,7 +179,7 @@ pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
     let hw_info = detect_hardware_acceleration(compute_preference);
     let execution_context = ExecutionContext::from(&hw_info);
 
-    redact_batch_with_models(
+    let output = redact_batch_with_models(
         &req.docs,
         &req.whitelist,
         &groups,
@@ -181,7 +189,61 @@ pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
         &default_models_dir(),
         &execution_context,
         ModelSessionRegistry::global(),
-    )
+    );
+
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let mut total_layers = LayerHitStats::default();
+    for res in &output.results {
+        total_layers.dict_count += res.layer_stats.dict_count;
+        total_layers.regex_count += res.layer_stats.regex_count;
+        total_layers.model_count += res.layer_stats.model_count;
+        total_layers.low_confidence_count += res.layer_stats.low_confidence_count;
+    }
+
+    let (active_model_name, active_backend) = if !req.offline_model_enabled || enabled_model_ids.is_empty() {
+        ("未启用模型".to_string(), "未启用模型".to_string())
+    } else {
+        let catalog = builtin_model_catalog();
+        let active_names: Vec<String> = enabled_model_ids
+            .iter()
+            .filter_map(|id| {
+                catalog
+                    .iter()
+                    .find(|m| m.id == *id && m.installed && m.engine_ready)
+                    .map(|m| m.name.clone())
+            })
+            .collect();
+        let model_label = if active_names.is_empty() {
+            "未启用模型".to_string()
+        } else if active_names.len() == 1 {
+            active_names[0].clone()
+        } else {
+            format!("{} 等 {} 个模型", active_names[0], active_names.len())
+        };
+        let backend_label = if !output.active_inference_backends.is_empty() {
+            let mut labels: Vec<&str> = output
+                .active_inference_backends
+                .iter()
+                .map(|b| format_provider_label(b.active_provider))
+                .collect();
+            labels.dedup();
+            labels.join(" / ")
+        } else if active_names.is_empty() {
+            "未启用模型".to_string()
+        } else {
+            "CPU".to_string()
+        };
+        (model_label, backend_label)
+    };
+
+    TelemetryState::global().record_redaction_run(
+        elapsed_ms,
+        total_layers,
+        active_model_name,
+        active_backend,
+    );
+
+    output
 }
 
 #[derive(Debug, Deserialize)]
@@ -612,6 +674,97 @@ pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), Strin
 #[tauri::command]
 pub fn cmd_exit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+#[tauri::command]
+pub fn cmd_get_security_status() -> SecurityStatus {
+    let settings = load_settings().unwrap_or_default();
+    TelemetryState::global().snapshot_with_context(&settings)
+}
+
+#[tauri::command]
+pub fn cmd_list_profiles() -> Result<Vec<RedactionProfileSummary>, String> {
+    list_profiles()
+}
+
+#[tauri::command]
+pub fn cmd_get_profile(profile_id: String) -> Result<RedactionProfile, String> {
+    get_profile(&profile_id)
+}
+
+#[tauri::command]
+pub fn cmd_create_profile(
+    name: String,
+    dict_raw: Option<String>,
+    whitelist: Option<Vec<String>>,
+) -> Result<RedactionProfile, String> {
+    create_profile(&name, dict_raw, whitelist)
+}
+
+#[tauri::command]
+pub fn cmd_save_profile(profile: RedactionProfile) -> Result<RedactionProfile, String> {
+    save_profile(&profile)
+}
+
+#[tauri::command]
+pub fn cmd_rename_profile(profile_id: String, new_name: String) -> Result<RedactionProfile, String> {
+    rename_profile(&profile_id, &new_name)
+}
+
+#[tauri::command]
+pub fn cmd_delete_profile(profile_id: String) -> Result<(), String> {
+    delete_profile(&profile_id)?;
+    if let Ok(mut settings) = load_settings() {
+        if settings.active_profile_id == profile_id {
+            settings.active_profile_id = DEFAULT_PROFILE_ID.to_string();
+            let _ = save_settings(&settings);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cmd_switch_profile(profile_id: String) -> Result<RedactionProfile, String> {
+    let profile = get_profile(&profile_id)?;
+    let mut settings = load_settings().unwrap_or_default();
+    settings.active_profile_id = profile.id.clone();
+    save_settings(&settings)?;
+    Ok(profile)
+}
+
+#[tauri::command]
+pub fn cmd_export_profile_json(
+    profile_id: String,
+    auto_open_folder: bool,
+) -> Result<String, String> {
+    let profile = get_profile(&profile_id)?;
+    let payload = serialize_profile_for_export(&profile)?;
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    let safe_stem: String = profile
+        .name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => c,
+        })
+        .collect();
+    let stem = if safe_stem.trim().is_empty() {
+        "词库包".to_string()
+    } else {
+        format!("词库包_{}", safe_stem.trim())
+    };
+    let path = unique_output_path(&out_dir, &stem, "json");
+    fs::write(&path, payload.as_bytes()).map_err(|e| format!("导出词库包失败: {e}"))?;
+    if auto_open_folder {
+        let _ = reveal_in_file_manager(&path);
+    }
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_import_profile_json(path: String) -> Result<RedactionProfile, String> {
+    import_profile_from_file(Path::new(&path))
 }
 
 #[cfg(test)]

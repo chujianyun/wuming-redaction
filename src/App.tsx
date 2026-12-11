@@ -4,21 +4,29 @@ import {
   bracketsForStyle,
   cancelModelDownloadApi,
   checkForUpdateApi,
+  createProfileApi,
   DEFAULT_APP_SETTINGS,
+  DEFAULT_PROFILE_ID,
+  DEFAULT_PROFILE_NAME,
   DEFAULT_RULE_CONFIG,
+  deleteProfileApi,
   downloadModelApi,
   exitAppApi,
   exportDepartmentTomlApi,
+  exportProfileJsonApi,
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
   getAppVersionApi,
   getExportDirInfoApi,
   getHardwareInfoApi,
+  getProfileApi,
+  getSecurityStatusApi,
   getSettingsApi,
   getUpdateStatusApi,
   importDepartmentTomlApi,
   importOfflineModelPackageApi,
+  importProfileJsonApi,
   importWmapApi,
   inspectDocumentsMetadataApi,
   installReadyUpdateApi,
@@ -27,6 +35,7 @@ import {
   listenQuickClipboardAction,
   listenTauriFileDrop,
   listModelsApi,
+  listProfilesApi,
   loadDictionaryProfileApi,
   loadFilesByPathsApi,
   mergeImportedDepartmentConfig,
@@ -36,14 +45,19 @@ import {
   pickExportDirApi,
   readClipboardTextApi,
   redactBatchApi,
+  renameProfileApi,
   rescanModelsApi,
   restoreBatchApi,
-  saveDictionaryProfileApi,
+  saveProfileApi,
   saveSettingsApi,
+  switchProfileApi,
   uninstallModelApi,
   writeClipboardTextApi,
 } from "./api";
 import { DictView } from "./components/DictView";
+import { ProfileModal } from "./components/ProfileSwitcher";
+import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
+import { WalkthroughModal } from "./components/WalkthroughModal";
 import { upsertDictRawTerm } from "./utils/dictUpsert";
 import {
   ContactSheet,
@@ -81,8 +95,10 @@ import {
   ModelSelectMode,
   OfflineModelInfo,
   QueueDoc,
+  RedactionProfileSummary,
   RestoreDoc,
   RuleConfig,
+  SecurityStatus,
   ThemeMode,
   UpdateStatus,
 } from "./types";
@@ -164,6 +180,34 @@ export const App: React.FC = () => {
 
   const [whitelist, setWhitelist] = useState<string[]>(DEFAULT_WHITELIST);
   const [dictRaw, setDictRaw] = useState<string>(DEFAULT_DICT_RAW);
+  const [defaultWhitelist, setDefaultWhitelist] = useState<string[]>(DEFAULT_WHITELIST);
+  const [defaultDictRaw, setDefaultDictRaw] = useState<string>(DEFAULT_DICT_RAW);
+  const [profiles, setProfiles] = useState<RedactionProfileSummary[]>([
+    {
+      id: DEFAULT_PROFILE_ID,
+      name: DEFAULT_PROFILE_NAME,
+      isDefault: true,
+      dictCount: 0,
+      whitelistCount: DEFAULT_WHITELIST.length,
+      updatedAt: "",
+    },
+  ]);
+  const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
+  const [profileModalMode, setProfileModalMode] = useState<"create" | "manage" | null>(null);
+  const [walkthroughOpen, setWalkthroughOpen] = useState<boolean>(false);
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus>({
+    outboundRequestCount: 0,
+    recentOutboundRequests: [],
+    activeModelName: "",
+    activeBackend: "",
+    lastRedactDurationMs: null,
+    lastLayerCounts: {
+      dictCount: 0,
+      regexCount: 0,
+      modelCount: 0,
+      lowConfidenceCount: 0,
+    },
+  });
   const [autoDictTerms, setAutoDictTerms] = useState<Set<string>>(() => new Set());
   const [autoAddModelTerms, setAutoAddModelTerms] = useState(
     DEFAULT_APP_SETTINGS.autoAddModelTerms
@@ -250,6 +294,9 @@ export const App: React.FC = () => {
   const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictRawRef = useRef<string>(DEFAULT_DICT_RAW);
   const whitelistRef = useRef<string[]>(DEFAULT_WHITELIST);
+  const activeProfileIdRef = useRef<string>(DEFAULT_PROFILE_ID);
+  const profilesRef = useRef<RedactionProfileSummary[]>(profiles);
+  profilesRef.current = profiles;
   const dictSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictDebounceTimerRef = useRef<number | null>(null);
   const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
@@ -280,6 +327,7 @@ export const App: React.FC = () => {
       scrubOfficeMetadata,
       globalShortcutEnabled,
       globalShortcut,
+      activeProfileId,
     };
   }, [
     strictOfflineMode,
@@ -301,6 +349,7 @@ export const App: React.FC = () => {
     scrubOfficeMetadata,
     globalShortcutEnabled,
     globalShortcut,
+    activeProfileId,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -391,6 +440,17 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const refreshProfilesList = useCallback(async () => {
+    try {
+      const list = await listProfilesApi();
+      if (list.length > 0) {
+        setProfiles(list);
+      }
+    } catch {
+      // Keep previous list on transient read error.
+    }
+  }, []);
+
   const persistDictionaryImmediate = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
       if (dictDebounceTimerRef.current !== null) {
@@ -399,15 +459,29 @@ export const App: React.FC = () => {
       }
       dictRawRef.current = nextDictRaw;
       whitelistRef.current = nextWhitelist;
+      const targetId = activeProfileIdRef.current;
+      if (targetId === DEFAULT_PROFILE_ID) {
+        setDefaultDictRaw(nextDictRaw);
+        setDefaultWhitelist(nextWhitelist);
+      }
+      const targetMeta = profilesRef.current.find((p) => p.id === targetId);
+      const targetName =
+        targetId === DEFAULT_PROFILE_ID
+          ? DEFAULT_PROFILE_NAME
+          : targetMeta?.name ?? targetId;
       const queued = dictSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
           try {
-            await saveDictionaryProfileApi({
+            await saveProfileApi({
               version: 1,
+              id: targetId,
+              name: targetName,
               dictRaw: nextDictRaw,
               whitelist: nextWhitelist,
+              updatedAt: "",
             });
+            await refreshProfilesList();
           } catch (e) {
             showToast(`保存本机词库配置失败：${String(e)}`);
           }
@@ -415,8 +489,107 @@ export const App: React.FC = () => {
       dictSaveQueueRef.current = queued;
       return queued;
     },
-    [showToast]
+    [refreshProfilesList, showToast]
   );
+
+  const handleSelectProfile = useCallback(
+    async (profileId: string) => {
+      try {
+        await dictSaveQueueRef.current.catch(() => undefined);
+        const switched = await switchProfileApi(profileId);
+        activeProfileIdRef.current = switched.id;
+        setActiveProfileId(switched.id);
+        dictRawRef.current = switched.dictRaw;
+        whitelistRef.current = switched.whitelist;
+        setDictRaw(switched.dictRaw);
+        setWhitelist(switched.whitelist);
+        if (switched.id === DEFAULT_PROFILE_ID) {
+          setDefaultDictRaw(switched.dictRaw);
+          setDefaultWhitelist(switched.whitelist);
+        }
+        setSelectedMapping(null);
+        await refreshProfilesList();
+        showToast(
+          switched.id === DEFAULT_PROFILE_ID
+            ? "已切换至「通用」基础词库包"
+            : `已切换至项目词库「${switched.name}」（叠加「通用」基础词库）`
+        );
+      } catch (e) {
+        showToast(`切换词库包失败：${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+    [refreshProfilesList, showToast]
+  );
+
+  const handleCreateProfile = useCallback(
+    async (name: string) => {
+      await dictSaveQueueRef.current.catch(() => undefined);
+      const created = await createProfileApi(name, "", []);
+      const switched = await switchProfileApi(created.id);
+      activeProfileIdRef.current = switched.id;
+      setActiveProfileId(switched.id);
+      dictRawRef.current = switched.dictRaw;
+      whitelistRef.current = switched.whitelist;
+      setDictRaw(switched.dictRaw);
+      setWhitelist(switched.whitelist);
+      setSelectedMapping(null);
+      await refreshProfilesList();
+      showToast(`已创建并切换至项目词库「${switched.name}」`);
+    },
+    [refreshProfilesList, showToast]
+  );
+
+  const handleRenameProfile = useCallback(
+    async (profileId: string, newName: string) => {
+      const updated = await renameProfileApi(profileId, newName);
+      await refreshProfilesList();
+      showToast(`已将词库包重命名为「${updated.name}」`);
+    },
+    [refreshProfilesList, showToast]
+  );
+
+  const handleDeleteProfile = useCallback(
+    async (profileId: string) => {
+      await deleteProfileApi(profileId);
+      const def = await switchProfileApi(DEFAULT_PROFILE_ID);
+      activeProfileIdRef.current = DEFAULT_PROFILE_ID;
+      setActiveProfileId(DEFAULT_PROFILE_ID);
+      const nextDict = def.updatedAt ? def.dictRaw : defaultDictRaw;
+      const nextWl = def.updatedAt ? def.whitelist : defaultWhitelist;
+      dictRawRef.current = nextDict;
+      whitelistRef.current = nextWl;
+      setDictRaw(nextDict);
+      setWhitelist(nextWl);
+      setDefaultDictRaw(nextDict);
+      setDefaultWhitelist(nextWl);
+      await refreshProfilesList();
+      showToast("已删除项目词库包并切回「通用」");
+    },
+    [defaultDictRaw, defaultWhitelist, refreshProfilesList, showToast]
+  );
+
+  const handleExportProfileJson = useCallback(
+    async (profileId: string) => {
+      await dictSaveQueueRef.current.catch(() => undefined);
+      const path = await exportProfileJsonApi(profileId, autoOpenFolder);
+      showToast(`已导出词库包：${path}`);
+    },
+    [autoOpenFolder, showToast]
+  );
+
+  const handleImportProfileJson = useCallback(async () => {
+    const imported = await importProfileJsonApi();
+    if (!imported) return;
+    const switched = await switchProfileApi(imported.id);
+    activeProfileIdRef.current = switched.id;
+    setActiveProfileId(switched.id);
+    dictRawRef.current = switched.dictRaw;
+    whitelistRef.current = switched.whitelist;
+    setDictRaw(switched.dictRaw);
+    setWhitelist(switched.whitelist);
+    await refreshProfilesList();
+    showToast(`已导入并切换至词库包「${switched.name}」`);
+  }, [refreshProfilesList, showToast]);
 
   const persistDictionaryDebounced = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]) => {
@@ -580,8 +753,10 @@ export const App: React.FC = () => {
           isCustom: false,
         })
       ),
+      listProfilesApi().catch((): RedactionProfileSummary[] => []),
+      getSecurityStatusApi().catch(() => null),
     ])
-      .then(([settingsRes, modelsRes, dictRes, versionRes, updateRes, exportDirRes]) => {
+      .then(async ([settingsRes, modelsRes, dictRes, versionRes, updateRes, exportDirRes, profilesRes, secRes]) => {
         if (cancelled) return;
         const loadedSettings =
           settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
@@ -589,6 +764,9 @@ export const App: React.FC = () => {
           versionRes.status === "fulfilled" ? versionRes.value : APP_FALLBACK_VERSION;
         const initialUpdateStatus: UpdateStatus =
           updateRes.status === "fulfilled" ? updateRes.value : { kind: "idle" };
+        if (secRes.status === "fulfilled" && secRes.value) {
+          setSecurityStatus(secRes.value);
+        }
 
         setStrictOfflineMode(loadedSettings.strictOfflineMode);
         setCustomModelSourceUrl(loadedSettings.customModelSourceUrl);
@@ -640,11 +818,75 @@ export const App: React.FC = () => {
           );
         }
 
+        let baseDict = DEFAULT_DICT_RAW;
+        let baseWl = DEFAULT_WHITELIST;
         if (dictRes.status === "fulfilled" && dictRes.value.exists) {
-          dictRawRef.current = dictRes.value.dictRaw;
-          whitelistRef.current = dictRes.value.whitelist;
-          setDictRaw(dictRes.value.dictRaw);
-          setWhitelist(dictRes.value.whitelist);
+          baseDict = dictRes.value.dictRaw;
+          baseWl = dictRes.value.whitelist;
+        }
+        try {
+          const defProfile = await getProfileApi(DEFAULT_PROFILE_ID);
+          if (!cancelled && defProfile.updatedAt) {
+            baseDict = defProfile.dictRaw;
+            baseWl = defProfile.whitelist;
+          }
+        } catch {
+          // Use fallback baseDict / baseWl.
+        }
+        if (!cancelled) {
+          setDefaultDictRaw(baseDict);
+          setDefaultWhitelist(baseWl);
+        }
+
+        const loadedProfiles =
+          profilesRes.status === "fulfilled" && profilesRes.value.length > 0
+            ? profilesRes.value
+            : [
+                {
+                  id: DEFAULT_PROFILE_ID,
+                  name: DEFAULT_PROFILE_NAME,
+                  isDefault: true,
+                  dictCount: 0,
+                  whitelistCount: baseWl.length,
+                  updatedAt: "",
+                },
+              ];
+        if (!cancelled) {
+          setProfiles(loadedProfiles);
+        }
+
+        const desiredProfileId = loadedSettings.activeProfileId || DEFAULT_PROFILE_ID;
+        if (
+          desiredProfileId !== DEFAULT_PROFILE_ID &&
+          loadedProfiles.some((p) => p.id === desiredProfileId)
+        ) {
+          try {
+            const activeProf = await getProfileApi(desiredProfileId);
+            if (!cancelled) {
+              activeProfileIdRef.current = activeProf.id;
+              setActiveProfileId(activeProf.id);
+              dictRawRef.current = activeProf.dictRaw;
+              whitelistRef.current = activeProf.whitelist;
+              setDictRaw(activeProf.dictRaw);
+              setWhitelist(activeProf.whitelist);
+            }
+          } catch {
+            if (!cancelled) {
+              activeProfileIdRef.current = DEFAULT_PROFILE_ID;
+              setActiveProfileId(DEFAULT_PROFILE_ID);
+              dictRawRef.current = baseDict;
+              whitelistRef.current = baseWl;
+              setDictRaw(baseDict);
+              setWhitelist(baseWl);
+            }
+          }
+        } else if (!cancelled) {
+          activeProfileIdRef.current = DEFAULT_PROFILE_ID;
+          setActiveProfileId(DEFAULT_PROFILE_ID);
+          dictRawRef.current = baseDict;
+          whitelistRef.current = baseWl;
+          setDictRaw(baseDict);
+          setWhitelist(baseWl);
         }
 
         silentCheckTimer = window.setTimeout(() => {
@@ -770,6 +1012,34 @@ export const App: React.FC = () => {
     [offlineModelEnabled, enabledModelIds]
   );
 
+  const effectiveDictRaw = useMemo(() => {
+    if (activeProfileId === DEFAULT_PROFILE_ID) {
+      return dictRaw;
+    }
+    return [dictRaw.trim(), defaultDictRaw.trim()].filter(Boolean).join("\n");
+  }, [activeProfileId, dictRaw, defaultDictRaw]);
+
+  const effectiveWhitelist = useMemo(() => {
+    if (activeProfileId === DEFAULT_PROFILE_ID) {
+      return whitelist;
+    }
+    return Array.from(new Set([...defaultWhitelist, ...whitelist]));
+  }, [activeProfileId, whitelist, defaultWhitelist]);
+
+  const activeProfileSummary = useMemo(
+    () =>
+      profiles.find((p) => p.id === activeProfileId) ??
+      profiles[0] ?? {
+        id: DEFAULT_PROFILE_ID,
+        name: DEFAULT_PROFILE_NAME,
+        isDefault: true,
+        dictCount: 0,
+        whitelistCount: whitelist.length,
+        updatedAt: "",
+      },
+    [profiles, activeProfileId, whitelist.length]
+  );
+
   // Re-run redaction whenever inputs, dictionary, whitelist, rules, or model state change.
   useEffect(() => {
     if (docs.length === 0) {
@@ -782,8 +1052,8 @@ export const App: React.FC = () => {
     let cancelled = false;
     redactBatchApi({
       docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
-      whitelist,
-      dictRaw,
+      whitelist: effectiveWhitelist,
+      dictRaw: effectiveDictRaw,
       autoDictTerms: Array.from(autoDictTerms),
       rules,
       offlineModelEnabled: hasEnabledModel,
@@ -801,6 +1071,11 @@ export const App: React.FC = () => {
       setDiscoveredTerms(out.discoveredTerms);
       setActiveInferenceBackends(out.activeInferenceBackends ?? []);
       setModelWarnings(out.modelWarnings ?? []);
+      void getSecurityStatusApi()
+        .then((status) => {
+          if (!cancelled) setSecurityStatus(status);
+        })
+        .catch(() => undefined);
 
       if (autoAddModelTerms && out.discoveredTerms.length > 0) {
         const linesToAdd = out.discoveredTerms.map(
@@ -822,8 +1097,8 @@ export const App: React.FC = () => {
     };
   }, [
     docs,
-    whitelist,
-    dictRaw,
+    effectiveWhitelist,
+    effectiveDictRaw,
     autoDictTerms,
     rules,
     hasEnabledModel,
@@ -1244,8 +1519,8 @@ export const App: React.FC = () => {
     if (quickClipMode === "redact") {
       void redactBatchApi({
         docs: [{ id: "quick_clip", name: "剪贴板速脱.txt", content: quickClipInput }],
-        whitelist,
-        dictRaw,
+        whitelist: effectiveWhitelist,
+        dictRaw: effectiveDictRaw,
         autoDictTerms: Array.from(autoDictTerms),
         rules,
         offlineModelEnabled: hasEnabledModel,
@@ -1276,8 +1551,8 @@ export const App: React.FC = () => {
     quickClipOpen,
     quickClipMode,
     quickClipInput,
-    whitelist,
-    dictRaw,
+    effectiveWhitelist,
+    effectiveDictRaw,
     autoDictTerms,
     rules,
     hasEnabledModel,
@@ -1764,6 +2039,11 @@ export const App: React.FC = () => {
           autoAddModelTerms={autoAddModelTerms}
           appendGuardPrompt={appendGuardPrompt}
           isDraggingFile={isDraggingFile}
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          onSelectProfile={(id) => void handleSelectProfile(id)}
+          onOpenCreateProfile={() => setProfileModalMode("create")}
+          onOpenManageProfile={() => setProfileModalMode("manage")}
           onToggleRule={(key) => {
             setRules((prev) => {
               const next = { ...prev, [key]: !prev[key] };
@@ -1907,6 +2187,11 @@ export const App: React.FC = () => {
           autoDictTerms={autoDictTerms}
           whitelist={whitelist}
           placeholderStyle={rules.placeholderStyle}
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          onSelectProfile={(id) => void handleSelectProfile(id)}
+          onOpenCreateProfile={() => setProfileModalMode("create")}
+          onOpenManageProfile={() => setProfileModalMode("manage")}
           onChangeDictRaw={(nextRaw, debounced) => applyDictRawChange(nextRaw, debounced)}
           onClearAutoDictTerms={() => {
             const filtered = dictRawRef.current
@@ -1994,9 +2279,18 @@ export const App: React.FC = () => {
         <div className="status-left">
           <button
             className={`trust-trigger ${strictOfflineMode ? "strict" : ""}`}
+            data-testid="security-whitebox-trigger"
             onClick={(e) => {
               e.stopPropagation();
-              setTrustOpen((v) => !v);
+              setTrustOpen((v) => {
+                const next = !v;
+                if (next) {
+                  void getSecurityStatusApi()
+                    .then((status) => setSecurityStatus(status))
+                    .catch(() => undefined);
+                }
+                return next;
+              });
             }}
           >
             <span className="status-dot" />
@@ -2019,36 +2313,14 @@ export const App: React.FC = () => {
         </div>
       </footer>
 
-      {trustOpen && (
-        <div className="trust-card" onClick={(e) => e.stopPropagation()}>
-          <div className="setting-title" style={{ marginBottom: 6 }}>
-            {strictOfflineMode ? "严格纯离线模式已开启" : "文档处理纯本机离线保障"}
-          </div>
-          <div className="trust-metrics">
-            <span className="trust-metric-pill">文档外传请求：0 次</span>
-            <span className="trust-metric-pill">会话映射：{globalMappings.length} 条（仅驻留内存）</span>
-          </div>
-          {strictOfflineMode ? (
-            <div className="setting-desc">
-              • 已彻底禁止应用内模型在线下载与自动更新，软件零网络请求
-              <br />
-              • 文档解析、脱敏与还原映射全程纯本机离线
-              <br />
-              • 扩展模型仅可通过「手动导入」离线包安装
-              <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
-            </div>
-          ) : (
-            <div className="setting-desc">
-              • 无账号登录、无云端同步、无遥测上报
-              <br />
-              • 文档解析、脱敏与还原映射全程纯本机离线，绝不向外部发送任何文本
-              <br />
-              • 仅在您手动点击「下载」扩展模型或检查更新时按需联网；可在「设置 → 安全与数据」开启严格纯离线模式
-              <br />• 跨天还原钥匙 (.wmap) 采用 Argon2id + AES-256-GCM 本地加密
-            </div>
-          )}
-        </div>
-      )}
+      <SecurityWhiteboxPopover
+        open={trustOpen}
+        strictOfflineMode={strictOfflineMode}
+        securityStatus={securityStatus}
+        globalMappingCount={globalMappings.length}
+        onClose={() => setTrustOpen(false)}
+        onOpenWalkthrough={() => setWalkthroughOpen(true)}
+      />
 
       <SettingsSheet
         open={settingsOpen}
@@ -2413,6 +2685,26 @@ export const App: React.FC = () => {
         onStepChange={setOnboardingStep}
         onComplete={finishOnboardingTour}
         onSkip={finishOnboardingTour}
+        onOpenWalkthrough={() => {
+          finishOnboardingTour();
+          setWalkthroughOpen(true);
+        }}
+      />
+
+      <WalkthroughModal
+        open={walkthroughOpen}
+        onClose={() => setWalkthroughOpen(false)}
+      />
+
+      <ProfileModal
+        mode={profileModalMode}
+        activeProfile={activeProfileSummary}
+        onClose={() => setProfileModalMode(null)}
+        onCreate={handleCreateProfile}
+        onRename={handleRenameProfile}
+        onDelete={handleDeleteProfile}
+        onExportJson={handleExportProfileJson}
+        onImportJson={handleImportProfileJson}
       />
     </div>
   );

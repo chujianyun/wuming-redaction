@@ -388,6 +388,10 @@ fn default_global_shortcut() -> String {
     "Alt+Shift+R".to_string()
 }
 
+fn default_active_profile_id() -> String {
+    "default".to_string()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeMode {
@@ -440,6 +444,8 @@ pub struct AppSettings {
     pub global_shortcut_enabled: bool,
     #[serde(default = "default_global_shortcut")]
     pub global_shortcut: String,
+    #[serde(default = "default_active_profile_id")]
+    pub active_profile_id: String,
 }
 
 impl Default for AppSettings {
@@ -465,8 +471,35 @@ impl Default for AppSettings {
             scrub_office_metadata: true,
             global_shortcut_enabled: true,
             global_shortcut: default_global_shortcut(),
+            active_profile_id: default_active_profile_id(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactionProfile {
+    #[serde(default = "default_settings_version")]
+    pub version: u32,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub dict_raw: String,
+    #[serde(default)]
+    pub whitelist: Vec<String>,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactionProfileSummary {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    pub dict_count: usize,
+    pub whitelist_count: usize,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

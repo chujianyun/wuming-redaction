@@ -1,4 +1,5 @@
 use crate::domain::{AppSettings, InstallOrigin, InstalledModelMetadata, VerificationStatus};
+use crate::telemetry::TelemetryState;
 use crate::redactor::model_adapter::{
     compute_file_sha256, find_valid_weight_files, validate_model_id, write_installed_metadata,
     BUILTIN_MODEL_ID, DOWNLOADS_SUBDIR,
@@ -314,6 +315,7 @@ async fn fetch_optional_remote_manifest(
         return Ok(None);
     };
 
+    TelemetryState::global().record_outbound_request("模型清单拉取", &manifest_url);
     let req = client
         .get(&manifest_url)
         .timeout(Duration::from_secs(10))
@@ -612,6 +614,7 @@ where
             req = req.header(RANGE, format!("bytes={existing_len}-"));
         }
 
+        TelemetryState::global().record_outbound_request("模型下载", url);
         let resp = tokio::select! {
             _ = cancel_token.cancelled() => {
                 return SourceAttemptOutcome::Cancelled {
@@ -902,6 +905,7 @@ where
             req = req.header(RANGE, format!("bytes={existing_len}-"));
         }
 
+        TelemetryState::global().record_outbound_request("模型下载", url);
         let resp = tokio::select! {
             _ = cancel_token.cancelled() => {
                 return SourceAttemptOutcome::Cancelled {

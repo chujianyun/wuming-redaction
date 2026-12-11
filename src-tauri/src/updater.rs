@@ -1,4 +1,5 @@
 use crate::domain::AppSettings;
+use crate::telemetry::TelemetryState;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -263,6 +264,8 @@ pub async fn check_for_update_tauri(
                     Err(e) => return CheckOutcome::Error(format!("初始化更新器失败: {e}")),
                 };
 
+                TelemetryState::global()
+                    .record_outbound_request("更新检查", "https://redaction.wumingai.xyz/latest.json");
                 let maybe_update = match updater.check().await {
                     Ok(u) => u,
                     Err(e) => return CheckOutcome::Error(format!("检查更新失败: {e}")),
@@ -302,6 +305,8 @@ pub async fn check_for_update_tauri(
                 let version_for_finish = version.clone();
                 let app_for_finish = app_for_check.clone();
 
+                TelemetryState::global()
+                    .record_outbound_request("更新包下载", update.download_url.as_str());
                 let download_res = update
                     .download(
                         move |chunk_len, content_len| {
@@ -381,6 +386,8 @@ pub async fn install_ready_update_tauri(
             let mut downloaded: u64 = 0;
             let mut total: Option<u64> = None;
             let mut last_emit = Instant::now();
+            TelemetryState::global()
+                .record_outbound_request("更新包下载", pending.update.download_url.as_str());
             match pending
                 .update
                 .download(

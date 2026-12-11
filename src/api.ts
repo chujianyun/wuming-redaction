@@ -29,10 +29,14 @@ import {
   MatchSource,
   ModelDownloadProgress,
   OfflineModelInfo,
+  OutboundRequestRecord,
   PlaceholderStyle,
   RedactedSegment,
+  RedactionProfile,
+  RedactionProfileSummary,
   RestoreSegment,
   RuleConfig,
+  SecurityStatus,
   ThemeMode,
   UpdateStatus,
 } from "./types";
@@ -516,7 +520,8 @@ export async function redactBatchApi(params: {
   if (isTauriRuntime()) {
     return invoke<BatchRedactionOutput>("cmd_redact_batch", { req: params });
   }
-  return browserFallbackRedactBatch(
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const output = browserFallbackRedactBatch(
     params.docs,
     params.whitelist,
     params.dictRaw,
@@ -527,6 +532,27 @@ export async function redactBatchApi(params: {
     params.computePreference,
     params.sessionTerms
   );
+  const elapsedMs = Math.max(
+    1,
+    Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started)
+  );
+  const totalLayers = output.results.reduce(
+    (acc, r) => ({
+      dictCount: acc.dictCount + (r.layerStats?.dictCount ?? 0),
+      regexCount: acc.regexCount + (r.layerStats?.regexCount ?? 0),
+      modelCount: acc.modelCount + (r.layerStats?.modelCount ?? 0),
+      lowConfidenceCount: acc.lowConfidenceCount + (r.layerStats?.lowConfidenceCount ?? 0),
+    }),
+    { dictCount: 0, regexCount: 0, modelCount: 0, lowConfidenceCount: 0 }
+  );
+  recordBrowserRedactionTelemetry(
+    elapsedMs,
+    totalLayers,
+    params.offlineModelEnabled,
+    params.enabledModelIds,
+    output.activeInferenceBackends
+  );
+  return output;
 }
 
 export async function restoreBatchApi(
@@ -1022,6 +1048,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   scrubOfficeMetadata: true,
   globalShortcutEnabled: true,
   globalShortcut: "Alt+Shift+R",
+  activeProfileId: "default",
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -1095,6 +1122,10 @@ function loadBrowserSettings(): AppSettings {
         typeof parsed.globalShortcut === "string" && parsed.globalShortcut.trim()
           ? parsed.globalShortcut.trim()
           : "Alt+Shift+R",
+      activeProfileId:
+        typeof parsed.activeProfileId === "string" && parsed.activeProfileId.trim()
+          ? parsed.activeProfileId.trim()
+          : "default",
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
@@ -1713,5 +1744,431 @@ export async function listenQuickClipboardAction(
   }
   return listen<string>("quick-clipboard-action", (event) => {
     handler(event.payload === "restore" ? "restore" : "redact");
+  });
+}
+
+// ---------- Local Security White-box Telemetry ----------
+
+const browserTelemetry: SecurityStatus = {
+  outboundRequestCount: 0,
+  recentOutboundRequests: [],
+  activeModelName: "",
+  activeBackend: "",
+  lastRedactDurationMs: null,
+  lastLayerCounts: {
+    dictCount: 0,
+    regexCount: 0,
+    modelCount: 0,
+    lowConfidenceCount: 0,
+  },
+};
+
+function formatProviderLabelBrowser(kind: ExecutionProviderKind): string {
+  switch (kind) {
+    case "coreml":
+      return "CoreML";
+    case "metal":
+      return "Metal";
+    case "directml":
+      return "DirectML";
+    case "cuda":
+      return "CUDA";
+    default:
+      return "CPU";
+  }
+}
+
+function deriveBrowserEngineLabels(
+  offlineModelEnabled: boolean,
+  enabledModelIds?: string[],
+  activeBackends?: ActiveModelBackendInfo[]
+): { activeModelName: string; activeBackend: string } {
+  const settings = loadBrowserSettings();
+  const ids = enabledModelIds ?? settings.enabledModelIds;
+  if (!offlineModelEnabled || ids.length === 0) {
+    return { activeModelName: "未启用模型", activeBackend: "未启用模型" };
+  }
+  const models = loadBrowserModels();
+  const activeNames = ids
+    .map((id) => models.find((m) => m.id === id && m.installed && m.engineReady)?.name)
+    .filter((n): n is string => Boolean(n));
+  if (activeNames.length === 0) {
+    return { activeModelName: "未启用模型", activeBackend: "未启用模型" };
+  }
+  const activeModelName =
+    activeNames.length === 1
+      ? activeNames[0]
+      : `${activeNames[0]} 等 ${activeNames.length} 个模型`;
+
+  if (activeBackends && activeBackends.length > 0) {
+    const labels = Array.from(
+      new Set(activeBackends.map((b) => formatProviderLabelBrowser(b.activeProvider)))
+    );
+    return { activeModelName, activeBackend: labels.join(" / ") };
+  }
+
+  return { activeModelName, activeBackend: "CPU" };
+}
+
+function recordBrowserRedactionTelemetry(
+  durationMs: number,
+  layerCounts: {
+    dictCount: number;
+    regexCount: number;
+    modelCount: number;
+    lowConfidenceCount: number;
+  },
+  offlineModelEnabled: boolean,
+  enabledModelIds?: string[],
+  activeBackends?: ActiveModelBackendInfo[]
+) {
+  const labels = deriveBrowserEngineLabels(offlineModelEnabled, enabledModelIds, activeBackends);
+  browserTelemetry.lastRedactDurationMs = durationMs;
+  browserTelemetry.lastLayerCounts = { ...layerCounts };
+  browserTelemetry.activeModelName = labels.activeModelName;
+  browserTelemetry.activeBackend = labels.activeBackend;
+}
+
+export async function getSecurityStatusApi(): Promise<SecurityStatus> {
+  if (isTauriRuntime()) {
+    return invoke<SecurityStatus>("cmd_get_security_status");
+  }
+  const settings = loadBrowserSettings();
+  const fallbackLabels = deriveBrowserEngineLabels(
+    settings.offlineModelEnabled,
+    settings.enabledModelIds
+  );
+  const recent: OutboundRequestRecord[] = settings.strictOfflineMode
+    ? []
+    : browserTelemetry.recentOutboundRequests.slice(0, 10);
+  return {
+    outboundRequestCount: settings.strictOfflineMode ? 0 : browserTelemetry.outboundRequestCount,
+    recentOutboundRequests: recent,
+    activeModelName: browserTelemetry.activeModelName || fallbackLabels.activeModelName,
+    activeBackend: browserTelemetry.activeBackend || fallbackLabels.activeBackend,
+    lastRedactDurationMs: browserTelemetry.lastRedactDurationMs,
+    lastLayerCounts: { ...browserTelemetry.lastLayerCounts },
+  };
+}
+
+// ---------- Local Redaction Profiles ----------
+
+export const DEFAULT_PROFILE_ID = "default";
+export const DEFAULT_PROFILE_NAME = "通用";
+const PROFILES_STORAGE_KEY = "wuming_redaction_profiles_v1";
+
+function loadBrowserProfilesMap(): Record<string, RedactionProfile> {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, RedactionProfile>;
+      if (parsed && typeof parsed === "object") {
+        if (!parsed[DEFAULT_PROFILE_ID]) {
+          parsed[DEFAULT_PROFILE_ID] = {
+            version: 1,
+            id: DEFAULT_PROFILE_ID,
+            name: DEFAULT_PROFILE_NAME,
+            dictRaw: "",
+            whitelist: [],
+            updatedAt: "",
+          };
+        }
+        return parsed;
+      }
+    }
+  } catch {
+    // Fall through to legacy migration.
+  }
+
+  // Smoothly migrate legacy dictionary profile in browser mode
+  let legacyDictRaw = "";
+  let legacyWhitelist: string[] = [];
+  let hasLegacy = false;
+  try {
+    const rawDict = window.localStorage.getItem("wuming_redaction_dictionary_v1");
+    if (rawDict) {
+      const parsed = JSON.parse(rawDict) as Partial<DictionaryProfile>;
+      if (typeof parsed.dictRaw === "string" || Array.isArray(parsed.whitelist)) {
+        legacyDictRaw = typeof parsed.dictRaw === "string" ? parsed.dictRaw : "";
+        legacyWhitelist = Array.isArray(parsed.whitelist)
+          ? parsed.whitelist.filter((w): w is string => typeof w === "string")
+          : [];
+        hasLegacy = true;
+      }
+    }
+  } catch {
+    // Ignore parse error.
+  }
+
+  const initial: Record<string, RedactionProfile> = {
+    [DEFAULT_PROFILE_ID]: {
+      version: 1,
+      id: DEFAULT_PROFILE_ID,
+      name: DEFAULT_PROFILE_NAME,
+      dictRaw: legacyDictRaw,
+      whitelist: legacyWhitelist,
+      updatedAt: hasLegacy ? new Date().toISOString() : "",
+    },
+  };
+  if (hasLegacy) {
+    saveBrowserProfilesMap(initial);
+  }
+  return initial;
+}
+
+function saveBrowserProfilesMap(map: Record<string, RedactionProfile>) {
+  try {
+    window.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore quota error.
+  }
+}
+
+function summarizeBrowserProfile(profile: RedactionProfile): RedactionProfileSummary {
+  const isDefault = profile.id === DEFAULT_PROFILE_ID;
+  return {
+    id: profile.id,
+    name: isDefault ? DEFAULT_PROFILE_NAME : profile.name,
+    isDefault,
+    dictCount: parseDictDsl(profile.dictRaw, new Set()).length,
+    whitelistCount: profile.whitelist.filter((w) => w.trim().length > 0).length,
+    updatedAt: profile.updatedAt,
+  };
+}
+
+function deduplicateBrowserProfileName(
+  existingNames: Set<string>,
+  desired: string
+): string {
+  if (!existingNames.has(desired)) return desired;
+  for (let n = 2; n <= 999; n += 1) {
+    const candidate = `${desired} (${n})`;
+    if (!existingNames.has(candidate)) return candidate;
+  }
+  return `${desired}_${Date.now().toString(36)}`;
+}
+
+export async function listProfilesApi(): Promise<RedactionProfileSummary[]> {
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfileSummary[]>("cmd_list_profiles");
+  }
+  const map = loadBrowserProfilesMap();
+  const def = map[DEFAULT_PROFILE_ID];
+  const others = Object.values(map)
+    .filter((p) => p.id !== DEFAULT_PROFILE_ID)
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN") || a.id.localeCompare(b.id));
+  return [summarizeBrowserProfile(def), ...others.map(summarizeBrowserProfile)];
+}
+
+export async function getProfileApi(profileId: string): Promise<RedactionProfile> {
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_get_profile", { profileId });
+  }
+  const map = loadBrowserProfilesMap();
+  const found = map[profileId];
+  if (!found) {
+    throw new Error(`未找到词库包：${profileId}`);
+  }
+  return { ...found, whitelist: [...found.whitelist] };
+}
+
+export async function createProfileApi(
+  name: string,
+  dictRaw?: string,
+  whitelist?: string[]
+): Promise<RedactionProfile> {
+  const cleanName = name.trim();
+  if (!cleanName) throw new Error("词库包名称不能为空");
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_create_profile", {
+      name: cleanName,
+      dictRaw: dictRaw ?? null,
+      whitelist: whitelist ?? null,
+    });
+  }
+  const map = loadBrowserProfilesMap();
+  const existingNames = new Set(Object.values(map).map((p) => p.name));
+  const finalName = deduplicateBrowserProfileName(existingNames, cleanName);
+  const id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const profile: RedactionProfile = {
+    version: 1,
+    id,
+    name: finalName,
+    dictRaw: dictRaw ?? "",
+    whitelist: Array.from(new Set((whitelist ?? []).map((w) => w.trim()).filter(Boolean))),
+    updatedAt: new Date().toISOString(),
+  };
+  map[id] = profile;
+  saveBrowserProfilesMap(map);
+  return { ...profile, whitelist: [...profile.whitelist] };
+}
+
+export async function saveProfileApi(profile: RedactionProfile): Promise<RedactionProfile> {
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_save_profile", { profile });
+  }
+  const map = loadBrowserProfilesMap();
+  const normalized: RedactionProfile = {
+    version: 1,
+    id: profile.id,
+    name: profile.id === DEFAULT_PROFILE_ID ? DEFAULT_PROFILE_NAME : profile.name.trim(),
+    dictRaw: profile.dictRaw,
+    whitelist: Array.from(new Set(profile.whitelist.map((w) => w.trim()).filter(Boolean))),
+    updatedAt: new Date().toISOString(),
+  };
+  map[normalized.id] = normalized;
+  saveBrowserProfilesMap(map);
+  if (normalized.id === DEFAULT_PROFILE_ID) {
+    await saveDictionaryProfileApi({
+      version: 1,
+      dictRaw: normalized.dictRaw,
+      whitelist: normalized.whitelist,
+    });
+  }
+  return { ...normalized, whitelist: [...normalized.whitelist] };
+}
+
+export async function renameProfileApi(
+  profileId: string,
+  newName: string
+): Promise<RedactionProfile> {
+  const cleanName = newName.trim();
+  if (!cleanName) throw new Error("词库包名称不能为空");
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_rename_profile", { profileId, newName: cleanName });
+  }
+  if (profileId === DEFAULT_PROFILE_ID) {
+    throw new Error("默认「通用」词库包不支持重命名");
+  }
+  const map = loadBrowserProfilesMap();
+  const target = map[profileId];
+  if (!target) throw new Error(`未找到词库包：${profileId}`);
+  const duplicate = Object.values(map).some(
+    (p) => p.id !== profileId && p.name === cleanName
+  );
+  if (duplicate) {
+    throw new Error(`已存在名为「${cleanName}」的词库包，请换一个名称`);
+  }
+  const updated: RedactionProfile = {
+    ...target,
+    name: cleanName,
+    updatedAt: new Date().toISOString(),
+  };
+  map[profileId] = updated;
+  saveBrowserProfilesMap(map);
+  return { ...updated, whitelist: [...updated.whitelist] };
+}
+
+export async function deleteProfileApi(profileId: string): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>("cmd_delete_profile", { profileId });
+  }
+  if (profileId === DEFAULT_PROFILE_ID) {
+    throw new Error("默认「通用」词库包不可删除");
+  }
+  const map = loadBrowserProfilesMap();
+  if (!map[profileId]) {
+    throw new Error(`未找到词库包：${profileId}`);
+  }
+  delete map[profileId];
+  saveBrowserProfilesMap(map);
+  const settings = loadBrowserSettings();
+  if (settings.activeProfileId === profileId) {
+    saveBrowserSettings({ ...settings, activeProfileId: DEFAULT_PROFILE_ID });
+  }
+}
+
+export async function switchProfileApi(profileId: string): Promise<RedactionProfile> {
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_switch_profile", { profileId });
+  }
+  const profile = await getProfileApi(profileId);
+  const settings = loadBrowserSettings();
+  saveBrowserSettings({ ...settings, activeProfileId: profile.id });
+  return profile;
+}
+
+export async function exportProfileJsonApi(
+  profileId: string,
+  autoOpenFolder = true
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_export_profile_json", { profileId, autoOpenFolder });
+  }
+  const profile = await getProfileApi(profileId);
+  const payload = JSON.stringify(profile, null, 2);
+  const filename = `词库包_${profile.name}.json`;
+  const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return filename;
+}
+
+export async function importProfileJsonApi(): Promise<RedactionProfile | null> {
+  if (isTauriRuntime()) {
+    const selected = await open({
+      multiple: false,
+      title: "选择脱敏词库包 (.json)",
+      filters: [{ name: "词库包 JSON", extensions: ["json"] }],
+    });
+    if (!selected || Array.isArray(selected)) return null;
+    return invoke<RedactionProfile>("cmd_import_profile_json", { path: selected });
+  }
+
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      try {
+        const raw = await file.text();
+        const parsed = JSON.parse(raw) as {
+          version?: unknown;
+          name?: unknown;
+          dictRaw?: unknown;
+          mustRedact?: unknown;
+          whitelist?: unknown;
+        };
+        if (
+          !parsed ||
+          typeof parsed !== "object" ||
+          typeof parsed.name !== "string" ||
+          !parsed.name.trim()
+        ) {
+          throw new Error("词库包缺少有效的 name 字段");
+        }
+        const hasDict =
+          typeof parsed.dictRaw === "string" || typeof parsed.mustRedact === "string";
+        const hasWl = Array.isArray(parsed.whitelist);
+        if (!hasDict && !hasWl) {
+          throw new Error("词库包缺少 dictRaw 或 whitelist 字段");
+        }
+        const dictRaw =
+          typeof parsed.dictRaw === "string"
+            ? parsed.dictRaw
+            : typeof parsed.mustRedact === "string"
+            ? parsed.mustRedact
+            : "";
+        const whitelist = Array.isArray(parsed.whitelist)
+          ? parsed.whitelist.filter((w): w is string => typeof w === "string")
+          : [];
+        const created = await createProfileApi(parsed.name, dictRaw, whitelist);
+        resolve(created);
+      } catch (e) {
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
+    };
+    input.click();
   });
 }

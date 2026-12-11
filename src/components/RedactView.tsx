@@ -10,8 +10,10 @@ import {
   MatchSource,
   OfflineModelInfo,
   QueueDoc,
+  RedactionProfileSummary,
   RuleConfig,
 } from "../types";
+import { ProfileSwitcher } from "./ProfileSwitcher";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
@@ -44,6 +46,11 @@ interface RedactViewProps {
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
   isDraggingFile?: boolean;
+  profiles: RedactionProfileSummary[];
+  activeProfileId: string;
+  onSelectProfile: (profileId: string) => void;
+  onOpenCreateProfile: () => void;
+  onOpenManageProfile: () => void;
   onToggleRule: (key: "orgPerson" | "contact" | "amount" | "tech" | "sharedMapping") => void;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
@@ -125,6 +132,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
   autoAddModelTerms,
   appendGuardPrompt,
   isDraggingFile = false,
+  profiles,
+  activeProfileId,
+  onSelectProfile,
+  onOpenCreateProfile,
+  onOpenManageProfile,
   onToggleRule,
   onOpenModelSettings,
   onSelectDoc,
@@ -458,10 +470,20 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </label>
         </div>
 
-        <button className="model-pill" onClick={onOpenModelSettings} title="管理本地离线模型">
-          <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
-          <span>{modelPillText}</span>
-        </button>
+        <div className="rule-bar-right">
+          <ProfileSwitcher
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            onSelectProfile={onSelectProfile}
+            onOpenCreate={onOpenCreateProfile}
+            onOpenManage={onOpenManageProfile}
+            testIdPrefix="profile"
+          />
+          <button className="model-pill" onClick={onOpenModelSettings} title="管理本地离线模型">
+            <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
+            <span>{modelPillText}</span>
+          </button>
+        </div>
       </div>
 
       {showSecretBanner && activeDoc && activeRes && (

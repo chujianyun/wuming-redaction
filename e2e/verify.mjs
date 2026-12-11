@@ -1604,6 +1604,142 @@ async function run() {
       await tourPage.waitForTimeout(250);
       const quickRestoreText = await tourPage.locator('[data-testid="quick-clip-preview"]').innerText();
       assert.ok(quickRestoreText.includes("华东能源集团有限公司"), "quick restore must restore org token");
+      await tourPage.keyboard.press("Escape");
+      await quickSheet.waitFor({ state: "detached" });
+    });
+
+    await checkTour("E2E-35", "本地安全白盒浮层观测指标与 10 秒可交互原理演练（零队列污染）", "35-security-whitebox-walkthrough.png", async () => {
+      const queueCountBefore = await tourPage.locator(".queue-item").count();
+      assert.ok(queueCountBefore > 0, "sample queue should already be loaded");
+
+      // Open Local Security White-box Popover
+      await tourPage.locator('[data-testid="security-whitebox-trigger"]').click();
+      const popover = tourPage.locator('[data-testid="security-whitebox-popover"]');
+      await popover.waitFor({ state: "visible" });
+
+      const outboundText = await tourPage.locator('[data-testid="security-outbound-count"]').innerText();
+      assert.equal(outboundText.trim(), "0 次", `expected 0 outbound requests, got: ${outboundText}`);
+
+      const durationText = await tourPage.locator('[data-testid="security-duration-label"]').innerText();
+      assert.ok(durationText.includes("ms"), `expected redaction duration in ms, got: ${durationText}`);
+
+      const dictHits = Number((await tourPage.locator('[data-testid="security-layer-dict"]').innerText()).trim());
+      const regexHits = Number((await tourPage.locator('[data-testid="security-layer-regex"]').innerText()).trim());
+      const modelHits = Number((await tourPage.locator('[data-testid="security-layer-model"]').innerText()).trim());
+      assert.ok(dictHits + regexHits + modelHits > 0, "3-layer hit counts should be > 0 after redaction");
+
+      // Open 10-second interactive walkthrough from popover
+      await tourPage.locator('[data-testid="open-walkthrough-btn"]').click();
+      const wtModal = tourPage.locator('[data-testid="walkthrough-modal"]');
+      await wtModal.waitFor({ state: "visible" });
+
+      // Step 1: 原文在本地
+      await tourPage.locator('[data-testid="walkthrough-stage-1"]').waitFor({ state: "visible" });
+      const stage1Text = await tourPage.locator('[data-testid="walkthrough-stage-1"]').innerText();
+      assert.ok(stage1Text.includes("星辰智造科技有限公司"), "step 1 should show local original text");
+
+      // Step 2: 本地确定性替换 + .wmap key boundary statement
+      await tourPage.locator('[data-testid="walkthrough-next"]').click();
+      await tourPage.locator('[data-testid="walkthrough-stage-2"]').waitFor({ state: "visible" });
+      const boundary2 = await tourPage.locator('[data-testid="walkthrough-boundary-tag"]').innerText();
+      assert.ok(boundary2.includes("原文与钥匙均未离开本机"), `expected boundary tag, got: ${boundary2}`);
+      const stage2Text = await tourPage.locator('[data-testid="walkthrough-stage-2"]').innerText();
+      assert.ok(stage2Text.includes("〔企01〕") && stage2Text.includes("〔人01〕") && stage2Text.includes("〔金01〕"));
+
+      // Step 3: 外部 AI 仅见占位符
+      await tourPage.locator('[data-testid="walkthrough-next"]').click();
+      await tourPage.locator('[data-testid="walkthrough-stage-3"]').waitFor({ state: "visible" });
+
+      // Step 4: 本地单遍无损还原
+      await tourPage.locator('[data-testid="walkthrough-next"]').click();
+      await tourPage.locator('[data-testid="walkthrough-stage-4"]').waitFor({ state: "visible" });
+      const stage4Text = await tourPage.locator('[data-testid="walkthrough-stage-4"]').innerText();
+      assert.ok(stage4Text.includes("星辰智造科技有限公司") && stage4Text.includes("380"), "step 4 should show restored entities");
+
+      // Close via Finish button and verify main queue is untouched
+      await tourPage.locator('[data-testid="walkthrough-finish"]').click();
+      await wtModal.waitFor({ state: "detached" });
+      const queueCountAfter = await tourPage.locator(".queue-item").count();
+      assert.equal(queueCountAfter, queueCountBefore, "walkthrough must not pollute main document queue");
+    });
+
+    await checkTour("E2E-36", "项目/客户级本地脱敏 Profile 增删改查与切换实时重脱生效", "36-profile-switcher-live-reredact.png", async () => {
+      // Add a blank doc with a project-specific entity not in default dict
+      await tourPage.locator(".queue-header-actions button", { hasText: "+ 空白" }).click();
+      await tourPage.waitForTimeout(150);
+      const editor = tourPage.locator(".editor-textarea");
+      await editor.fill("本项目由量子星图科技承建，接口人联系邮箱 dev@example.com。");
+      await tourPage.waitForTimeout(250);
+
+      // Under default profile "通用", 量子星图科技 should NOT be redacted yet
+      const previewDefault = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(previewDefault.includes("量子星图科技"), "under default profile, project-specific term should remain plain");
+
+      // Create new project profile "星辰审计项目"
+      await tourPage.locator('[data-testid="profile-switcher-trigger"]').click();
+      await tourPage.locator('[data-testid="profile-create-btn"]').click();
+      await tourPage.locator('[data-testid="profile-create-input"]').fill("星辰审计项目");
+      await tourPage.locator('[data-testid="profile-create-confirm-btn"]').click();
+      await tourPage.locator('[data-testid="profile-modal"]').waitFor({ state: "detached" });
+      assert.equal(
+        (await tourPage.locator('[data-testid="profile-active-name"]').innerText()).trim(),
+        "星辰审计项目"
+      );
+
+      // Go to 词库与白名单 tab and add project-specific term "量子星图科技"
+      await tourPage.locator(".seg-btn", { hasText: "词库与白名单" }).click();
+      const hintText = await tourPage.locator('[data-testid="dict-profile-hint"]').innerText();
+      assert.ok(hintText.includes("星辰审计项目") && hintText.includes("叠加"), `expected overlay hint, got: ${hintText}`);
+
+      await tourPage.locator('input[placeholder*="输入全称或姓名"]').fill("量子星图科技");
+      await tourPage.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+      await tourPage.waitForTimeout(200);
+
+      // Switch back to 批量脱敏 and verify 量子星图科技 is immediately redacted
+      await tourPage.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+      await tourPage.waitForTimeout(250);
+      const previewProject = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(!previewProject.includes("量子星图科技"), "project profile must redact 量子星图科技");
+      assert.ok(previewProject.includes("〔企01〕"), "project profile must replace 量子星图科技 with 〔企01〕");
+
+      // Switch back to 通用 -> live re-redaction restores 量子星图科技 to plain text
+      await tourPage.locator('[data-testid="profile-switcher-trigger"]').click();
+      await tourPage.locator('[data-testid="profile-option-default"]').click();
+      await tourPage.waitForTimeout(250);
+      const previewBackDefault = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(previewBackDefault.includes("量子星图科技"), "switching back to default must immediately re-redact without project terms");
+
+      // Switch back to 星辰审计项目 -> rename to 星辰审计二期 -> delete -> auto switch to 通用
+      await tourPage.locator('[data-testid="profile-switcher-trigger"]').click();
+      await tourPage.locator(".profile-menu-item", { hasText: "星辰审计项目" }).click();
+      await tourPage.waitForTimeout(250);
+      assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("量子星图科技"));
+
+      await tourPage.locator('[data-testid="profile-switcher-trigger"]').click();
+      await tourPage.locator('[data-testid="profile-manage-btn"]').click();
+      await tourPage.locator('[data-testid="profile-rename-input"]').fill("星辰审计二期");
+      await tourPage.locator('[data-testid="profile-rename-confirm-btn"]').click();
+      await tourPage.locator('[data-testid="profile-modal"]').waitFor({ state: "detached" });
+      assert.equal(
+        (await tourPage.locator('[data-testid="profile-active-name"]').innerText()).trim(),
+        "星辰审计二期"
+      );
+
+      // Delete 星辰审计二期 and verify automatic fallback to 通用 + live re-redaction
+      await tourPage.locator('[data-testid="profile-switcher-trigger"]').click();
+      await tourPage.locator('[data-testid="profile-manage-btn"]').click();
+      await tourPage.locator('[data-testid="profile-delete-btn"]').click();
+      await tourPage.locator('[data-testid="profile-delete-confirm-btn"]').click();
+      await tourPage.locator('[data-testid="profile-modal"]').waitFor({ state: "detached" });
+      await tourPage.waitForTimeout(250);
+      assert.equal(
+        (await tourPage.locator('[data-testid="profile-active-name"]').innerText()).trim(),
+        "通用"
+      );
+      assert.ok(
+        (await tourPage.locator(".preview-surface").innerText()).includes("量子星图科技"),
+        "after deleting project profile, preview must revert to default dictionary"
+      );
     });
 
     await tourContext.close();

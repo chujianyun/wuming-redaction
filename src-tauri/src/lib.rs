@@ -2,9 +2,11 @@ pub mod commands;
 pub mod crypto;
 pub mod domain;
 pub mod formats;
+pub mod profiles;
 pub mod redactor;
 pub mod restore;
 pub mod settings;
+pub mod telemetry;
 pub mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -108,6 +110,16 @@ pub fn run() {
             commands::cmd_check_for_update,
             commands::cmd_install_ready_update,
             commands::cmd_exit_app,
+            commands::cmd_get_security_status,
+            commands::cmd_list_profiles,
+            commands::cmd_get_profile,
+            commands::cmd_create_profile,
+            commands::cmd_save_profile,
+            commands::cmd_rename_profile,
+            commands::cmd_delete_profile,
+            commands::cmd_switch_profile,
+            commands::cmd_export_profile_json,
+            commands::cmd_import_profile_json,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

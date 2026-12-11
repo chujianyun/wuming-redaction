@@ -1,12 +1,23 @@
 import React, { useState } from "react";
 import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
-import { CATEGORY_CODE, EntityCategory, PlaceholderStyle } from "../types";
+import {
+  CATEGORY_CODE,
+  EntityCategory,
+  PlaceholderStyle,
+  RedactionProfileSummary,
+} from "../types";
+import { ProfileSwitcher } from "./ProfileSwitcher";
 
 interface DictViewProps {
   dictRaw: string;
   autoDictTerms: Set<string>;
   whitelist: string[];
   placeholderStyle: PlaceholderStyle;
+  profiles: RedactionProfileSummary[];
+  activeProfileId: string;
+  onSelectProfile: (profileId: string) => void;
+  onOpenCreateProfile: () => void;
+  onOpenManageProfile: () => void;
   onChangeDictRaw: (nextRaw: string, debounced?: boolean) => void;
   onClearAutoDictTerms: () => void;
   onExportToml: () => void;
@@ -28,6 +39,11 @@ export const DictView: React.FC<DictViewProps> = ({
   autoDictTerms,
   whitelist,
   placeholderStyle,
+  profiles,
+  activeProfileId,
+  onSelectProfile,
+  onOpenCreateProfile,
+  onOpenManageProfile,
   onChangeDictRaw,
   onClearAutoDictTerms,
   onExportToml,
@@ -125,8 +141,43 @@ export const DictView: React.FC<DictViewProps> = ({
     onChangeDictRaw(serializeDictDsl(groups.filter((_, i) => i !== groupIdx)));
   };
 
+  const activeProfile =
+    profiles.find((p) => p.id === activeProfileId) ??
+    profiles[0] ?? {
+      id: "default",
+      name: "通用",
+      isDefault: true,
+      dictCount: groups.length,
+      whitelistCount: whitelist.length,
+      updatedAt: "",
+    };
+
   return (
     <div className="main-area">
+      <div className="dict-profile-bar">
+        <div className="dict-profile-bar-left">
+          <ProfileSwitcher
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            onSelectProfile={onSelectProfile}
+            onOpenCreate={onOpenCreateProfile}
+            onOpenManage={onOpenManageProfile}
+            testIdPrefix="dict-profile"
+          />
+          <span className="dict-profile-hint" data-testid="dict-profile-hint">
+            {activeProfile.isDefault
+              ? "当前为「通用」基础词库（所有项目场景默认叠加生效）"
+              : `正在编辑「${activeProfile.name}」专属词库（脱敏时自动叠加「通用」基础词库）`}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onOpenManageProfile}
+        >
+          管理词库包
+        </button>
+      </div>
       <div className="dict-grid">
         <section className="pane">
           <div className="pane-header">

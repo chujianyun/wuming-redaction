@@ -260,6 +260,40 @@ export interface AppSettings {
   scrubOfficeMetadata: boolean;
   globalShortcutEnabled: boolean;
   globalShortcut: string;
+  activeProfileId: string;
+}
+
+export interface OutboundRequestRecord {
+  purpose: string;
+  targetDomain: string;
+  timestamp: string;
+}
+
+export interface SecurityStatus {
+  outboundRequestCount: number;
+  recentOutboundRequests: OutboundRequestRecord[];
+  activeModelName: string;
+  activeBackend: string;
+  lastRedactDurationMs: number | null;
+  lastLayerCounts: LayerHitStats;
+}
+
+export interface RedactionProfile {
+  version: number;
+  id: string;
+  name: string;
+  dictRaw: string;
+  whitelist: string[];
+  updatedAt: string;
+}
+
+export interface RedactionProfileSummary {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  dictCount: number;
+  whitelistCount: number;
+  updatedAt: string;
 }
 
 export interface ExportDirInfo {

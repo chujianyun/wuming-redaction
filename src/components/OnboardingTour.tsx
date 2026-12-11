@@ -17,6 +17,7 @@ export interface OnboardingTourProps {
   onStepChange: (nextIndex: number) => void;
   onComplete: () => void;
   onSkip: () => void;
+  onOpenWalkthrough?: () => void;
 }
 
 interface BoxRect {
@@ -117,6 +118,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   onStepChange,
   onComplete,
   onSkip,
+  onOpenWalkthrough,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [spotlightRect, setSpotlightRect] = useState<BoxRect | null>(null);
@@ -303,14 +305,26 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
         <p className="onboarding-desc">{currentStep.description}</p>
 
         <div className="onboarding-card-footer">
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            data-testid="onboarding-skip"
-            onClick={onSkip}
-          >
-            跳过引导
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              data-testid="onboarding-skip"
+              onClick={onSkip}
+            >
+              跳过引导
+            </button>
+            {onOpenWalkthrough && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                data-testid="onboarding-open-walkthrough"
+                onClick={onOpenWalkthrough}
+              >
+                10 秒原理演练
+              </button>
+            )}
+          </div>
 
           <div className="onboarding-card-actions">
             {!isFirst && (
