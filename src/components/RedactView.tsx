@@ -57,6 +57,7 @@ interface RedactViewProps {
   onRemoveDoc: (id: string) => void;
   onClearQueue: () => void;
   onUpdateDocContent: (id: string, content: string) => void;
+  onConvertOfficeToPlainText: (id: string) => void;
   onDismissSecret: (id: string) => void;
   onSelectToken: (entry: MappingEntry | null) => void;
   onAddToWhitelist: (term: string) => void;
@@ -105,11 +106,7 @@ interface SelectionPopoverState {
 }
 
 function defaultDictCodeForCategory(category: EntityCategory): string {
-  const code = CATEGORY_CODE[category];
-  if (code === "企" || code === "人" || code === "项" || code === "词") {
-    return code;
-  }
-  return "词";
+  return CATEGORY_CODE[category] ?? "词";
 }
 
 export const RedactView: React.FC<RedactViewProps> = ({
@@ -140,6 +137,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onRemoveDoc,
   onClearQueue,
   onUpdateDocContent,
+  onConvertOfficeToPlainText,
   onDismissSecret,
   onSelectToken,
   onAddToWhitelist,
@@ -162,6 +160,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
+  const isReadOnlyOffice = Boolean(
+    activeDoc?.sourcePath && (activeDoc.ext === "docx" || activeDoc.ext === "xlsx")
+  );
   const selectedCount = docs.filter((d) => d.selected).length;
   const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
 
@@ -437,7 +438,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
               }}
             />
             <div
-              className={`dropzone ${isDraggingFile ? "drag-over" : ""}`}
+              className={`dropzone ${docs.length === 0 ? "dropzone-empty" : ""} ${
+                isDraggingFile ? "drag-over" : ""
+              }`}
               data-tour="import"
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
@@ -456,7 +459,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入至待脱敏队列"
-                : "拖入或点此添加：.docx / .xlsx / .csv / 文字版 .pdf / .md / .txt"}
+                : "拖入或点此添加：.docx / .xlsx / 文字版 .pdf / .md / .txt"}
             </div>
 
             {docs.length === 0 && (
@@ -467,7 +470,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   data-testid="quick-paste-redact-btn"
                   onClick={onPasteQuickRedact}
                 >
-                  从剪贴板粘贴即脱敏
+                  从剪贴板新建速脱
                 </button>
                 <button
                   type="button"
@@ -551,20 +554,43 @@ export const RedactView: React.FC<RedactViewProps> = ({
               {activeDoc ? `${activeDoc.content.length} 字` : ""}
             </span>
           </div>
+          {isReadOnlyOffice && activeDoc && (
+            <div className="office-readonly-bar" data-testid="office-readonly-bar">
+              <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="convert-office-to-text-btn"
+                onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
+              >
+                转为纯文本副本编辑
+              </button>
+            </div>
+          )}
           <div className="pane-body">
             <textarea
-              className="editor-textarea"
-              placeholder="编辑或粘贴当前文档内容..."
+              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""}`}
+              data-testid="redact-source-textarea"
+              placeholder={
+                docs.length === 0
+                  ? "拖入文档至左侧，或点击「从剪贴板新建速脱」立即开始..."
+                  : "编辑或粘贴当前文档内容..."
+              }
               value={activeDoc?.content ?? ""}
               disabled={!activeDoc}
-              onChange={(e) => activeDoc && onUpdateDocContent(activeDoc.id, e.target.value)}
+              readOnly={isReadOnlyOffice}
+              onChange={(e) => {
+                if (activeDoc && !isReadOnlyOffice) {
+                  onUpdateDocContent(activeDoc.id, e.target.value);
+                }
+              }}
             />
           </div>
           <div className="pane-footer">
             <span className="pane-meta">
-              {activeDoc?.sourcePath && (activeDoc.ext === "docx" || activeDoc.ext === "xlsx")
-                ? "导出按原文件 XML 上下文安全替换（保留公式、批注与未改段样式）"
-                : "原格式（红头/公式/样式）导出时尽量原位保留"}
+              {isReadOnlyOffice
+                ? "导出按原文件 XML 上下文安全替换（保留公式、批注、样式并清理作者元数据）"
+                : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"}
             </span>
             <button className="btn btn-sm" disabled={!activeDoc} onClick={onCopyOriginal}>
               复制原文
@@ -781,6 +807,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       onChange={(e) => setInspectorCatCode(e.target.value)}
                     >
                       {QUICK_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
+                        </option>
+                      ))}
+                      {MORE_DICT_CATS.map((c) => (
                         <option key={c.code} value={c.code}>
                           {c.label}（{c.code}）
                         </option>

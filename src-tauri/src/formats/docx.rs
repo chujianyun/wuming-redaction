@@ -380,6 +380,64 @@ fn flush_paragraph(
     Ok(())
 }
 
+fn is_core_props_part(name: &str) -> bool {
+    name == "docProps/core.xml"
+}
+
+fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
+    matches!(
+        ln,
+        b"creator"
+            | b"lastModifiedBy"
+            | b"title"
+            | b"subject"
+            | b"description"
+            | b"keywords"
+            | b"category"
+            | b"lastPrinted"
+    )
+}
+
+/// Scrubs privacy-sensitive Office document metadata (author, lastModifiedBy, etc.)
+/// inside `docProps/core.xml` while keeping the XML structure valid for Word/Excel.
+pub fn scrub_core_properties_xml(xml: &str) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut scrub_depth = 0usize;
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 docProps/core.xml 失败: {e}")),
+        };
+
+        match &ev {
+            Event::Start(s) => {
+                if is_privacy_metadata_tag(local_name(s.name().as_ref())) {
+                    scrub_depth += 1;
+                }
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+            Event::End(e) => {
+                if is_privacy_metadata_tag(local_name(e.name().as_ref())) && scrub_depth > 0 {
+                    scrub_depth -= 1;
+                }
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+            Event::Text(_) | Event::CData(_) if scrub_depth > 0 => {
+                // Drop sensitive metadata text content.
+            }
+            _ => {
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    let out = writer.into_inner().into_inner();
+    String::from_utf8(out).map_err(|e| format!("core.xml UTF-8 编码失败: {e}"))
+}
+
 pub fn transform_docx_file(
     source_path: &Path,
     output_path: &Path,
@@ -418,6 +476,15 @@ pub fn transform_docx_file(
             let transformed = transform_word_xml(&xml, transform_fn)?;
             zip_writer
                 .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if is_core_props_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_core_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
         } else {
             let mut buf = Vec::new();

@@ -1,4 +1,4 @@
-use crate::formats::docx::compute_run_preserving_replacements;
+use crate::formats::docx::{compute_run_preserving_replacements, scrub_core_properties_xml};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::collections::HashMap;
@@ -280,6 +280,15 @@ pub fn transform_xlsx_file(
             let transformed = transform_xlsx_xml(&xml, transform_fn)?;
             zip_writer
                 .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if name == "docProps/core.xml" {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_core_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
         } else {
             let mut buf = Vec::new();

@@ -150,8 +150,8 @@ function mergeModelsWithEnabled(
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<AppTab>("redact");
-  const [docs, setDocs] = useState<QueueDoc[]>(INITIAL_DOCS);
-  const [activeDocId, setActiveDocId] = useState<string | null>(INITIAL_DOCS[0].id);
+  const [docs, setDocs] = useState<QueueDoc[]>([]);
+  const [activeDocId, setActiveDocId] = useState<string | null>(null);
 
   const [rules, setRules] = useState<RuleConfig>(() => ({ ...DEFAULT_RULE_CONFIG }));
 
@@ -563,6 +563,10 @@ export const App: React.FC = () => {
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
+        if (!loadedSettings.onboardingCompleted) {
+          setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
+          setActiveDocId(INITIAL_DOCS[0].id);
+        }
         if (loadedSettings.rules) {
           setRules({ ...DEFAULT_RULE_CONFIG, ...loadedSettings.rules });
         }
@@ -1062,6 +1066,27 @@ export const App: React.FC = () => {
     setDismissedSecrets({});
     showToast(`已加载 ${INITIAL_DOCS.length} 份示例文档`);
   };
+
+  const handleConvertOfficeToPlainText = useCallback(
+    (id: string) => {
+      setDocs((prev) =>
+        prev.map((d) => {
+          if (d.id !== id) return d;
+          const nextName = /\.[^.]+$/.test(d.name)
+            ? d.name.replace(/\.[^.]+$/, "_纯文本副本.txt")
+            : `${d.name}_纯文本副本.txt`;
+          return {
+            ...d,
+            name: nextName,
+            ext: "txt",
+            sourcePath: undefined,
+          };
+        })
+      );
+      showToast("已转为纯文本副本，现在可自由编辑（导出时将输出为 .txt 纯文本）");
+    },
+    [showToast]
+  );
 
   const handleUndoClearQueue = useCallback(() => {
     const snap = clearUndoSnapshotRef.current;
@@ -1564,6 +1589,7 @@ export const App: React.FC = () => {
             setDocs((prev) => prev.map((d) => (d.id === id ? { ...d, content } : d)));
             setDismissedSecrets((prev) => ({ ...prev, [id]: false }));
           }}
+          onConvertOfficeToPlainText={handleConvertOfficeToPlainText}
           onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
           onSelectToken={setSelectedMapping}
           onAddToWhitelist={(term) => {

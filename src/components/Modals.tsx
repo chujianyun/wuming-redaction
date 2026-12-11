@@ -411,7 +411,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 )}
 
-                {models.map((m) => {
+                {models.filter((m) => m.engineReady || m.installed).map((m) => {
                   const progress = downloadProgressMap[m.id];
                   const isActiveDownload =
                     progress &&

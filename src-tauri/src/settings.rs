@@ -196,7 +196,11 @@ mod tests {
             onboarding_completed: true,
             rules: custom_rules,
             append_guard_prompt: false,
+            highlight_restored: false,
+            auto_open_folder: false,
+            auto_add_model_terms: true,
             theme_mode: crate::domain::ThemeMode::Dark,
+            custom_export_dir: Some("/tmp/custom-redaction-exports".to_string()),
             ..AppSettings::default()
         };
 

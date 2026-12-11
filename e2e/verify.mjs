@@ -94,6 +94,10 @@ async function run() {
       );
     });
     await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="queue-empty-actions"]');
+    assert.equal(await page.locator(".queue-item").count(), 0, "returning user cold start must open a clean empty workbench");
+    assert.ok(await page.locator('[data-testid="quick-paste-redact-btn"]').isVisible(), "empty workbench must show quick paste button");
+    await page.locator('[data-testid="load-sample-docs-btn"]').click();
     await page.waitForSelector(".tok");
 
     await check("E2E-01", "批量脱敏首屏、白名单豁免与金额量词保留", "01-redact-initial.png", async () => {
@@ -169,11 +173,14 @@ async function run() {
       for (const modelName of [
         "内置启发式基线",
         "中文 RoBERTa-CLUENER NER (INT8)",
-        "浙大 AIguard-0.6B-PII-Chinese",
         "多语言 BERT-NER (INT8)",
       ]) {
         assert.ok(sheetText.includes(modelName), `settings should list ${modelName}`);
       }
+      assert.ok(
+        !sheetText.includes("浙大 AIguard-0.6B-PII-Chinese"),
+        "unready GGUF placeholder model must be hidden from settings UI"
+      );
       assert.ok(!sheetText.includes("39 MB"), "settings must not contain misleading 39 MB ONNX text");
       assert.ok(!sheetText.includes("AstrLink Guard"), "settings must use honest 内置启发式基线 name");
     });
@@ -223,7 +230,7 @@ async function run() {
 
       // Reload page to verify persistence in browser fallback
       await page.reload({ waitUntil: "networkidle" });
-      await page.waitForSelector(".tok");
+      await page.waitForSelector(".titlebar");
       assert.ok(
         (await page.locator(".trust-trigger").innerText()).includes("严格纯离线模式 · 零网络请求"),
         "strict offline mode should persist after reload"
@@ -249,22 +256,23 @@ async function run() {
 
       const uieDownloadBtn = page.locator('[data-testid="model-download-btn-uie"]');
       const uieImportBtn = page.locator('[data-testid="model-import-btn-uie"]');
-      const aiguardDownloadBtn = page.locator('[data-testid="model-download-btn-aiguard"]');
-      const aiguardImportBtn = page.locator('[data-testid="model-import-btn-aiguard"]');
+      const lfmDownloadBtn = page.locator('[data-testid="model-download-btn-lfm25"]');
       assert.ok(await uieDownloadBtn.isVisible(), "uninstalled ONNX model must show download button");
       assert.equal(await uieDownloadBtn.isDisabled(), false, "ONNX model with downloadAvailable=true must allow one-click download");
       assert.ok(await uieImportBtn.isVisible(), "uninstalled model must show manual import button");
-      assert.ok(await aiguardDownloadBtn.isVisible(), "uninstalled GGUF model must show download button");
-      assert.ok(await aiguardDownloadBtn.isDisabled(), "download button must be disabled when downloadAvailable=false and no custom source");
-      assert.ok(await aiguardImportBtn.isVisible(), "uninstalled GGUF model must show manual import button");
-      assert.ok(await page.locator('[data-testid="model-unavailable-hint-aiguard"]').isVisible(), "hint must explain why download is disabled");
+      assert.ok(await lfmDownloadBtn.isVisible(), "uninstalled lfm25 ONNX model must show download button");
+      assert.equal(
+        await page.locator('[data-testid="model-card-aiguard"]').count(),
+        0,
+        "unready aiguard GGUF placeholder card must be hidden from UI"
+      );
 
       // Turn on strict offline mode and verify download + source settings are hidden
       await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
       await page.locator('[data-testid="strict-offline-toggle"]').check();
       await page.locator(".settings-nav-btn", { hasText: "离线模型" }).click();
       assert.equal(await uieDownloadBtn.count(), 0, "download button must be hidden in strict offline mode");
-      assert.equal(await aiguardDownloadBtn.count(), 0, "GGUF download button must be hidden in strict offline mode");
+      assert.equal(await lfmDownloadBtn.count(), 0, "lfm25 download button must be hidden in strict offline mode");
       assert.equal(await page.locator('[data-testid="toggle-source-panel-btn"]').count(), 0, "source settings toggle must be hidden in strict offline mode");
       assert.ok(await uieImportBtn.isVisible(), "manual import must remain available in strict offline mode");
 
@@ -277,7 +285,7 @@ async function run() {
       await page.waitForSelector('[data-testid="source-config-panel"]');
       await page.fill('[data-testid="custom-source-url-input"]', "https://models.internal.corp/wredaction");
       await page.locator('[data-testid="save-source-url-btn"]').click();
-      assert.equal(await aiguardDownloadBtn.isDisabled(), false, "custom source URL should enable download button");
+      assert.equal(await lfmDownloadBtn.isDisabled(), false, "custom source URL should keep download button enabled");
 
       await page.locator('[data-testid="rescan-models-btn"]').click();
       await page.waitForSelector(".toast");
@@ -286,14 +294,14 @@ async function run() {
 
     await check("E2E-11", "在线下载进度、取消、失败重试及安装后不自动切换", "11-models-download-progress.png", async () => {
       // 1) Start download and cancel mid-flight
-      await page.locator('[data-testid="model-download-btn-aiguard"]').click();
-      const aiguardProgress = page.locator('[data-testid="model-progress-aiguard"]');
-      await aiguardProgress.waitFor({ state: "visible" });
-      const progText = await aiguardProgress.innerText();
+      await page.locator('[data-testid="model-download-btn-lfm25"]').click();
+      const lfmProgress = page.locator('[data-testid="model-progress-lfm25"]');
+      await lfmProgress.waitFor({ state: "visible" });
+      const progText = await lfmProgress.innerText();
       assert.ok(progText.includes("%"), "progress bar should display percentage");
-      await page.locator('[data-testid="model-cancel-btn-aiguard"]').click();
-      await aiguardProgress.waitFor({ state: "detached" });
-      assert.ok(await page.locator('[data-testid="model-download-btn-aiguard"]').isVisible(), "cancelled model should return to uninstalled state");
+      await page.locator('[data-testid="model-cancel-btn-lfm25"]').click();
+      await lfmProgress.waitFor({ state: "detached" });
+      assert.ok(await page.locator('[data-testid="model-download-btn-lfm25"]').isVisible(), "cancelled model should return to uninstalled state");
 
       // 2) Trigger failure then retry to completion
       await page.fill('[data-testid="custom-source-url-input"]', "https://fail-once.internal.corp/models");
@@ -359,6 +367,8 @@ async function run() {
 
       // Reload and verify persistence
       await page.reload({ waitUntil: "networkidle" });
+      await page.locator('[data-testid="load-sample-docs-btn"]').click();
+      await page.waitForSelector(".tok");
       await page.locator(".titlebar-right button", { hasText: "设置" }).click();
       await page.locator('[data-testid="gpu-acceleration-row"]').waitFor({ state: "visible" });
       assert.ok(await page.locator('[data-testid="compute-cpu-radio"]').isChecked(), "cpu_only should persist across reload");
@@ -383,16 +393,11 @@ async function run() {
       );
       assert.ok(!astrlinkCardText.includes("39 MB"), "astrlink card must not mention 39 MB");
 
-      // 2) Verify GGUF engine pending badge & disabled enable input even after manual import
-      const ggufBadge = page.locator('[data-testid="model-engine-pending-aiguard"]');
-      await ggufBadge.waitFor({ state: "visible" });
-      assert.ok((await ggufBadge.innerText()).includes("GGUF 引擎即将支持"), "aiguard must show GGUF engine pending badge");
-      await page.locator('[data-testid="model-import-btn-aiguard"]').click();
-      await page.locator('[data-testid="model-verify-badge-aiguard"]').waitFor({ state: "visible" });
+      // 2) Verify unready aiguard GGUF placeholder remains hidden in UI
       assert.equal(
-        await page.locator('[data-testid="model-enable-aiguard"]').isDisabled(),
-        true,
-        "GGUF model enable control must remain disabled while engineReady=false"
+        await page.locator('[data-testid="model-card-aiguard"]').count(),
+        0,
+        "unready aiguard GGUF placeholder must remain hidden in settings UI"
       );
 
       // 3) Reset custom source URL, one-click download lfm25, enable it, verify active backend badge
@@ -455,6 +460,8 @@ async function run() {
       });
 
       await page.reload({ waitUntil: "networkidle" });
+      await page.waitForSelector('[data-testid="load-sample-docs-btn"]');
+      await page.locator('[data-testid="load-sample-docs-btn"]').click();
       await page.waitForSelector(".tok");
 
       const warnBanner = page.locator('[data-testid="model-warning-banner"]');
@@ -491,7 +498,7 @@ async function run() {
       assert.equal(await autoCheckToggle.isChecked(), false, "autoCheckUpdates should be unchecked");
 
       await page.reload({ waitUntil: "networkidle" });
-      await page.waitForSelector(".tok");
+      await page.waitForSelector(".titlebar");
       await page.locator(".titlebar button", { hasText: "设置" }).click();
       await page.waitForSelector(".settings-sheet");
       await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
@@ -777,7 +784,7 @@ async function run() {
 
       // Reload and verify gate does not re-appear
       await gatePage.reload({ waitUntil: "networkidle" });
-      await gatePage.waitForSelector(".tok");
+      await gatePage.waitForSelector(".titlebar");
       assert.equal(
         await gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(),
         0,
@@ -970,7 +977,7 @@ async function run() {
 
       // Reload and verify neither disclaimer nor tour re-appears
       await tourPage.reload({ waitUntil: "networkidle" });
-      await tourPage.waitForSelector(".tok");
+      await tourPage.waitForSelector(".titlebar");
       assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "tour must not re-appear after reload");
       assert.equal(await tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(), 0, "disclaimer gate must not re-appear after reload");
     });
@@ -1047,7 +1054,7 @@ async function run() {
       assert.equal(afterSkip?.onboardingCompleted, true, "skipping tour must persist onboardingCompleted=true");
 
       await tourPage.reload({ waitUntil: "networkidle" });
-      await tourPage.waitForSelector(".tok");
+      await tourPage.waitForSelector(".titlebar");
       assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "skipped tour must not re-appear after reload");
 
       // 2) Simulate disclaimer version bump while onboardingCompleted=true
@@ -1135,6 +1142,12 @@ async function run() {
       if (await contactSheet.isVisible()) {
         await tourPage.keyboard.press("Escape");
         await contactSheet.waitFor({ state: "detached" });
+      }
+
+      // Load sample docs on clean empty workbench before testing queue clear + undo
+      if ((await tourPage.locator(".queue-item").count()) === 0) {
+        await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
+        await tourPage.waitForSelector(".preview-surface .tok");
       }
 
       const clearBtn = tourPage.locator('[data-testid="queue-clear-btn"]');
@@ -1269,6 +1282,18 @@ async function run() {
         await tourPage.locator(".queue-item .queue-remove").first().click({ force: true });
       }
       assert.equal(await tourPage.locator(".queue-item").count(), 0, "restore queue should be empty");
+      assert.ok(
+        await tourPage.locator('[data-testid="restore-import-files-btn"]').isVisible(),
+        "restore queue must expose 导入 AI 返回稿 button"
+      );
+      assert.ok(
+        await tourPage.locator('[data-testid="restore-add-blank-btn"]').isVisible(),
+        "restore queue must expose + 粘贴文本 button"
+      );
+      assert.ok(
+        await tourPage.locator('[data-testid="restore-load-demo-btn"]').isVisible(),
+        "empty restore queue must expose secondary 加载演示稿 button"
+      );
 
       // Direct paste/type into empty restore textarea must auto-create a restore doc and restore tokens
       const aiArea = tourPage.locator('[data-testid="restore-ai-textarea"]');
@@ -1375,7 +1400,7 @@ async function run() {
       await tourPage.waitForTimeout(150);
 
       await tourPage.reload({ waitUntil: "networkidle" });
-      await tourPage.waitForSelector(".preview-surface .tok");
+      await tourPage.waitForSelector(".titlebar");
       const techAfterReload = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
       assert.equal(await techAfterReload.isChecked(), false, "rule switch state must persist across reload");
       // Restore tech switch to checked for clean baseline
@@ -1521,7 +1546,7 @@ async function run() {
       assert.equal(await tourPage.evaluate(() => document.documentElement.dataset.theme), "dark");
 
       await tourPage.reload({ waitUntil: "networkidle" });
-      await tourPage.waitForSelector(".preview-surface .tok");
+      await tourPage.waitForSelector(".titlebar");
       assert.equal(
         await tourPage.evaluate(() => document.documentElement.dataset.theme),
         "dark",

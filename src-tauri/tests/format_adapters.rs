@@ -317,3 +317,98 @@ fn xlsx_redacts_richtext_split_runs_and_inline_strings() {
         .unwrap();
     assert!(sheet_xml.contains("<f>SUM(C1:C5)</f><v>100</v>"));
 }
+
+#[test]
+fn docx_scrubs_core_xml_author_metadata_and_redacts_footnotes_endnotes_and_tabs() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("meta.docx");
+    let out = dir.path().join("meta_out.docx");
+
+    let doc_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:r><w:t>预算100万元</w:t></w:r>
+      <w:r><w:tab/></w:r>
+      <w:r><w:t>完成率100%，第100条，采购1000台</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>"#;
+
+    let footnotes_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:footnote w:id="1"><w:p><w:r><w:t>脚注：华东能源集团有限公司</w:t></w:r></w:p></w:footnote>
+</w:footnotes>"#;
+
+    let endnotes_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:endnote w:id="1"><w:p><w:r><w:t>尾注：华东能源集团有限公司</w:t></w:r></w:p></w:endnote>
+</w:endnotes>"#;
+
+    let core_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+  <dc:title>绝密内部合同</dc:title>
+  <dc:creator>张伟</dc:creator>
+  <cp:lastModifiedBy>李敏</cp:lastModifiedBy>
+  <cp:revision>3</cp:revision>
+</cp:coreProperties>"#;
+
+    {
+        let file = File::create(&src).unwrap();
+        let mut zip = ZipWriter::new(file);
+        let opts = SimpleFileOptions::default();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(doc_xml.as_bytes()).unwrap();
+        zip.start_file("word/footnotes.xml", opts).unwrap();
+        zip.write_all(footnotes_xml.as_bytes()).unwrap();
+        zip.start_file("word/endnotes.xml", opts).unwrap();
+        zip.write_all(endnotes_xml.as_bytes()).unwrap();
+        zip.start_file("docProps/core.xml", opts).unwrap();
+        zip.write_all(core_xml.as_bytes()).unwrap();
+        zip.finish().unwrap();
+    }
+
+    let mappings = vec![
+        MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "华东能源集团有限公司".into(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+        },
+        MappingEntry {
+            token: "〔金01〕".into(),
+            orig: "100".into(),
+            category: EntityCategory::Amount,
+            source: MatchSource::Regex,
+        },
+    ];
+    let rules = RuleConfig::default();
+    let wl = HashSet::new();
+    transform_docx_file(&src, &out, &|s| apply_mappings_safely(s, &mappings, &rules, &wl))
+        .unwrap();
+
+    let mut archive = ZipArchive::new(File::open(&out).unwrap()).unwrap();
+
+    let mut out_doc = String::new();
+    archive.by_name("word/document.xml").unwrap().read_to_string(&mut out_doc).unwrap();
+    assert!(out_doc.contains("预算〔金01〕万元"));
+    assert!(out_doc.contains("<w:tab/>"));
+    assert!(out_doc.contains("完成率100%，第100条，采购1000台"));
+
+    let mut out_fn = String::new();
+    archive.by_name("word/footnotes.xml").unwrap().read_to_string(&mut out_fn).unwrap();
+    assert!(out_fn.contains("脚注：〔企01〕"));
+    assert!(!out_fn.contains("华东能源集团有限公司"));
+
+    let mut out_en = String::new();
+    archive.by_name("word/endnotes.xml").unwrap().read_to_string(&mut out_en).unwrap();
+    assert!(out_en.contains("尾注：〔企01〕"));
+    assert!(!out_en.contains("华东能源集团有限公司"));
+
+    let mut out_core = String::new();
+    archive.by_name("docProps/core.xml").unwrap().read_to_string(&mut out_core).unwrap();
+    assert!(!out_core.contains("张伟"), "dc:creator must be scrubbed");
+    assert!(!out_core.contains("李敏"), "cp:lastModifiedBy must be scrubbed");
+    assert!(!out_core.contains("绝密内部合同"), "dc:title must be scrubbed");
+    assert!(out_core.contains("<cp:revision>3</cp:revision>"), "non-privacy XML remains intact");
+}

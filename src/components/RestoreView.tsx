@@ -108,13 +108,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               >
                 导入钥匙
               </button>
-              <button
-                className="btn btn-sm"
-                data-testid="restore-add-blank-btn"
-                onClick={() => onAddBlankRestoreDoc("")}
-              >
-                + 空白
-              </button>
             </div>
           </div>
           <div className="pane-body">
@@ -133,7 +126,9 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               }}
             />
             <div
-              className={`dropzone ${isDraggingFile ? "drag-over" : ""}`}
+              className={`dropzone ${restoreDocs.length === 0 ? "dropzone-empty" : ""} ${
+                isDraggingFile ? "drag-over" : ""
+              }`}
               data-testid="restore-dropzone"
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
@@ -154,6 +149,42 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 ? "松开即可导入 AI 返回稿"
                 : "拖入或点此导入 AI 返回稿：.docx / .xlsx / .md / .txt"}
             </div>
+            <div className="queue-top-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="restore-import-files-btn"
+                onClick={() => {
+                  if ("__TAURI_INTERNALS__" in window) {
+                    onAddRestoreFiles();
+                  } else {
+                    fileInputRef.current?.click();
+                  }
+                }}
+              >
+                导入 AI 返回稿
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="restore-add-blank-btn"
+                onClick={() => onAddBlankRestoreDoc("")}
+              >
+                + 粘贴文本
+              </button>
+            </div>
+            {restoreDocs.length === 0 && (
+              <div className="queue-empty-actions" data-testid="restore-empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-testid="restore-load-demo-btn"
+                  onClick={onResetDemoDocs}
+                >
+                  加载演示稿
+                </button>
+              </div>
+            )}
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
