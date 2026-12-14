@@ -219,3 +219,27 @@ fn quick_clipboard_redact_restore_roundtrip_and_layer_hit_stats() {
     assert_eq!(restored.exact_count, 4);
     assert_eq!(restored.restored_text, format!("润色版：{clipboard_input}"));
 }
+
+#[test]
+fn every_number_in_a_column_is_redacted() {
+    let phones: Vec<String> = (1..=6).map(|i| format!("1380000000{i}")).collect();
+    for separator in ["\n", ",", " ", "\t"] {
+        let text = phones.join(separator);
+        let docs = [DocInput { id: "d".into(), name: "a.txt".into(), content: text }];
+        let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
+        assert_eq!(out.global_mappings.len(), 6, "{}", out.results[0].redacted_text);
+    }
+}
+
+#[test]
+fn id_numbers_with_a_wrong_check_digit_are_redacted_and_marked_for_review() {
+    let docs = [DocInput {
+        id: "d".into(),
+        name: "a.txt".into(),
+        content: "11010519491231002X\n110105194912310021\n订单 202612140000000021".into(),
+    }];
+    let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
+    assert_eq!(out.results[0].redacted_text, "〔证01〕\n〔证02〕\n订单 202612140000000021");
+    assert_eq!(out.global_mappings[0].confidence, None);
+    assert!(out.global_mappings[1].confidence.unwrap() < 0.85);
+}

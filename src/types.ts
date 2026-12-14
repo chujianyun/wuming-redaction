@@ -329,7 +329,7 @@ export type UpdateStatus =
       message: string;
     };
 
-const OFFICE_EXTS = new Set(["docx", "doc", "xlsx", "xls"]);
+const OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et"]);
 
 export function isOfficeExt(ext: string): boolean {
   return OFFICE_EXTS.has(ext);
@@ -337,7 +337,7 @@ export function isOfficeExt(ext: string): boolean {
 
 /** Extension of the exported file; must match `export_ext` in Rust. */
 export function exportExt(ext: string): string {
-  return { pdf: "md", doc: "docx", xls: "xlsx" }[ext] ?? ext;
+  return { pdf: "md", doc: "docx", wps: "docx", xls: "xlsx", et: "xlsx" }[ext] ?? ext;
 }
 
 export interface QueueDoc {

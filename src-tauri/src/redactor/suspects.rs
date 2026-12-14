@@ -5,7 +5,7 @@
 //! browser preview; `e2e/fixtures-suspect-cases.json` is checked against both.
 
 use crate::domain::{EntityCategory, RuleConfig};
-use crate::redactor::rules::{is_valid_cn_id_card, is_valid_luhn, is_valid_uscc};
+use crate::redactor::rules::{is_valid_luhn, is_valid_uscc};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -242,18 +242,10 @@ pub fn find_suspect_spans(
             if !stands_alone(text, m.start(), m.end()) {
                 continue;
             }
-            let month_day = v.get(10..14).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-            let id_shaped = v.len() == 18
-                && !v.starts_with('0')
-                && matches!(&v[6..8], "19" | "20")
-                && (1..=12).contains(&(month_day / 100))
-                && (1..=31).contains(&(month_day % 100));
             let card_shaped = v.starts_with("62")
                 || v.starts_with('4')
                 || (v.starts_with('5') && matches!(v.as_bytes()[1], b'1'..=b'5'));
-            if id_shaped && !is_valid_cn_id_card(v) {
-                push(m.start(), m.end(), EntityCategory::IdCard, "像身份证号，但校验位不对");
-            } else if card_shaped && has_digit(&v[v.len() - 1..]) && !is_valid_luhn(v) {
+            if card_shaped && has_digit(&v[v.len() - 1..]) && !is_valid_luhn(v) {
                 push(m.start(), m.end(), EntityCategory::BankCard, "像银行卡号，但校验位不对");
             }
         }

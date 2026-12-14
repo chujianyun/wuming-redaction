@@ -19,8 +19,10 @@
 !macro WR_EACH_EXT MACRO
   !insertmacro ${MACRO} ".docx"
   !insertmacro ${MACRO} ".doc"
+  !insertmacro ${MACRO} ".wps"
   !insertmacro ${MACRO} ".xlsx"
   !insertmacro ${MACRO} ".xls"
+  !insertmacro ${MACRO} ".et"
   !insertmacro ${MACRO} ".csv"
   !insertmacro ${MACRO} ".pdf"
   !insertmacro ${MACRO} ".md"

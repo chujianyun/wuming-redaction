@@ -567,3 +567,58 @@ fn terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file() {
     let back = restore_document("d", &exported, &out.global_mappings, true);
     assert_eq!(back.restored_text, content);
 }
+
+#[test]
+fn xlsx_redacts_numbers_stored_as_numbers_and_formula_results() {
+    let dir = tempdir().unwrap();
+    let (src, out, back) = (
+        dir.path().join("people.xlsx"),
+        dir.path().join("people_out.xlsx"),
+        dir.path().join("people_back.xlsx"),
+    );
+    let mut zip = ZipWriter::new(File::create(&src).unwrap());
+    let opts = SimpleFileOptions::default();
+    zip.start_file("xl/sharedStrings.xml", opts).unwrap();
+    zip.write_all("<sst><si><t>手机</t></si><si><t>110101199003070011</t></si></sst>".as_bytes()).unwrap();
+    zip.start_file("xl/worksheets/sheet1.xml", opts).unwrap();
+    zip.write_all(
+        r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" s="3"><v>13800000001</v></c><c r="B2"><v>110101199003070025</v></c><c r="C2"><v>4850.5</v></c><c r="D2" s="1"><v>46086</v></c></row><row r="3"><c r="A3"><v>1.3800000002E+10</v></c><c r="B3"><v>1.1010119900307E+17</v></c><c r="C3"><f>SUM(C1:C2)</f><v>4850.5</v></c></row><row r="4"><c r="A4"><f>A2</f><v>13800000001</v></c><c r="B4" t="str"><f>"电话"&amp;A3</f><v>电话13800000002</v></c><c r="C4" t="b"><v>1</v></c><c r="D4" t="inlineStr"><is><t>13800000003</t></is></c></row></sheetData></worksheet>"#.as_bytes(),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+
+    let content = read_xlsx_text(&src).unwrap();
+    assert_eq!(
+        content.lines().collect::<Vec<_>>(),
+        [
+            "手机", "110101199003070011", "13800000001", "110101199003070025", "13800000002",
+            "110101199003070000", "13800000001", "电话13800000002", "13800000003",
+        ]
+    );
+
+    let rules = RuleConfig::default();
+    let docs = [DocInput { id: "d".into(), name: "people.xlsx".into(), content: content.clone() }];
+    let res = redact_batch(&docs, &[], &[], &rules, false);
+    let redact = |s: &str| apply_mappings_safely(s, &res.global_mappings, &rules, &Default::default());
+    transform_xlsx_file(&src, &out, &redact).unwrap();
+    assert_eq!(read_xlsx_text(&out).unwrap(), res.results[0].redacted_text);
+
+    let mut sheet = String::new();
+    ZipArchive::new(File::open(&out).unwrap())
+        .unwrap()
+        .by_name("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .read_to_string(&mut sheet)
+        .unwrap();
+    assert!(!sheet.contains("1380000000") && !sheet.contains("11010119900307") && !sheet.contains("E+1"), "{sheet}");
+    assert!(sheet.contains(r#"<c r="A2" s="3" t="inlineStr"><is><t>〔号01〕</t></is></c>"#), "{sheet}");
+    assert!(sheet.contains(r#"<c r="A4" t="str"><f>A2</f><v>〔号01〕</v></c>"#), "{sheet}");
+    assert!(sheet.contains(r#"<c r="C2"><v>4850.5</v></c><c r="D2" s="1"><v>46086</v></c>"#), "{sheet}");
+    assert!(sheet.contains("<f>SUM(C1:C2)</f><v>4850.5</v>") && sheet.contains(r#"t="b"><v>1</v>"#), "{sheet}");
+
+    let restore = |s: &str| {
+        res.global_mappings.iter().fold(s.to_string(), |t, m| t.replace(&m.token, &m.orig))
+    };
+    transform_xlsx_file(&out, &back, &restore).unwrap();
+    assert_eq!(read_xlsx_text(&back).unwrap(), content);
+}

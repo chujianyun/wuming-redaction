@@ -660,13 +660,15 @@ textarea {
 }
 
 .ext-docx,
-.ext-doc {
+.ext-doc,
+.ext-wps {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
 .ext-xlsx,
 .ext-xls,
+.ext-et,
 .ext-csv {
   background: var(--green-bg);
   color: var(--green-ink);
@@ -774,6 +776,43 @@ textarea {
   cursor: default;
 }
 
+/* The original text with its redacted words coloured, drawn behind a see-through editor. Marks must
+   not change the size of the text, or it would drift away from the caret and selection. */
+.editor-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+.editor-backdrop.readonly {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.editor-backdrop-text {
+  padding: 16px 18px;
+  font-size: 15.5px;
+  line-height: 1.82;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.editor-textarea.over-backdrop {
+  position: relative;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink-primary);
+}
+
+.src-tok {
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 .office-readonly-bar {
   display: flex;
   align-items: center;
@@ -809,24 +848,29 @@ textarea {
 }
 
 .tok.source-dict,
-.tok.source-regex {
+.tok.source-regex,
+.src-tok.source-dict,
+.src-tok.source-regex {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent-border);
 }
 
-.tok.source-model {
+.tok.source-model,
+.src-tok.source-model {
   background: var(--amber-bg);
   color: var(--amber-ink);
   border-color: var(--amber-border);
 }
 
-.tok.selected {
+.tok.selected,
+.src-tok.selected {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.tok.dimmed {
+.tok.dimmed,
+.src-tok.dimmed {
   opacity: 0.28;
 }
 
@@ -2350,12 +2394,17 @@ textarea {
 /* Batch-1: Low-confidence review, Office metadata scrub box & Quick Clipboard Sheet */
 .tok.low-confidence {
   border: 1px dashed var(--amber-ink);
+}
+
+.tok.low-confidence,
+.src-tok.low-confidence {
   background: var(--amber-bg);
   color: var(--amber-ink);
 }
 
 /* Not redacted yet: original text with a marker highlight, never a token box. */
-.suspect {
+.suspect,
+.src-suspect {
   background: var(--suspect-bg);
   text-decoration: underline wavy var(--suspect-line) 1.5px;
   text-underline-offset: 4px;
@@ -2364,7 +2413,8 @@ textarea {
   cursor: pointer;
 }
 
-.suspect.selected {
+.suspect.selected,
+.src-suspect.selected {
   outline: 2px solid var(--suspect-line);
   outline-offset: 1px;
 }

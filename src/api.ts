@@ -209,20 +209,21 @@ function browserFallbackRedactBatch(
       re: RegExp,
       category: EntityCategory,
       group = 0,
-      valid: (val: string) => boolean = () => true
+      valid: (val: string) => boolean = () => true,
+      confidence: (val: string) => number | undefined = () => undefined
     ) => {
       let m: RegExpExecArray | null;
       while ((m = re.exec(doc.content)) !== null) {
         const val = m[group];
         if (!val || wl.has(val) || !valid(val)) continue;
         const start = group === 0 ? m.index : m.index + m[0].indexOf(val);
-        cands.push({ start, end: start + val.length, text: val, category, source: "regex" });
+        cands.push({ start, end: start + val.length, text: val, category, source: "regex", confidence: confidence(val) });
       }
     };
 
     if (rules.contact) {
       addRegex(/(?:^|[^0-9])(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
-      addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, validIdCard);
+      addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, undefined, (v) => (validIdCard(v) ? undefined : 0.8));
       addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1, validLuhn);
       addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
       addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
@@ -676,7 +677,7 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
     filters: [
       {
         name: "办公文档",
-        extensions: ["docx", "doc", "xlsx", "xls", "csv", "pdf", "md", "markdown", "txt"],
+        extensions: ["docx", "doc", "wps", "xlsx", "xls", "et", "csv", "pdf", "md", "markdown", "txt"],
       },
     ],
   });

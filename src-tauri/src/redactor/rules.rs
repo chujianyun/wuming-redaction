@@ -61,6 +61,9 @@ fn rules() -> &'static CompiledRules {
     })
 }
 
+/// Below the app's low-confidence threshold (0.85), so the user is asked to check it.
+const BAD_CHECK_DIGIT_CONFIDENCE: f32 = 0.8;
+
 pub fn is_valid_cn_id_card(id: &str) -> bool {
     let bytes = id.as_bytes();
     if bytes.len() != 18 {
@@ -140,7 +143,11 @@ fn push_capture_spans(
     predicate: impl Fn(&str) -> bool,
     out: &mut Vec<Span>,
 ) {
-    for caps in regex.captures_iter(text) {
+    // Patterns also match the character after the value. Resume at the value's end, not the match's,
+    // or every other number in a column of numbers is missed.
+    let mut pos = 0;
+    while let Some(caps) = regex.captures_at(text, pos) {
+        pos = caps.get(group_idx).or_else(|| caps.get(0)).map_or(text.len(), |m| m.end());
         if let Some(m) = caps.get(group_idx) {
             let val = m.as_str();
             if whitelist.contains(val) || !predicate(val) {
@@ -221,7 +228,15 @@ pub fn find_regex_spans(
 
     if config.contact {
         push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-        push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, whitelist, is_valid_cn_id_card, &mut spans);
+        let ids = spans.len();
+        push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, whitelist, |_| true, &mut spans);
+        // Region, birth date and length fit, so a wrong check digit is more likely a typo, rounding by
+        // Excel or sample data than another kind of number: redact it, and ask the user to check.
+        for span in &mut spans[ids..] {
+            if !is_valid_cn_id_card(&span.text) {
+                span.confidence = Some(BAD_CHECK_DIGIT_CONFIDENCE);
+            }
+        }
         push_capture_spans(&r.bank_card, text, 1, EntityCategory::BankCard, whitelist, is_valid_luhn, &mut spans);
         push_capture_spans(&r.uscc, text, 1, EntityCategory::CreditCode, whitelist, is_valid_uscc, &mut spans);
         push_capture_spans(&r.email, text, 0, EntityCategory::Email, whitelist, |_| true, &mut spans);

@@ -233,13 +233,7 @@ export function findSuspectRanges(
   if (rules.contact) {
     each(DIGITS, (v, s, e) => {
       if (!standsAlone(text, s, e)) return;
-      const month = Number(v.slice(10, 12));
-      const day = Number(v.slice(12, 14));
-      const idShaped =
-        v.length === 18 && v[0] !== "0" && /^(19|20)$/.test(v.slice(6, 8)) &&
-        month >= 1 && month <= 12 && day >= 1 && day <= 31;
-      if (idShaped && !validIdCard(v)) push(s, e, "id_card", "像身份证号，但校验位不对");
-      else if (/^(62|4|5[1-5])/.test(v) && /[0-9]$/.test(v) && !validLuhn(v)) {
+      if (/^(62|4|5[1-5])/.test(v) && /[0-9]$/.test(v) && !validLuhn(v)) {
         push(s, e, "bank_card", "像银行卡号，但校验位不对");
       }
     });
