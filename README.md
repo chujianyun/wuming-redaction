@@ -15,6 +15,8 @@
   </p>
   <p>
     <a href="https://redaction.wumingai.xyz">官方网站与下载</a> ·
+    <a href="https://redaction.wumingai.xyz/docs/">使用文档</a> ·
+    <a href="https://redaction.wumingai.xyz/releases/">版本发布记录</a> ·
     <a href="https://github.com/chujianyun/wuming-redaction/releases">GitHub Releases</a> ·
     <a href="https://github.com/chujianyun/wuming-redaction/issues">反馈与建议</a> ·
     <a href="GLOSSARY.md">领域术语表</a>
@@ -48,12 +50,12 @@
 
 ## 核心优势
 
-### 1. 多格式原生处理与排版保留
-- 支持 **Word (`.docx` / `.doc`)**、**Excel (`.xlsx` / `.xls`)**、**WPS (`.wps` / `.et`)**、**CSV (`.csv`)**、**PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量处理；WPS 文件与旧版 `.doc` / `.xls` 在本机转换，导出为 `.docx` / `.xlsx`。
-- 可拖入窗口，也可在访达或资源管理器里选中多个文件，右键选「加入悟鸣脱敏队列」。
-- 在结构化文档节点层面原位替换，尽量保留原有标题层级、段落与表格样式。
-- 自动检测并提示含密级标识的文件，降低误操作风险。
-- 导出目录按「已脱敏 / 已还原 / 映射与词库」自动分类隔离并防同名覆盖，支持在设置页自定义默认导出路径；点顶部「已脱敏文件」可直接打开保存文件夹。
+### 1. 多格式原生处理与隐藏文字净化
+- 支持 **Word (`.docx` / `.doc`)**、**Excel (`.xlsx` / `.xls`)**、**WPS (`.wps` / `.et`)**、**CSV (`.csv`)**、**文字版 PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量处理；WPS 文件与旧版 `.doc` / `.xls` 在本机转换，导出为 `.docx` / `.xlsx`（装有 LibreOffice 时保留完整排版）。
+- 支持拖入窗口，或在访达 / 资源管理器中多选文件右键「加入悟鸣脱敏队列」。
+- 在 XML 文档节点层面原位替换，保留标题层级、段落、表格样式与 Excel 原有公式；同步处理 **Excel 以数字存储的手机号/身份证/银行卡号及公式结果**、**Word/Excel 超链接目标地址**、**Excel 文本框/形状文字**、**Word 已删除未接受修订文字**，以及作者属性、批注、脚注/尾注与隐藏工作表名净化，导出无残留且支持无损还原。
+- 自动检测并拦截含密级标识的文件，降低误操作风险。
+- 导出目录按「已脱敏 / 已还原 / 映射与词库」自动分类隔离并防同名覆盖，支持在设置页自定义默认导出路径；点左上角「已脱敏文件」直接打开保存文件夹。
 
 ### 2. 三层本地识别引擎（L1 / L2 / L3）
 按优先级融合三层识别能力，自动处理区间重叠与跨文档一致映射：
@@ -72,24 +74,26 @@
   - **阅后即焚**：一次性销毁内存中的全部会话还原映射与队列，不影响磁盘原文件与本机词库。
   - 首次启动内置**免责确认门禁**与 5 步聚光灯**新手引导**。
 
-### 4. 高效三栏对照工作区
-- **左侧待处理队列**：批量拖入、勾选导出、跨文档统一编号、单条移除与一键清空。
-- **中间原文对照**：实时查看原文上下文，支持快速复制。
-- **右侧脱敏预览**：按实体类别分色高亮占位符；点击任意占位符即可快速放行至白名单或沉淀至必脱词库，并支持复制时附带「防改写占位符」提示词。
+### 4. 高效三栏对照工作区与快捷闭环
+- **左侧待处理队列**：批量拖入、勾选导出、跨文档统一编号、单条移除与一键清空（加载示例文档后自动高亮「清空」方便一键清理）。
+- **中间原文对照**：实时展示原文上下文与隐藏来源（如 `链接地址`、`文本框：`、`已删除的修订：`），被脱敏文字与右侧占位符**同色标记**，点击右侧占位符自动框出左侧对应原文，且支持**左右两栏同步滚动**。
+- **右侧脱敏预览**：按实体类别分色高亮占位符；点击任意占位符可一键放行至白名单或存为词库；直接划选 1–40 字漏词可就地选类补脱或入库（支持 5 秒撤销）；复制时可自动附带「防改写占位符」提示词。
 - **待确认提示**：软件拿不准的内容保留原文并以黄底标出，逐条选择脱敏、本次忽略或永不脱敏；复制和导出前会提醒还有几处未处理。
+- **项目 / 客户级 Profile**：在规则栏右侧为不同客户或项目建立独立的词库、白名单与规则配置，切换立即重脱，支持 JSON 导入导出。
+- **剪贴板速脱 / 速还与本地安全白盒**：支持左上角入口、系统托盘与全局快捷键（`Option/Alt + Shift + R`）快速脱敏/还原剪贴板文本；点底部状态栏可展开「本地安全白盒」查看三层引擎命中与零外网记录，并体验 10 秒可交互原理演练。
 
 ---
 
 ## 下载与安装
 
-推荐直接前往 **[官方网站（https://redaction.wumingai.xyz）](https://redaction.wumingai.xyz)** 获取国内高速下载，或前往 **[GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases)** 下载对应安装包（最新版本：`v0.2.8`）：
+推荐直接前往 **[官方网站（https://redaction.wumingai.xyz）](https://redaction.wumingai.xyz)** 获取国内高速下载，或前往 **[GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases)** 下载对应安装包（最新版本：`v0.3.8`）：
 
 | 平台 | 架构 | 格式 | 国内高速直链（阿里云 OSS） | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | [下载 DMG (17.88 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_macos-arm64.dmg) | 可用 |
+| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | [下载 DMG (19.15 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_macos-arm64.dmg) | 可用 |
 | macOS | Intel (x86_64) | `.dmg` | — | 构建中 |
-| Windows | 64 位 (x64) | `.exe` (NSIS) | [下载 EXE (19.28 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-x64-setup.exe) | 可用 |
-| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | [下载 EXE (18.24 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.2.8_windows-arm64-setup.exe) | 可用 |
+| Windows | 64 位 (x64) | `.exe` (NSIS) | [下载 EXE (20.26 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-x64-setup.exe) | 可用 |
+| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | [下载 EXE (19.16 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-arm64-setup.exe) | 可用 |
 
 ### 首次运行提示说明
 

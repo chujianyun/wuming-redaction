@@ -6,7 +6,7 @@
     <title>版本发布 · 悟鸣文档脱敏专家</title>
     <meta
       name="description"
-      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.7 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
+      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.8 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/releases/" />
     <meta name="color-scheme" content="light dark" />
@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.7</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.8</span>
         </a>
 
         <button
@@ -148,7 +148,7 @@
           按时间倒序记录悟鸣文档脱敏专家的真实发布历史。所有安装包均提供官网高速下载与 GitHub Releases 校验对照，未开启严格纯离线模式的桌面端也会收到非打断式自动更新提示。
         </p>
         <div class="releases-actions">
-          <a class="btn small" href="/#downloads">下载最新版 v0.3.7</a>
+          <a class="btn small" href="/#downloads">下载最新版 v0.3.8</a>
           <a
             class="btn small ghost"
             href="https://github.com/chujianyun/wuming-redaction/releases"
@@ -162,12 +162,69 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.8 -->
+        <article class="release-entry is-latest" id="v0.3.8">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.8">v0.3.8</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.8"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">同步最新功能的 5 步新手引导与全站使用文档</h2>
+            <p class="release-summary">
+              根据近期新增的 WPS/旧版 Office 支持、逐项规则开关、同色对照与同步滚动、黄底待确认提示、隐藏文字（超链接/文本框/Word 已删除修订）脱敏与顶部栏新布局，全面更新应用内引导与官网/仓库文档。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>5 步聚光灯新手引导更新</strong>：覆盖 WPS（<code>.wps/.et</code>）与旧版 <code>.doc/.xls</code> 导入、逐项规则与项目 Profile、同色同步滚动与黄底「待确认」、隐藏文字导出与左上角「已脱敏文件」、剪贴板速脱与批量还原；新增键盘 <kbd>←</kbd> / <kbd>→</kbd> 翻步（10 秒原理演练同步支持），从任意弹窗重看引导时自动收起其他面板。</li>
+                <li><strong>官网文档与 README 全面同步</strong>：补齐核心功能指南、快速开始、隐私安全与 FAQ 中关于隐藏文字净化、同步滚动、同色标记、待确认提示与「已脱敏文件」的说明，并修正安全白盒入口位置描述与工作区名称。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_macos-arm64.dmg"
+                download="wuming-redaction_0.3.8_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>19.15 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.8_windows-x64-setup.exe"
+              >
+                Windows 64 位 (x64) <span>20.26 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.8_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>19.16 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.7 -->
-        <article class="release-entry is-latest" id="v0.3.7">
+        <article class="release-entry" id="v0.3.7">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.7">v0.3.7</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-15">2026-12-15</time>
             <a
@@ -200,7 +257,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.7_macos-arm64.dmg"

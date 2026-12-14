@@ -121,39 +121,39 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="import"]',
     title: "导入待脱敏文档",
     description:
-      "将 Word、Excel、CSV、PDF、Markdown 或纯文本拖入此处，或在文件上点右键选「加入悟鸣脱敏队列」，可一次选多个。",
+      "拖入或点此添加 Word（.docx/.doc）、WPS（.wps/.et）、Excel（.xlsx/.xls）、CSV、文字版 PDF、Markdown 或纯文本，也可在文件上右键选「加入悟鸣脱敏队列」一次多选。",
     preferredPlacement: "right",
   },
   {
     id: "rules-model",
     targetSelector: '[data-tour="rules-model"]',
-    title: "脱敏规则与离线模型",
+    title: "逐项规则、项目配置与离线模型",
     description:
-      "按需勾选要脱敏的内容，「证件联系」和「技术内网」可点开单独选择；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
+      "人名、单位、金额、文号、日期可直接勾选，「证件联系」与「技术内网」可展开逐项开关；右侧支持按项目切换独立配置（Profile）与管理本机离线模型，全程离线运行。",
     preferredPlacement: "bottom",
   },
   {
     id: "preview",
     targetSelector: '[data-tour="preview"]',
-    title: "脱敏预览与逐项核对",
+    title: "同色对照、划词补脱与待确认核对",
     description:
-      "右侧实时展示脱敏结果。点击任意高亮占位符可核对原文，并一键「加入白名单」或「存为词库」，外发前务必人工复核。",
+      "左右两栏同步滚动且同色标记对照。点击占位符可核对原文并一键放行或存为词库；划选漏词可即时补脱，黄底「待确认」项由你决定是否脱敏，外发前务必人工复核。",
     preferredPlacement: "left",
   },
   {
     id: "export",
     targetSelector: '[data-tour="export"]',
-    title: "批量脱敏导出与复制",
+    title: "批量脱敏导出与一键复制",
     description:
-      "勾选文档后点击「批量脱敏导出」可保留原格式批量输出；也可在右侧点击「复制当前份」，自动附带防改写提示发给外部 AI。",
+      "勾选后点「批量脱敏导出」保留原格式输出（含超链接、批注、文本框与修订文字），导完可点左上角「已脱敏文件」直达文件夹；或点右侧「复制当前份」附带防改写提示发给外部 AI。",
     preferredPlacement: "right",
   },
   {
     id: "nav-tabs",
     targetSelector: '[data-tour="nav-tabs"]',
-    title: "批量还原与词库管理",
+    title: "批量还原、词库与剪贴板速脱",
     description:
-      "外部 AI 润色完成后切到「批量还原」一键无损还原并拦截残留；在「词库与白名单」中可沉淀单位词库，随时可点右上角「引导」重看。",
+      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库与白名单」沉淀单位词库。零散文字可点左上角「剪贴板速脱」，随时点右上角「引导」重看。",
     preferredPlacement: "bottom",
   },
 ];
@@ -1941,6 +1941,10 @@ export const App: React.FC = () => {
     setDisclaimerOpen(false);
     setContactOpen(false);
     setTrustOpen(false);
+    setQuickClipOpen(false);
+    setPassphraseMode(null);
+    setProfileModalMode(null);
+    setWalkthroughOpen(false);
     setSelectedMapping(null);
     setTab("redact");
     setOnboardingStep(0);

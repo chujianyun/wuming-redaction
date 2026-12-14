@@ -26,7 +26,7 @@ const WALKTHROUGH_STEPS: WalkthroughStepMeta[] = [
     shortTitle: "2. 本地确定性替换",
     heading: "本地三层引擎替换为占位符，生成专属钥匙",
     summary:
-      "L1 词库、L2 正则与 L3 本地模型将敏感信息确定性替换为统一占位符，同时生成仅存于本机的 .wmap 映射钥匙。",
+      "L1 词库、L2 16 类规则与 L3 本地模型将敏感信息确定性替换为统一占位符，同时生成仅存于本机的 .wmap 加密映射钥匙。",
     boundaryTag: "原文与钥匙均未离开本机",
   },
   {
@@ -64,6 +64,14 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({ open, onClos
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPlaying(false);
+        setStep((s) => Math.min(WALKTHROUGH_STEPS.length - 1, s + 1));
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPlaying(false);
+        setStep((s) => Math.max(0, s - 1));
       }
     };
     window.addEventListener("keydown", onKeyDown);
