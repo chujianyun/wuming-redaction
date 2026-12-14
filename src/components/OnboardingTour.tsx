@@ -215,18 +215,28 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     }
   }, [open, stepIndex, spotlightRect, viewport.width, viewport.height]);
 
-  // Escape key dismisses tour
+  // Keyboard navigation: Escape dismisses tour, Left/Right arrows step through
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onSkip();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (stepIndex >= steps.length - 1) {
+          onComplete();
+        } else {
+          onStepChange(stepIndex + 1);
+        }
+      } else if (e.key === "ArrowLeft" && stepIndex > 0) {
+        e.preventDefault();
+        onStepChange(stepIndex - 1);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onSkip]);
+  }, [open, stepIndex, steps.length, onSkip, onComplete, onStepChange]);
 
   if (!open || !currentStep) return null;
 
