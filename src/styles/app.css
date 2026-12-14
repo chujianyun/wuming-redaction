@@ -132,6 +132,15 @@ body[data-os="win"] {
   --accent-border: #b8d8f5;
 }
 
+/* Native checkboxes and scrollbars follow the app theme, not the system's. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -171,9 +180,9 @@ textarea {
 
 /* Titlebar */
 .titlebar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   height: 50px;
   padding: 0 14px;
@@ -181,30 +190,6 @@ textarea {
   border-bottom: 1px solid var(--border-hairline);
   flex-shrink: 0;
   user-select: none;
-}
-
-@media (max-width: 1240px) {
-  .titlebar {
-    grid-template-columns: auto auto 1fr;
-  }
-}
-
-.titlebar-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand-mark {
-  width: 24px;
-  height: 24px;
-  flex: none;
-}
-
-.app-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
 }
 
 .segmented {
@@ -405,7 +390,68 @@ textarea {
   cursor: default;
 }
 
-.rule-sub {
+.rule-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rule-group-trigger {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.rule-group-trigger:hover,
+.rule-group-trigger[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.rule-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -8px;
+  z-index: 40;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+.rule-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  cursor: default;
+  user-select: none;
+}
+
+.rule-menu-item:hover {
+  background: var(--bg-hover);
+}
+
+.rule-menu-item input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+
+.rule-menu-hint {
+  margin-left: auto;
+  padding-left: 16px;
   font-size: 12px;
   color: var(--ink-muted);
 }
@@ -2382,6 +2428,24 @@ textarea {
   line-height: 1.55;
   color: var(--ink-secondary);
   text-align: center;
+}
+
+.contact-footer {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.contact-website {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.contact-website-url {
+  color: var(--ink-primary);
+  user-select: text;
 }
 
 @media (max-width: 720px) {

@@ -162,7 +162,7 @@ pub fn redact_batch_with_models(
     let mut loaded_onnx: Vec<(OfflineModelInfo, Arc<OnnxTokenClassifier>)> = Vec::new();
     let mut model_warnings: Vec<String> = Vec::new();
 
-    if offline_model_enabled && config.org_person {
+    if offline_model_enabled && config.uses_model() {
         let catalog = scan_models_in_dir(models_dir);
         let catalog_by_id: HashMap<&str, &OfflineModelInfo> =
             catalog.iter().map(|m| (m.id.as_str(), m)).collect();
@@ -257,7 +257,10 @@ fn redact_batch_internal(
         .flat_map(|g| std::iter::once(g.primary.clone()).chain(g.aliases.iter().cloned()))
         .collect();
 
-    let dict_matcher = DictionaryMatcher::new(dict_groups, &whitelist_set);
+    // Filtered up front so that a switched-off name cannot hide another term inside it.
+    let active_groups: Vec<DictGroup> =
+        dict_groups.iter().filter(|g| config.allows_dict_term(g.category)).cloned().collect();
+    let dict_matcher = DictionaryMatcher::new(&active_groups, &whitelist_set);
     // Terms confirmed one by one in this session apply whatever the rule switches say.
     let session_matcher = DictionaryMatcher::new(session_terms, &whitelist_set);
     let model_detector = BaselineLocalDetector;
@@ -272,49 +275,50 @@ fn redact_batch_internal(
         let mut candidates = session_matcher.find_spans(&doc.content);
         let mut suspects = find_suspect_spans(&doc.content, config, &whitelist_set);
 
-        if config.org_person {
-            candidates.extend(dict_matcher.find_spans(&doc.content));
-            if offline_model_enabled {
-                let mut baseline_ran = false;
-                if use_baseline {
-                    candidates.extend(model_detector.detect(&doc.content, &whitelist_set));
-                    baseline_ran = true;
-                }
+        candidates.extend(dict_matcher.find_spans(&doc.content));
+        if offline_model_enabled && config.uses_model() {
+            let mut found: Vec<Span> = Vec::new();
+            let mut baseline_ran = false;
+            if use_baseline {
+                found.extend(model_detector.detect(&doc.content, &whitelist_set));
+                baseline_ran = true;
+            }
 
-                for (model_info, classifier) in loaded_onnx {
-                    match classifier.detect_with_review(&doc.content, &whitelist_set) {
-                        Ok((spans, unsure)) => {
-                            candidates.extend(spans);
-                            suspects.extend(unsure.into_iter().map(|s| SuspectSpan {
-                                reason: format!(
-                                    "模型不太确定（{:.0}%）",
-                                    s.confidence.unwrap_or_default() * 100.0
-                                ),
-                                start: s.start,
-                                end: s.end,
-                                text: s.text,
-                                category: s.category,
-                            }));
+            for (model_info, classifier) in loaded_onnx {
+                match classifier.detect_with_review(&doc.content, &whitelist_set) {
+                    Ok((spans, unsure)) => {
+                        found.extend(spans);
+                        suspects.extend(unsure.into_iter().map(|s| SuspectSpan {
+                            reason: format!(
+                                "模型不太确定（{:.0}%）",
+                                s.confidence.unwrap_or_default() * 100.0
+                            ),
+                            start: s.start,
+                            end: s.end,
+                            text: s.text,
+                            category: s.category,
+                        }));
+                    }
+                    Err(err) => {
+                        if warned_inference_models.insert(model_info.id.clone()) {
+                            model_warnings.push(format!(
+                                "离线模型「{}」推理失败（{}），已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。",
+                                model_info.name, err
+                            ));
                         }
-                        Err(err) => {
-                            if warned_inference_models.insert(model_info.id.clone()) {
-                                model_warnings.push(format!(
-                                    "离线模型「{}」推理失败（{}），已自动降级为词库 + 正则 + 内置启发式基线，请检查模型包文件并人工复核。",
-                                    model_info.name, err
-                                ));
-                            }
-                            if !baseline_ran {
-                                candidates
-                                    .extend(model_detector.detect(&doc.content, &whitelist_set));
-                                baseline_ran = true;
-                            }
+                        if !baseline_ran {
+                            found.extend(model_detector.detect(&doc.content, &whitelist_set));
+                            baseline_ran = true;
                         }
                     }
                 }
-                if baseline_ran {
-                    suspects.extend(generic_title_spans(&doc.content, &whitelist_set));
-                }
             }
+            if baseline_ran {
+                suspects.extend(generic_title_spans(&doc.content, &whitelist_set));
+            }
+            // The models also report kinds the user may have switched off.
+            candidates.extend(found.into_iter().filter(|s| config.allows(s.category)));
+            suspects.retain(|s| config.allows(s.category));
         }
 
         candidates.extend(find_regex_spans(&doc.content, config, &whitelist_set));

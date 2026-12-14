@@ -6,7 +6,7 @@
     <title>版本发布 · 悟鸣文档脱敏专家</title>
     <meta
       name="description"
-      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.5 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
+      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.6 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/releases/" />
     <meta name="color-scheme" content="light dark" />
@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.5</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.6</span>
         </a>
 
         <button
@@ -148,7 +148,7 @@
           按时间倒序记录悟鸣文档脱敏专家的真实发布历史。所有安装包均提供官网高速下载与 GitHub Releases 校验对照，未开启严格纯离线模式的桌面端也会收到非打断式自动更新提示。
         </p>
         <div class="releases-actions">
-          <a class="btn small" href="/#downloads">下载最新版 v0.3.5</a>
+          <a class="btn small" href="/#downloads">下载最新版 v0.3.6</a>
           <a
             class="btn small ghost"
             href="https://github.com/chujianyun/wuming-redaction/releases"
@@ -162,12 +162,77 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.6 -->
+        <article class="release-entry is-latest" id="v0.3.6">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.6">v0.3.6</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.6"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">脱敏内容分得更细，想脱什么自己选</h2>
+            <p class="release-summary">
+              金额和文号、人名和单位现在可以分开选择，证件和联系方式也能逐项开关。升级后会保留你原来的选择。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>逐项选择脱敏内容</strong>：人名、单位、金额、文号、日期各有开关；点开「证件联系」可单独选手机号、身份证号、银行卡号、统一信用代码、邮箱，点开「技术内网」可单独选密钥、内网 IP、内网域名。</li>
+                <li><strong>「已脱敏文件」按钮</strong>：点一下直接打开脱敏文件的保存文件夹。添加文档仍可拖入窗口，或点左侧虚线框。</li>
+                <li>「用户群 / 联系我们」里增加官网链接。</li>
+              </ul>
+            </div>
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li>去掉窗口左上角重复的图标和名称，小窗口下选项栏也只占一行。</li>
+                <li>词库里的项目名、自定义词始终脱敏，不再随人名、单位的开关一起关闭。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.6_macos-arm64.dmg"
+                download="wuming-redaction_0.3.6_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>19.14 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.6_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.6_windows-x64-setup.exe"
+              >
+                Windows 64 位 (x64) <span>20.25 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.6_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.6_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>19.15 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.5 -->
-        <article class="release-entry is-latest" id="v0.3.5">
+        <article class="release-entry" id="v0.3.5">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.5">v0.3.5</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-15">2026-12-15</time>
             <a
@@ -195,7 +260,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.5_macos-arm64.dmg"

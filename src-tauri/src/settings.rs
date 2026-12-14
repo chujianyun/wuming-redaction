@@ -188,7 +188,8 @@ mod tests {
         let dir = unique_temp_dir("roundtrip");
         let path = dir.join("nested").join("settings.json");
         let mut custom_rules = crate::domain::RuleConfig::default();
-        custom_rules.tech = false;
+        custom_rules.id_card = false;
+        custom_rules.doc_no = false;
         custom_rules.placeholder_style = crate::domain::PlaceholderStyle::Lenticular;
         let expected = AppSettings {
             strict_offline_mode: true,

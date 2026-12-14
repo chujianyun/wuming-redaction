@@ -1095,6 +1095,15 @@ async function run() {
       const sheet = tourPage.locator('[data-testid="contact-sheet"]');
       await sheet.waitFor({ state: "visible" });
 
+      // 官网链接：始终可见，点击后在新窗口打开官网
+      await sheet.getByText("redaction.wumingai.xyz").waitFor({ state: "visible" });
+      const [site] = await Promise.all([
+        tourPage.context().waitForEvent("page"),
+        sheet.locator('[data-testid="contact-website-btn"]').click(),
+      ]);
+      await site.waitForURL(/redaction\.wumingai\.xyz/, { waitUntil: "commit" });
+      await site.close();
+
       const groupCard = sheet.locator('[data-testid="user-group-qr-card"]');
       const wechatCard = sheet.locator('[data-testid="contact-wechat-card"]');
       const officialCard = sheet.locator('[data-testid="contact-official-card"]');
@@ -1410,14 +1419,14 @@ async function run() {
       assert.ok(await tourPage.locator(".toast").innerText().then((t) => t.includes("天枢智造实验室") && t.includes("撤销")));
 
       // Toggle a rule switch and verify persistence across reload
-      const techCheckbox = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
+      const techCheckbox = tourPage.locator(".rule-chip", { hasText: "技术内网" }).locator('input[type="checkbox"]');
       assert.equal(await techCheckbox.isChecked(), true);
       await techCheckbox.uncheck();
       await tourPage.waitForTimeout(150);
 
       await tourPage.reload({ waitUntil: "networkidle" });
       await tourPage.waitForSelector(".titlebar");
-      const techAfterReload = tourPage.locator(".rule-chip", { hasText: "技术与内网" }).locator('input[type="checkbox"]');
+      const techAfterReload = tourPage.locator(".rule-chip", { hasText: "技术内网" }).locator('input[type="checkbox"]');
       assert.equal(await techAfterReload.isChecked(), false, "rule switch state must persist across reload");
       // Restore tech switch to checked for clean baseline
       await techAfterReload.check();
@@ -1507,34 +1516,40 @@ async function run() {
       const afterWhitelistUndo = await tourPage.locator(".preview-surface").innerText();
       assert.ok(afterWhitelistUndo.includes("国务院"), "undo must restore 国务院 back to whitelist and plain text");
 
-      // 6) Q5: orgPerson rule OFF -> quick-add auto re-enables it + Undo restores OFF
-      const orgPersonCheckbox = tourPage.locator(".rule-chip", { hasText: "人名与单位" }).locator('input[type="checkbox"]');
-      await orgPersonCheckbox.uncheck();
+      // 6) 关闭「单位」后划选单位入库 -> 自动开启「单位」，撤销后恢复关闭；「人名」不受影响
+      const orgSwitch = tourPage.locator('[data-testid="rule-org"] input');
+      const personSwitch = tourPage.locator('[data-testid="rule-person"] input');
+      await orgSwitch.uncheck();
       await tourPage.waitForTimeout(200);
-      assert.equal(await orgPersonCheckbox.isChecked(), false);
+      assert.equal(await personSwitch.isChecked(), true);
 
+      // 项目名没有开关，入库后直接脱敏，不改动其他开关
       await selectPreviewPlainText(tourPage, "星辰计划");
       await popover.waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-项"]').click();
       await tourPage.waitForTimeout(250);
-      assert.equal(await orgPersonCheckbox.isChecked(), true, "orgPerson rule must auto re-enable on preview quick-add");
-      const afterAutoEnablePreview = await tourPage.locator(".preview-surface").innerText();
-      assert.ok(!afterAutoEnablePreview.includes("星辰计划"), "term must be redacted immediately after auto re-enabling orgPerson");
-      const autoEnableToast = await tourPage.locator(".toast").innerText();
-      assert.ok(autoEnableToast.includes("已自动开启"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
-
-      // Click Undo -> restores orgPerson OFF & un-redacts 星辰计划
+      assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("星辰计划"), "project terms are always redacted");
+      assert.equal(await orgSwitch.isChecked(), false, "adding a project must not touch the org switch");
       await tourPage.locator(".toast .toast-action").click();
       await tourPage.waitForTimeout(250);
-      assert.equal(await orgPersonCheckbox.isChecked(), false, "undo must restore orgPerson back to unchecked");
 
-      // Restore orgPerson to checked for subsequent tests
-      await orgPersonCheckbox.check();
+      await selectPreviewPlainText(tourPage, "星辰计划");
+      await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-企"]').click();
+      await tourPage.waitForTimeout(250);
+      assert.equal(await orgSwitch.isChecked(), true, "org switch must re-enable when an org is added");
+      assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("星辰计划"));
+      const autoEnableToast = await tourPage.locator(".toast").innerText();
+      assert.ok(autoEnableToast.includes("已自动开启「单位」"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
+
+      await tourPage.locator(".toast .toast-action").click();
+      await tourPage.waitForTimeout(250);
+      assert.equal(await orgSwitch.isChecked(), false, "undo must restore the org switch");
+      await orgSwitch.check();
       await tourPage.waitForTimeout(150);
     });
 
     await checkTour("E2E-32", "原生暗黑模式切换、无闪烁持久化与双版官网预览图采集", "32-dark-mode-workspace.png", async () => {
-      // First capture clean Light Mode main screenshot for website
       await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
       await tourPage.waitForSelector(".settings-sheet");
       await tourPage.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
@@ -1549,7 +1564,6 @@ async function run() {
       await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
       await tourPage.waitForTimeout(150);
       assert.equal(await tourPage.evaluate(() => document.documentElement.dataset.theme), "light");
-      await tourPage.screenshot({ path: path.resolve("website/app-preview.png"), fullPage: false });
 
       // Switch to Dark Mode via Settings and verify persistence across reload
       await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
@@ -1568,7 +1582,28 @@ async function run() {
         "dark",
         "dark theme must persist across reload without reverting"
       );
-      await tourPage.screenshot({ path: path.resolve("website/app-preview-dark.png"), fullPage: false });
+
+      // 官网预览图：在干净页面里加载示例文档，不带测试数据和提示条
+      for (const [theme, file] of [["light", "app-preview.png"], ["dark", "app-preview-dark.png"]]) {
+        const context = await tourPage.context().browser().newContext({
+          viewport: { width: 1320, height: 840 },
+          deviceScaleFactor: 2,
+          colorScheme: theme,
+        });
+        const clean = await context.newPage();
+        await clean.addInitScript(() =>
+          localStorage.setItem(
+            "wuming_redaction_settings_v1",
+            JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true })
+          )
+        );
+        await clean.goto(tourPage.url(), { waitUntil: "networkidle" });
+        await clean.locator('[data-testid="load-sample-docs-btn"]').click();
+        await clean.waitForSelector(".preview-surface .tok");
+        await clean.locator(".toast").waitFor({ state: "detached", timeout: 15000 });
+        await clean.screenshot({ path: path.resolve("website", file) });
+        await context.close();
+      }
     });
 
     await checkTour("E2E-34", "第一批增量：剪贴板速脱速还、仅本次划词补脱、低置信度核对与元数据净化明细", "34-batch1-incremental.png", async () => {

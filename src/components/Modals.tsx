@@ -1613,8 +1613,9 @@ const USER_GROUP_QR_URL = new URL(
 
 export const ContactSheet: React.FC<{
   open: boolean;
+  onOpenWebsite: () => void;
   onClose: () => void;
-}> = ({ open, onClose }) => {
+}> = ({ open, onOpenWebsite, onClose }) => {
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1709,7 +1710,21 @@ export const ContactSheet: React.FC<{
             温馨提示：如果群二维码已过期，可扫描中间的作者个人微信，拉你进入脱敏用户交流群。
           </div>
         </div>
-        <div className="sheet-footer">
+        <div className="sheet-footer contact-footer">
+          <div className="contact-website" data-testid="contact-website">
+            <span>
+              官网 <span className="contact-website-url">redaction.wumingai.xyz</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="contact-website-btn"
+              title="在浏览器中打开官网，下载新版本、查看使用说明"
+              onClick={onOpenWebsite}
+            >
+              打开官网
+            </button>
+          </div>
           <button className="btn btn-primary" onClick={onClose}>
             关闭
           </button>

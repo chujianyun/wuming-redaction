@@ -12,10 +12,12 @@ import {
   QueueDoc,
   RedactionProfileSummary,
   RuleConfig,
+  RuleKey,
   isOfficeExt,
 } from "../types";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
+import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
@@ -57,7 +59,8 @@ interface RedactViewProps {
   onSelectProfile: (profileId: string) => void;
   onOpenCreateProfile: () => void;
   onOpenManageProfile: () => void;
-  onToggleRule: (key: "orgPerson" | "contact" | "amount" | "date" | "tech" | "sharedMapping") => void;
+  onSetRules: (keys: RuleKey[], enabled: boolean) => void;
+  onToggleSharedMapping: () => void;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
   onToggleDocSelected: (id: string) => void;
@@ -148,7 +151,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSelectProfile,
   onOpenCreateProfile,
   onOpenManageProfile,
-  onToggleRule,
+  onSetRules,
+  onToggleSharedMapping,
   onOpenModelSettings,
   onSelectDoc,
   onToggleDocSelected,
@@ -483,53 +487,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   return (
     <div className="main-area">
       <div className="rule-bar" data-tour="rules-model">
-        <div className="rule-switches">
-          <label className="rule-chip">
-            <input
-              type="checkbox"
-              checked={rules.orgPerson}
-              onChange={() => onToggleRule("orgPerson")}
-            />
-            <span>人名与单位</span>
-            <span className="rule-sub">词库 + 本地模型</span>
-          </label>
-          <label className="rule-chip">
-            <input
-              type="checkbox"
-              checked={rules.contact}
-              onChange={() => onToggleRule("contact")}
-            />
-            <span>证件与联系</span>
-            <span className="rule-sub">手机/身份证/账号</span>
-          </label>
-          <label className="rule-chip">
-            <input
-              type="checkbox"
-              checked={rules.amount}
-              onChange={() => onToggleRule("amount")}
-            />
-            <span>金额与文号</span>
-            <span className="rule-sub">合同价/发文字号</span>
-          </label>
-          <label className="rule-chip">
-            <input
-              type="checkbox"
-              checked={rules.date}
-              onChange={() => onToggleRule("date")}
-            />
-            <span>日期</span>
-            <span className="rule-sub">年月日/起止期</span>
-          </label>
-          <label className="rule-chip">
-            <input
-              type="checkbox"
-              checked={rules.tech}
-              onChange={() => onToggleRule("tech")}
-            />
-            <span>技术与内网</span>
-            <span className="rule-sub">Key/内网IP</span>
-          </label>
-        </div>
+        <RuleSwitches rules={rules} onSetRules={onSetRules} />
 
         <div className="rule-bar-right">
           <ProfileSwitcher
@@ -702,7 +660,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               <input
                 type="checkbox"
                 checked={rules.sharedMapping}
-                onChange={() => onToggleRule("sharedMapping")}
+                onChange={() => onToggleSharedMapping()}
               />
               <span>跨文档统一编号（共享映射表）</span>
             </label>

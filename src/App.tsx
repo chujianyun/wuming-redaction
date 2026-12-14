@@ -8,7 +8,6 @@ import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILE_NAME,
-  DEFAULT_RULE_CONFIG,
   deleteProfileApi,
   downloadModelApi,
   exitAppApi,
@@ -42,6 +41,8 @@ import {
   mergeImportedDepartmentConfig,
   openExportDirApi,
   openModelsDirApi,
+  openWebsiteApi,
+  openRedactedDirApi,
   pickAndLoadDocuments,
   pickExportDirApi,
   readClipboardTextApi,
@@ -61,6 +62,7 @@ import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
 import { WalkthroughModal } from "./components/WalkthroughModal";
 import { upsertDictRawTerm } from "./utils/dictUpsert";
 import { countSuspects } from "./utils/review";
+import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
   ContactSheet,
   DisclaimerSheet,
@@ -84,6 +86,7 @@ import {
   AppSettings,
   AppTab,
   CATEGORY_CODE,
+  CODE_TO_CATEGORY,
   ComputePreference,
   DictGroup,
   DiscoveredTerm,
@@ -126,7 +129,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="rules-model"]',
     title: "脱敏规则与离线模型",
     description:
-      "按需勾选人名单位、证件联系、金额文号、日期或技术内网规则；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
+      "按需勾选要脱敏的内容，「证件联系」和「技术内网」可点开单独选择；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
     preferredPlacement: "bottom",
   },
   {
@@ -642,14 +645,14 @@ export const App: React.FC = () => {
 
       const prevDictRaw = dictRawRef.current;
       const prevWhitelist = [...whitelistRef.current];
-      const prevOrgPerson = rules.orgPerson;
+      const switchKey = dictSwitch(CODE_TO_CATEGORY[catCode] ?? "term");
+      const reEnabled = switchKey !== null && !rules[switchKey] ? switchKey : null;
 
       const { nextDictRaw, action } = upsertDictRawTerm(prevDictRaw, term, catCode);
       const wasInWhitelist = prevWhitelist.includes(term);
       const nextWhitelist = wasInWhitelist
         ? prevWhitelist.filter((w) => w !== term)
         : prevWhitelist;
-      const reEnabledOrgPerson = !prevOrgPerson;
 
       dictRawRef.current = nextDictRaw;
       whitelistRef.current = nextWhitelist;
@@ -659,9 +662,9 @@ export const App: React.FC = () => {
       }
       void persistDictionaryImmediate(nextDictRaw, nextWhitelist);
 
-      if (reEnabledOrgPerson) {
+      if (reEnabled) {
         setRules((prev) => {
-          const next = { ...prev, orgPerson: true };
+          const next = { ...prev, [reEnabled]: true };
           void persistSettings({ rules: next });
           return next;
         });
@@ -677,8 +680,8 @@ export const App: React.FC = () => {
       } else {
         message = `已将「${term}」按 [${catCode}] 加入必脱词库`;
       }
-      if (reEnabledOrgPerson) {
-        message += "（已自动开启「人名与单位」规则）";
+      if (reEnabled) {
+        message += `（已自动开启「${reEnabled === "person" ? "人名" : "单位"}」）`;
       }
 
       showToast(message, {
@@ -690,9 +693,9 @@ export const App: React.FC = () => {
           setDictRaw(prevDictRaw);
           setWhitelist(prevWhitelist);
           void persistDictionaryImmediate(prevDictRaw, prevWhitelist);
-          if (reEnabledOrgPerson) {
+          if (reEnabled) {
             setRules((prev) => {
-              const next = { ...prev, orgPerson: false };
+              const next = { ...prev, [reEnabled]: false };
               void persistSettings({ rules: next });
               return next;
             });
@@ -701,7 +704,7 @@ export const App: React.FC = () => {
         },
       });
     },
-    [persistDictionaryImmediate, persistSettings, rules.orgPerson, showToast]
+    [persistDictionaryImmediate, persistSettings, rules, showToast]
   );
 
   useEffect(() => {
@@ -788,7 +791,7 @@ export const App: React.FC = () => {
           setActiveDocId(INITIAL_DOCS[0].id);
         }
         if (loadedSettings.rules) {
-          setRules({ ...DEFAULT_RULE_CONFIG, ...loadedSettings.rules });
+          setRules(normalizeRules(loadedSettings.rules));
         }
         setAppendGuardPrompt(loadedSettings.appendGuardPrompt ?? true);
         setHighlightRestored(loadedSettings.highlightRestored ?? true);
@@ -1294,6 +1297,15 @@ export const App: React.FC = () => {
     if (loaded.length === 0) return;
     ingestLoadedFilesToRedact(loaded);
   }, [ingestLoadedFilesToRedact]);
+
+  const handleOpenRedactedDir = async () => {
+    try {
+      const dir = await openRedactedDirApi();
+      showToast(`已打开脱敏文件保存位置：${dir}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const handleAddRestoreFiles = useCallback(async () => {
     const loaded = await pickAndLoadDocuments();
@@ -1979,15 +1991,6 @@ export const App: React.FC = () => {
       )}
 
       <header className="titlebar">
-        <div className="titlebar-left">
-          <img
-            className="brand-mark"
-            src={new URL("../src-tauri/icons/64x64.png", import.meta.url).href}
-            alt=""
-          />
-          <span className="app-title">悟鸣文档脱敏专家</span>
-        </div>
-
         <nav className="segmented" aria-label="主功能切换" data-tour="nav-tabs">
           <button
             className={`seg-btn ${tab === "redact" ? "active" : ""}`}
@@ -2024,8 +2027,13 @@ export const App: React.FC = () => {
           >
             剪贴板速脱
           </button>
-          <button className="btn" onClick={handleAddFiles}>
-            添加文档
+          <button
+            className="btn"
+            data-testid="open-redacted-dir-btn"
+            title="打开脱敏后文件的保存文件夹"
+            onClick={() => void handleOpenRedactedDir()}
+          >
+            已脱敏文件
           </button>
           <button
             className="btn btn-ghost"
@@ -2102,9 +2110,17 @@ export const App: React.FC = () => {
           onSelectProfile={(id) => void handleSelectProfile(id)}
           onOpenCreateProfile={() => setProfileModalMode("create")}
           onOpenManageProfile={() => setProfileModalMode("manage")}
-          onToggleRule={(key) => {
+          onSetRules={(keys, enabled) => {
             setRules((prev) => {
-              const next = { ...prev, [key]: !prev[key] };
+              const next = { ...prev };
+              for (const key of keys) next[key] = enabled;
+              void persistSettings({ rules: next });
+              return next;
+            });
+          }}
+          onToggleSharedMapping={() => {
+            setRules((prev) => {
+              const next = { ...prev, sharedMapping: !prev.sharedMapping };
               void persistSettings({ rules: next });
               return next;
             });
@@ -2744,6 +2760,7 @@ export const App: React.FC = () => {
 
       <ContactSheet
         open={contactOpen}
+        onOpenWebsite={() => openWebsiteApi().catch((e) => showToast(String(e)))}
         onClose={() => setContactOpen(false)}
       />
 

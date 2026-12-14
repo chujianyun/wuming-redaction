@@ -96,7 +96,7 @@ fn doc_no_respects_whitelist_and_amount_rule_switch() {
     assert_eq!(mappings[0].1, "财建【2024】45号");
 
     let mut disabled_cfg = RuleConfig::default();
-    disabled_cfg.amount = false;
+    disabled_cfg.doc_no = false;
     let (redacted_off, mappings_off) = redact_single(text, &[], &disabled_cfg);
     assert_eq!(redacted_off, text);
     assert!(mappings_off.is_empty());

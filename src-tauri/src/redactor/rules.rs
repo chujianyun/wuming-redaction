@@ -64,6 +64,11 @@ fn rules() -> &'static CompiledRules {
 /// Below the app's low-confidence threshold (0.85), so the user is asked to check it.
 const BAD_CHECK_DIGIT_CONFIDENCE: f32 = 0.8;
 
+/// Region, birth date and length fit an 18-digit ID number, whatever the check digit says.
+pub fn looks_like_cn_id_card(value: &str) -> bool {
+    rules().cn_id.captures(value).and_then(|c| c.get(1)).is_some_and(|m| m.as_str() == value)
+}
+
 pub fn is_valid_cn_id_card(id: &str) -> bool {
     let bytes = id.as_bytes();
     if bytes.len() != 18 {
@@ -226,8 +231,10 @@ pub fn find_regex_spans(
     let r = rules();
     let mut spans = Vec::new();
 
-    if config.contact {
+    if config.phone {
         push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+    }
+    if config.id_card {
         let ids = spans.len();
         push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, whitelist, |_| true, &mut spans);
         // Region, birth date and length fit, so a wrong check digit is more likely a typo, rounding by
@@ -237,8 +244,24 @@ pub fn find_regex_spans(
                 span.confidence = Some(BAD_CHECK_DIGIT_CONFIDENCE);
             }
         }
+    }
+    let codes = spans.len();
+    if config.bank_card {
         push_capture_spans(&r.bank_card, text, 1, EntityCategory::BankCard, whitelist, is_valid_luhn, &mut spans);
+    }
+    if config.credit_code {
         push_capture_spans(&r.uscc, text, 1, EntityCategory::CreditCode, whitelist, is_valid_uscc, &mut spans);
+    }
+    if !config.id_card && spans.len() > codes {
+        // Some ID numbers, or their first 17 digits, also pass another checksum. They are still ID
+        // numbers, which the user chose to keep.
+        let mut ids = Vec::new();
+        push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, &HashSet::new(), is_valid_cn_id_card, &mut ids);
+        let mut codes = spans.split_off(codes);
+        codes.retain(|s| !ids.iter().any(|id| s.start < id.end && id.start < s.end));
+        spans.append(&mut codes);
+    }
+    if config.email {
         push_capture_spans(&r.email, text, 0, EntityCategory::Email, whitelist, |_| true, &mut spans);
     }
 
@@ -298,7 +321,9 @@ pub fn find_regex_spans(
             &mut claimed_amount_ranges,
             &mut spans,
         );
+    }
 
+    if config.doc_no {
         push_capture_spans(&r.doc_no, text, 0, EntityCategory::DocNo, whitelist, |_| true, &mut spans);
     }
 
@@ -306,9 +331,13 @@ pub fn find_regex_spans(
         spans.extend(find_date_spans(text, whitelist));
     }
 
-    if config.tech {
+    if config.secret {
         push_capture_spans(&r.api_key, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
+    }
+    if config.ip {
         push_capture_spans(&r.private_ip, text, 1, EntityCategory::Ip, whitelist, |_| true, &mut spans);
+    }
+    if config.domain {
         push_capture_spans(&r.internal_domain, text, 1, EntityCategory::Domain, whitelist, |_| true, &mut spans);
     }
 

@@ -5,8 +5,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findDateRanges } from "./utils/dateRules";
+import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
   findSuspectRanges,
+  ID_CARD_RE,
   isGenericTitle,
   splitsNumber,
   validIdCard,
@@ -108,7 +110,10 @@ function browserFallbackRedactBatch(
   // Terms confirmed one by one in this session apply whatever the rule switches say.
   const groups = [
     ...(sessionTerms ?? []),
-    ...(rules.orgPerson ? parseDictDsl(dictRaw, new Set(autoDictTerms)) : []),
+    ...parseDictDsl(dictRaw, new Set(autoDictTerms)).filter((g) => {
+      const key = dictSwitch(g.category);
+      return key === null || rules[key];
+    }),
   ];
   const dictEntries: Array<{ term: string; category: EntityCategory }> = [];
   const dictTermSet = new Set<string>();
@@ -178,7 +183,7 @@ function browserFallbackRedactBatch(
       }
     }
 
-    if (rules.orgPerson) {
+    if (rules.person) {
       if (offlineModelEnabled) {
         const reLabel =
           /(?:联系人|负责人|经办人|签发人|审核人|汇报人|对接人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})/g;
@@ -221,11 +226,28 @@ function browserFallbackRedactBatch(
       }
     };
 
-    if (rules.contact) {
+    if (rules.phone) {
       addRegex(/(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
+    }
+    if (rules.idCard) {
       addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, undefined, (v) => (validIdCard(v) ? undefined : 0.8));
+    }
+    const codes = cands.length;
+    if (rules.bankCard) {
       addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1, validLuhn);
+    }
+    if (rules.creditCode) {
       addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
+    }
+    if (!rules.idCard) {
+      // Some ID numbers also pass another checksum. They are still ID numbers, which the user chose to keep.
+      const ids = [...doc.content.matchAll(ID_CARD_RE)].filter((m) => validIdCard(m[0]));
+      const kept = cands
+        .splice(codes)
+        .filter((c) => !ids.some((m) => c.start < m.index + m[0].length && m.index < c.end));
+      cands.push(...kept);
+    }
+    if (rules.email) {
       addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
     }
     if (rules.amount) {
@@ -285,7 +307,8 @@ function browserFallbackRedactBatch(
         1,
         (val) => /[壹贰叁肆伍陆柒捌玖]/.test(val)
       );
-
+    }
+    if (rules.docNo) {
       addRegex(
         /[\u4e00-\u9fa5]{1,10}[ \t\u3000]*(?:〔(?:19|20)\d{2}〕|\[(?:19|20)\d{2}\]|【(?:19|20)\d{2}】|（(?:19|20)\d{2}）|\((?:19|20)\d{2}\)|﹝(?:19|20)\d{2}﹞)[ \t\u3000]*(?:第[ \t\u3000]*)?\d{1,6}[ \t\u3000]*号/g,
         "doc_no",
@@ -297,9 +320,13 @@ function browserFallbackRedactBatch(
         cands.push({ ...r, category: "date", source: "regex" });
       }
     }
-    if (rules.tech) {
+    if (rules.secret) {
       addRegex(/(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g, "secret", 1);
+    }
+    if (rules.ip) {
       addRegex(/(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?=[^0-9.]|$)/g, "ip", 1);
+    }
+    if (rules.domain) {
       addRegex(/(?:^|[^0-9A-Za-z.-])([a-zA-Z0-9-]+\.[a-zA-Z0-9-]+\.(?:corp|local|internal))(?=[^0-9A-Za-z.-]|$)/g, "domain", 1);
     }
 
@@ -429,7 +456,7 @@ function browserFallbackRedactBatch(
   const activeInferenceBackends: ActiveModelBackendInfo[] = [];
   const modelWarnings: string[] = [];
 
-  if (offlineModelEnabled && rules.orgPerson) {
+  if (offlineModelEnabled && (rules.person || rules.org)) {
     const settings = loadBrowserSettings();
     const models = loadBrowserModels();
     const effectiveIds = enabledModelIds ?? settings.enabledModelIds;
@@ -1093,16 +1120,8 @@ export function mergeImportedDepartmentConfig(
   };
 }
 
-export const DEFAULT_RULE_CONFIG: RuleConfig = {
-  orgPerson: true,
-  contact: true,
-  amount: true,
-  date: true,
-  tech: true,
-  sharedMapping: true,
-  placeholderStyle: "hex",
-  keepAmountUnit: true,
-};
+/** Mirror of `WEBSITE_URL` in `src-tauri/src/commands.rs`. */
+export const WEBSITE_URL = "https://redaction.wumingai.xyz/";
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,
@@ -1139,19 +1158,6 @@ function emitBrowserDownloadProgress(progress: ModelDownloadProgress) {
   for (const listener of browserProgressListeners) {
     listener(progress);
   }
-}
-
-function normalizeRules(raw?: Partial<RuleConfig>): RuleConfig {
-  return {
-    orgPerson: raw?.orgPerson ?? DEFAULT_RULE_CONFIG.orgPerson,
-    contact: raw?.contact ?? DEFAULT_RULE_CONFIG.contact,
-    amount: raw?.amount ?? DEFAULT_RULE_CONFIG.amount,
-    date: raw?.date ?? DEFAULT_RULE_CONFIG.date,
-    tech: raw?.tech ?? DEFAULT_RULE_CONFIG.tech,
-    sharedMapping: raw?.sharedMapping ?? DEFAULT_RULE_CONFIG.sharedMapping,
-    placeholderStyle: raw?.placeholderStyle === "lenticular" ? "lenticular" : "hex",
-    keepAmountUnit: raw?.keepAmountUnit ?? DEFAULT_RULE_CONFIG.keepAmountUnit,
-  };
 }
 
 function normalizeThemeMode(raw?: unknown): ThemeMode {
@@ -1400,6 +1406,22 @@ export async function openExportDirApi(): Promise<string> {
     return invoke<string>("cmd_open_export_dir");
   }
   return resolveBrowserExportRootDir();
+}
+
+export async function openRedactedDirApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_open_redacted_dir");
+  }
+  return `${resolveBrowserExportRootDir()}/已脱敏`;
+}
+
+/** Opens the product website in the system browser. The desktop command knows the address. */
+export async function openWebsiteApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("cmd_open_website");
+    return;
+  }
+  window.open(WEBSITE_URL, "_blank", "noopener,noreferrer");
 }
 
 export async function pickExportDirApi(currentDir?: string): Promise<string | null> {

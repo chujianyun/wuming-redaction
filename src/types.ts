@@ -59,12 +59,23 @@ export type PlaceholderStyle = "hex" | "lenticular";
 export type AppTab = "redact" | "restore" | "dict";
 export type PlatformOs = "mac" | "win";
 
-export interface RuleConfig {
-  orgPerson: boolean;
-  contact: boolean;
-  amount: boolean;
-  date: boolean;
-  tech: boolean;
+/** One switch per kind of sensitive content. */
+export type RuleKey =
+  | "person"
+  | "org"
+  | "phone"
+  | "idCard"
+  | "bankCard"
+  | "creditCode"
+  | "email"
+  | "amount"
+  | "docNo"
+  | "date"
+  | "secret"
+  | "ip"
+  | "domain";
+
+export interface RuleConfig extends Record<RuleKey, boolean> {
   sharedMapping: boolean;
   placeholderStyle: PlaceholderStyle;
   keepAmountUnit: boolean;
