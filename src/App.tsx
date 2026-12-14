@@ -42,6 +42,7 @@ import {
   mergeImportedDepartmentConfig,
   openExportDirApi,
   openModelsDirApi,
+  openRedactedDirApi,
   pickAndLoadDocuments,
   pickExportDirApi,
   readClipboardTextApi,
@@ -1295,6 +1296,15 @@ export const App: React.FC = () => {
     ingestLoadedFilesToRedact(loaded);
   }, [ingestLoadedFilesToRedact]);
 
+  const handleOpenRedactedDir = async () => {
+    try {
+      const dir = await openRedactedDirApi();
+      showToast(`已打开脱敏文件保存位置：${dir}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const handleAddRestoreFiles = useCallback(async () => {
     const loaded = await pickAndLoadDocuments();
     if (loaded.length === 0) return;
@@ -2024,8 +2034,13 @@ export const App: React.FC = () => {
           >
             剪贴板速脱
           </button>
-          <button className="btn" onClick={handleAddFiles}>
-            添加文档
+          <button
+            className="btn"
+            data-testid="open-redacted-dir-btn"
+            title="打开脱敏后文件的保存文件夹"
+            onClick={() => void handleOpenRedactedDir()}
+          >
+            已脱敏文件
           </button>
           <button
             className="btn btn-ghost"

@@ -121,6 +121,7 @@ pub fn run() {
             commands::cmd_open_models_dir,
             commands::cmd_get_export_dir_info,
             commands::cmd_open_export_dir,
+            commands::cmd_open_redacted_dir,
             commands::cmd_import_offline_model,
             commands::cmd_reveal_path,
             commands::cmd_get_app_version,

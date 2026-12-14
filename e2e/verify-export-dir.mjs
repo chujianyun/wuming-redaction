@@ -143,6 +143,17 @@ async function run() {
     assert.ok(bodyTextAfterOpen?.includes(`已打开导出目录：${customPath}`));
     console.log("PASS 4: open export dir button works");
 
+    // 4b. Toolbar button opens the redacted subfolder of the current export dir
+    await page.locator('.sheet-footer button:has-text("完成")').click();
+    assert.equal(await page.locator('.titlebar button:has-text("添加文档")').count(), 0);
+    const redactedBtn = page.locator('[data-testid="open-redacted-dir-btn"]');
+    assert.equal((await redactedBtn.textContent())?.trim(), "已脱敏文件");
+    await redactedBtn.click();
+    await page.getByText(`已打开脱敏文件保存位置：${customPath}/已脱敏`).waitFor({ state: "visible" });
+    await page.screenshot({ path: path.join(OUT_DIR, "04-open-redacted-dir.png") });
+    console.log("PASS 4b: toolbar button opens the redacted folder");
+    await openSecuritySettings(page);
+
     // 5. Reset back to default
     await page.locator('[data-testid="reset-export-dir-btn"]').click();
     await page.locator('[data-testid="export-dir-custom-badge"]').waitFor({ state: "detached" });

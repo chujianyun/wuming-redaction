@@ -1402,6 +1402,13 @@ export async function openExportDirApi(): Promise<string> {
   return resolveBrowserExportRootDir();
 }
 
+export async function openRedactedDirApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_open_redacted_dir");
+  }
+  return `${resolveBrowserExportRootDir()}/已脱敏`;
+}
+
 export async function pickExportDirApi(currentDir?: string): Promise<string | null> {
   if (isTauriRuntime()) {
     const selected = await open({

@@ -646,6 +646,15 @@ pub fn cmd_open_export_dir() -> Result<String, String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
+/// Opens the folder that holds redacted exports, not the export root.
+#[tauri::command]
+pub fn cmd_open_redacted_dir() -> Result<String, String> {
+    let dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
+    fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    open_directory_in_file_manager(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn cmd_reveal_path(path: String) -> Result<(), String> {
     reveal_in_file_manager(Path::new(&path))
