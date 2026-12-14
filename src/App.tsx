@@ -1991,6 +1991,25 @@ export const App: React.FC = () => {
       )}
 
       <header className="titlebar">
+        <div className="titlebar-left">
+          <button
+            className="btn"
+            data-testid="quick-clipboard-btn"
+            title="从剪贴板极速脱敏或一键速还"
+            onClick={() => void openQuickClipboard("redact")}
+          >
+            剪贴板速脱
+          </button>
+          <button
+            className="btn"
+            data-testid="open-redacted-dir-btn"
+            title="打开脱敏后文件的保存文件夹"
+            onClick={() => void handleOpenRedactedDir()}
+          >
+            已脱敏文件
+          </button>
+        </div>
+
         <nav className="segmented" aria-label="主功能切换" data-tour="nav-tabs">
           <button
             className={`seg-btn ${tab === "redact" ? "active" : ""}`}
@@ -2019,22 +2038,6 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="titlebar-right">
-          <button
-            className="btn"
-            data-testid="quick-clipboard-btn"
-            title="从剪贴板极速脱敏或一键速还"
-            onClick={() => void openQuickClipboard("redact")}
-          >
-            剪贴板速脱
-          </button>
-          <button
-            className="btn"
-            data-testid="open-redacted-dir-btn"
-            title="打开脱敏后文件的保存文件夹"
-            onClick={() => void handleOpenRedactedDir()}
-          >
-            已脱敏文件
-          </button>
           <button
             className="btn btn-ghost"
             data-testid="onboarding-replay-btn"

@@ -20,6 +20,7 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created l
 - 打包产出的安装包默认通过本机 `picgo` CLI（PicGo，配置位于 `~/.picgo/config.json`，目标阿里云 OSS：`mingmingruyue-hz` / `oss-cn-hangzhou`）上传到图床 OSS，下载地址默认提供对应的阿里云 OSS 公开链接（文件命名需包含应用名与版本号，如 `wuming-redaction_<version>_<platform>.<ext>`，避免不同版本覆盖）。
 - 做产品设计，新增功能或修改功能时，需要参考 yetone 的技能，尽量符合 yetone 的设计原则
 - 如果需要操作浏览器，务必使用 ego 浏览器，对应的技能如下：https://github.com/citrolabs/ego-lite/blob/main/skills/ego-browser/，如果没安装自动安装
+- 当功能研发完毕，需要打包部署时，部署完毕以后，github 上 release 也需要自动上传一份
 
 ### 官网发布与部署更新链路
 

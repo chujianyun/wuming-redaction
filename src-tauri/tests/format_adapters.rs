@@ -731,3 +731,93 @@ fn percent_encoded_link_addresses_are_redacted() {
     let rels = &read_parts(&out)[1].1;
     assert!(rels.contains("https://example.com/?to=〔邮01〕&amp;t=a%20b"), "{rels}");
 }
+
+fn assert_hidden_text_round_trip(src: &std::path::Path, secrets: &[&str]) -> Vec<(String, String)> {
+    let is_word = src.extension().unwrap() == "docx";
+    let (read, transform): (
+        fn(&std::path::Path) -> Result<String, String>,
+        fn(&std::path::Path, &std::path::Path, &dyn Fn(&str) -> String) -> Result<(), String>,
+    ) = if is_word { (read_docx_text, transform_docx_file) } else { (read_xlsx_text, transform_xlsx_file) };
+    let content = read(src).unwrap();
+    let rules = RuleConfig::default();
+    let docs = [DocInput { id: "d".into(), name: "a".into(), content: content.clone() }];
+    let out = redact_batch(&docs, &[], &[], &rules, true);
+
+    let redacted = src.with_file_name("redacted.zip");
+    transform(src, &redacted, &|s| apply_mappings_safely(s, &out.global_mappings, &rules, &HashSet::new())).unwrap();
+    let parts = read_parts(&redacted);
+    for (name, text) in &parts {
+        for secret in secrets {
+            assert!(!text.contains(secret), "{secret} left in {name}: {text}");
+        }
+    }
+    assert_eq!(read(&redacted).unwrap(), out.results[0].redacted_text);
+
+    let restored = src.with_file_name("restored.zip");
+    transform(&redacted, &restored, &|s| restore_document("d", s, &out.global_mappings, true).restored_text).unwrap();
+    let plain = |parts: Vec<(String, String)>| -> Vec<(String, String)> {
+        let clean = |t: String| {
+            t.replace(" xml:space=\"preserve\"", "")
+                .replace("</a:t></a:r><a:r><a:t>", "")
+                .replace("</w:delText></w:r><w:r><w:delText>", "")
+                .replace("</w:t></w:r><w:r><w:t>", "")
+                .replace("&quot;", "\"")
+                .replace('\'', "\"")
+        };
+        parts.into_iter().map(|(name, text)| (name, clean(text))).collect()
+    };
+    assert_eq!(plain(read_parts(&restored)), plain(read_parts(src)));
+    assert_eq!(read(&restored).unwrap(), content);
+    parts
+}
+
+#[test]
+fn xlsx_drawing_textboxes_are_visible_redacted_and_restored() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("textbox.xlsx");
+    write_zip(
+        &src,
+        &[
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>正文无敏感词</t></is></c></row></sheetData></worksheet>"#,
+            ),
+            (
+                "xl/drawings/drawing1.xml",
+                r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:sp><xdr:txBody><a:p><a:r><a:t>联系人：张伟</a:t></a:r></a:p><a:p><a:r><a:t>电话 138</a:t></a:r><a:r><a:t>00000001</a:t></a:r></a:p><a:p><a:r><a:t>邮箱 box@example.com</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor></xdr:wsDr>"#,
+            ),
+        ],
+    );
+
+    let content = read_xlsx_text(&src).unwrap();
+    assert!(content.contains("文本框：联系人：张伟"), "{content}");
+    assert!(content.contains("文本框：电话 13800000001"), "{content}");
+    assert!(content.contains("文本框：邮箱 box@example.com"), "{content}");
+
+    let parts = assert_hidden_text_round_trip(&src, &["张伟", "13800000001", "box@example.com"]);
+    let drawing = &parts.iter().find(|(n, _)| n == "xl/drawings/drawing1.xml").unwrap().1;
+    assert!(!drawing.contains("xml:space"), "DrawingML <a:t> should not gain xml:space: {drawing}");
+}
+
+#[test]
+fn docx_deleted_revisions_are_visible_redacted_and_restored() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("revisions.docx");
+    write_zip(
+        &src,
+        &[(
+            "word/document.xml",
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>当前联系人：李四</w:t></w:r><w:del w:id="1"><w:r><w:delText>原联系人：张伟，电话 138</w:delText></w:r><w:r><w:delText>00000001</w:delText></w:r></w:del><w:r><w:t>，邮箱 new@example.com</w:t></w:r></w:p><w:p><w:r><w:t>编号138</w:t></w:r><w:del w:id="2"><w:r><w:delText>00000002</w:delText></w:r></w:del><w:r><w:t>正常</w:t></w:r></w:p></w:body></w:document>"#,
+        )],
+    );
+
+    let content = read_docx_text(&src).unwrap();
+    assert!(content.starts_with("当前联系人：李四，邮箱 new@example.com\n编号138正常\n"), "{content}");
+    assert!(content.contains("已删除的修订：原联系人：张伟，电话 13800000001"), "{content}");
+    assert!(content.contains("已删除的修订：00000002"), "{content}");
+
+    let parts = assert_hidden_text_round_trip(&src, &["张伟", "李四", "13800000001", "new@example.com"]);
+    let doc_xml = &parts[0].1;
+    assert!(doc_xml.contains("<w:t>编号138</w:t>"), "adjacent <w:t> must not merge with <w:delText>: {doc_xml}");
+    assert!(doc_xml.contains("<w:delText>00000002</w:delText>"), "separate <w:delText> stays untouched when not sensitive: {doc_xml}");
+}
