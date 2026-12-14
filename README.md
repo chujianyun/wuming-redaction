@@ -49,7 +49,8 @@
 ## 核心优势
 
 ### 1. 多格式原生处理与排版保留
-- 支持 **Word (`.docx`)**、**Excel (`.xlsx`)**、**PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量拖入处理。
+- 支持 **Word (`.docx` / `.doc`)**、**Excel (`.xlsx` / `.xls`)**、**CSV (`.csv`)**、**PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量处理；旧版 `.doc` / `.xls` 在本机转换，导出为 `.docx` / `.xlsx`。
+- 可拖入窗口，也可在访达或资源管理器里选中多个文件，右键选「加入悟鸣脱敏队列」。
 - 在结构化文档节点层面原位替换，尽量保留原有标题层级、段落与表格样式。
 - 自动检测并提示含密级标识的文件，降低误操作风险。
 - 导出目录按「已脱敏 / 已还原 / 映射与词库」自动分类隔离并防同名覆盖，支持在设置页自定义默认导出路径。
@@ -116,7 +117,7 @@ wuming-redaction/
 │   └── api.ts              # Tauri IPC 调用封装
 ├── src-tauri/              # Rust 后端与 Tauri 配置
 │   └── src/
-│       ├── formats/        # .docx / .xlsx / .pdf / .md / .txt 解析与原位写回
+│       ├── formats/        # 各格式解析与原位写回，旧版 .doc / .xls 本机转换
 │       ├── redactor/       # L1 词库、L2 规则、L3 ONNX 推理、模型下载与硬件检测
 │       ├── crypto.rs       # Argon2 + AES-256-GCM 映射加密与解密
 │       ├── restore.rs      # 文档无损还原引擎

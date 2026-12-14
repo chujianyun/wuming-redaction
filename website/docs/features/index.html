@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.2</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.3</span>
         </a>
 
         <button
@@ -208,7 +208,7 @@
 
         <h2 id="formats">支持的文件格式</h2>
         <p>
-          直接把一个或多个文件拖进主窗口，或点击导入按钮批量加入左侧队列。软件不会修改你的源文件，所有脱敏与还原结果都会导出为新文件。
+          选中一个或多个文件，点右键选「加入悟鸣脱敏队列」，或直接拖进主窗口。macOS 的菜单项可能收在「服务」里，Windows 11 在「显示更多选项」里。软件不会修改你的源文件，所有脱敏与还原结果都会导出为新文件。
         </p>
 
         <div class="table-wrap">
@@ -229,7 +229,12 @@
               <tr>
                 <td>Excel (<code>.xlsx</code>)</td>
                 <td>原格式 <code>.xlsx</code></td>
-                <td>原位替换单元格文本与共享字符串，不破坏原有公式；同步检测作者属性、批注与隐藏工作表名</td>
+                <td>原位替换单元格文本与共享字符串，不破坏原有公式；同步检测作者属性、批注与隐藏工作表名。以数字或日期格式存储的单元格暂不处理，请人工检查</td>
+              </tr>
+              <tr>
+                <td>旧版 Office (<code>.doc</code> / <code>.xls</code>)</td>
+                <td><code>.docx</code> / <code>.xlsx</code></td>
+                <td>在本机转换后脱敏。装有 LibreOffice 时保留完整排版，否则主要保留文字内容</td>
               </tr>
               <tr>
                 <td>文字版 PDF (<code>.pdf</code>)</td>
@@ -248,7 +253,7 @@
         <div class="callout">
           <p class="callout-title">暂不支持的格式边界</p>
           <p>
-            扫描件/图片版 PDF 无法直接提取文字；旧版 Office 格式（<code>.doc</code> / <code>.xls</code>）请先用 Word、Excel 或 WPS 另存为 <code>.docx</code> / <code>.xlsx</code> 后再拖入。
+            扫描件/图片版 PDF 无法直接提取文字；设有打开密码的文档请先取消密码再导入。
           </p>
         </div>
 
