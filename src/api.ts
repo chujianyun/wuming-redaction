@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
+import { findDateRanges } from "./utils/dateRules";
 import {
   ActiveModelBackendInfo,
   AppSettings,
@@ -267,6 +268,11 @@ function browserFallbackRedactBatch(
         "doc_no",
         0
       );
+    }
+    if (rules.date) {
+      for (const r of findDateRanges(doc.content, wl)) {
+        cands.push({ ...r, category: "date", source: "regex" });
+      }
     }
     if (rules.tech) {
       addRegex(/(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g, "secret", 1);
@@ -1021,6 +1027,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   orgPerson: true,
   contact: true,
   amount: true,
+  date: true,
   tech: true,
   sharedMapping: true,
   placeholderStyle: "hex",
@@ -1069,6 +1076,7 @@ function normalizeRules(raw?: Partial<RuleConfig>): RuleConfig {
     orgPerson: raw?.orgPerson ?? DEFAULT_RULE_CONFIG.orgPerson,
     contact: raw?.contact ?? DEFAULT_RULE_CONFIG.contact,
     amount: raw?.amount ?? DEFAULT_RULE_CONFIG.amount,
+    date: raw?.date ?? DEFAULT_RULE_CONFIG.date,
     tech: raw?.tech ?? DEFAULT_RULE_CONFIG.tech,
     sharedMapping: raw?.sharedMapping ?? DEFAULT_RULE_CONFIG.sharedMapping,
     placeholderStyle: raw?.placeholderStyle === "lenticular" ? "lenticular" : "hex",

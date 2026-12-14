@@ -122,7 +122,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="rules-model"]',
     title: "脱敏规则与离线模型",
     description:
-      "按需勾选人名单位、证件联系、金额文号或技术内网规则；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
+      "按需勾选人名单位、证件联系、金额文号、日期或技术内网规则；点击右侧入口可管理本机离线模型与加速策略，全程离线运行。",
     preferredPlacement: "bottom",
   },
   {

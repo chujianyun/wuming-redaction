@@ -11,6 +11,7 @@ export type EntityCategory =
   | "address"
   | "amount"
   | "doc_no"
+  | "date"
   | "secret"
   | "ip"
   | "domain";
@@ -28,6 +29,7 @@ export const CATEGORY_CODE: Record<EntityCategory, string> = {
   address: "址",
   amount: "金",
   doc_no: "文",
+  date: "日",
   secret: "密",
   ip: "网",
   domain: "域",
@@ -46,6 +48,7 @@ export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
   址: "address",
   金: "amount",
   文: "doc_no",
+  日: "date",
   密: "secret",
   网: "ip",
   域: "domain",
@@ -60,6 +63,7 @@ export interface RuleConfig {
   orgPerson: boolean;
   contact: boolean;
   amount: boolean;
+  date: boolean;
   tech: boolean;
   sharedMapping: boolean;
   placeholderStyle: PlaceholderStyle;

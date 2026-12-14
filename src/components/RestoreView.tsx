@@ -1,5 +1,7 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef } from "react";
+import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { DocRestoreResult, RestoreDoc } from "../types";
+import { restorePieces } from "../utils/linkedPieces";
 
 interface RestoreViewProps {
   restoreDocs: RestoreDoc[];
@@ -49,6 +51,23 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeDoc = restoreDocs.find((d) => d.id === activeRestoreId) ?? null;
   const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
+
+  const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const restoredScrollerRef = useRef<HTMLDivElement>(null);
+  const restoredSurfaceRef = useRef<HTMLDivElement>(null);
+  const aiText = activeDoc?.aiText ?? "";
+  const linkedPieces = useMemo(
+    () => (activeRes ? restorePieces(activeRes.segments, aiText) : null),
+    // Highlighting pads each keyword and can re-wrap lines, so positions must be measured again.
+    [activeRes, aiText, highlightRestored]
+  );
+  useLinkedScroll({
+    textareaRef: aiTextareaRef,
+    scrollerRef: restoredScrollerRef,
+    surfaceRef: restoredSurfaceRef,
+    pieces: linkedPieces,
+    docKey: activeRestoreId,
+  });
 
   let totalExact = 0;
   let totalFuzzy = 0;
@@ -244,10 +263,11 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           </div>
           <div className="pane-body">
             <textarea
+              ref={aiTextareaRef}
               className="editor-textarea"
               data-testid="restore-ai-textarea"
               placeholder="直接粘贴外部 AI 修改后的文本（空队列时粘贴将自动新建待还原稿），或在左侧拖入 AI 返回文档..."
-              value={activeDoc?.aiText ?? ""}
+              value={aiText}
               onChange={(e) => {
                 if (activeDoc) {
                   onUpdateAiText(activeDoc.id, e.target.value);
@@ -277,8 +297,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <span>高亮原词</span>
             </label>
           </div>
-          <div className="pane-body">
-            <div className="preview-surface">
+          <div className="pane-body" ref={restoredScrollerRef}>
+            <div className="preview-surface" ref={restoredSurfaceRef}>
               {activeRes ? (
                 activeRes.segments.map((seg, idx) => {
                   if (seg.kind === "plain") {

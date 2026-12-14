@@ -391,6 +391,8 @@ fn has_clean_ascii_boundary(text: &str, start: usize, end: usize) -> bool {
 /// - `Amount` entries (which may be bare numbers like `"100"` when `keep_amount_unit` is true)
 ///   are ONLY replaced at spans confirmed by the deterministic amount regex in `text`, so `"100%"`,
 ///   `"1000"`, or `"第100条"` are never corrupted.
+/// - `Date` entries found by the date rules follow the same principle, so `"1月1日"` never rewrites
+///   the tail of `"11月1日"`. Dates the user added to the dictionary are still replaced literally.
 /// - Whitelisted terms are never replaced.
 /// - Single-pass emission eliminates chained replacement pollution.
 pub fn apply_mappings_safely(
@@ -415,7 +417,7 @@ pub fn apply_mappings_safely(
 
     let mut candidates: Vec<Span> = Vec::new();
 
-    // 1. Context-aware regex spans (mandatory for Amount; also gives exact boundaries for IDs/phones/IPs).
+    // 1. Context-aware regex spans (mandatory for Amount and rule-detected Date; also gives exact boundaries for IDs/phones/IPs).
     for span in find_regex_spans(text, rules, whitelist) {
         if let Some(entry) = token_by_orig.get(span.text.as_str()) {
             candidates.push(Span {
@@ -429,14 +431,16 @@ pub fn apply_mappings_safely(
         }
     }
 
-    // 2. Non-Amount literal spans via leftmost-longest Aho-Corasick.
+    // 2. Remaining literal spans via leftmost-longest Aho-Corasick.
     let mut literal_needles: Vec<&str> = Vec::new();
     let mut literal_entries: Vec<&MappingEntry> = Vec::new();
     for entry in mappings {
         if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
             continue;
         }
-        if entry.category == EntityCategory::Amount {
+        if entry.category == EntityCategory::Amount
+            || (entry.category == EntityCategory::Date && entry.source == MatchSource::Regex)
+        {
             continue;
         }
         if !literal_needles.contains(&entry.orig.as_str()) {

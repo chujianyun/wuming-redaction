@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
   CATEGORY_CODE,
@@ -14,7 +14,9 @@ import {
   RuleConfig,
 } from "../types";
 import { ProfileSwitcher } from "./ProfileSwitcher";
+import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
+import { redactionPieces } from "../utils/linkedPieces";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -51,7 +53,7 @@ interface RedactViewProps {
   onSelectProfile: (profileId: string) => void;
   onOpenCreateProfile: () => void;
   onOpenManageProfile: () => void;
-  onToggleRule: (key: "orgPerson" | "contact" | "amount" | "tech" | "sharedMapping") => void;
+  onToggleRule: (key: "orgPerson" | "contact" | "amount" | "date" | "tech" | "sharedMapping") => void;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
   onToggleDocSelected: (id: string) => void;
@@ -94,6 +96,7 @@ const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
 
 const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "址", label: "地址" },
+  { code: "日", label: "日期" },
   { code: "文", label: "公文文号" },
   { code: "密", label: "密钥/密级" },
   { code: "号", label: "电话号码" },
@@ -167,6 +170,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewPaneRef = useRef<HTMLElement>(null);
   const previewSurfaceRef = useRef<HTMLDivElement>(null);
+  const previewScrollerRef = useRef<HTMLDivElement>(null);
+  const sourceTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -180,6 +185,18 @@ export const RedactView: React.FC<RedactViewProps> = ({
   );
   const selectedCount = docs.filter((d) => d.selected).length;
   const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
+
+  const linkedPieces = useMemo(
+    () => (activeRes ? redactionPieces(activeRes.segments) : null),
+    [activeRes]
+  );
+  useLinkedScroll({
+    textareaRef: sourceTextareaRef,
+    scrollerRef: previewScrollerRef,
+    surfaceRef: previewSurfaceRef,
+    pieces: linkedPieces,
+    docKey: activeDocId,
+  });
 
   const closeSelectionPopover = useCallback(() => {
     setSelectionPopover(null);
@@ -462,6 +479,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
           <label className="rule-chip">
             <input
               type="checkbox"
+              checked={rules.date}
+              onChange={() => onToggleRule("date")}
+            />
+            <span>日期</span>
+            <span className="rule-sub">年月日/起止期</span>
+          </label>
+          <label className="rule-chip">
+            <input
+              type="checkbox"
               checked={rules.tech}
               onChange={() => onToggleRule("tech")}
             />
@@ -671,6 +697,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
           )}
           <div className="pane-body">
             <textarea
+              ref={sourceTextareaRef}
               className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""}`}
               data-testid="redact-source-textarea"
               placeholder={
@@ -782,6 +809,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           <div
             className="pane-body"
+            ref={previewScrollerRef}
             onClick={() => {
               onSelectToken(null);
               const sel = window.getSelection();

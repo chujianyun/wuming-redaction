@@ -262,12 +262,12 @@
           基于 Aho-Corasick 高速多模式匹配，包含<strong>必脱词库</strong>（支持主词 + 别名组，比如「星河科技」和「杭州星河智能科技有限公司」共用同一个占位符）和<strong>永不脱敏白名单</strong>。所有改动自动持久保存在本机。
         </p>
 
-        <h3>L2 · 15 类确定性规则引擎</h3>
+        <h3>L2 · 16 类确定性规则引擎</h3>
         <p>
-          覆盖办公文档里最常见的 15 类敏感实体，支持 <code>〔企01〕</code> 和 <code>【企01】</code> 两种占位符样式，金额支持保留币种与量级单位（例如 <code>100 万元</code> → <code>〔金01〕万元</code>），且不会误伤正文里的百分比或条款编号：
+          覆盖办公文档里最常见的 16 类敏感实体，支持 <code>〔企01〕</code> 和 <code>【企01】</code> 两种占位符样式，金额支持保留币种与量级单位（例如 <code>100 万元</code> → <code>〔金01〕万元</code>），且不会误伤正文里的百分比或条款编号：
         </p>
 
-        <div class="entity-tags" aria-label="15 类敏感实体">
+        <div class="entity-tags" aria-label="16 类敏感实体">
           <span class="entity-tag">机构 <code>企</code></span>
           <span class="entity-tag">人名 <code>人</code></span>
           <span class="entity-tag">项目 <code>项</code></span>
@@ -279,6 +279,7 @@
           <span class="entity-tag">邮箱 <code>邮</code></span>
           <span class="entity-tag">地址 <code>址</code></span>
           <span class="entity-tag">多格式金额 <code>金</code></span>
+          <span class="entity-tag">日期 <code>日</code></span>
           <span class="entity-tag">公文发文字号 <code>文</code></span>
           <span class="entity-tag">密级标识 <code>密</code></span>
           <span class="entity-tag">IP 地址 <code>网</code></span>
