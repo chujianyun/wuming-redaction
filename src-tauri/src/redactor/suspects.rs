@@ -5,7 +5,7 @@
 //! browser preview; `e2e/fixtures-suspect-cases.json` is checked against both.
 
 use crate::domain::{EntityCategory, RuleConfig};
-use crate::redactor::rules::{is_valid_luhn, is_valid_uscc};
+use crate::redactor::rules::{is_valid_luhn, is_valid_uscc, looks_like_cn_id_card};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -219,6 +219,9 @@ pub fn find_suspect_spans(
     let urls: Vec<(usize, usize)> = p.url.find_iter(text).map(|m| (m.start(), m.end())).collect();
     let mut out: Vec<SuspectSpan> = Vec::new();
     let mut push = |start: usize, end: usize, category: EntityCategory, reason: &str| {
+        if !config.allows(category) {
+            return;
+        }
         let value = &text[start..end];
         if value.is_empty()
             || whitelist.contains(value)
@@ -236,10 +239,14 @@ pub fn find_suspect_spans(
         });
     };
 
-    if config.contact {
+    // With the ID card switch off, ID numbers must not be offered as some other kind of number.
+    let is_id = |v: &str| !config.id_card && looks_like_cn_id_card(v);
+
+    // Plates, addresses and labelled codes have no switch and follow the group as a whole.
+    if config.any_contact() {
         for m in p.digits.find_iter(text) {
             let v = m.as_str();
-            if !stands_alone(text, m.start(), m.end()) {
+            if !stands_alone(text, m.start(), m.end()) || is_id(v) {
                 continue;
             }
             let card_shaped = v.starts_with("62")
@@ -251,7 +258,11 @@ pub fn find_suspect_spans(
         }
         for m in p.uscc.find_iter(text) {
             let has_letter = m.as_str().bytes().any(|b| b.is_ascii_uppercase());
-            if has_letter && stands_alone(text, m.start(), m.end()) && !is_valid_uscc(m.as_str()) {
+            if has_letter
+                && stands_alone(text, m.start(), m.end())
+                && !is_valid_uscc(m.as_str())
+                && !is_id(m.as_str())
+            {
                 push(m.start(), m.end(), EntityCategory::CreditCode, "像统一社会信用代码，但校验位不对");
             }
         }
@@ -299,7 +310,7 @@ pub fn find_suspect_spans(
         }
     }
 
-    if config.org_person {
+    if config.person || config.org {
         for (start, end) in org_spans(text) {
             push(start, end, EntityCategory::Org, "像单位名称");
         }
@@ -344,7 +355,7 @@ pub fn find_suspect_spans(
         }
     }
 
-    if config.tech {
+    if config.ip || config.secret {
         for m in p.ip.find_iter(text) {
             let octets: Vec<u32> = m.as_str().split('.').filter_map(|s| s.parse().ok()).collect();
             let lead: String = text[..m.start()].chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();

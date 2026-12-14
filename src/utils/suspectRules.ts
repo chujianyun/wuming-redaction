@@ -2,6 +2,7 @@
 // `e2e/fixtures-suspect-cases.json` is checked against both.
 
 import type { EntityCategory, RuleConfig } from "../types";
+import { anyContact, ruleAllows } from "./ruleSwitches";
 
 export interface SuspectRange {
   start: number;
@@ -38,6 +39,9 @@ const H = "\\u4e00-\\u9fa5";
 const URL_RE = /(?:https?:\/\/|www\.)[^\s一-龥，。；、）》"'<>]+/g;
 const DIGITS = /[1-9][0-9]{16}[Xx]|[0-9]{16,19}/g;
 const ID15 = /[1-9][0-9]{5}[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{3}/g;
+/** 18-digit ID number: region, birth date and length fit, whatever the check digit says. */
+export const ID_CARD_RE =
+  /(?<![0-9A-Za-z])[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?![0-9A-Za-z])/g;
 const USCC = /[159Y][1239][0-9]{6}[0-9A-HJ-NPQRTUWXY]{10}/g;
 const SPACED_CARD = /(?:62|4[0-9]|5[1-5])[0-9]{2}(?:[ -][0-9]{4}){3}(?:[ -][0-9]{1,3})?/g;
 const PHONE =
@@ -218,6 +222,7 @@ export function findSuspectRanges(
     const value = text.slice(start, end);
     if (
       !value ||
+      !ruleAllows(rules, category) ||
       whitelist.has(value) ||
       urls.some(([s, e]) => start < e && s < end) ||
       out.some((o) => start < o.end && o.start < end)
@@ -230,15 +235,19 @@ export function findSuspectRanges(
     for (const m of text.matchAll(re)) fn(m[0], m.index, m.index + m[0].length);
   };
 
-  if (rules.contact) {
+  // With the ID card switch off, ID numbers must not be offered as some other kind of number.
+  const isId = (v: string) => !rules.idCard && v.length === 18 && v.search(ID_CARD_RE) === 0;
+
+  // Plates, addresses and labelled codes have no switch and follow the group as a whole.
+  if (anyContact(rules)) {
     each(DIGITS, (v, s, e) => {
-      if (!standsAlone(text, s, e)) return;
+      if (!standsAlone(text, s, e) || isId(v)) return;
       if (/^(62|4|5[1-5])/.test(v) && /[0-9]$/.test(v) && !validLuhn(v)) {
         push(s, e, "bank_card", "像银行卡号，但校验位不对");
       }
     });
     each(USCC, (v, s, e) => {
-      if (/[A-Z]/.test(v) && standsAlone(text, s, e) && !validUscc(v)) {
+      if (/[A-Z]/.test(v) && standsAlone(text, s, e) && !validUscc(v) && !isId(v)) {
         push(s, e, "credit_code", "像统一社会信用代码，但校验位不对");
       }
     });
@@ -274,7 +283,7 @@ export function findSuspectRanges(
     });
   }
 
-  if (rules.orgPerson) {
+  if (rules.person || rules.org) {
     for (const [s, e] of orgRanges(text)) push(s, e, "org", "像单位名称");
     for (const m of text.matchAll(PERSON_TITLE)) {
       const [hit, name, title] = m;
@@ -319,7 +328,7 @@ export function findSuspectRanges(
     }
   }
 
-  if (rules.tech) {
+  if (rules.ip || rules.secret) {
     each(IP, (v, s, e) => {
       const octets = v.split(".").map(Number);
       const lead = text.slice(Math.max(0, s - 8), s).trimEnd().toLowerCase();

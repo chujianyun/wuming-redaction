@@ -150,15 +150,15 @@ try {
     assert.ok(!(await panel.isVisible()), "直接点开的不会自动跳走");
   });
 
-  await step("关闭「人名与单位」后，已确认的词仍然脱敏", async () => {
+  await step("关闭「人名」「单位」后，已确认的词仍然脱敏", async () => {
     await hints.filter({ hasText: "3200万" }).first().click();
     await page.locator('[data-testid="suspect-redact-btn"]').click();
-    const toggle = page.locator(".rule-chip", { hasText: "人名与单位" }).locator("input");
-    await toggle.uncheck();
+    const toggles = ["person", "org"].map((k) => page.locator(`[data-testid="rule-${k}"] input`));
+    for (const t of toggles) await t.uncheck();
     await settle();
     const text = await preview.innerText();
     assert.ok(!text.includes("3200万") && !text.includes("云启科技"), text);
-    await toggle.check();
+    for (const t of toggles) await t.check();
     await settle();
   });
 

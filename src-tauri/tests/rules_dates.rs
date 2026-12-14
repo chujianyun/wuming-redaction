@@ -45,13 +45,8 @@ fn redacts_supported_date_formats_and_restores_losslessly() {
 #[test]
 fn leaves_non_dates_untouched() {
     // Only the date rule: some of these lines are legitimately caught by other rules (e.g. IPs).
-    let cfg = RuleConfig {
-        org_person: false,
-        contact: false,
-        amount: false,
-        tech: false,
-        ..RuleConfig::default()
-    };
+    let cfg: RuleConfig =
+        serde_json::from_str(r#"{"orgPerson":false,"contact":false,"amount":false,"tech":false}"#).unwrap();
     for input in cases().untouched {
         let out = redact_batch(&doc(&input), &[], &[], &cfg, false);
         assert_eq!(out.results[0].redacted_text, input);
@@ -114,5 +109,5 @@ fn settings_saved_before_date_support_load_with_dates_enabled() {
     });
     let settings: AppSettings = serde_json::from_value(legacy).unwrap();
     assert!(settings.rules.date);
-    assert!(!settings.rules.org_person, "other saved choices must survive");
+    assert!(!settings.rules.person && !settings.rules.org, "other saved choices must survive");
 }

@@ -655,6 +655,26 @@ pub fn cmd_open_redacted_dir() -> Result<String, String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
+const WEBSITE_URL: &str = "https://redaction.wumingai.xyz/";
+
+/// Opens the product website in the system browser. Takes no address, so the page cannot use it
+/// to open anything else.
+#[tauri::command]
+pub fn cmd_open_website() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(WEBSITE_URL).spawn().map_err(|e| format!("打开官网失败: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn cmd_reveal_path(path: String) -> Result<(), String> {
     reveal_in_file_manager(Path::new(&path))

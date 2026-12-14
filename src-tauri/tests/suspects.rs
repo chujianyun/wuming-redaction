@@ -95,7 +95,8 @@ fn segments_always_rebuild_the_original_text() {
 fn whitelist_and_rule_switches_silence_hints() {
     let text = "委托杭州云启科技有限公司，座机010-88886666，报价3200万，密码：Abc12345";
     assert_eq!(suspects(&run(text, &[], &RuleConfig::default(), false)).len(), 4);
-    let off = RuleConfig { org_person: false, contact: false, amount: false, tech: false, ..RuleConfig::default() };
+    let off: RuleConfig =
+        serde_json::from_str(r#"{"orgPerson":false,"contact":false,"amount":false,"tech":false}"#).unwrap();
     assert!(suspects(&run(text, &[], &off, false)).is_empty());
     let wl = vec!["杭州云启科技有限公司".to_string()];
     assert_eq!(suspects(&run(text, &wl, &RuleConfig::default(), false)).len(), 3);
@@ -103,7 +104,7 @@ fn whitelist_and_rule_switches_silence_hints() {
 
 #[test]
 fn confirmed_terms_match_between_preview_and_office_export() {
-    let off = RuleConfig { org_person: false, ..RuleConfig::default() };
+    let off = RuleConfig { person: false, org: false, ..RuleConfig::default() };
     for (text, term, cat, want) in [
         ("设备报价3200万，另行结算", "3200万", EntityCategory::Amount, "设备报价〔金01〕，另行结算"),
         ("金额：320000；编号1320000；320000.5", "320000", EntityCategory::Amount, "金额：〔金01〕；编号1320000；320000.5"),

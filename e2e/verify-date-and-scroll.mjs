@@ -207,7 +207,8 @@ try {
   await editor.fill(longDoc);
   await page.waitForFunction(() => document.querySelectorAll(".preview-surface .tok").length > 100);
   const { origs, tokens } = await page.evaluate(async (content) => {
-    const { redactBatchApi, DEFAULT_RULE_CONFIG } = await import("/src/api.ts");
+    const { redactBatchApi } = await import("/src/api.ts");
+    const { DEFAULT_RULE_CONFIG } = await import("/src/utils/ruleSwitches.ts");
     const { DEFAULT_DICT_RAW } = await import("/src/seedData.ts");
     const out = await redactBatchApi({
       docs: [{ id: "x", name: "x", content }], whitelist: [], dictRaw: DEFAULT_DICT_RAW, autoDictTerms: [],

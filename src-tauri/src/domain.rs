@@ -102,29 +102,131 @@ impl PlaceholderStyle {
     }
 }
 
+/// One switch per kind of sensitive content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "StoredRuleConfig")]
 pub struct RuleConfig {
-    pub org_person: bool,
-    pub contact: bool,
+    pub person: bool,
+    pub org: bool,
+    pub phone: bool,
+    pub id_card: bool,
+    pub bank_card: bool,
+    pub credit_code: bool,
+    pub email: bool,
     pub amount: bool,
-    /// Absent in settings saved before date redaction existed.
-    #[serde(default = "default_true")]
+    pub doc_no: bool,
     pub date: bool,
-    pub tech: bool,
+    pub secret: bool,
+    pub ip: bool,
+    pub domain: bool,
     pub shared_mapping: bool,
     pub placeholder_style: PlaceholderStyle,
     pub keep_amount_unit: bool,
 }
 
+impl RuleConfig {
+    /// Projects, addresses and custom terms have no switch of their own, so they are always on.
+    pub fn allows(&self, category: EntityCategory) -> bool {
+        match category {
+            EntityCategory::Person => self.person,
+            EntityCategory::Org => self.org,
+            EntityCategory::Phone => self.phone,
+            EntityCategory::IdCard => self.id_card,
+            EntityCategory::BankCard => self.bank_card,
+            EntityCategory::CreditCode => self.credit_code,
+            EntityCategory::Email => self.email,
+            EntityCategory::Amount => self.amount,
+            EntityCategory::DocNo => self.doc_no,
+            EntityCategory::Date => self.date,
+            EntityCategory::Secret => self.secret,
+            EntityCategory::Ip => self.ip,
+            EntityCategory::Domain => self.domain,
+            EntityCategory::Project | EntityCategory::Term | EntityCategory::Address => true,
+        }
+    }
+
+    /// The must-redact dictionary only yields to the person and organisation switches: a number
+    /// the user listed by hand is redacted even when that kind of number is switched off.
+    pub fn allows_dict_term(&self, category: EntityCategory) -> bool {
+        !matches!(category, EntityCategory::Person | EntityCategory::Org) || self.allows(category)
+    }
+
+    pub fn any_contact(&self) -> bool {
+        self.phone || self.id_card || self.bank_card || self.credit_code || self.email
+    }
+
+    /// The local models look for people and organisations.
+    pub fn uses_model(&self) -> bool {
+        self.person || self.org
+    }
+}
+
+/// Reads settings from any version. Up to v0.3.4 one switch covered several kinds (`orgPerson`,
+/// `contact`, `tech`, and `amount` also covered document numbers); each kind inherits it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredRuleConfig {
+    org_person: Option<bool>,
+    contact: Option<bool>,
+    tech: Option<bool>,
+    person: Option<bool>,
+    org: Option<bool>,
+    phone: Option<bool>,
+    id_card: Option<bool>,
+    bank_card: Option<bool>,
+    credit_code: Option<bool>,
+    email: Option<bool>,
+    amount: Option<bool>,
+    doc_no: Option<bool>,
+    date: Option<bool>,
+    secret: Option<bool>,
+    ip: Option<bool>,
+    domain: Option<bool>,
+    shared_mapping: Option<bool>,
+    placeholder_style: Option<PlaceholderStyle>,
+    keep_amount_unit: Option<bool>,
+}
+
+impl From<StoredRuleConfig> for RuleConfig {
+    fn from(s: StoredRuleConfig) -> Self {
+        let pick = |own: Option<bool>, group: Option<bool>| own.or(group).unwrap_or(true);
+        Self {
+            person: pick(s.person, s.org_person),
+            org: pick(s.org, s.org_person),
+            phone: pick(s.phone, s.contact),
+            id_card: pick(s.id_card, s.contact),
+            bank_card: pick(s.bank_card, s.contact),
+            credit_code: pick(s.credit_code, s.contact),
+            email: pick(s.email, s.contact),
+            amount: pick(s.amount, None),
+            doc_no: pick(s.doc_no, s.amount),
+            date: pick(s.date, None),
+            secret: pick(s.secret, s.tech),
+            ip: pick(s.ip, s.tech),
+            domain: pick(s.domain, s.tech),
+            shared_mapping: pick(s.shared_mapping, None),
+            placeholder_style: s.placeholder_style.unwrap_or(PlaceholderStyle::Hex),
+            keep_amount_unit: pick(s.keep_amount_unit, None),
+        }
+    }
+}
+
 impl Default for RuleConfig {
     fn default() -> Self {
         Self {
-            org_person: true,
-            contact: true,
+            person: true,
+            org: true,
+            phone: true,
+            id_card: true,
+            bank_card: true,
+            credit_code: true,
+            email: true,
             amount: true,
+            doc_no: true,
             date: true,
-            tech: true,
+            secret: true,
+            ip: true,
+            domain: true,
             shared_mapping: true,
             placeholder_style: PlaceholderStyle::Hex,
             keep_amount_unit: true,

@@ -1,0 +1,123 @@
+// Switch list for the rule bar. `ruleAllows` and `normalizeRules` mirror `RuleConfig` in
+// `src-tauri/src/domain.rs`.
+
+import type { EntityCategory, RuleConfig, RuleKey } from "../types";
+
+export interface RuleItem {
+  key: RuleKey;
+  label: string;
+  hint: string;
+}
+
+export interface RuleGroup {
+  id: string;
+  label: string;
+  items: RuleItem[];
+}
+
+/** Single items sit directly in the bar; groups open a menu. */
+export const RULE_BAR: Array<RuleItem | RuleGroup> = [
+  { key: "person", label: "人名", hint: "词库中的人名 + 本地模型识别" },
+  { key: "org", label: "单位", hint: "词库中的单位 + 本地模型识别" },
+  {
+    id: "contact",
+    label: "证件联系",
+    items: [
+      { key: "phone", label: "手机号", hint: "11 位" },
+      { key: "idCard", label: "身份证号", hint: "18 位" },
+      { key: "bankCard", label: "银行卡号", hint: "16–19 位" },
+      { key: "creditCode", label: "统一信用代码", hint: "18 位" },
+      { key: "email", label: "邮箱", hint: "name@example.com" },
+    ],
+  },
+  { key: "amount", label: "金额", hint: "合同价、预算、大写金额" },
+  { key: "docNo", label: "文号", hint: "公文发文字号，如 浙政发〔2024〕12号" },
+  { key: "date", label: "日期", hint: "年月日、起止日期" },
+  {
+    id: "tech",
+    label: "技术内网",
+    items: [
+      { key: "secret", label: "密钥", hint: "API Key" },
+      { key: "ip", label: "内网 IP", hint: "192.168.x.x" },
+      { key: "domain", label: "内网域名", hint: ".corp / .local" },
+    ],
+  },
+];
+
+const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
+  person: "person",
+  org: "org",
+  phone: "phone",
+  id_card: "idCard",
+  bank_card: "bankCard",
+  credit_code: "creditCode",
+  email: "email",
+  amount: "amount",
+  doc_no: "docNo",
+  date: "date",
+  secret: "secret",
+  ip: "ip",
+  domain: "domain",
+};
+
+/** Projects, addresses and custom terms have no switch of their own, so they are always on. */
+export function ruleAllows(rules: RuleConfig, category: EntityCategory): boolean {
+  const key = CATEGORY_RULE[category];
+  return key === undefined || rules[key];
+}
+
+/** The switch that turns off dictionary terms of this kind: only people and organisations have one. */
+export function dictSwitch(category: EntityCategory): "person" | "org" | null {
+  return category === "person" || category === "org" ? category : null;
+}
+
+export function anyContact(rules: RuleConfig): boolean {
+  return rules.phone || rules.idCard || rules.bankCard || rules.creditCode || rules.email;
+}
+
+export const DEFAULT_RULE_CONFIG: RuleConfig = {
+  person: true,
+  org: true,
+  phone: true,
+  idCard: true,
+  bankCard: true,
+  creditCode: true,
+  email: true,
+  amount: true,
+  docNo: true,
+  date: true,
+  secret: true,
+  ip: true,
+  domain: true,
+  sharedMapping: true,
+  placeholderStyle: "hex",
+  keepAmountUnit: true,
+};
+
+/** Switches saved up to v0.3.4 covered several kinds at once; each kind inherits its old switch. */
+interface LegacyRules {
+  orgPerson?: boolean;
+  contact?: boolean;
+  tech?: boolean;
+}
+
+export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): RuleConfig {
+  return {
+    person: raw.person ?? raw.orgPerson ?? true,
+    org: raw.org ?? raw.orgPerson ?? true,
+    phone: raw.phone ?? raw.contact ?? true,
+    idCard: raw.idCard ?? raw.contact ?? true,
+    bankCard: raw.bankCard ?? raw.contact ?? true,
+    creditCode: raw.creditCode ?? raw.contact ?? true,
+    email: raw.email ?? raw.contact ?? true,
+    amount: raw.amount ?? true,
+    docNo: raw.docNo ?? raw.amount ?? true,
+    date: raw.date ?? true,
+    secret: raw.secret ?? raw.tech ?? true,
+    ip: raw.ip ?? raw.tech ?? true,
+    domain: raw.domain ?? raw.tech ?? true,
+    sharedMapping: raw.sharedMapping ?? true,
+    placeholderStyle: raw.placeholderStyle === "lenticular" ? "lenticular" : "hex",
+    keepAmountUnit: raw.keepAmountUnit ?? true,
+  };
+}
