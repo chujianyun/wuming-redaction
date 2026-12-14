@@ -117,8 +117,8 @@
     return "macos-arm64";
   }
 
-  // 下载统计：所有下载按钮走 /d/v<版本>/<文件名>，由服务端计数后跳转到实际地址；
-  // 统计服务不可用时 Nginx 会直接跳转到 /downloads/ 下的安装包，不影响下载。
+  // 下载统计：下载按钮直接指向 OSS，点击时另发一个后台请求到 /d/v<版本>/<文件名> 计数；
+  // 统计失败不影响下载。
   function trackingInfo() {
     let from = "";
     let ref = "";
@@ -161,16 +161,36 @@
     } catch (_) {}
   }
 
-  function toTrackedUrl(url, version) {
-    if (!url) return url;
-    const m = url.match(/^\.?\/?downloads\/v([^/]+)\/([^/?#]+)$/);
-    const base = m ? `/d/v${m[1]}/${m[2]}` : url.startsWith("/d/") ? url : null;
-    return base ? base + trackingParams() : url;
+  const OSS_PACKAGE_RE = /\.aliyuncs\.com\/.*\/(wuming-redaction_(\d+\.\d+\.\d+)_[^/?#]+)$/;
+
+  // 返回下载链接对应的计数地址；不是安装包链接时返回 null
+  function trackPathOf(link) {
+    if (link.dataset.track) return link.dataset.track;
+    const m = link.href.match(OSS_PACKAGE_RE);
+    return m ? `/d/v${m[2]}/${m[1]}` : null;
   }
+
+  function reportDownload(e) {
+    if (e.type === "auxclick" && e.button !== 1) return;
+    const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    const path = link && trackPathOf(link);
+    if (!path) return;
+    try {
+      // redirect: "manual" 只触发计数，不跟随跳转去重复下载安装包
+      fetch(path + trackingParams(), { redirect: "manual", cache: "no-store", keepalive: true }).catch(() => {});
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", reportDownload);
+  document.addEventListener("auxclick", reportDownload);
 
   function renderDownloads(manifest, recId) {
     (manifest.artifacts || []).forEach((item) => {
-      item.url = toTrackedUrl(item.url, manifest.version);
+      // /api/releases 的 url 是计数地址，directUrl 才是安装包真实地址
+      if (item.url && item.directUrl) {
+        item.trackUrl = item.url;
+        item.url = item.directUrl;
+      }
     });
     const versionLabel = `v${manifest.version}`;
     const navVer = document.getElementById("nav-version");
@@ -191,6 +211,7 @@
 
     if (recommended && primaryBtn) {
       primaryBtn.href = recommended.url;
+      if (recommended.trackUrl) primaryBtn.dataset.track = recommended.trackUrl;
       primaryBtn.setAttribute("download", recommended.filename || "");
       primaryLabel.textContent = `下载 ${recommended.label}`;
       if (primaryMeta) primaryMeta.textContent = `${versionLabel} · ${recommended.sizeText}`;
@@ -224,7 +245,7 @@
         <div class="dl-actions">
           <a class="dl-btn${item.url ? "" : " is-disabled"}" href="${item.url || "#"}" ${
             item.filename ? `download="${item.filename}"` : ""
-          }>${item.url ? "立即下载" : "暂未提供（构建中）"}</a>
+          }${item.trackUrl ? ` data-track="${item.trackUrl}"` : ""}>${item.url ? "立即下载" : "暂未提供（构建中）"}</a>
           ${
             item.sha256
               ? `<button type="button" class="sha-toggle" data-target="${shaId}">查看 SHA-256</button>`
@@ -364,7 +385,7 @@
     wrap.innerHTML = available
       .map(
         (item) =>
-          `<a class="release-dl-chip" href="${item.url}" download="${item.filename || ""}">${item.label} <span>${item.sizeText || ""}</span></a>`
+          `<a class="release-dl-chip" href="${item.url}" download="${item.filename || ""}"${item.trackUrl ? ` data-track="${item.trackUrl}"` : ""}>${item.label} <span>${item.sizeText || ""}</span></a>`
       )
       .join("");
   }

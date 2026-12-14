@@ -127,6 +127,22 @@ verify_stats_service() {
   first_url="$(curl -fsS "${SITE_BASE_URL}/api/releases" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["url"] for a in d["artifacts"] if a["url"]))')"
   # 用 HEAD 校验跳转，HEAD 请求不计入下载量
   curl -sS -I -o /dev/null -w "  -> HEAD ${first_url} => %{http_code} -> %{redirect_url}\n" "${SITE_BASE_URL}${first_url}"
+  # 官网按钮与更新清单必须直接指向 OSS
+  python3 - "$OSS_BASE_URL" \
+    "$(curl -fsS "${SITE_BASE_URL}/api/releases")" \
+    "$(curl -fsS "${SITE_BASE_URL}/latest.json")" \
+    "$(curl -fsS "${SITE_BASE_URL}/releases/")" <<'PY'
+import json, sys
+oss, releases, latest, page = sys.argv[1:5]
+urls = [a.get("directUrl") for a in json.loads(releases)["artifacts"] if a["url"]]
+urls += [p["url"] for p in json.loads(latest)["platforms"].values()]
+bad = [u for u in urls if not (u or "").startswith(oss + "/")]
+if 'href="/d/' in page:
+    bad.append("/releases/ page still links to /d/")
+if bad:
+    sys.exit(f"ERROR: download links not on OSS: {bad}")
+print(f"  -> {len(urls)} download/updater links all on OSS")
+PY
 }
 
 if [[ "$SITE_ONLY" -eq 1 ]]; then
