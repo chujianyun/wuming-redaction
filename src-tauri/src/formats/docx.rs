@@ -24,17 +24,29 @@ fn local_name(name: &[u8]) -> &[u8] {
     }
 }
 
-/// Visible text, or the code of a field.
+/// Visible text, tracked deletion text, or the code of a field.
 fn is_run_text(name: &[u8]) -> bool {
-    matches!(local_name(name), b"t" | b"instrText")
+    matches!(local_name(name), b"t" | b"instrText" | b"delText")
 }
 
-fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
+fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), String> {
     let mut reader = Reader::from_str(xml);
     let mut paragraphs = Vec::new();
+    let mut deleted = Vec::new();
     let mut in_p = false;
     let mut in_t = false;
+    let mut in_del = false;
+    let mut in_del_text = false;
     let mut current_p = String::new();
+    let mut current_del = String::new();
+
+    let flush_del = |current_del: &mut String, deleted: &mut Vec<String>| {
+        let trimmed = current_del.trim();
+        if !trimmed.is_empty() {
+            deleted.push(trimmed.to_string());
+        }
+        current_del.clear();
+    };
 
     loop {
         match reader.read_event() {
@@ -44,14 +56,21 @@ fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
                 if ln == b"p" {
                     in_p = true;
                     current_p.clear();
+                } else if ln == b"del" {
+                    in_del = true;
+                    current_del.clear();
                 } else if in_p && ln == b"t" {
                     in_t = true;
+                } else if in_p && ln == b"delText" {
+                    in_del_text = true;
                 }
             }
             Ok(Event::Empty(e)) => {
                 let name = e.name();
                 let ln = local_name(name.as_ref());
-                if in_p && (ln == b"br" || ln == b"cr") {
+                if in_del && matches!(ln, b"br" | b"cr" | b"tab") {
+                    flush_del(&mut current_del, &mut deleted);
+                } else if in_p && (ln == b"br" || ln == b"cr") {
                     current_p.push('\n');
                 } else if in_p && ln == b"tab" {
                     current_p.push('\t');
@@ -61,6 +80,9 @@ fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
                 if in_t {
                     let unescaped = e.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
                     current_p.push_str(&unescaped);
+                } else if in_del_text {
+                    let unescaped = e.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
+                    current_del.push_str(&unescaped);
                 }
             }
             Ok(Event::End(e)) => {
@@ -68,9 +90,15 @@ fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
                 let ln = local_name(name.as_ref());
                 if ln == b"t" {
                     in_t = false;
+                } else if ln == b"delText" {
+                    in_del_text = false;
+                } else if ln == b"del" {
+                    in_del = false;
+                    flush_del(&mut current_del, &mut deleted);
                 } else if ln == b"p" && in_p {
                     in_p = false;
                     paragraphs.push(current_p.clone());
+                    flush_del(&mut current_del, &mut deleted);
                 }
             }
             Ok(Event::Eof) => break,
@@ -79,7 +107,7 @@ fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
         }
     }
 
-    Ok(paragraphs)
+    Ok((paragraphs, deleted))
 }
 
 pub fn read_docx_text(path: &Path) -> Result<String, String> {
@@ -87,6 +115,7 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 DOCX 失败: {e}"))?;
 
     let mut all_paragraphs = Vec::new();
+    let mut all_deleted = Vec::new();
     let mut link_texts = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -101,10 +130,15 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
         link_texts.extend(links::collect_link_texts(&xml)?);
         if !is_rels {
-            all_paragraphs.append(&mut extract_xml_paragraphs(&xml)?);
+            let (mut paragraphs, mut deleted) = extract_xml_paragraphs(&xml)?;
+            all_paragraphs.append(&mut paragraphs);
+            all_deleted.append(&mut deleted);
         }
     }
 
+    for text in all_deleted {
+        all_paragraphs.push(format!("已删除的修订：{text}"));
+    }
     let hidden = links::hidden_link_lines(&link_texts, &all_paragraphs.join("\n"));
     all_paragraphs.extend(hidden);
     Ok(all_paragraphs.join("\n"))
@@ -271,6 +305,10 @@ fn flush_paragraph(
 
     let mut groups: Vec<Vec<TRunInfo>> = Vec::new();
     let mut current_group: Vec<TRunInfo> = Vec::new();
+    // Tracked deletions (`<w:delText>`) stay separate from visible `<w:t>` runs so adjacent
+    // text never merges across a deletion boundary.
+    let mut del_groups: Vec<Vec<TRunInfo>> = Vec::new();
+    let mut current_del_group: Vec<TRunInfo> = Vec::new();
     // Field codes (`<w:instrText>`) hold link addresses; each one ends at the next `<w:fldChar>`.
     let mut codes: Vec<Vec<TRunInfo>> = vec![Vec::new()];
     let mut active_t_start: Option<usize> = None;
@@ -282,11 +320,24 @@ fn flush_paragraph(
                 if !current_group.is_empty() {
                     groups.push(std::mem::take(&mut current_group));
                 }
+                if !current_del_group.is_empty() {
+                    del_groups.push(std::mem::take(&mut current_del_group));
+                }
             }
             ParagraphItem::Ev(Event::Start(s) | Event::Empty(s))
                 if local_name(s.name().as_ref()) == b"fldChar" =>
             {
                 codes.push(Vec::new());
+            }
+            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"del" => {
+                if !current_group.is_empty() {
+                    groups.push(std::mem::take(&mut current_group));
+                }
+            }
+            ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"del" => {
+                if !current_del_group.is_empty() {
+                    del_groups.push(std::mem::take(&mut current_del_group));
+                }
             }
             ParagraphItem::Ev(Event::Start(s)) if is_run_text(s.name().as_ref()) => {
                 active_t_start = Some(idx);
@@ -299,8 +350,11 @@ fn flush_paragraph(
             }
             ParagraphItem::Ev(Event::End(e)) if is_run_text(e.name().as_ref()) => {
                 if let Some(start_idx) = active_t_start.take() {
-                    let is_code = local_name(e.name().as_ref()) == b"instrText";
-                    let group = if is_code { codes.last_mut().unwrap() } else { &mut current_group };
+                    let group = match local_name(e.name().as_ref()) {
+                        b"instrText" => codes.last_mut().unwrap(),
+                        b"delText" => &mut current_del_group,
+                        _ => &mut current_group,
+                    };
                     group.push(TRunInfo {
                         start_item_idx: start_idx,
                         text: std::mem::take(&mut active_t_text),
@@ -313,12 +367,18 @@ fn flush_paragraph(
                 if !current_group.is_empty() {
                     groups.push(std::mem::take(&mut current_group));
                 }
+                if !current_del_group.is_empty() {
+                    del_groups.push(std::mem::take(&mut current_del_group));
+                }
             }
             _ => {}
         }
     }
     if !current_group.is_empty() {
         groups.push(current_group);
+    }
+    if !current_del_group.is_empty() {
+        del_groups.push(current_del_group);
     }
 
     let mut replacement_by_t_start: std::collections::HashMap<usize, String> =
@@ -327,8 +387,9 @@ fn flush_paragraph(
 
     let transform_code = |code: &str| links::transform_field_code(code, transform_fn);
     let texts = groups.iter().map(|g| (g, transform_fn));
+    let dels = del_groups.iter().map(|g| (g, transform_fn));
     let codes = codes.iter().map(|g| (g, &transform_code as &dyn Fn(&str) -> String));
-    for (group, transform) in texts.chain(codes) {
+    for (group, transform) in texts.chain(dels).chain(codes) {
         let run_texts: Vec<String> = group.iter().map(|r| r.text.clone()).collect();
         if let Some(updated_runs) = compute_run_preserving_replacements(&run_texts, transform) {
             any_changed = true;

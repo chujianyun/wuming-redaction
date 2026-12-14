@@ -180,9 +180,9 @@ textarea {
 
 /* Titlebar */
 .titlebar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   height: 50px;
   padding: 0 14px;
@@ -192,9 +192,18 @@ textarea {
   user-select: none;
 }
 
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
 .segmented {
   display: inline-flex;
   align-items: center;
+  justify-self: center;
   background: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   padding: 2px;

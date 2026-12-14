@@ -20,9 +20,14 @@ fn local_name(name: &[u8]) -> &[u8] {
     }
 }
 
+fn is_xlsx_drawing_part(name: &str) -> bool {
+    name.starts_with("xl/drawings/") && name.ends_with(".xml")
+}
+
 fn is_xlsx_text_part(name: &str) -> bool {
     name == "xl/sharedStrings.xml"
         || (name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml"))
+        || is_xlsx_drawing_part(name)
 }
 
 fn is_xlsx_comment_part(name: &str) -> bool {
@@ -269,7 +274,7 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
         .filter_map(|i| {
             let name = archive.by_index(i).ok()?.name().to_string();
             let is_sheet = name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml");
-            if is_sheet || name.ends_with(".rels") {
+            if is_sheet || is_xlsx_drawing_part(&name) || name.ends_with(".rels") {
                 Some(name)
             } else {
                 None
@@ -277,17 +282,23 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
         })
         .collect();
 
+    let mut drawing_lines = Vec::new();
     for name in part_names {
         if let Ok(mut part) = archive.by_name(&name) {
             let mut xml = String::new();
             part.read_to_string(&mut xml).map_err(|e| e.to_string())?;
             link_texts.extend(links::collect_link_texts(&xml)?);
-            if !name.ends_with(".rels") {
+            if is_xlsx_drawing_part(&name) {
+                for line in extract_grouped_text(&xml, b"p")? {
+                    drawing_lines.push(format!("文本框：{}", line.trim()));
+                }
+            } else if !name.ends_with(".rels") {
                 lines.extend(extract_sheet_text(&xml)?);
             }
         }
     }
 
+    lines.extend(drawing_lines);
     let hidden = links::hidden_link_lines(&link_texts, &lines.join("\n"));
     lines.extend(hidden);
     Ok(lines.join("\n"))
@@ -297,6 +308,7 @@ fn flush_xlsx_container(
     events: &[Event<'static>],
     transform_fn: &dyn Fn(&str) -> String,
     writer: &mut Writer<Cursor<Vec<u8>>>,
+    preserve_space: bool,
 ) -> Result<(), String> {
     let mut t_runs: Vec<(usize, String)> = Vec::new();
     let mut active_start: Option<usize> = None;
@@ -343,9 +355,14 @@ fn flush_xlsx_container(
             Event::Start(s) if local_name(s.name().as_ref()) == b"t" => {
                 if let Some(new_text) = replacement_by_start.get(&idx) {
                     skipping_text = true;
-                    let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
-                    let mut elem = BytesStart::new(tag_name);
-                    elem.push_attribute(("xml:space", "preserve"));
+                    let elem = if preserve_space {
+                        let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
+                        let mut e = BytesStart::new(tag_name);
+                        e.push_attribute(("xml:space", "preserve"));
+                        e
+                    } else {
+                        s.clone()
+                    };
                     writer.write_event(Event::Start(elem)).map_err(|e| e.to_string())?;
                     if !new_text.is_empty() {
                         writer
@@ -379,7 +396,7 @@ fn flush_xlsx_cell(
     writer: &mut Writer<Cursor<Vec<u8>>>,
 ) -> Result<(), String> {
     let Some(Event::Start(cell)) = events.first() else {
-        return flush_xlsx_container(events, transform_fn, writer);
+        return flush_xlsx_container(events, transform_fn, writer, true);
     };
     let is_tag = |name: &[u8], tag: &[u8]| local_name(name) == tag;
     let mut value = String::new();
@@ -398,7 +415,7 @@ fn flush_xlsx_cell(
         .map(|text| (transform_fn(&text), text))
         .filter(|(new, old)| new != old);
     let Some((new_text, _)) = replaced else {
-        return flush_xlsx_container(events, transform_fn, writer);
+        return flush_xlsx_container(events, transform_fn, writer, true);
     };
 
     let cell_name = String::from_utf8_lossy(cell.name().as_ref()).into_owned();
@@ -471,7 +488,7 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
                 if tag == b"c" {
                     flush_xlsx_cell(&container_events, transform_fn, &mut writer)?;
                 } else {
-                    flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
+                    flush_xlsx_container(&container_events, transform_fn, &mut writer, tag != b"p")?;
                 }
                 container_events.clear();
                 container_tag = None;
@@ -480,7 +497,7 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
         }
 
         match &ev {
-            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"c") => {
+            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"c" | b"p") => {
                 container_tag = Some(local_name(s.name().as_ref()).to_vec());
                 container_events.push(ev);
                 continue;
@@ -510,7 +527,8 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
     }
 
     if !container_events.is_empty() {
-        flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
+        let preserve_space = container_tag.as_deref() != Some(b"p");
+        flush_xlsx_container(&container_events, transform_fn, &mut writer, preserve_space)?;
     }
 
     let out = writer.into_inner().into_inner();
