@@ -63,26 +63,11 @@ RELEASE_NOTES="${RELEASE_NOTES:-悟鸣文档脱敏专家 v${VERSION} 发布，�
 echo "==> Product: $PRODUCT_NAME | Version: v$VERSION | Date: $RELEASED_AT | PubDate: $PUB_DATE"
 
 deploy_stats_service() {
-  echo "==> Deploying download stats service & admin to ${REMOTE_HOST} ..."
-  ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$STATS_REMOTE_DIR' '$STATS_DATA_DIR' && chmod 700 '$STATS_DATA_DIR'"
-  rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/server.py" "$STATS_SRC_DIR/admin.html" "${REMOTE_HOST}:${STATS_REMOTE_DIR}/"
-  rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/wuming-redaction-stats.service" "${REMOTE_HOST}:/etc/systemd/system/wuming-redaction-stats.service"
+  echo "==> Syncing Nginx config (connected to wuming-admin 127.0.0.1:18800) to ${REMOTE_HOST} ..."
   rsync -az -e "$RSYNC_SSH" "$STATS_SRC_DIR/nginx/wuming-redaction.conf" "${REMOTE_HOST}:/etc/nginx/conf.d/wuming-redaction.conf.new"
 
-  # 初始密码经 stdin 首行传入，不出现在命令行参数里
-  { printf '%s\n' "${WR_ADMIN_INITIAL_PASSWORD:-}"; cat <<'REMOTE'
+  ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "bash -s" <<'REMOTE'
 set -euo pipefail
-data_dir="$1"; xdb_url="$2"
-xdb="$data_dir/ip2region_v4.xdb"
-if [[ ! -s "$xdb" ]] || [[ -n "$(find "$xdb" -mtime +30 2>/dev/null)" ]]; then
-  echo "  -> downloading ip2region database ..."
-  if curl -fsSL --max-time 180 -o "$xdb.tmp" "$xdb_url" && [[ $(stat -c %s "$xdb.tmp") -gt 1000000 ]]; then
-    mv -f "$xdb.tmp" "$xdb"
-  else
-    rm -f "$xdb.tmp"; echo "  WARN: ip2region download failed; region lookup stays on previous/none."
-  fi
-fi
-
 conf=/etc/nginx/conf.d/wuming-redaction.conf
 [[ -f "$conf" ]] && cp -f "$conf" "$conf.bak"
 mv -f "$conf.new" "$conf"
@@ -91,19 +76,9 @@ if ! nginx -t 2>&1; then
   [[ -f "$conf.bak" ]] && mv -f "$conf.bak" "$conf"
   exit 1
 fi
-
-if [[ -n "${WR_INIT_PW:-}" ]]; then
-  WR_DB_PATH="$data_dir/stats.db" WR_ADMIN_INITIAL_PASSWORD="$WR_INIT_PW" python3 /opt/wuming-redaction-stats/server.py init-password
-fi
-
-systemctl daemon-reload
-systemctl enable wuming-redaction-stats >/dev/null 2>&1
-systemctl restart wuming-redaction-stats
-sleep 1
-systemctl is-active --quiet wuming-redaction-stats || { journalctl -u wuming-redaction-stats -n 30 --no-pager; exit 1; }
+systemctl is-active --quiet wuming-admin || { echo "  ERROR: wuming-admin service is not active" >&2; exit 1; }
 systemctl reload nginx
 REMOTE
-  } | ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "IFS= read -r WR_INIT_PW; export WR_INIT_PW; bash -s -- '$STATS_DATA_DIR' '$IP2REGION_URL'"
 }
 
 verify_stats_service() {
