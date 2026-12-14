@@ -24,6 +24,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# makensis 在无 UTF-8 locale 的环境（如后台任务）下处理中文产品名会以 std::bad_alloc 崩溃
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
+
 REMOTE_HOST="${DEPLOY_HOST:-root@43.156.59.156}"
 SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"
 REMOTE_DIR="${DEPLOY_DIR:-/var/www/wuming-redaction}"
