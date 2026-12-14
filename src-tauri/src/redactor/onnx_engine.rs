@@ -21,6 +21,8 @@ pub const DEFAULT_CHUNK_CHARS: usize = 380;
 pub const DEFAULT_OVERLAP_CHARS: usize = 60;
 pub const DEFAULT_MAX_SEQUENCE_LENGTH: usize = 512;
 pub const DEFAULT_CONFIDENCE_THRESHOLD: f32 = 0.55;
+/// Hits between this and the confidence threshold are shown for review instead of being redacted.
+pub const REVIEW_CONFIDENCE_FLOOR: f32 = 0.35;
 
 #[derive(Debug, Error)]
 pub enum OnnxEngineError {
@@ -662,20 +664,34 @@ impl OnnxTokenClassifier {
         text: &str,
         whitelist: &HashSet<String>,
     ) -> Result<Vec<Span>, OnnxEngineError> {
+        self.detect_with_review(text, whitelist).map(|(spans, _)| spans)
+    }
+
+    /// Returns the spans to redact, plus lower-confidence ones that only deserve a hint.
+    pub fn detect_with_review(
+        &self,
+        text: &str,
+        whitelist: &HashSet<String>,
+    ) -> Result<(Vec<Span>, Vec<Span>), OnnxEngineError> {
         if text.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
 
         let chunks =
             split_overlapping_chunks(text, self.config.chunk_chars, self.config.overlap_chars);
-        let mut all_candidates = Vec::new();
+        let mut confident = Vec::new();
+        let mut review = Vec::new();
 
         for (chunk_byte_start, chunk_text) in chunks {
-            let chunk_candidates = self.infer_chunk(text, chunk_byte_start, chunk_text, whitelist)?;
-            all_candidates.extend(chunk_candidates);
+            let (sure, unsure) = self.infer_chunk(text, chunk_byte_start, chunk_text, whitelist)?;
+            confident.extend(sure);
+            review.extend(unsure);
         }
 
-        Ok(deduplicate_candidates(all_candidates))
+        let spans = deduplicate_candidates(confident);
+        let mut unsure = deduplicate_candidates(review);
+        unsure.retain(|u| !spans.iter().any(|s| u.start < s.end && s.start < u.end));
+        Ok((spans, unsure))
     }
 
     fn infer_chunk(
@@ -684,7 +700,7 @@ impl OnnxTokenClassifier {
         chunk_byte_start: usize,
         chunk_text: &str,
         whitelist: &HashSet<String>,
-    ) -> Result<Vec<CandidateSpan>, OnnxEngineError> {
+    ) -> Result<(Vec<CandidateSpan>, Vec<CandidateSpan>), OnnxEngineError> {
         let encoding = self
             .tokenizer
             .encode(chunk_text, true)
@@ -692,7 +708,7 @@ impl OnnxTokenClassifier {
 
         let raw_len = encoding.len();
         if raw_len == 0 {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         let seq_len = raw_len.min(self.config.max_sequence_length.max(1));
 
@@ -802,6 +818,43 @@ impl OnnxTokenClassifier {
             }
         };
 
+        let decode = |threshold: f32| {
+            self.decode_spans(
+                &flat_logits[..out_seq_len * num_labels],
+                num_labels,
+                offsets,
+                special_mask,
+                full_text,
+                chunk_byte_start,
+                whitelist,
+                threshold,
+            )
+        };
+        let threshold = self.config.confidence_threshold;
+        let confident = decode(threshold);
+        let review = if threshold > REVIEW_CONFIDENCE_FLOOR {
+            decode(REVIEW_CONFIDENCE_FLOOR)
+        } else {
+            Vec::new()
+        };
+        Ok((confident, review))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn decode_spans(
+        &self,
+        flat_logits: &[f32],
+        num_labels: usize,
+        offsets: &[(usize, usize)],
+        special_mask: &[u32],
+        full_text: &str,
+        chunk_byte_start: usize,
+        whitelist: &HashSet<String>,
+        threshold: f32,
+    ) -> Vec<CandidateSpan> {
+        if num_labels == 0 {
+            return Vec::new();
+        }
         let mut spans = Vec::new();
         let mut active: Option<(EntityCategory, usize, usize, f32, usize)> = None;
 
@@ -824,7 +877,7 @@ impl OnnxTokenClassifier {
             }
         };
 
-        for idx in 0..out_seq_len {
+        for idx in 0..flat_logits.len() / num_labels {
             let (tok_start, tok_end) = offsets[idx];
             if special_mask[idx] != 0 || tok_start >= tok_end {
                 flush_active(&mut active, &mut spans);
@@ -839,7 +892,7 @@ impl OnnxTokenClassifier {
                 continue;
             };
 
-            let tag = if best_prob < self.config.confidence_threshold {
+            let tag = if best_prob < threshold {
                 BioTag::Outside
             } else {
                 self.id2label
@@ -909,7 +962,7 @@ impl OnnxTokenClassifier {
         }
 
         flush_active(&mut active, &mut spans);
-        Ok(spans)
+        spans
     }
 }
 

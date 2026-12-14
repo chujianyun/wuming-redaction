@@ -167,8 +167,7 @@ pub struct RedactBatchRequest {
 pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
     let started = Instant::now();
     let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
-    let mut groups = parse_dict_dsl(&req.dict_raw, &auto_set);
-    groups.extend(req.session_terms);
+    let groups = parse_dict_dsl(&req.dict_raw, &auto_set);
     let saved_settings = load_settings().unwrap_or_default();
     let enabled_model_ids = req
         .enabled_model_ids
@@ -189,6 +188,7 @@ pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
         &default_models_dir(),
         &execution_context,
         ModelSessionRegistry::global(),
+        &req.session_terms,
     );
 
     let elapsed_ms = started.elapsed().as_millis() as u64;

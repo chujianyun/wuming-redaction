@@ -123,6 +123,25 @@ pub fn serialize_dict_dsl(groups: &[DictGroup]) -> String {
         .join("\n")
 }
 
+/// True when `start..end` would cut a number in half, e.g. `3200` inside `13200`. Amounts also refuse
+/// `3200` inside `3200.5` or `1,3200`. Preview and Office export share this so both replace the same text.
+pub(crate) fn splits_number(text: &str, start: usize, end: usize, category: EntityCategory) -> bool {
+    let bytes = text.as_bytes();
+    if start >= end {
+        return false;
+    }
+    let digit = |i: Option<usize>| i.and_then(|i| bytes.get(i)).is_some_and(u8::is_ascii_digit);
+    let joiner = |i: Option<usize>| {
+        category == EntityCategory::Amount
+            && i.and_then(|i| bytes.get(i)).is_some_and(|b| matches!(b, b'.' | b','))
+    };
+    let before = start.checked_sub(1);
+    let before2 = start.checked_sub(2);
+    (bytes[start].is_ascii_digit() && (digit(before) || (joiner(before) && digit(before2))))
+        || (bytes[end - 1].is_ascii_digit()
+            && (digit(Some(end)) || (joiner(Some(end)) && digit(Some(end + 1)))))
+}
+
 pub struct DictionaryMatcher {
     automaton: Option<AhoCorasick>,
     patterns: Vec<(String, EntityCategory)>,
@@ -170,6 +189,10 @@ impl DictionaryMatcher {
             return Vec::new();
         };
         ac.find_iter(text)
+            .filter(|m| {
+                let (_, category) = &self.patterns[m.pattern().as_usize()];
+                !splits_number(text, m.start(), m.end(), *category)
+            })
             .map(|m| {
                 let (pattern, category) = &self.patterns[m.pattern().as_usize()];
                 Span {

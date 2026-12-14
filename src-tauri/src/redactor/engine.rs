@@ -3,14 +3,15 @@ use crate::domain::{
     DocRedactionResult, EntityCategory, LayerHitStats, MappingEntry, MatchSource,
     OfflineModelInfo, RedactedSegment, RuleConfig, Span,
 };
-use crate::redactor::dictionary::DictionaryMatcher;
+use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
-    scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
+    generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
 use crate::redactor::session_registry::ModelSessionRegistry;
+use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use aho_corasick::{AhoCorasickBuilder, MatchKind};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -36,6 +37,49 @@ fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
     }
     accepted.sort_by_key(|s| s.start);
     accepted
+}
+
+/// Keeps suspects that touch neither a redacted span nor an earlier suspect, in document order.
+fn open_suspects(found: Vec<SuspectSpan>, accepted: &[Span]) -> Vec<SuspectSpan> {
+    let mut open: Vec<SuspectSpan> = Vec::new();
+    for s in found {
+        if !accepted.iter().any(|a| s.start < a.end && a.start < s.end)
+            && !open.iter().any(|o| s.start < o.end && o.start < s.end)
+        {
+            open.push(s);
+        }
+    }
+    open.sort_by_key(|s| s.start);
+    open
+}
+
+/// Emits `start..end` of the original text, splitting out the suspects inside it.
+fn push_unredacted(
+    segments: &mut Vec<RedactedSegment>,
+    content: &str,
+    start: usize,
+    end: usize,
+    suspects: &[SuspectSpan],
+) {
+    let mut cursor = start;
+    for s in suspects.iter().filter(|s| s.start >= start && s.end <= end) {
+        if s.start > cursor {
+            segments.push(RedactedSegment::Plain {
+                text: content[cursor..s.start].to_string(),
+            });
+        }
+        segments.push(RedactedSegment::Suspect {
+            text: s.text.clone(),
+            category: s.category,
+            reason: s.reason.clone(),
+        });
+        cursor = s.end;
+    }
+    if cursor < end {
+        segments.push(RedactedSegment::Plain {
+            text: content[cursor..end].to_string(),
+        });
+    }
 }
 
 #[derive(Default)]
@@ -82,6 +126,7 @@ pub fn redact_batch(
         offline_model_enabled,
         &[],
         Vec::new(),
+        &[],
     )
 }
 
@@ -95,6 +140,7 @@ pub fn redact_batch_with_models(
     models_dir: &Path,
     execution_context: &ExecutionContext,
     registry: &ModelSessionRegistry,
+    session_terms: &[DictGroup],
 ) -> BatchRedactionOutput {
     let mut use_baseline = false;
     let mut loaded_onnx: Vec<(OfflineModelInfo, Arc<OnnxTokenClassifier>)> = Vec::new();
@@ -168,6 +214,7 @@ pub fn redact_batch_with_models(
         use_baseline,
         &loaded_onnx,
         model_warnings,
+        session_terms,
     )
 }
 
@@ -181,6 +228,7 @@ fn redact_batch_internal(
     use_baseline: bool,
     loaded_onnx: &[(OfflineModelInfo, Arc<OnnxTokenClassifier>)],
     mut model_warnings: Vec<String>,
+    session_terms: &[DictGroup],
 ) -> BatchRedactionOutput {
     let whitelist_set: HashSet<String> = whitelist
         .iter()
@@ -194,6 +242,8 @@ fn redact_batch_internal(
         .collect();
 
     let dict_matcher = DictionaryMatcher::new(dict_groups, &whitelist_set);
+    // Terms confirmed one by one in this session apply whatever the rule switches say.
+    let session_matcher = DictionaryMatcher::new(session_terms, &whitelist_set);
     let model_detector = BaselineLocalDetector;
 
     let mut shared_allocator = TokenAllocator::default();
@@ -203,7 +253,8 @@ fn redact_batch_internal(
     let mut warned_inference_models: HashSet<String> = HashSet::new();
 
     for doc in docs {
-        let mut candidates = Vec::new();
+        let mut candidates = session_matcher.find_spans(&doc.content);
+        let mut suspects = find_suspect_spans(&doc.content, config, &whitelist_set);
 
         if config.org_person {
             candidates.extend(dict_matcher.find_spans(&doc.content));
@@ -215,8 +266,20 @@ fn redact_batch_internal(
                 }
 
                 for (model_info, classifier) in loaded_onnx {
-                    match classifier.detect_result(&doc.content, &whitelist_set) {
-                        Ok(spans) => candidates.extend(spans),
+                    match classifier.detect_with_review(&doc.content, &whitelist_set) {
+                        Ok((spans, unsure)) => {
+                            candidates.extend(spans);
+                            suspects.extend(unsure.into_iter().map(|s| SuspectSpan {
+                                reason: format!(
+                                    "模型不太确定（{:.0}%）",
+                                    s.confidence.unwrap_or_default() * 100.0
+                                ),
+                                start: s.start,
+                                end: s.end,
+                                text: s.text,
+                                category: s.category,
+                            }));
+                        }
                         Err(err) => {
                             if warned_inference_models.insert(model_info.id.clone()) {
                                 model_warnings.push(format!(
@@ -232,12 +295,16 @@ fn redact_batch_internal(
                         }
                     }
                 }
+                if baseline_ran {
+                    suspects.extend(generic_title_spans(&doc.content, &whitelist_set));
+                }
             }
         }
 
         candidates.extend(find_regex_spans(&doc.content, config, &whitelist_set));
 
         let accepted = resolve_overlaps(candidates);
+        let suspects = open_suspects(suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
         let mut local_allocator = TokenAllocator::default();
@@ -260,9 +327,7 @@ fn redact_batch_internal(
             if span.start > cursor {
                 let plain = &doc.content[cursor..span.start];
                 redacted_text.push_str(plain);
-                segments.push(RedactedSegment::Plain {
-                    text: plain.to_string(),
-                });
+                push_unredacted(&mut segments, &doc.content, cursor, span.start, &suspects);
             }
 
             let entry = allocator.allocate(span, config);
@@ -316,9 +381,7 @@ fn redact_batch_internal(
         if cursor < doc.content.len() {
             let tail = &doc.content[cursor..];
             redacted_text.push_str(tail);
-            segments.push(RedactedSegment::Plain {
-                text: tail.to_string(),
-            });
+            push_unredacted(&mut segments, &doc.content, cursor, doc.content.len(), &suspects);
         }
 
         results.push(DocRedactionResult {
@@ -388,9 +451,11 @@ fn has_clean_ascii_boundary(text: &str, start: usize, end: usize) -> bool {
 /// or XLSX shared string) in a single deterministic pass without corrupting unrelated substrings.
 ///
 /// Key guarantees:
-/// - `Amount` entries (which may be bare numbers like `"100"` when `keep_amount_unit` is true)
-///   are ONLY replaced at spans confirmed by the deterministic amount regex in `text`, so `"100%"`,
-///   `"1000"`, or `"第100条"` are never corrupted.
+/// - `Amount` entries found by the amount rules (which may be bare numbers like `"100"` when
+///   `keep_amount_unit` is true) are ONLY replaced at spans confirmed by the same regex in `text`, so
+///   `"100%"`, `"1000"`, or `"第100条"` are never corrupted.
+/// - Amounts and other terms the user chose are replaced literally, exactly where the preview showed
+///   them, because the rules did not recognise them in the first place.
 /// - `Date` entries found by the date rules follow the same principle, so `"1月1日"` never rewrites
 ///   the tail of `"11月1日"`. Dates the user added to the dictionary are still replaced literally.
 /// - Whitelisted terms are never replaced.
@@ -438,8 +503,8 @@ pub fn apply_mappings_safely(
         if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
             continue;
         }
-        if entry.category == EntityCategory::Amount
-            || (entry.category == EntityCategory::Date && entry.source == MatchSource::Regex)
+        if matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
+            && entry.source == MatchSource::Regex
         {
             continue;
         }
@@ -456,7 +521,8 @@ pub fn apply_mappings_safely(
         {
             for m in ac.find_iter(text) {
                 let entry = literal_entries[m.pattern().as_usize()];
-                let needs_boundary = matches!(
+                let from_dict = entry.source == MatchSource::Dict;
+                let needs_boundary = !from_dict && matches!(
                     entry.category,
                     EntityCategory::Phone
                         | EntityCategory::IdCard
@@ -465,6 +531,9 @@ pub fn apply_mappings_safely(
                         | EntityCategory::Ip
                 );
                 if needs_boundary && !has_clean_ascii_boundary(text, m.start(), m.end()) {
+                    continue;
+                }
+                if from_dict && splits_number(text, m.start(), m.end(), entry.category) {
                     continue;
                 }
                 candidates.push(Span {

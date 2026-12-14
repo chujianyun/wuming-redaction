@@ -876,6 +876,7 @@ fn redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models()
         models_root.path(),
         &cpu_ctx,
         &registry,
+        &[],
     );
 
     assert!(out.model_warnings.is_empty(), "unexpected warnings: {:?}", out.model_warnings);
@@ -993,6 +994,7 @@ fn redact_batch_with_models_degrades_gracefully_with_warnings_on_corrupt_or_inco
         models_root.path(),
         &cpu_ctx,
         &registry,
+        &[],
     );
 
     assert!(out.active_inference_backends.is_empty());
@@ -1031,6 +1033,7 @@ fn redact_batch_with_models_degrades_gracefully_with_warnings_on_corrupt_or_inco
         models_root.path(),
         &cpu_ctx,
         &registry,
+        &[],
     );
     assert_eq!(out_partial.active_inference_backends.len(), 1);
     assert_eq!(out_partial.active_inference_backends[0].model_id, "lfm25");

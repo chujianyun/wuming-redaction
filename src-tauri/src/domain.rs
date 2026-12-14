@@ -213,6 +213,12 @@ pub enum RedactedSegment {
     Plain {
         text: String,
     },
+    /// Looks sensitive but is left as is until the user decides.
+    Suspect {
+        text: String,
+        category: EntityCategory,
+        reason: String,
+    },
     Token {
         token: String,
         orig: String,

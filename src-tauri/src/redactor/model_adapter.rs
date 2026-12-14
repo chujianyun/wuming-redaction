@@ -2,6 +2,7 @@ use crate::domain::{
     EntityCategory, InstallOrigin, InstalledModelMetadata, MatchSource, OfflineModelInfo, Span,
     VerificationStatus,
 };
+use crate::redactor::suspects::{is_generic_title, SuspectSpan};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -320,6 +321,40 @@ pub fn builtin_model_catalog() -> Vec<OfflineModelInfo> {
     scan_catalog_in_dir(&default_models_dir(), definitions)
 }
 
+const TITLES: &str = "经理|主任|部长|处长|局长|科长|院长|书记|总工|总监";
+
+fn title_prefix(hit: &str) -> &str {
+    TITLES
+        .split('|')
+        .find_map(|t| hit.strip_suffix(t))
+        .unwrap_or(hit)
+}
+
+fn person_with_title() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(&format!(
+            r"([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u{{4e00}}-\u{{9fa5}}]{{0,2}}(?:{TITLES}))"
+        ))
+        .unwrap()
+    })
+}
+
+/// Title hits the baseline used to redact as people although they are only job titles.
+pub fn generic_title_spans(text: &str, whitelist: &HashSet<String>) -> Vec<SuspectSpan> {
+    person_with_title()
+        .find_iter(text)
+        .filter(|m| is_generic_title(title_prefix(m.as_str())) && !whitelist.contains(m.as_str()))
+        .map(|m| SuspectSpan {
+            start: m.start(),
+            end: m.end(),
+            text: m.as_str().to_string(),
+            category: EntityCategory::Person,
+            reason: "可能只是职位，不是人名".into(),
+        })
+        .collect()
+}
+
 pub trait ModelDetector {
     fn detect(&self, text: &str, whitelist: &HashSet<String>) -> Vec<Span>;
 }
@@ -331,18 +366,10 @@ pub struct BaselineLocalDetector;
 impl ModelDetector for BaselineLocalDetector {
     fn detect(&self, text: &str, whitelist: &HashSet<String>) -> Vec<Span> {
         static PERSON_AFTER_LABEL: OnceLock<Regex> = OnceLock::new();
-        static PERSON_WITH_TITLE: OnceLock<Regex> = OnceLock::new();
 
         let re_label = PERSON_AFTER_LABEL.get_or_init(|| {
             Regex::new(
                 r"(?:联系人|负责人|经办人|签发人|审核人|汇报人|主讲人|参会人员|对接人|审批人|拟稿人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})",
-            )
-            .unwrap()
-        });
-
-        let re_title = PERSON_WITH_TITLE.get_or_init(|| {
-            Regex::new(
-                r"([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))",
             )
             .unwrap()
         });
@@ -367,10 +394,10 @@ impl ModelDetector for BaselineLocalDetector {
             }
         }
 
-        for caps in re_title.captures_iter(text) {
+        for caps in person_with_title().captures_iter(text) {
             if let Some(m) = caps.get(1) {
                 let name = m.as_str();
-                if !whitelist.contains(name) {
+                if !whitelist.contains(name) && !is_generic_title(title_prefix(name)) {
                     discovered_names.insert(name.to_string());
                     spans.push(Span {
                         start: m.start(),
@@ -378,7 +405,8 @@ impl ModelDetector for BaselineLocalDetector {
                         text: name.to_string(),
                         category: EntityCategory::Person,
                         source: MatchSource::Model,
-                        confidence: None,
+                        // `向总监汇报`, `任部长`: could be a verb or a surname, so ask for review.
+                        confidence: name.starts_with(['任', '向', '于']).then_some(0.6),
                     });
                 }
             }
