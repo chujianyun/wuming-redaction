@@ -15,7 +15,6 @@ export type ReviewItem =
 export function isLowConfidence(seg: RedactedSegment): boolean {
   return (
     seg.kind === "token" &&
-    seg.source === "model" &&
     typeof seg.confidence === "number" &&
     seg.confidence < LOW_CONFIDENCE
   );

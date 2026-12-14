@@ -16,6 +16,7 @@ import {
 } from "../types";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
+import { SourceBackdrop } from "./SourceBackdrop";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
@@ -594,7 +595,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.doc,.xlsx,.xls,.csv,.pdf,.md,.markdown,.txt"
+              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.csv,.pdf,.md,.markdown,.txt"
               style={{ display: "none" }}
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
@@ -625,7 +626,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入至待脱敏队列"
-                : "拖入或点此添加：.docx / .doc / .xlsx / .xls / .csv / .md / .txt / 文字版 .pdf"}
+                : "拖入或点此添加：.docx / .doc / .wps / .xlsx / .xls / .et / .csv / .md / .txt / 文字版 .pdf"}
             </div>
 
             {docs.length === 0 && (
@@ -740,9 +741,23 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           )}
           <div className="pane-body">
+            {activeDoc && activeRes && (
+              <SourceBackdrop
+                textareaRef={sourceTextareaRef}
+                content={activeDoc.content}
+                segments={activeRes.segments}
+                readOnly={isReadOnlyOffice}
+                selectedToken={selectedMapping?.token ?? null}
+                selectedSuspect={activeSuspect?.text ?? null}
+                sourceFilter={sourceFilter}
+                reviewedTerms={reviewedTerms}
+              />
+            )}
             <textarea
               ref={sourceTextareaRef}
-              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""}`}
+              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""} ${
+                activeDoc && activeRes ? "over-backdrop" : ""
+              }`}
               data-testid="redact-source-textarea"
               placeholder={
                 docs.length === 0

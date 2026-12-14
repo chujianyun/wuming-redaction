@@ -1,5 +1,6 @@
 //! Fixtures come from LibreOffice: a header, bold text, a 2x2 table and an image in `legacy.doc`;
-//! two sheets with numbers, dates and a formula in `legacy.xls`.
+//! two sheets with numbers, dates and a formula in `legacy.xls`. `wps.et` is that workbook edited and
+//! saved by WPS Office, with the author's details removed.
 
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
@@ -73,6 +74,54 @@ fn redacted_legacy_files_are_exported_in_the_new_format() {
         assert!(exported.contains("〔人01〕") && !exported.contains(secret));
         // Same converter at import and export: nothing unseen ends up in the file.
         assert_eq!(exported, redact(&loaded.content));
+    }
+}
+
+#[test]
+fn wps_files_are_read_like_their_office_counterparts() {
+    let dir = tempdir().unwrap();
+    for (office, name, new_ext, secret) in [
+        ("legacy.doc", "请示.wps", "docx", "李明华"),
+        ("legacy.xls", "名单.et", "xlsx", "王建国"),
+    ] {
+        let src = dir.path().join(name);
+        std::fs::copy(fixture(office), &src).unwrap();
+        let loaded = load_document(&src).unwrap();
+        assert_eq!(loaded.content, load_document(&fixture(office)).unwrap().content);
+        let warning = loaded.warning.unwrap();
+        assert!(warning.contains(&format!(".{} ", loaded.ext)), "{warning}");
+        assert!(warning.contains(&format!("导出为 .{new_ext}")), "{warning}");
+        assert_eq!(export_ext(&loaded.ext), new_ext);
+
+        let out = dir.path().join(format!("{name}.{new_ext}"));
+        let redact = |s: &str| s.replace(secret, "〔人01〕");
+        export_document(Some(&src), &loaded.ext, "", &redact, &out).unwrap();
+        let exported = load_document(&out).unwrap().content;
+        assert!(exported.contains("〔人01〕") && !exported.contains(secret));
+        assert_eq!(exported, redact(&loaded.content));
+    }
+}
+
+#[test]
+fn every_converter_reads_a_workbook_saved_by_wps() {
+    for converter in converters(LegacyKind::Xls) {
+        let file = convert_with(&fixture("wps.et"), LegacyKind::Xls, converter).unwrap();
+        let text = read_xlsx_text(&file.path).unwrap();
+        for part in ["李明华", "13900001111", "WPS保存验证 赵敏", "华东能源集团有限公司"] {
+            assert!(text.contains(part), "{converter:?} lost {part}: {text}");
+        }
+    }
+}
+
+#[test]
+fn newer_wps_files_in_ooxml_form_are_read() {
+    let dir = tempdir().unwrap();
+    for (office, name, secret) in [("legacy.doc", "新.wps", "李明华"), ("legacy.xls", "新.et", "王建国")] {
+        let kind = LegacyKind::from_ext(&office[office.len() - 3..]).unwrap();
+        let modern = convert_with(&fixture(office), kind, Converter::BuiltIn).unwrap();
+        let path = dir.path().join(name);
+        std::fs::copy(&modern.path, &path).unwrap();
+        assert!(load_document(&path).unwrap().content.contains(secret));
     }
 }
 

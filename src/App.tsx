@@ -107,7 +107,7 @@ import {
   UpdateStatus,
 } from "./types";
 
-const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "xlsx", "xls", "pdf"]);
+const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pdf"]);
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
 export const CURRENT_DISCLAIMER_VERSION = 1;

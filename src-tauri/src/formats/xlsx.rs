@@ -3,7 +3,7 @@ use crate::formats::docx::{
     compute_run_preserving_replacements, extract_xml_tag_values, scrub_app_properties_xml,
     scrub_core_properties_xml,
 };
-use quick_xml::events::{BytesStart, BytesText, Event};
+use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::collections::HashMap;
 use std::fs::File;
@@ -181,6 +181,77 @@ fn extract_grouped_text(xml: &str, container_tag: &[u8]) -> Result<Vec<String>, 
     Ok(lines)
 }
 
+fn attr_value(start: &BytesStart, key: &[u8]) -> String {
+    start
+        .attributes()
+        .flatten()
+        .find(|a| a.key.as_ref() == key)
+        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .unwrap_or_default()
+}
+
+/// Text of a cell that keeps its value in `<v>`: formula results, and numbers long enough to be a
+/// phone, ID or card number. Amounts and dates stored as numbers are left alone.
+fn value_cell_text(cell_type: &str, value: &str) -> Option<String> {
+    match cell_type {
+        "str" => (!value.trim().is_empty()).then(|| value.to_string()),
+        "" | "n" => {
+            let value = value.trim();
+            if (11..=19).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(value.to_string());
+            }
+            // Excel writes long numbers as 1.10105194912310E+17.
+            let n: f64 = value.parse().ok()?;
+            (n.fract() == 0.0 && (1e10..1e19).contains(&n)).then(|| format!("{n:.0}"))
+        }
+        _ => None,
+    }
+}
+
+/// Inline strings and `<v>` text of one worksheet, in cell order, so the preview matches the export.
+fn extract_sheet_text(xml: &str) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut lines = Vec::new();
+    let mut cell_type = String::new();
+    let (mut inline, mut value) = (String::new(), String::new());
+    let (mut in_t, mut in_v) = (false, false);
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) => match local_name(s.name().as_ref()) {
+                b"c" => {
+                    cell_type = attr_value(&s, b"t");
+                    inline.clear();
+                    value.clear();
+                }
+                b"t" => in_t = true,
+                b"v" => in_v = true,
+                _ => {}
+            },
+            Ok(Event::Text(t)) if in_t || in_v => {
+                if let Ok(u) = t.unescape() {
+                    if in_t { &mut inline } else { &mut value }.push_str(&u);
+                }
+            }
+            Ok(Event::End(e)) => match local_name(e.name().as_ref()) {
+                b"t" => in_t = false,
+                b"v" => in_v = false,
+                b"c" => {
+                    if !inline.trim().is_empty() {
+                        lines.push(inline.clone());
+                    } else if let Some(text) = value_cell_text(&cell_type, &value) {
+                        lines.push(text);
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) => return Ok(lines),
+            Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
+            _ => {}
+        }
+    }
+}
+
 pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("打开 XLSX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 XLSX 失败: {e}"))?;
@@ -192,7 +263,6 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
         lines.extend(extract_grouped_text(&xml, b"si")?);
     }
 
-    // Also extract inline strings `<is><t>...</t></is>` from worksheets so preview matches export.
     let sheet_names: Vec<String> = (0..archive.len())
         .filter_map(|i| {
             let name = archive.by_index(i).ok()?.name().to_string();
@@ -208,7 +278,7 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
         if let Ok(mut sheet) = archive.by_name(&sheet_name) {
             let mut xml = String::new();
             sheet.read_to_string(&mut xml).map_err(|e| e.to_string())?;
-            lines.extend(extract_grouped_text(&xml, b"is")?);
+            lines.extend(extract_sheet_text(&xml)?);
         }
     }
 
@@ -293,8 +363,69 @@ fn flush_xlsx_container(
     Ok(())
 }
 
-/// Transforms `<si>` shared strings and `<is>` inline strings (including rich-text multi-`<t>`
-/// runs) in XLSX XML while leaving `<f>` formulas and `<v>` numeric cells completely untouched.
+/// Writes one `<c>` cell. A redacted number becomes a text cell; a formula keeps its `<f>` and only
+/// its stored result changes.
+fn flush_xlsx_cell(
+    events: &[Event<'static>],
+    transform_fn: &dyn Fn(&str) -> String,
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+) -> Result<(), String> {
+    let Some(Event::Start(cell)) = events.first() else {
+        return flush_xlsx_container(events, transform_fn, writer);
+    };
+    let is_tag = |name: &[u8], tag: &[u8]| local_name(name) == tag;
+    let mut value = String::new();
+    let mut in_v = false;
+    let mut has_formula = false;
+    for ev in events {
+        match ev {
+            Event::Start(s) if is_tag(s.name().as_ref(), b"v") => in_v = true,
+            Event::End(e) if is_tag(e.name().as_ref(), b"v") => in_v = false,
+            Event::Start(s) | Event::Empty(s) if is_tag(s.name().as_ref(), b"f") => has_formula = true,
+            Event::Text(t) if in_v => value.push_str(&t.unescape().map_err(|e| e.to_string())?),
+            _ => {}
+        }
+    }
+    let replaced = value_cell_text(&attr_value(cell, b"t"), &value)
+        .map(|text| (transform_fn(&text), text))
+        .filter(|(new, old)| new != old);
+    let Some((new_text, _)) = replaced else {
+        return flush_xlsx_container(events, transform_fn, writer);
+    };
+
+    let cell_name = String::from_utf8_lossy(cell.name().as_ref()).into_owned();
+    let prefix = &cell_name[..cell_name.len() - 1];
+    let mut start = BytesStart::new(cell_name.as_str());
+    start.extend_attributes(cell.attributes().flatten().filter(|a| a.key.as_ref() != b"t"));
+    let is_result = has_formula || attr_value(cell, b"t") == "str";
+    start.push_attribute(("t", if is_result { "str" } else { "inlineStr" }));
+
+    let mut write = |ev: Event| writer.write_event(ev).map_err(|e| e.to_string());
+    write(Event::Start(start))?;
+    let mut in_v = false;
+    for ev in &events[1..] {
+        match ev {
+            Event::Start(s) if is_tag(s.name().as_ref(), b"v") => {
+                in_v = true;
+                let tags: &[&str] = if is_result { &["v"] } else { &["is", "t"] };
+                for tag in tags {
+                    write(Event::Start(BytesStart::new(format!("{prefix}{tag}"))))?;
+                }
+                write(Event::Text(BytesText::new(&new_text)))?;
+                for tag in tags.iter().rev() {
+                    write(Event::End(BytesEnd::new(format!("{prefix}{tag}"))))?;
+                }
+            }
+            Event::End(e) if is_tag(e.name().as_ref(), b"v") => in_v = false,
+            _ if in_v => {}
+            other => write(other.clone())?,
+        }
+    }
+    Ok(())
+}
+
+/// Transforms shared strings, inline strings (including rich-text multi-`<t>` runs), formula results
+/// and identifier-like numbers in XLSX XML. `<f>` formulas and other numbers stay untouched.
 pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
@@ -313,7 +444,11 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
             let is_end = matches!(&ev, Event::End(e) if local_name(e.name().as_ref()) == tag.as_slice());
             container_events.push(ev);
             if is_end {
-                flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
+                if tag == b"c" {
+                    flush_xlsx_cell(&container_events, transform_fn, &mut writer)?;
+                } else {
+                    flush_xlsx_container(&container_events, transform_fn, &mut writer)?;
+                }
                 container_events.clear();
                 container_tag = None;
             }
@@ -321,7 +456,7 @@ pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
         }
 
         match &ev {
-            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"is") => {
+            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"c") => {
                 container_tag = Some(local_name(s.name().as_ref()).to_vec());
                 container_events.push(ev);
                 continue;

@@ -1,5 +1,6 @@
-//! Legacy Office 97-2003 support: convert `.doc` / `.xls` to `.docx` / `.xlsx` locally, then reuse
-//! those adapters.
+//! Binary office formats: convert `.doc` / `.xls` (Office 97-2003) and `.wps` / `.et` (WPS Office) to
+//! `.docx` / `.xlsx` locally, then reuse those adapters. WPS stores the same binary structures as
+//! Office 97-2003 under its own extensions; newer WPS files may also be plain OOXML packages.
 //!
 //! Converters keep different amounts of the document (LibreOffice keeps tables, images and headers;
 //! the built-in readers keep text and values only). The one used at import is remembered and reused at export,
@@ -22,6 +23,7 @@ const CONVERT_TIMEOUT: Duration = Duration::from_secs(60);
 const CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
 
+/// What the file holds, whichever application's extension it carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LegacyKind {
     Doc,
@@ -31,8 +33,8 @@ pub enum LegacyKind {
 impl LegacyKind {
     pub fn from_ext(ext: &str) -> Option<Self> {
         match ext {
-            "doc" => Some(Self::Doc),
-            "xls" => Some(Self::Xls),
+            "doc" | "wps" => Some(Self::Doc),
+            "xls" | "et" => Some(Self::Xls),
             _ => None,
         }
     }
@@ -53,8 +55,7 @@ impl LegacyKind {
 
     fn unreadable(self) -> String {
         format!(
-            "无法读取该 .{} 文件，请用 Office / WPS 另存为 .{} 后导入。",
-            self.ext(),
+            "无法读取该文件，请用 Office / WPS 另存为 .{} 后导入。",
             self.target_ext()
         )
     }
@@ -71,12 +72,13 @@ pub enum Converter {
 }
 
 impl Converter {
-    pub fn warning(self, kind: LegacyKind) -> Option<String> {
-        let (old, new) = (kind.ext(), kind.target_ext());
+    /// `old` is the extension of the imported file.
+    pub fn warning(self, kind: LegacyKind, old: &str) -> Option<String> {
+        let new = kind.target_ext();
         let lost = match (self, kind) {
             (Self::AlreadyModern, _) => return None,
             (Self::LibreOffice, _) => {
-                return Some(format!("旧版 .{old} 脱敏后将导出为 .{new}。"));
+                return Some(format!(".{old} 脱敏后将导出为 .{new}。"));
             }
             #[cfg(target_os = "macos")]
             (Self::TextUtil, _) => "表格和图片不保留",
@@ -84,7 +86,7 @@ impl Converter {
             (Self::BuiltIn, LegacyKind::Xls) => "只保留内容，不含公式和样式",
         };
         Some(format!(
-            "旧版 .{old} 将导出为 .{new}，{lost}；需要完整排版请先另存为 .{new}。"
+            ".{old} 将导出为 .{new}，{lost}；需要完整排版请先另存为 .{new}。"
         ))
     }
 }
@@ -217,7 +219,8 @@ const SOFFICE_PROFILE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 fn convert_with_libreoffice(src: &Path, kind: LegacyKind, dir: &Path) -> Result<(), String> {
     let soffice = find_soffice().ok_or("未找到 LibreOffice")?;
     let io_err = |e: std::io::Error| format!("转换文件失败: {e}");
-    // A fixed ASCII name keeps the output path predictable for any source file name.
+    // A fixed ASCII name keeps the output path predictable for any source file name, and the Office
+    // extension keeps LibreOffice from taking a .wps for a Microsoft Works document.
     let input = dir.join(format!("converted.{}", kind.ext()));
     fs::copy(src, &input).map_err(io_err)?;
     let profile = dir.join("profile");
@@ -274,7 +277,7 @@ struct WordBinary {
     table: Vec<u8>,
 }
 
-const BAD_DOC: &str = "无法读取该 .doc 文件，请用 Office / WPS 另存为 .docx 后导入。";
+const BAD_DOC: &str = "无法读取该文件，请用 Office / WPS 另存为 .docx 后导入。";
 
 fn u16_at(buf: &[u8], pos: usize) -> Result<u16, String> {
     let bytes = buf.get(pos..pos + 2).ok_or(BAD_DOC)?;

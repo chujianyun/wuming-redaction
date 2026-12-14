@@ -33,13 +33,13 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         .to_lowercase();
 
     let (content, warning) = match ext.as_str() {
-        "doc" => {
+        "doc" | "wps" => {
             let file = convert_legacy(path, LegacyKind::Doc)?;
-            (docx::read_docx_text(&file.path)?, file.converter.warning(LegacyKind::Doc))
+            (docx::read_docx_text(&file.path)?, file.converter.warning(LegacyKind::Doc, &ext))
         }
-        "xls" => {
+        "xls" | "et" => {
             let file = convert_legacy(path, LegacyKind::Xls)?;
-            (xlsx::read_xlsx_text(&file.path)?, file.converter.warning(LegacyKind::Xls))
+            (xlsx::read_xlsx_text(&file.path)?, file.converter.warning(LegacyKind::Xls, &ext))
         }
         "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None),
         "docx" => (docx::read_docx_text(path)?, None),
@@ -77,7 +77,7 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
     let items = match ext.as_str() {
         "docx" if path.exists() => docx::inspect_docx_metadata(path).unwrap_or_default(),
         "xlsx" if path.exists() => xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
-        "doc" | "xls" if path.exists() => inspect_legacy_metadata(path, &ext).unwrap_or_default(),
+        "doc" | "xls" | "wps" | "et" if path.exists() => inspect_legacy_metadata(path, &ext).unwrap_or_default(),
         _ => Vec::new(),
     };
     let total_count = items.len();
@@ -131,11 +131,11 @@ pub fn export_document_with_options(
         ("xlsx", Some(src)) if src.exists() => {
             xlsx::transform_xlsx_file_with_options(src, output_path, transform_fn, scrub_metadata)
         }
-        ("doc", Some(src)) => {
+        ("doc" | "wps", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Doc)?;
             docx::transform_docx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
         }
-        ("xls", Some(src)) => {
+        ("xls" | "et", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Xls)?;
             xlsx::transform_xlsx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
         }
