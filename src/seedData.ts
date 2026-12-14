@@ -71,6 +71,13 @@ export const INITIAL_DOCS: QueueDoc[] = [
   },
 ];
 
+const SAMPLE_DOC_IDS = new Set(INITIAL_DOCS.map((d) => d.id));
+
+export function isSampleDoc(doc: QueueDoc): boolean {
+  return SAMPLE_DOC_IDS.has(doc.id);
+}
+
+
 export const DEFAULT_MODELS: OfflineModelInfo[] = [
   {
     id: "astrlink",

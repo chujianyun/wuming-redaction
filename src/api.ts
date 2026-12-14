@@ -49,6 +49,7 @@ import {
   SecurityStatus,
   ThemeMode,
   UpdateStatus,
+  isOfficeExt,
 } from "./types";
 
 export const APP_FALLBACK_VERSION = appVersion;
@@ -623,7 +624,29 @@ export async function loadFilesByPathsApi(
     return [];
   }
   const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", { paths });
-  return raw.map((item) => ({ ok: item.Ok, err: item.Err }));
+  return raw.map((item, i) => ({
+    ok: item.Ok,
+    err: item.Err && `${paths[i].split(/[\\/]/).pop()}：${item.Err}`,
+  }));
+}
+
+/** Files sent from the system context menu or "Open with", including the ones that started the app. */
+export async function listenOpenedFiles(handler: (paths: string[]) => void): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  let timer: number | undefined;
+  const collect = async () => {
+    const paths = await invoke<string[]>("cmd_take_opened_files");
+    if (paths.length > 0) handler(paths);
+  };
+  const unlisten = await listen("files-opened", () => {
+    // Windows starts one process per selected file; wait briefly so they arrive as one batch.
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void collect(), 250);
+  });
+  void collect();
+  return unlisten;
 }
 
 export async function listenTauriFileDrop(
@@ -653,7 +676,7 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
     filters: [
       {
         name: "办公文档",
-        extensions: ["docx", "xlsx", "csv", "pdf", "md", "markdown", "txt"],
+        extensions: ["docx", "doc", "xlsx", "xls", "csv", "pdf", "md", "markdown", "txt"],
       },
     ],
   });
@@ -1744,13 +1767,13 @@ export async function inspectDocumentsMetadataApi(
 ): Promise<DocumentMetadataSummary[]> {
   if (isTauriRuntime()) {
     const paths = docs
-      .filter((d) => d.sourcePath && (d.ext === "docx" || d.ext === "xlsx"))
+      .filter((d) => d.sourcePath && isOfficeExt(d.ext))
       .map((d) => d.sourcePath as string);
     if (paths.length === 0) return [];
     return invoke<DocumentMetadataSummary[]>("cmd_inspect_documents_metadata", { paths });
   }
   return docs
-    .filter((d) => d.ext === "docx" || d.ext === "xlsx")
+    .filter((d) => isOfficeExt(d.ext))
     .map((d) => {
       const items: HiddenMetadataItem[] =
         d.ext === "docx"

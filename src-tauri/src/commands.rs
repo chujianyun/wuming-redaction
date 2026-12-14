@@ -6,7 +6,7 @@ use crate::domain::{
     RedactionProfileSummary, RuleConfig,
 };
 use crate::formats::{
-    export_document, export_document_with_options, inspect_document_metadata, load_document,
+    export_document, export_document_with_options, export_ext, inspect_document_metadata, load_document,
     open_directory_in_file_manager, reveal_in_file_manager, LoadedFile,
 };
 use crate::profiles::{
@@ -46,12 +46,16 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 pub const QUICK_CLIPBOARD_ACTION_EVENT: &str = "quick-clipboard-action";
 
-pub fn trigger_quick_clipboard_action(app: &tauri::AppHandle, mode: &str) {
+pub fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+pub fn trigger_quick_clipboard_action(app: &tauri::AppHandle, mode: &str) {
+    show_main_window(app);
     let _ = app.emit(QUICK_CLIPBOARD_ACTION_EVENT, mode);
 }
 
@@ -264,12 +268,13 @@ pub fn cmd_restore_batch(
         .collect()
 }
 
-#[tauri::command]
+// Converting legacy Office files takes seconds, so keep it off the main thread.
+#[tauri::command(async)]
 pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
     paths.iter().map(|p| load_document(Path::new(p))).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_inspect_documents_metadata(paths: Vec<String>) -> Vec<DocumentMetadataSummary> {
     paths
         .iter()
@@ -321,7 +326,7 @@ pub struct ExportSummary {
     pub exported_paths: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, String> {
     let out_dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
@@ -350,7 +355,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("文档");
-        let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
+        let target_ext = export_ext(&item.ext);
         let out_path = unique_output_path(&out_dir, &format!("{stem}_已脱敏"), target_ext);
         export_document_with_options(
             item.source_path.as_deref().map(Path::new),
@@ -394,7 +399,7 @@ pub struct ExportRestoredRequest {
     pub auto_open_folder: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, String> {
     let results: Vec<DocRestoreResult> = req
         .items
@@ -415,7 +420,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("文档");
-        let target_ext = if item.ext == "pdf" { "md" } else { item.ext.as_str() };
+        let target_ext = export_ext(&item.ext);
         let out_path = unique_output_path(&out_dir, &format!("{stem}_已还原"), target_ext);
         let mappings_ref = &req.mappings;
         let confirmed = item.fuzzy_confirmed;

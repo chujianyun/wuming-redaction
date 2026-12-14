@@ -16,6 +16,8 @@ import {
   QueueDoc,
   ThemeMode,
   UpdateStatus,
+  exportExt,
+  isOfficeExt,
 } from "../types";
 import { countSuspects } from "../utils/review";
 
@@ -1142,14 +1144,14 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             {selected.map((d) => (
               <div key={d.id} className="dict-row">
                 <span>
-                  {d.name.replace(/\.[^.]+$/, "")}_已脱敏.{d.ext === "pdf" ? "md" : d.ext}
+                  {d.name.replace(/\.[^.]+$/, "")}_已脱敏.{exportExt(d.ext)}
                 </span>
                 <span className="pane-meta">{resultsMap[d.id]?.mappings.length ?? 0} 处脱敏</span>
               </div>
             ))}
           </div>
 
-          {selected.some((d) => d.ext === "docx" || d.ext === "xlsx") && (
+          {selected.some((d) => isOfficeExt(d.ext)) && (
             <div className="metadata-scrub-box" data-testid="metadata-scrub-box">
               <label className="checkbox-row">
                 <input

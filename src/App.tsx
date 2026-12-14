@@ -32,6 +32,7 @@ import {
   installReadyUpdateApi,
   listenAppUpdateStatus,
   listenModelDownloadProgress,
+  listenOpenedFiles,
   listenQuickClipboardAction,
   listenTauriFileDrop,
   listModelsApi,
@@ -92,6 +93,7 @@ import {
   DocumentMetadataSummary,
   ExportDirInfo,
   HardwareAccelerationInfo,
+  isOfficeExt,
   MappingEntry,
   ModelDownloadProgress,
   ModelSelectMode,
@@ -116,7 +118,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="import"]',
     title: "导入待脱敏文档",
     description:
-      "将 Word、Excel、PDF、Markdown 或纯文本直接拖入此处，也可点击右上角「添加文档」批量导入待处理文件。",
+      "将 Word、Excel、CSV、PDF、Markdown 或纯文本拖入此处，或在文件上点右键选「加入悟鸣脱敏队列」，可一次选多个。",
     preferredPlacement: "right",
   },
   {
@@ -1172,9 +1174,10 @@ export const App: React.FC = () => {
   const ingestLoadedFilesToRedact = useCallback(
     (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
       const added: QueueDoc[] = [];
+      const errors: string[] = [];
       for (const item of loaded) {
         if (item.err) {
-          showToast(item.err);
+          errors.push(item.err);
         } else if (item.ok) {
           const hasSecret = SECRET_RE.test(item.ok.content);
           added.push({
@@ -1186,14 +1189,21 @@ export const App: React.FC = () => {
             content: item.ok.content,
             warning: item.ok.warning ?? undefined,
           });
-          if (item.ok.warning) showToast(item.ok.warning);
         }
       }
       if (added.length > 0) {
         clearUndoSnapshotRef.current = null;
         setDocs((prev) => [...added, ...prev]);
         setActiveDocId(added[0].id);
-        showToast(`已导入 ${added.length} 份文档`);
+      }
+      // One message for the whole batch, so a failed file is not hidden by the success message.
+      const notes: string[] = [];
+      if (added.length > 0) notes.push(`已导入 ${added.length} 份文档`);
+      if (errors.length > 0) notes.push(`${errors.length} 份未导入：${errors.join("；")}`);
+      const warning = added.find((d) => d.warning)?.warning;
+      if (errors.length === 0 && warning) notes.push(warning);
+      if (notes.length > 0) {
+        showToast(notes.join("，"), notes.length > 1 || errors.length > 0 ? { durationMs: 6000 } : undefined);
       }
     },
     [showToast]
@@ -1262,6 +1272,22 @@ export const App: React.FC = () => {
       if (unlisten) unlisten();
     };
   }, [ingestLoadedFilesToRedact, ingestLoadedFilesToRestore]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    listenOpenedFiles((paths) => {
+      setTab("redact");
+      void loadFilesByPathsApi(paths).then(ingestLoadedFilesToRedact);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [ingestLoadedFilesToRedact]);
 
   const handleAddFiles = useCallback(async () => {
     const loaded = await pickAndLoadDocuments();
@@ -1384,7 +1410,9 @@ export const App: React.FC = () => {
     setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
     setActiveDocId(INITIAL_DOCS[0].id);
     setDismissedSecrets({});
-    showToast(`已加载 ${INITIAL_DOCS.length} 份示例文档`);
+    showToast(`已加载 ${INITIAL_DOCS.length} 份示例文档，看完点「清空」再添加自己的文档`, {
+      durationMs: 5000,
+    });
   };
 
   const handleConvertOfficeToPlainText = useCallback(
@@ -1516,7 +1544,7 @@ export const App: React.FC = () => {
     if (!exportOpen) return;
     let cancelled = false;
     const selectedOffice = docs.filter(
-      (d) => d.selected && (d.ext === "docx" || d.ext === "xlsx")
+      (d) => d.selected && isOfficeExt(d.ext)
     );
     if (selectedOffice.length === 0) {
       setMetadataSummaries([]);

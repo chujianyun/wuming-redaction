@@ -1,10 +1,12 @@
 pub mod docx;
+pub mod legacy;
 pub mod pdf;
 pub mod txt;
 pub mod xlsx;
 
-use crate::domain::DocumentMetadataSummary;
+use crate::domain::{DocumentMetadataSummary, HiddenMetadataItem};
 use serde::{Deserialize, Serialize};
+use legacy::{convert_legacy, LegacyKind};
 use std::path::Path;
 use std::process::Command;
 
@@ -31,6 +33,14 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         .to_lowercase();
 
     let (content, warning) = match ext.as_str() {
+        "doc" => {
+            let file = convert_legacy(path, LegacyKind::Doc)?;
+            (docx::read_docx_text(&file.path)?, file.converter.warning(LegacyKind::Doc))
+        }
+        "xls" => {
+            let file = convert_legacy(path, LegacyKind::Xls)?;
+            (xlsx::read_xlsx_text(&file.path)?, file.converter.warning(LegacyKind::Xls))
+        }
         "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None),
         "docx" => (docx::read_docx_text(path)?, None),
         "xlsx" => (xlsx::read_xlsx_text(path)?, None),
@@ -38,11 +48,6 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             pdf::read_pdf_text(path)?,
             Some("文字版 PDF 脱敏后将导出为 .md 供 AI 使用，不覆盖原 PDF 排版。".into()),
         ),
-        "doc" | "xls" => {
-            return Err(format!(
-                "暂未检测到本地 LibreOffice 无头转换环境，请先用 WPS/Office 将 .{ext} 另存为 .{ext}x 后导入。"
-            ));
-        }
         other => {
             return Err(format!("暂不支持的文件格式: .{other}"));
         }
@@ -72,6 +77,7 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
     let items = match ext.as_str() {
         "docx" if path.exists() => docx::inspect_docx_metadata(path).unwrap_or_default(),
         "xlsx" if path.exists() => xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
+        "doc" | "xls" if path.exists() => inspect_legacy_metadata(path, &ext).unwrap_or_default(),
         _ => Vec::new(),
     };
     let total_count = items.len();
@@ -80,6 +86,23 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
         doc_name,
         items,
         total_count,
+    }
+}
+
+fn inspect_legacy_metadata(path: &Path, ext: &str) -> Result<Vec<HiddenMetadataItem>, String> {
+    let kind = LegacyKind::from_ext(ext).ok_or("不支持的旧版格式")?;
+    let file = convert_legacy(path, kind)?;
+    match kind {
+        LegacyKind::Doc => docx::inspect_docx_metadata(&file.path),
+        LegacyKind::Xls => xlsx::inspect_xlsx_metadata(&file.path),
+    }
+}
+
+/// Extension of the exported file: formats that cannot be written back get their closest match.
+pub fn export_ext(ext: &str) -> &str {
+    match ext {
+        "pdf" => "md",
+        other => LegacyKind::from_ext(other).map_or(other, |k| k.target_ext()),
     }
 }
 
@@ -108,6 +131,16 @@ pub fn export_document_with_options(
         ("xlsx", Some(src)) if src.exists() => {
             xlsx::transform_xlsx_file_with_options(src, output_path, transform_fn, scrub_metadata)
         }
+        ("doc", Some(src)) => {
+            let file = convert_legacy(src, LegacyKind::Doc)?;
+            docx::transform_docx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+        }
+        ("xls", Some(src)) => {
+            let file = convert_legacy(src, LegacyKind::Xls)?;
+            xlsx::transform_xlsx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+        }
+        // Excel on Windows reads a CSV without a BOM as GBK and garbles Chinese text.
+        ("csv", _) => txt::write_utf8_text(output_path, &format!("\u{feff}{transformed_text}")),
         _ => txt::write_utf8_text(output_path, transformed_text),
     }
 }

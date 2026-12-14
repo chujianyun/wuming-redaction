@@ -320,6 +320,27 @@ textarea {
   border-color: var(--accent-hover);
 }
 
+/* Draws the eye to the one button the user needs next; rests as a plain primary button. */
+.btn-attention {
+  animation: btn-attention 1.2s ease-out 4;
+}
+
+@keyframes btn-attention {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-attention {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent-border);
+  }
+}
+
 .btn-ghost {
   border-color: transparent;
   background: transparent;

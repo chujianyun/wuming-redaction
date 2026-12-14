@@ -134,7 +134,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.xlsx,.csv,.md,.markdown,.txt"
+              accept=".docx,.doc,.xlsx,.xls,.csv,.md,.markdown,.txt"
               data-testid="restore-file-input"
               style={{ display: "none" }}
               onChange={(e) => {
@@ -166,7 +166,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入 AI 返回稿"
-                : "拖入或点此导入 AI 返回稿：.docx / .xlsx / .md / .txt"}
+                : "拖入或点此导入 AI 返回稿：Word / Excel / .csv / .md / .txt"}
             </div>
             <div className="queue-top-actions">
               <button

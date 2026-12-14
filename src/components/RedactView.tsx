@@ -12,7 +12,9 @@ import {
   QueueDoc,
   RedactionProfileSummary,
   RuleConfig,
+  isOfficeExt,
 } from "../types";
+import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
@@ -192,9 +194,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
-  const isReadOnlyOffice = Boolean(
-    activeDoc?.sourcePath && (activeDoc.ext === "docx" || activeDoc.ext === "xlsx")
-  );
+  const isReadOnlyOffice = Boolean(activeDoc?.sourcePath && isOfficeExt(activeDoc.ext));
+  const hasSampleDocs = docs.some(isSampleDoc);
   const selectedCount = docs.filter((d) => d.selected).length;
   const enabledModels = models.filter((m) => m.installed && m.enabled && m.engineReady);
 
@@ -570,9 +571,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </button>
               {docs.length > 0 && (
                 <button
-                  className="btn btn-sm btn-ghost"
+                  className={`btn btn-sm ${hasSampleDocs ? "btn-primary btn-attention" : "btn-ghost"}`}
                   data-testid="queue-clear-btn"
-                  title="清空待处理队列（保留会话还原映射）"
+                  title={
+                    hasSampleDocs
+                      ? "看完示例后点这里清空，再添加自己的文档"
+                      : "清空待处理队列（保留会话还原映射）"
+                  }
                   onClick={onClearQueue}
                 >
                   清空
@@ -589,7 +594,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.xlsx,.csv,.pdf,.md,.markdown,.txt"
+              accept=".docx,.doc,.xlsx,.xls,.csv,.pdf,.md,.markdown,.txt"
               style={{ display: "none" }}
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
@@ -620,7 +625,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入至待脱敏队列"
-                : "拖入或点此添加：.docx / .xlsx / 文字版 .pdf / .md / .txt"}
+                : "拖入或点此添加：.docx / .doc / .xlsx / .xls / .csv / .md / .txt / 文字版 .pdf"}
             </div>
 
             {docs.length === 0 && (
@@ -721,7 +726,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
           {isReadOnlyOffice && activeDoc && (
             <div className="office-readonly-bar" data-testid="office-readonly-bar">
-              <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+              <span>
+                {activeDoc.warning ?? "原格式文件默认只读，导出时直接按原 XML 结构安全替换"}
+              </span>
               <button
                 type="button"
                 className="btn btn-sm"

@@ -2,6 +2,7 @@ pub mod commands;
 pub mod crypto;
 pub mod domain;
 pub mod formats;
+pub mod opened_files;
 pub mod profiles;
 pub mod redactor;
 pub mod restore;
@@ -11,7 +12,18 @@ pub mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Explorer starts one process per selected file; all but the first hand their file over and
+    // exit. This plugin has to be registered first.
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        commands::show_main_window(app);
+        opened_files::receive(app, opened_files::paths_from_args(&args, cwd.as_ref()));
+    }));
+
+    let builder = builder
+        .manage(opened_files::OpenedFiles::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -26,7 +38,6 @@ pub fn run() {
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
                 use tauri::tray::TrayIconBuilder;
-                use tauri::Manager;
 
                 let show_item = MenuItem::with_id(app, "tray_show", "打开主窗口", true, None::<&str>)?;
                 let quick_redact =
@@ -45,11 +56,7 @@ pub fn run() {
                     .tooltip("悟鸣文档脱敏专家")
                     .on_menu_event(|app_handle, event| match event.id.as_ref() {
                         "tray_show" => {
-                            if let Some(win) = app_handle.get_webview_window("main") {
-                                let _ = win.show();
-                                let _ = win.unminimize();
-                                let _ = win.set_focus();
-                            }
+                            commands::show_main_window(app_handle);
                         }
                         "tray_quick_redact" => {
                             commands::trigger_quick_clipboard_action(app_handle, "redact");
@@ -75,12 +82,23 @@ pub fn run() {
                     &saved.global_shortcut,
                 );
             }
+
+            #[cfg(target_os = "macos")]
+            opened_files::finder_service::register(app.handle());
+
+            #[cfg(target_os = "windows")]
+            {
+                let args: Vec<String> = std::env::args().collect();
+                let cwd = std::env::current_dir().unwrap_or_default();
+                opened_files::receive(app.handle(), opened_files::paths_from_args(&args, &cwd));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::cmd_redact_batch,
             commands::cmd_restore_batch,
             commands::cmd_load_files,
+            opened_files::cmd_take_opened_files,
             commands::cmd_inspect_documents_metadata,
             commands::cmd_read_clipboard_text,
             commands::cmd_write_clipboard_text,
@@ -121,6 +139,13 @@ pub fn run() {
             commands::cmd_export_profile_json,
             commands::cmd_import_profile_json,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // Finder "Open with": all selected files arrive in one event.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                opened_files::receive(_app, urls.iter().filter_map(|u| u.to_file_path().ok()));
+            }
+        });
 }

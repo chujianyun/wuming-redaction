@@ -1,0 +1,636 @@
+//! Legacy Office 97-2003 support: convert `.doc` / `.xls` to `.docx` / `.xlsx` locally, then reuse
+//! those adapters.
+//!
+//! Converters keep different amounts of the document (LibreOffice keeps tables, images and headers;
+//! the built-in readers keep text and values only). The one used at import is remembered and reused at export,
+//! so the exported file never contains text the user did not see in the preview.
+
+use calamine::{Data, Reader, Xls, XlsError};
+use encoding_rs::WINDOWS_1252;
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
+
+const CONVERT_TIMEOUT: Duration = Duration::from_secs(60);
+const CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegacyKind {
+    Doc,
+    Xls,
+}
+
+impl LegacyKind {
+    pub fn from_ext(ext: &str) -> Option<Self> {
+        match ext {
+            "doc" => Some(Self::Doc),
+            "xls" => Some(Self::Xls),
+            _ => None,
+        }
+    }
+
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Doc => "doc",
+            Self::Xls => "xls",
+        }
+    }
+
+    pub fn target_ext(self) -> &'static str {
+        match self {
+            Self::Doc => "docx",
+            Self::Xls => "xlsx",
+        }
+    }
+
+    fn unreadable(self) -> String {
+        format!(
+            "无法读取该 .{} 文件，请用 Office / WPS 另存为 .{} 后导入。",
+            self.ext(),
+            self.target_ext()
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Converter {
+    /// The file is already in the new format and merely has the old extension.
+    AlreadyModern,
+    LibreOffice,
+    #[cfg(target_os = "macos")]
+    TextUtil,
+    BuiltIn,
+}
+
+impl Converter {
+    pub fn warning(self, kind: LegacyKind) -> Option<String> {
+        let (old, new) = (kind.ext(), kind.target_ext());
+        let lost = match (self, kind) {
+            (Self::AlreadyModern, _) => return None,
+            (Self::LibreOffice, _) => {
+                return Some(format!("旧版 .{old} 脱敏后将导出为 .{new}。"));
+            }
+            #[cfg(target_os = "macos")]
+            (Self::TextUtil, _) => "表格和图片不保留",
+            (Self::BuiltIn, LegacyKind::Doc) => "只保留文字",
+            (Self::BuiltIn, LegacyKind::Xls) => "只保留内容，不含公式和样式",
+        };
+        Some(format!(
+            "旧版 .{old} 将导出为 .{new}，{lost}；需要完整排版请先另存为 .{new}。"
+        ))
+    }
+}
+
+static USED_CONVERTERS: LazyLock<Mutex<HashMap<PathBuf, Converter>>> =
+    LazyLock::new(Default::default);
+
+/// A converted copy; the temporary folder is deleted when this is dropped.
+pub struct ConvertedFile {
+    _dir: TempDir,
+    pub path: PathBuf,
+    pub converter: Converter,
+}
+
+pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, String> {
+    let remembered = USED_CONVERTERS.lock().unwrap().get(src).copied();
+    let candidates = match remembered {
+        Some(converter) => vec![converter],
+        None => candidates_for(src, kind)?,
+    };
+
+    let mut last_error = String::new();
+    for converter in candidates {
+        match convert_with(src, kind, converter) {
+            Ok(converted) => {
+                USED_CONVERTERS
+                    .lock()
+                    .unwrap()
+                    .insert(src.to_path_buf(), converter);
+                return Ok(converted);
+            }
+            Err(e) => last_error = e,
+        }
+    }
+    Err(last_error)
+}
+
+fn candidates_for(src: &Path, kind: LegacyKind) -> Result<Vec<Converter>, String> {
+    let mut magic = Vec::new();
+    File::open(src)
+        .and_then(|f| f.take(8).read_to_end(&mut magic))
+        .map_err(|e| format!("读取文件失败: {e}"))?;
+    if magic.starts_with(&ZIP_MAGIC) {
+        return Ok(vec![Converter::AlreadyModern]);
+    }
+    if kind == LegacyKind::Doc && magic == CFB_MAGIC && WordBinary::open(src)?.encrypted() {
+        return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+    }
+    let mut list = Vec::new();
+    if find_soffice().is_some() {
+        list.push(Converter::LibreOffice);
+    }
+    #[cfg(target_os = "macos")]
+    if kind == LegacyKind::Doc {
+        list.push(Converter::TextUtil);
+    }
+    list.push(Converter::BuiltIn);
+    Ok(list)
+}
+
+pub fn convert_with(
+    src: &Path,
+    kind: LegacyKind,
+    converter: Converter,
+) -> Result<ConvertedFile, String> {
+    let dir = tempfile::Builder::new()
+        .prefix("wuming-redaction-")
+        .tempdir()
+        .map_err(|e| format!("创建临时目录失败: {e}"))?;
+    let path = dir.path().join(format!("converted.{}", kind.target_ext()));
+    match converter {
+        Converter::AlreadyModern => {
+            fs::copy(src, &path).map_err(|e| format!("读取文件失败: {e}"))?;
+        }
+        Converter::LibreOffice => convert_with_libreoffice(src, kind, dir.path())?,
+        #[cfg(target_os = "macos")]
+        Converter::TextUtil => {
+            let mut cmd = Command::new("/usr/bin/textutil");
+            cmd.args(["-noload", "-convert", "docx", "-output"])
+                .arg(&path)
+                .arg(src);
+            run_with_timeout(cmd)?;
+        }
+        Converter::BuiltIn => match kind {
+            LegacyKind::Doc => write_plain_docx(&path, &WordBinary::open(src)?.paragraphs()?)?,
+            LegacyKind::Xls => write_plain_xlsx(&path, &read_xls_sheets(src)?)?,
+        },
+    }
+    if !path.is_file() {
+        return Err(kind.unreadable());
+    }
+    Ok(ConvertedFile {
+        _dir: dir,
+        path,
+        converter,
+    })
+}
+
+fn find_soffice() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let candidates = [
+        Some(PathBuf::from("/Applications")),
+        dirs::home_dir().map(|h| h.join("Applications")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|d| d.join("LibreOffice.app/Contents/MacOS/soffice"));
+
+    #[cfg(target_os = "windows")]
+    let candidates = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|d| PathBuf::from(d).join("LibreOffice/program/soffice.com"));
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let candidates = [PathBuf::from("/usr/bin/soffice")].into_iter();
+
+    let mut candidates = candidates;
+    candidates.find(|p| p.is_file())
+}
+
+// Throwaway profile settings: never run macros, never fetch images or links from the network.
+const SOFFICE_PROFILE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableActiveContent" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+</oor:items>"#;
+
+fn convert_with_libreoffice(src: &Path, kind: LegacyKind, dir: &Path) -> Result<(), String> {
+    let soffice = find_soffice().ok_or("未找到 LibreOffice")?;
+    let io_err = |e: std::io::Error| format!("转换文件失败: {e}");
+    // A fixed ASCII name keeps the output path predictable for any source file name.
+    let input = dir.join(format!("converted.{}", kind.ext()));
+    fs::copy(src, &input).map_err(io_err)?;
+    let profile = dir.join("profile");
+    fs::create_dir_all(profile.join("user")).map_err(io_err)?;
+    fs::write(
+        profile.join("user/registrymodifications.xcu"),
+        SOFFICE_PROFILE,
+    )
+    .map_err(io_err)?;
+    let profile_url =
+        tauri::Url::from_directory_path(&profile).map_err(|_| "转换文件失败: 临时目录无效")?;
+
+    let mut cmd = Command::new(soffice);
+    cmd.arg(format!("-env:UserInstallation={profile_url}"))
+        .args(["--headless", "--norestore", "--convert-to", kind.target_ext(), "--outdir"])
+        .arg(dir)
+        .arg(&input);
+    run_with_timeout(cmd)
+}
+
+fn run_with_timeout(mut cmd: Command) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("启动文件转换失败: {e}"))?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => return Err("文件转换失败".into()),
+            Ok(None) if started.elapsed() < CONVERT_TIMEOUT => {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("文件转换超时，请用 Office / WPS 另存为新格式后导入。".into());
+            }
+        }
+    }
+}
+
+/// Text reader for the Word 97-2003 binary format (MS-DOC: FIB, then the CLX piece table).
+struct WordBinary {
+    main: Vec<u8>,
+    table: Vec<u8>,
+}
+
+const BAD_DOC: &str = "无法读取该 .doc 文件，请用 Office / WPS 另存为 .docx 后导入。";
+
+fn u16_at(buf: &[u8], pos: usize) -> Result<u16, String> {
+    let bytes = buf.get(pos..pos + 2).ok_or(BAD_DOC)?;
+    Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
+fn u32_at(buf: &[u8], pos: usize) -> Result<usize, String> {
+    let bytes = buf.get(pos..pos + 4).ok_or(BAD_DOC)?;
+    Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize)
+}
+
+impl WordBinary {
+    fn open(path: &Path) -> Result<Self, String> {
+        let mut file = cfb::open(path).map_err(|_| BAD_DOC)?;
+        let mut read = |name: &str| -> Result<Vec<u8>, String> {
+            let mut buf = Vec::new();
+            file.open_stream(name)
+                .and_then(|mut s| s.read_to_end(&mut buf))
+                .map_err(|_| BAD_DOC)?;
+            Ok(buf)
+        };
+        let main = read("/WordDocument")?;
+        let table_name = if u16_at(&main, 0x0A)? & 0x0200 != 0 {
+            "/1Table"
+        } else {
+            "/0Table"
+        };
+        // Word 6/95 files have no table stream; they fail later only if the built-in reader is used.
+        let table = read(table_name).unwrap_or_default();
+        Ok(Self { main, table })
+    }
+
+    fn encrypted(&self) -> bool {
+        u16_at(&self.main, 0x0A).is_ok_and(|flags| flags & 0x0100 != 0)
+    }
+
+    fn raw_text(&self) -> Result<(Vec<u16>, usize), String> {
+        let body_len = u32_at(&self.main, 0x4C)?;
+        let clx_start = u32_at(&self.main, 0x01A2)?;
+        let clx_len = u32_at(&self.main, 0x01A6)?;
+        let clx = self
+            .table
+            .get(clx_start..clx_start.saturating_add(clx_len))
+            .ok_or(BAD_DOC)?;
+
+        let mut pos = 0;
+        while clx.get(pos) == Some(&0x01) {
+            pos += 3 + u16_at(clx, pos + 1)? as usize;
+        }
+        if clx.get(pos) != Some(&0x02) {
+            return Err(BAD_DOC.into());
+        }
+        let plc_len = u32_at(clx, pos + 1)?;
+        let plc = clx
+            .get(pos + 5..(pos + 5).saturating_add(plc_len))
+            .ok_or(BAD_DOC)?;
+        let pieces = plc.len().saturating_sub(4) / 12;
+
+        let mut text = Vec::new();
+        for i in 0..pieces {
+            let chars = u32_at(plc, (i + 1) * 4)?
+                .checked_sub(u32_at(plc, i * 4)?)
+                .ok_or(BAD_DOC)?;
+            let fc = u32_at(plc, (pieces + 1) * 4 + i * 8 + 2)?;
+            let offset = fc & 0x3FFF_FFFF;
+            if fc & 0x4000_0000 != 0 {
+                let start = offset / 2;
+                let bytes = self.main.get(start..start + chars).ok_or(BAD_DOC)?;
+                // Windows-1252 is single-byte and maps inside the BMP, so positions stay aligned.
+                let decoded = WINDOWS_1252.decode_without_bom_handling(bytes).0;
+                text.extend(decoded.encode_utf16());
+            } else {
+                let bytes = self
+                    .main
+                    .get(offset..offset + chars * 2)
+                    .ok_or(BAD_DOC)?;
+                text.extend(
+                    bytes
+                        .chunks_exact(2)
+                        .map(|b| u16::from_le_bytes([b[0], b[1]])),
+                );
+            }
+        }
+        let body_len = body_len.min(text.len());
+        Ok((text, body_len))
+    }
+
+    fn paragraphs(&self) -> Result<Vec<String>, String> {
+        let (text, body_len) = self.raw_text()?;
+        let mut out = clean_paragraphs(&text[..body_len]);
+        while out.last().is_some_and(|p| p.trim().is_empty()) {
+            out.pop();
+        }
+        // Footnotes, headers, comments and text boxes follow the body.
+        out.extend(
+            clean_paragraphs(&text[body_len..])
+                .into_iter()
+                .filter(|p| !p.trim().is_empty()),
+        );
+        Ok(out)
+    }
+}
+
+fn clean_paragraphs(units: &[u16]) -> Vec<String> {
+    let chars: Vec<char> = char::decode_utf16(units.iter().copied())
+        .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .collect();
+    let mut out = Vec::new();
+    let mut current = String::new();
+    // One entry per open field; true while inside its hidden instruction part.
+    let mut fields: Vec<bool> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        i += 1;
+        match c {
+            '\u{13}' => fields.push(true),
+            '\u{14}' => {
+                if let Some(last) = fields.last_mut() {
+                    *last = false;
+                }
+            }
+            '\u{15}' => {
+                fields.pop();
+            }
+            _ if fields.contains(&true) => {}
+            '\r' | '\u{0C}' => out.push(std::mem::take(&mut current)),
+            // Cell mark; a second one right after it closes the table row.
+            '\u{07}' => {
+                if chars.get(i) == Some(&'\u{07}') {
+                    i += 1;
+                    out.push(std::mem::take(&mut current));
+                } else {
+                    current.push('\t');
+                }
+            }
+            '\u{0B}' => current.push('\n'),
+            '\u{1E}' => current.push('-'),
+            '\t' => current.push('\t'),
+            c if c < ' ' => {}
+            c => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+fn write_plain_docx(path: &Path, paragraphs: &[String]) -> Result<(), String> {
+    let mut body = String::new();
+    for paragraph in paragraphs {
+        body.push_str("<w:p>");
+        for (li, line) in paragraph.split('\n').enumerate() {
+            if li > 0 {
+                body.push_str("<w:r><w:br/></w:r>");
+            }
+            for (ti, text) in line.split('\t').enumerate() {
+                if ti > 0 {
+                    body.push_str("<w:r><w:tab/></w:r>");
+                }
+                if !text.is_empty() {
+                    body.push_str("<w:r><w:t xml:space=\"preserve\">");
+                    body.push_str(&quick_xml::escape::escape(text));
+                    body.push_str("</w:t></w:r>");
+                }
+            }
+        }
+        body.push_str("</w:p>");
+    }
+    let document = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}<w:sectPr/></w:body></w:document>"
+    );
+    write_package(
+        path,
+        &[
+            (
+                "[Content_Types].xml",
+                content_types(&[("/word/document.xml", "wordprocessingml.document.main")]),
+            ),
+            ("_rels/.rels", root_rels("word/document.xml")),
+            ("word/document.xml", document),
+        ],
+    )
+}
+
+const XML_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+fn content_types(parts: &[(&str, &str)]) -> String {
+    let overrides: String = parts
+        .iter()
+        .map(|(name, kind)| {
+            format!(r#"<Override PartName="{name}" ContentType="application/vnd.openxmlformats-officedocument.{kind}+xml"/>"#)
+        })
+        .collect();
+    format!(
+        r#"{XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{overrides}</Types>"#
+    )
+}
+
+fn root_rels(target: &str) -> String {
+    format!(
+        r#"{XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL_NS}/officeDocument" Target="{target}"/></Relationships>"#
+    )
+}
+
+fn write_package<S: AsRef<str>>(path: &Path, parts: &[(S, String)]) -> Result<(), String> {
+    let err = |e: String| format!("生成转换文件失败: {e}");
+    let mut zip = ZipWriter::new(File::create(path).map_err(|e| err(e.to_string()))?);
+    for (name, content) in parts {
+        zip.start_file(name.as_ref(), SimpleFileOptions::default())
+            .map_err(|e| err(e.to_string()))?;
+        zip.write_all(content.as_bytes())
+            .map_err(|e| err(e.to_string()))?;
+    }
+    zip.finish().map_err(|e| err(e.to_string()))?;
+    Ok(())
+}
+
+struct XlsSheet {
+    name: String,
+    /// (row, column), both zero-based, with the cell value.
+    cells: Vec<(u32, u32, Data)>,
+}
+
+fn read_xls_sheets(path: &Path) -> Result<Vec<XlsSheet>, String> {
+    let mut book: Xls<_> = calamine::open_workbook(path).map_err(|e| match e {
+        XlsError::Password => "表格设有打开密码，请先在 Excel / WPS 中取消密码后再导入。".into(),
+        _ => LegacyKind::Xls.unreadable(),
+    })?;
+    book.sheet_names()
+        .into_iter()
+        .map(|name| {
+            let range = book
+                .worksheet_range(&name)
+                .map_err(|_| LegacyKind::Xls.unreadable())?;
+            let (row0, col0) = range.start().unwrap_or((0, 0));
+            let cells = range
+                .used_cells()
+                .map(|(r, c, v)| (row0 + r as u32, col0 + c as u32, v.clone()))
+                .collect();
+            Ok(XlsSheet { name, cells })
+        })
+        .collect()
+}
+
+fn cell_ref(row: u32, mut col: u32) -> String {
+    let mut letters = Vec::new();
+    loop {
+        letters.insert(0, (b'A' + (col % 26) as u8) as char);
+        if col < 26 {
+            break;
+        }
+        col = col / 26 - 1;
+    }
+    format!("{}{}", letters.into_iter().collect::<String>(), row + 1)
+}
+
+fn write_plain_xlsx(path: &Path, sheets: &[XlsSheet]) -> Result<(), String> {
+    let mut types = vec![("/xl/workbook.xml".to_string(), "spreadsheetml.sheet.main")];
+    let (mut list, mut rels) = (String::new(), String::new());
+    let mut parts = Vec::new();
+    for (i, sheet) in sheets.iter().enumerate() {
+        let id = i + 1;
+        types.push((
+            format!("/xl/worksheets/sheet{id}.xml"),
+            "spreadsheetml.worksheet",
+        ));
+        let name = quick_xml::escape::escape(sheet.name.as_str());
+        list.push_str(&format!(
+            r#"<sheet name="{name}" sheetId="{id}" r:id="rId{id}"/>"#
+        ));
+        rels.push_str(&format!(
+            r#"<Relationship Id="rId{id}" Type="{REL_NS}/worksheet" Target="worksheets/sheet{id}.xml"/>"#
+        ));
+        parts.push((format!("xl/worksheets/sheet{id}.xml"), sheet_xml(sheet)));
+    }
+    let types: Vec<(&str, &str)> = types.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    parts.push(("[Content_Types].xml".into(), content_types(&types)));
+    parts.push(("_rels/.rels".into(), root_rels("xl/workbook.xml")));
+    parts.push((
+        "xl/workbook.xml".into(),
+        format!(
+            r#"{XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{REL_NS}"><sheets>{list}</sheets></workbook>"#
+        ),
+    ));
+    parts.push((
+        "xl/_rels/workbook.xml.rels".into(),
+        format!(
+            r#"{XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#
+        ),
+    ));
+    write_package(path, &parts)
+}
+
+fn sheet_xml(sheet: &XlsSheet) -> String {
+    let mut data = String::new();
+    let mut open_row = None;
+    for (row, col, value) in &sheet.cells {
+        if open_row != Some(*row) {
+            if open_row.is_some() {
+                data.push_str("</row>");
+            }
+            data.push_str(&format!(r#"<row r="{}">"#, row + 1));
+            open_row = Some(*row);
+        }
+        let at = cell_ref(*row, *col);
+        match value {
+            Data::Empty => {}
+            Data::Int(n) => data.push_str(&format!(r#"<c r="{at}"><v>{n}</v></c>"#)),
+            Data::Float(n) => data.push_str(&format!(r#"<c r="{at}"><v>{n}</v></c>"#)),
+            other => {
+                // Styles are not carried over, so dates are written out as readable text.
+                let text = match other {
+                    Data::DateTime(d) if d.is_datetime() => {
+                        let (y, m, day, h, min, s, _) = d.to_ymd_hms_milli();
+                        if (h, min, s) == (0, 0, 0) {
+                            format!("{y:04}-{m:02}-{day:02}")
+                        } else {
+                            format!("{y:04}-{m:02}-{day:02} {h:02}:{min:02}:{s:02}")
+                        }
+                    }
+                    _ => other.to_string(),
+                };
+                data.push_str(&format!(
+                    r#"<c r="{at}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
+                    quick_xml::escape::escape(text.as_str())
+                ));
+            }
+        }
+    }
+    if open_row.is_some() {
+        data.push_str("</row>");
+    }
+    format!(
+        r#"{XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{data}</sheetData></worksheet>"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleans_fields_cells_and_control_marks() {
+        let raw: Vec<u16> = "见\u{13} HYPERLINK \"mailto:a@b.cn\" \u{14}联系人\u{15}\r姓名\u{07}金额\u{07}\u{07}A\u{0B}B\u{01}\r"
+            .encode_utf16()
+            .collect();
+        assert_eq!(clean_paragraphs(&raw), ["见联系人", "姓名\t金额", "A\nB"]);
+    }
+
+    #[test]
+    fn names_cells_past_column_z() {
+        let names = [(0, 0), (1, 25), (2, 26), (9, 701), (9, 702)].map(|(r, c)| cell_ref(r, c));
+        assert_eq!(names, ["A1", "Z2", "AA3", "ZZ10", "AAA10"]);
+    }
+}
