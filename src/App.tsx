@@ -67,6 +67,7 @@ import {
   PassphraseSheet,
   QuickClipboardSheet,
   SettingsSheet,
+  UserGroupSheet,
 } from "./components/Modals";
 import { OnboardingTour, TourStep } from "./components/OnboardingTour";
 import { RedactView } from "./components/RedactView";
@@ -371,6 +372,7 @@ export const App: React.FC = () => {
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
+  const [userGroupOpen, setUserGroupOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
@@ -1783,6 +1785,7 @@ export const App: React.FC = () => {
     passphraseMode !== null ||
     quickClipOpen ||
     contactOpen ||
+    userGroupOpen ||
     onboardingOpen;
 
   // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C)
@@ -1870,6 +1873,7 @@ export const App: React.FC = () => {
     setDiscoverOpen(false);
     setDisclaimerOpen(false);
     setContactOpen(false);
+    setUserGroupOpen(false);
     setTrustOpen(false);
     setSelectedMapping(null);
     setTab("redact");
@@ -1976,6 +1980,14 @@ export const App: React.FC = () => {
             onClick={startOnboardingTour}
           >
             引导
+          </button>
+          <button
+            className="btn btn-ghost"
+            data-testid="user-group-btn"
+            title="扫码加入脱敏用户交流群"
+            onClick={() => setUserGroupOpen(true)}
+          >
+            加入用户群
           </button>
           <button
             className="btn btn-ghost"
@@ -2676,6 +2688,11 @@ export const App: React.FC = () => {
       <ContactSheet
         open={contactOpen}
         onClose={() => setContactOpen(false)}
+      />
+
+      <UserGroupSheet
+        open={userGroupOpen}
+        onClose={() => setUserGroupOpen(false)}
       />
 
       <OnboardingTour

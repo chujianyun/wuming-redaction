@@ -1742,6 +1742,93 @@ async function run() {
       );
     });
 
+    await checkTour("E2E-37", "顶部「加入用户群」入口与双二维码弹窗（群码 + 个人微信 + 过期提示）", "37-user-group-modal.png", async () => {
+      const groupBtn = tourPage.locator('[data-testid="user-group-btn"]');
+      await groupBtn.waitFor({ state: "visible" });
+      assert.equal((await groupBtn.innerText()).trim(), "加入用户群");
+
+      // Verify titlebar right controls do not overflow horizontally
+      const titlebarOverflow = await tourPage.evaluate(() => {
+        const tb = document.querySelector(".titlebar");
+        return tb ? tb.scrollWidth > tb.clientWidth + 1 : true;
+      });
+      assert.equal(titlebarOverflow, false, "titlebar must not overflow horizontally with 加入用户群 button");
+
+      await groupBtn.click();
+      const sheet = tourPage.locator('[data-testid="user-group-sheet"]');
+      await sheet.waitFor({ state: "visible" });
+
+      const groupCard = sheet.locator('[data-testid="user-group-qr-card"]');
+      const wechatCard = sheet.locator('[data-testid="user-group-wechat-card"]');
+      await groupCard.waitFor({ state: "visible" });
+      await wechatCard.waitFor({ state: "visible" });
+
+      const groupBox = await groupCard.boundingBox();
+      const wechatBox = await wechatCard.boundingBox();
+      assert.ok(groupBox && wechatBox, "both QR cards must have layout bounds");
+      assert.ok(
+        groupBox.x + groupBox.width <= wechatBox.x + 1,
+        `User group QR card should be on the left and personal WeChat QR card on the right (group.x=${groupBox.x}, wechat.x=${wechatBox.x})`
+      );
+
+      await tourPage.waitForFunction(() => {
+        const imgs = Array.from(document.querySelectorAll('[data-testid="user-group-sheet"] img.contact-qr-img'));
+        return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+      });
+
+      const qrStatus = await sheet.evaluate((el) => {
+        const imgs = Array.from(el.querySelectorAll("img.contact-qr-img"));
+        return imgs.map((img) => ({
+          alt: img.alt,
+          complete: img.complete,
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+        }));
+      });
+      assert.equal(qrStatus.length, 2, "expected 2 QR images in user group modal");
+      for (const img of qrStatus) {
+        assert.ok(
+          img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
+          `QR image failed to load: ${JSON.stringify(img)}`
+        );
+      }
+
+      const expireNote = await sheet.locator('[data-testid="user-group-expire-note"]').innerText();
+      assert.ok(
+        expireNote.includes("如果群二维码已过期，可扫描右侧个人微信，拉你进入脱敏用户交流群"),
+        `expected expire hint text, got: ${expireNote}`
+      );
+
+      // Verify Escape closes modal
+      await tourPage.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+
+      // Verify close button closes modal
+      await groupBtn.click();
+      await sheet.waitFor({ state: "visible" });
+      await sheet.locator('[data-testid="user-group-close-btn"]').click();
+      await sheet.waitFor({ state: "detached" });
+
+      // Verify backdrop click closes modal
+      await groupBtn.click();
+      await sheet.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="user-group-backdrop"]').click({ position: { x: 10, y: 10 } });
+      await sheet.waitFor({ state: "detached" });
+
+      // Reopen for dark-mode and light-mode verification screenshots
+      await groupBtn.click();
+      await sheet.waitFor({ state: "visible" });
+      await tourPage.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+      });
+      await tourPage.waitForTimeout(100);
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "37b-user-group-modal-dark.png") });
+      await tourPage.evaluate(() => {
+        document.documentElement.dataset.theme = "light";
+      });
+      await tourPage.waitForTimeout(100);
+    });
+
     await tourContext.close();
     assert.equal(consoleErrors.length, 0, `unexpected console errors: ${consoleErrors.join("; ")}`);
     assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);
