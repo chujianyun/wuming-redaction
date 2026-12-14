@@ -30,7 +30,7 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created l
    - 构建 `macOS Apple Silicon (aarch64-apple-darwin)` DMG
    - 尝试构建 `macOS Intel (x86_64-apple-darwin)` DMG（当前若因 `ort-sys` 上游缺少 Intel 预编译库跳过，官网自动保留卡片并标注「暂未提供（构建中）」；一旦上游或自定义 `libonnxruntime` 可用，脚本会自动纳入发布清单）
    - 通过 `cargo-xwin` + `llvm`/`lld` + `makensis` 交叉编译 `Windows x64 (x86_64-pc-windows-msvc)` 与 `Windows ARM64 (aarch64-pc-windows-msvc)` NSIS 安装包
-   - 默认通过 `picgo upload <安装包路径>` 将各端安装包与更新包上传至阿里云 OSS（`https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/...`），计算所有产物大小与 SHA-256，生成 `website/releases.json` 与 `website/latest.json`（下载地址默认使用 OSS 公开链接；走统计入口 `/d/v<version>/<文件名>` 时 302 跳转至对应 OSS 链接），并将静态官网同步至腾讯云轻量应用服务器
+   - 默认通过 `picgo upload <安装包路径>` 将各端安装包与更新包上传至阿里云 OSS（`https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/...`），计算所有产物大小与 SHA-256，生成 `website/releases.json` 与 `website/latest.json`（下载地址与应用内更新地址一律使用 OSS 公开链接；官网按钮的 `href` 直接写 OSS 链接，不写 `/d/v<version>/<文件名>`，点击时由 `app.js` 在后台请求该统计入口计数），并将静态官网同步至腾讯云轻量应用服务器
 3. **部署目标（腾讯云轻量应用服务器 新加坡，固定端口 `8789`，域名 `redaction.wumingai.xyz`）**：
    - 实例：`lhins-lmcv9jf1`（公网 IP：`43.156.59.156`，区域：`ap-singapore`）
    - 登录方式：用户 `root`，连接凭据从本机 `~/.config/my-servers/inventory.json` 的 `tencent-lighthouse` 条目读取（严禁将密码写入仓库或日志）
