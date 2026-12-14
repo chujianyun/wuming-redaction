@@ -40,7 +40,23 @@ fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
 }
 
 /// Keeps suspects that touch neither a redacted span nor an earlier suspect, in document order.
-fn open_suspects(found: Vec<SuspectSpan>, accepted: &[Span]) -> Vec<SuspectSpan> {
+/// Confirming a term replaces it everywhere, so every other occurrence is marked too.
+fn open_suspects(content: &str, mut found: Vec<SuspectSpan>, accepted: &[Span]) -> Vec<SuspectSpan> {
+    let mut seen = HashSet::new();
+    let mut repeats = Vec::new();
+    for s in &found {
+        if !seen.insert(s.text.as_str()) {
+            continue;
+        }
+        for (start, _) in content.match_indices(s.text.as_str()) {
+            let end = start + s.text.len();
+            if !splits_number(content, start, end, s.category) {
+                repeats.push(SuspectSpan { start, end, ..s.clone() });
+            }
+        }
+    }
+    found.extend(repeats);
+
     let mut open: Vec<SuspectSpan> = Vec::new();
     for s in found {
         if !accepted.iter().any(|a| s.start < a.end && a.start < s.end)
@@ -304,7 +320,7 @@ fn redact_batch_internal(
         candidates.extend(find_regex_spans(&doc.content, config, &whitelist_set));
 
         let accepted = resolve_overlaps(candidates);
-        let suspects = open_suspects(suspects, &accepted);
+        let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
         let mut local_allocator = TokenAllocator::default();

@@ -3,7 +3,7 @@ import type { RedactedSegment, RestoreSegment } from "../types";
 
 export function redactionPieces(segments: RedactedSegment[]): LinkedPiece[] {
   return segments.map((seg) =>
-    seg.kind === "plain"
+    seg.kind !== "token"
       ? { left: seg.text, right: seg.text }
       : { left: seg.orig, right: seg.token }
   );

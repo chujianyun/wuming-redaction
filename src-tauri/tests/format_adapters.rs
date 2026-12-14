@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use tempfile::tempdir;
 use wuming_redaction_lib::domain::{
-    DocInput, EntityCategory, MappingEntry, MatchSource, RuleConfig,
+    DictGroup, DocInput, EntityCategory, MappingEntry, MatchSource, RuleConfig,
 };
 use wuming_redaction_lib::formats::docx::{
     inspect_docx_metadata, read_docx_text, transform_docx_file, transform_docx_file_with_options,
@@ -525,4 +525,45 @@ fn xlsx_inspects_hidden_metadata_sheet_names_and_redacts_comments() {
     archive.by_name("xl/comments1.xml").unwrap().read_to_string(&mut out_comments).unwrap();
     assert!(out_comments.contains("请找〔企01〕确认"));
     assert!(!out_comments.contains("华东能源集团有限公司"));
+}
+
+#[test]
+fn terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file() {
+    let dir = tempdir().unwrap();
+    let (src, redacted) = (dir.path().join("a.docx"), dir.path().join("b.docx"));
+    // Word splits both values across runs; `13200万` must not be touched.
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:t>设备报价32</w:t></w:r><w:r><w:t>00万，去年13200万。</w:t></w:r></w:p>
+<w:p><w:r><w:t>座机 010-</w:t></w:r><w:r><w:t>88886666</w:t></w:r></w:p>
+</w:body></w:document>"#;
+    create_minimal_docx(&src, xml);
+    let content = read_docx_text(&src).unwrap();
+
+    let rules = RuleConfig::default();
+    let confirmed: Vec<DictGroup> = [
+        ("3200万", EntityCategory::Amount),
+        ("010-88886666", EntityCategory::Phone),
+    ]
+    .into_iter()
+    .map(|(term, category)| DictGroup {
+        primary: term.into(),
+        aliases: vec![],
+        category,
+        auto_added: false,
+    })
+    .collect();
+    let docs = [DocInput { id: "d".into(), name: "a.docx".into(), content: content.clone() }];
+    let out = redact_batch(&docs, &[], &confirmed, &rules, false);
+
+    transform_docx_file(&src, &redacted, &|s| {
+        apply_mappings_safely(s, &out.global_mappings, &rules, &HashSet::new())
+    })
+    .unwrap();
+    let exported = read_docx_text(&redacted).unwrap();
+    assert_eq!(exported, "设备报价〔金01〕，去年13200万。\n座机 〔号01〕");
+    assert_eq!(exported, out.results[0].redacted_text, "file and preview must agree");
+
+    let back = restore_document("d", &exported, &out.global_mappings, true);
+    assert_eq!(back.restored_text, content);
 }

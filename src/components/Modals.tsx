@@ -6,6 +6,7 @@ import {
   DocRedactionResult,
   DocRestoreResult,
   DocumentMetadataSummary,
+  EntityCategory,
   ExecutionProviderKind,
   ExportDirInfo,
   HardwareAccelerationInfo,
@@ -16,6 +17,7 @@ import {
   ThemeMode,
   UpdateStatus,
 } from "../types";
+import { countSuspects } from "../utils/review";
 
 function formatProviderLabel(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -1057,6 +1059,8 @@ interface ExportSheetProps {
   open: boolean;
   docs: QueueDoc[];
   resultsMap: Record<string, DocRedactionResult>;
+  reviewedTerms: ReadonlySet<string>;
+  onReviewDoc: (docId: string) => void;
   scrubOfficeMetadata: boolean;
   metadataSummaries: DocumentMetadataSummary[];
   onToggleScrubOfficeMetadata: (checked: boolean) => void;
@@ -1069,6 +1073,8 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   open,
   docs,
   resultsMap,
+  reviewedTerms,
+  onReviewDoc,
   scrubOfficeMetadata,
   metadataSummaries,
   onToggleScrubOfficeMetadata,
@@ -1097,6 +1103,11 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   const skippedSecret = docs.filter(
     (d) => !d.selected && (resultsMap[d.id]?.secretHits.length ?? 0) > 0
   );
+  const pending = selected.map((d) => ({
+    id: d.id,
+    count: countSuspects(resultsMap[d.id]?.segments, reviewedTerms),
+  }));
+  const pendingTotal = pending.reduce((sum, p) => sum + p.count, 0);
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -1112,6 +1123,19 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             <div className="secret-banner" style={{ borderRadius: 6, marginBottom: 12 }}>
               已自动跳过 {skippedSecret.length} 份含密级标识文档（
               {skippedSecret.map((d) => d.name).join("、")}）。
+            </div>
+          )}
+          {pendingTotal > 0 && (
+            <div className="suspect-notice" data-testid="export-suspect-notice">
+              <span>还有 {pendingTotal} 处待确认，直接导出会保留原文。</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="export-review-btn"
+                onClick={() => onReviewDoc(pending.find((p) => p.count > 0)!.id)}
+              >
+                去确认
+              </button>
             </div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
@@ -1699,6 +1723,8 @@ interface QuickClipboardSheetProps {
   inputText: string;
   redactResult: DocRedactionResult | null;
   restoreResult: DocRestoreResult | null;
+  reviewedTerms: ReadonlySet<string>;
+  onRedactSuspect: (term: string, category: EntityCategory) => void;
   cachedMappingCount: number;
   shortcutLabel: string;
   onChangeMode: (mode: "redact" | "restore") => void;
@@ -1714,6 +1740,8 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
   inputText,
   redactResult,
   restoreResult,
+  reviewedTerms,
+  onRedactSuspect,
   cachedMappingCount,
   shortcutLabel,
   onChangeMode,
@@ -1748,6 +1776,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
     mode === "redact"
       ? redactResult?.mappings.length ?? 0
       : (restoreResult?.exactCount ?? 0) + (restoreResult?.fuzzyCount ?? 0);
+  const pendingCount = countSuspects(redactResult?.segments, reviewedTerms);
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -1819,7 +1848,9 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                 <span>{mode === "redact" ? "脱敏结果预览" : "无损还原预览"}</span>
                 <span className="pane-meta tabular-nums">
                   {mode === "redact"
-                    ? `命中 ${hitCount} 处`
+                    ? `命中 ${hitCount} 处${
+                        pendingCount > 0 ? ` · ${pendingCount} 处待确认，点击即可脱敏` : ""
+                      }`
                     : `还原 ${restoreResult?.exactCount ?? 0} 处${
                         restoreResult && restoreResult.fuzzyCount > 0
                           ? ` · ${restoreResult.fuzzyCount} 疑似`
@@ -1833,6 +1864,15 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                     redactResult.segments.map((seg, idx) =>
                       seg.kind === "plain" ? (
                         <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                      ) : seg.kind === "suspect" ? (
+                        <span
+                          key={idx}
+                          className={reviewedTerms.has(seg.text) ? undefined : "suspect"}
+                          title={`${seg.reason}，点击脱敏`}
+                          onClick={() => onRedactSuspect(seg.text, seg.category)}
+                        >
+                          {seg.text}
+                        </span>
                       ) : (
                         <span
                           key={idx}

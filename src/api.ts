@@ -6,6 +6,15 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findDateRanges } from "./utils/dateRules";
 import {
+  findSuspectRanges,
+  isGenericTitle,
+  splitsNumber,
+  validIdCard,
+  validLuhn,
+  validUscc,
+  type SuspectRange,
+} from "./utils/suspectRules";
+import {
   ActiveModelBackendInfo,
   AppSettings,
   BatchRedactionOutput,
@@ -95,7 +104,11 @@ function browserFallbackRedactBatch(
   sessionTerms?: DictGroup[]
 ): BatchRedactionOutput {
   const wl = new Set(whitelist.map((s) => s.trim()).filter(Boolean));
-  const groups = [...parseDictDsl(dictRaw, new Set(autoDictTerms)), ...(sessionTerms ?? [])];
+  // Terms confirmed one by one in this session apply whatever the rule switches say.
+  const groups = [
+    ...(sessionTerms ?? []),
+    ...(rules.orgPerson ? parseDictDsl(dictRaw, new Set(autoDictTerms)) : []),
+  ];
   const dictEntries: Array<{ term: string; category: EntityCategory }> = [];
   const dictTermSet = new Set<string>();
   for (const g of groups) {
@@ -152,14 +165,19 @@ function browserFallbackRedactBatch(
     };
     const cands: Cand[] = [];
 
-    if (rules.orgPerson) {
-      for (const { term, category } of dictEntries) {
-        let pos = 0;
-        while ((pos = doc.content.indexOf(term, pos)) !== -1) {
+    const suspects = findSuspectRanges(doc.content, rules, wl);
+
+    for (const { term, category } of dictEntries) {
+      let pos = 0;
+      while ((pos = doc.content.indexOf(term, pos)) !== -1) {
+        if (!splitsNumber(doc.content, pos, pos + term.length, category)) {
           cands.push({ start: pos, end: pos + term.length, text: term, category, source: "dict" });
-          pos += term.length;
         }
+        pos += term.length;
       }
+    }
+
+    if (rules.orgPerson) {
       if (offlineModelEnabled) {
         const reLabel =
           /(?:联系人|负责人|经办人|签发人|审核人|汇报人|对接人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})/g;
@@ -174,25 +192,28 @@ function browserFallbackRedactBatch(
             const val = m[1];
             if (!wl.has(val)) {
               const start = m.index + m[0].indexOf(val);
-              cands.push({
-                start,
-                end: start + val.length,
-                text: val,
-                category: "person",
-                source: "model",
-                confidence: conf,
-              });
+              const range = { start, end: start + val.length, text: val, category: "person" as const };
+              if (isGenericTitle(val)) {
+                suspects.push({ ...range, reason: "可能只是职位，不是人名" });
+              } else {
+                cands.push({ ...range, source: "model", confidence: conf });
+              }
             }
           }
         }
       }
     }
 
-    const addRegex = (re: RegExp, category: EntityCategory, group = 0) => {
+    const addRegex = (
+      re: RegExp,
+      category: EntityCategory,
+      group = 0,
+      valid: (val: string) => boolean = () => true
+    ) => {
       let m: RegExpExecArray | null;
       while ((m = re.exec(doc.content)) !== null) {
         const val = m[group];
-        if (!val || wl.has(val)) continue;
+        if (!val || wl.has(val) || !valid(val)) continue;
         const start = group === 0 ? m.index : m.index + m[0].indexOf(val);
         cands.push({ start, end: start + val.length, text: val, category, source: "regex" });
       }
@@ -200,9 +221,9 @@ function browserFallbackRedactBatch(
 
     if (rules.contact) {
       addRegex(/(?:^|[^0-9])(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
-      addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1);
-      addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1);
-      addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1);
+      addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, validIdCard);
+      addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1, validLuhn);
+      addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
       addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
     }
     if (rules.amount) {
@@ -292,6 +313,33 @@ function browserFallbackRedactBatch(
     }
     accepted.sort((a, b) => a.start - b.start);
 
+    // Confirming a term replaces it everywhere, so every other occurrence is marked too.
+    const repeats: SuspectRange[] = [];
+    for (const s of new Map(suspects.map((x) => [x.text, x])).values()) {
+      let at = -1;
+      while ((at = doc.content.indexOf(s.text, at + 1)) !== -1) {
+        const end = at + s.text.length;
+        if (!splitsNumber(doc.content, at, end, s.category)) repeats.push({ ...s, start: at, end });
+      }
+    }
+    const openSuspects: SuspectRange[] = [];
+    for (const s of [...suspects, ...repeats]) {
+      if (![...accepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)) {
+        openSuspects.push(s);
+      }
+    }
+    openSuspects.sort((a, b) => a.start - b.start);
+    const pushUnredacted = (from: number, to: number) => {
+      let at = from;
+      for (const s of openSuspects) {
+        if (s.start < from || s.end > to) continue;
+        if (s.start > at) segments.push({ kind: "plain", text: doc.content.slice(at, s.start) });
+        segments.push({ kind: "suspect", text: s.text, category: s.category, reason: s.reason });
+        at = s.end;
+      }
+      if (at < to) segments.push({ kind: "plain", text: doc.content.slice(at, to) });
+    };
+
     const localCounters = new Map<EntityCategory, number>();
     const localOrigMap = new Map<string, MappingEntry>();
     const localOrdered: MappingEntry[] = [];
@@ -310,9 +358,8 @@ function browserFallbackRedactBatch(
     let cursor = 0;
     for (const span of accepted) {
       if (span.start > cursor) {
-        const plain = doc.content.slice(cursor, span.start);
-        redactedText += plain;
-        segments.push({ kind: "plain", text: plain });
+        redactedText += doc.content.slice(cursor, span.start);
+        pushUnredacted(cursor, span.start);
       }
       const entry = allocate(
         span.text,
@@ -358,9 +405,8 @@ function browserFallbackRedactBatch(
       cursor = span.end;
     }
     if (cursor < doc.content.length) {
-      const tail = doc.content.slice(cursor);
-      redactedText += tail;
-      segments.push({ kind: "plain", text: tail });
+      redactedText += doc.content.slice(cursor);
+      pushUnredacted(cursor, doc.content.length);
     }
 
     const secretHits = Array.from(

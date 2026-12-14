@@ -129,6 +129,8 @@ export interface DiscoveredTerm {
 
 export type RedactedSegment =
   | { kind: "plain"; text: string }
+  /** Looks sensitive but stays as is until the user decides. */
+  | { kind: "suspect"; text: string; category: EntityCategory; reason: string }
   | {
       kind: "token";
       token: string;

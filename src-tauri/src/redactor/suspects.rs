@@ -314,7 +314,7 @@ pub fn find_suspect_spans(
         for caps in p.person_title.captures_iter(text) {
             let (name, title) = (caps.get(1).unwrap(), caps.get(2).unwrap());
             let before = prev_char(text, name.start());
-            let clear_start = before.is_none_or(|c| !is_han(c) || "请由与和及给对是让找问跟叫被的以系".contains(c));
+            let clear_start = before.is_none_or(|c| !is_han(c) || "请由与和及给对是让找问跟叫被的以系人".contains(c));
             let single = name.as_str().chars().count() == 1;
             // `张总` is a person; `向总部`, `许总结` and `由于老师` are not.
             let is_title = title.as_str() != "总"

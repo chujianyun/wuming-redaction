@@ -59,6 +59,7 @@ import { ProfileModal } from "./components/ProfileSwitcher";
 import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
 import { WalkthroughModal } from "./components/WalkthroughModal";
 import { upsertDictRawTerm } from "./utils/dictUpsert";
+import { countSuspects } from "./utils/review";
 import {
   ContactSheet,
   DisclaimerSheet,
@@ -87,6 +88,7 @@ import {
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  EntityCategory,
   DocumentMetadataSummary,
   ExportDirInfo,
   HardwareAccelerationInfo,
@@ -253,6 +255,9 @@ export const App: React.FC = () => {
   const [metadataSummaries, setMetadataSummaries] = useState<DocumentMetadataSummary[]>([]);
   const [sessionOnlyTerms, setSessionOnlyTerms] = useState<DictGroup[]>([]);
 
+  // Suspects the user chose to leave alone, and low-confidence hits they confirmed. Session only.
+  const [reviewedTerms, setReviewedTerms] = useState<ReadonlySet<string>>(new Set());
+  const [reviewSignal, setReviewSignal] = useState(0);
   const [quickClipOpen, setQuickClipOpen] = useState(false);
   const [quickClipMode, setQuickClipMode] = useState<"redact" | "restore">("redact");
   const [quickClipInput, setQuickClipInput] = useState("");
@@ -1444,7 +1449,15 @@ export const App: React.FC = () => {
       ? `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。`
       : "";
     await navigator.clipboard.writeText(activeRes.redactedText + guard);
-    showToast(appendGuardPrompt ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本");
+    const pending = countSuspects(activeRes.segments, reviewedTerms);
+    showToast(
+      `${appendGuardPrompt ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
+        pending > 0 ? `，其中 ${pending} 处待确认内容未脱敏` : ""
+      }`,
+      pending > 0
+        ? { actionLabel: "去确认", onAction: () => setReviewSignal((n) => n + 1) }
+        : undefined
+    );
   };
 
   const handleCopyOriginal = async () => {
@@ -1455,7 +1468,7 @@ export const App: React.FC = () => {
   };
 
   const handleQuickSessionRedactTerm = useCallback(
-    (rawTerm: string) => {
+    (rawTerm: string, category: EntityCategory = "term") => {
       const term = rawTerm.trim();
       if (!term) return;
       const wasInWhitelist = whitelistRef.current.includes(term);
@@ -1466,20 +1479,36 @@ export const App: React.FC = () => {
         if (prev.some((g) => g.primary === term)) return prev;
         return [
           ...prev,
-          { primary: term, aliases: [], category: "term", autoAdded: false },
+          { primary: term, aliases: [], category, autoAdded: false },
         ];
       });
-      if (!rules.orgPerson) {
-        setRules((prev) => {
-          const next = { ...prev, orgPerson: true };
-          void persistSettings({ rules: next });
-          return next;
-        });
-      }
       setSelectedMapping(null);
-      showToast(`已仅在本次会话脱敏「${term}」（未写入永久词库）`);
+      showToast(`已仅在本次会话脱敏「${term}」（未写入永久词库）`, {
+        actionLabel: "撤销",
+        onAction: () => {
+          setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
+          if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
+        },
+      });
     },
-    [applyWhitelistChange, persistSettings, rules.orgPerson, showToast]
+    [applyWhitelistChange, showToast]
+  );
+
+  const handleMarkReviewed = useCallback(
+    (term: string, message: string) => {
+      setReviewedTerms((prev) => new Set(prev).add(term));
+      setSelectedMapping(null);
+      showToast(message, {
+        actionLabel: "撤销",
+        onAction: () =>
+          setReviewedTerms((prev) => {
+            const next = new Set(prev);
+            next.delete(term);
+            return next;
+          }),
+      });
+    },
+    [showToast]
   );
 
   // Inspect Office metadata whenever ExportSheet opens
@@ -1726,6 +1755,7 @@ export const App: React.FC = () => {
     setSelectedMapping(null);
     setDismissedSecrets({});
     setSessionOnlyTerms([]);
+    setReviewedTerms(new Set());
     setLastQuickMappings([]);
     showToast("已清空队列与所有内存映射");
   };
@@ -2104,6 +2134,9 @@ export const App: React.FC = () => {
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
+          reviewedTerms={reviewedTerms}
+          reviewSignal={reviewSignal}
+          onMarkReviewed={handleMarkReviewed}
           onOpenDiscoverSheet={() => setDiscoverOpen(true)}
           onAddAllDiscovered={() => {
             if (discoveredTerms.length === 0) return;
@@ -2609,6 +2642,12 @@ export const App: React.FC = () => {
         open={exportOpen}
         docs={docs}
         resultsMap={resultsMap}
+        reviewedTerms={reviewedTerms}
+        onReviewDoc={(id) => {
+          setExportOpen(false);
+          setActiveDocId(id);
+          setReviewSignal((n) => n + 1);
+        }}
         scrubOfficeMetadata={scrubOfficeMetadata}
         metadataSummaries={metadataSummaries}
         onToggleScrubOfficeMetadata={(checked) => {
@@ -2630,6 +2669,8 @@ export const App: React.FC = () => {
         inputText={quickClipInput}
         redactResult={quickClipRedactResult}
         restoreResult={quickClipRestoreResult}
+        reviewedTerms={reviewedTerms}
+        onRedactSuspect={handleQuickSessionRedactTerm}
         cachedMappingCount={mergedQuickMappings.length}
         shortcutLabel={
           navigator.userAgent.toLowerCase().includes("windows")

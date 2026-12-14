@@ -17,6 +17,7 @@ import { ProfileSwitcher } from "./ProfileSwitcher";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
+import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -72,7 +73,11 @@ interface RedactViewProps {
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
-  onQuickSessionRedactTerm: (term: string) => void;
+  onQuickSessionRedactTerm: (term: string, category?: EntityCategory) => void;
+  reviewedTerms: ReadonlySet<string>;
+  /** Changes when something outside this view asks to start reviewing the active document. */
+  reviewSignal: number;
+  onMarkReviewed: (term: string, message: string) => void;
   onOpenDiscoverSheet: () => void;
   onAddAllDiscovered: () => void;
   onToggleAppendGuard: (checked: boolean) => void;
@@ -160,6 +165,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
+  reviewedTerms,
+  reviewSignal,
+  onMarkReviewed,
   onOpenDiscoverSheet,
   onAddAllDiscovered,
   onToggleAppendGuard,
@@ -176,7 +184,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
-  const [lowConfCursor, setLowConfCursor] = useState<number>(-1);
+  const [reviewCursor, setReviewCursor] = useState<number>(-1);
+  const [reviewing, setReviewing] = useState(false);
+  const [activeSuspect, setActiveSuspect] = useState<SuspectItem | null>(null);
+  const decidedKeyRef = useRef<string | null>(null);
+  const handledSignalRef = useRef(reviewSignal);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
@@ -206,12 +218,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
   useEffect(() => {
     closeSelectionPopover();
     setSourceFilter(null);
-    setLowConfCursor(-1);
+    setReviewCursor(-1);
+    setReviewing(false);
+    setActiveSuspect(null);
+    decidedKeyRef.current = null;
   }, [activeDocId, closeSelectionPopover]);
 
   useEffect(() => {
     if (selectedMapping) {
       closeSelectionPopover();
+      setActiveSuspect(null);
       setInspectorCatCode(defaultDictCodeForCategory(selectedMapping.category));
     }
   }, [selectedMapping, closeSelectionPopover]);
@@ -252,66 +268,83 @@ export const RedactView: React.FC<RedactViewProps> = ({
     return counts;
   })();
 
-  const lowConfidenceTokens = (() => {
-    if (!activeRes) return [] as Array<{ segIdx: number; entry: MappingEntry }>;
-    const list: Array<{ segIdx: number; entry: MappingEntry }> = [];
-    activeRes.segments.forEach((seg, idx) => {
-      if (
-        seg.kind === "token" &&
-        seg.source === "model" &&
-        typeof seg.confidence === "number" &&
-        seg.confidence < 0.85
-      ) {
-        list.push({
-          segIdx: idx,
-          entry: {
-            token: seg.token,
-            orig: seg.orig,
-            category: seg.category,
-            source: seg.source,
-            confidence: seg.confidence,
-          },
-        });
-      }
-    });
-    return list;
-  })();
-
-  const jumpToLowConfidence = useCallback(
-    (delta: 1 | -1) => {
-      if (lowConfidenceTokens.length === 0) return;
-      const nextIdx =
-        lowConfCursor < 0
-          ? delta > 0
-            ? 0
-            : lowConfidenceTokens.length - 1
-          : (lowConfCursor + delta + lowConfidenceTokens.length) % lowConfidenceTokens.length;
-      setLowConfCursor(nextIdx);
-      const target = lowConfidenceTokens[nextIdx];
-      onSelectToken(target.entry);
-      const el = previewSurfaceRef.current?.querySelector(
-        `[data-seg-idx="${target.segIdx}"]`
-      );
-      if (el instanceof HTMLElement) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-    },
-    [lowConfCursor, lowConfidenceTokens, onSelectToken]
+  const pendingItems = useMemo(
+    () => (activeRes ? reviewItems(activeRes.segments, reviewedTerms) : []),
+    [activeRes, reviewedTerms]
   );
 
+  const focusItem = useCallback(
+    (index: number) => {
+      const item = pendingItems[index];
+      if (!item) return;
+      setReviewCursor(index);
+      setActiveSuspect(item.kind === "suspect" ? item.suspect : null);
+      onSelectToken(item.kind === "token" ? item.entry : null);
+      previewSurfaceRef.current
+        ?.querySelector(`[data-seg-idx="${item.segIdx}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    },
+    [pendingItems, onSelectToken]
+  );
+
+  const jumpToPending = useCallback(
+    (delta: 1 | -1) => {
+      const total = pendingItems.length;
+      if (total === 0) return;
+      setReviewing(true);
+      focusItem(
+        reviewCursor < 0 ? (delta > 0 ? 0 : total - 1) : (reviewCursor + delta + total) % total
+      );
+    },
+    [focusItem, pendingItems.length, reviewCursor]
+  );
+
+  const closeReview = useCallback(() => {
+    setReviewing(false);
+    setActiveSuspect(null);
+    decidedKeyRef.current = null;
+  }, []);
+
+  // A decision drops the term from the list, sometimes only after the engine has run again. While
+  // stepping through the list, move on to whatever took its place.
   useEffect(() => {
-    if (lowConfidenceTokens.length === 0) return;
+    const decided = decidedKeyRef.current;
+    if (decided === null || pendingItems.some((i) => i.key === decided)) return;
+    decidedKeyRef.current = null;
+    if (pendingItems.length === 0) {
+      setReviewCursor(-1);
+      closeReview();
+    } else {
+      focusItem(Math.min(Math.max(reviewCursor, 0), pendingItems.length - 1));
+    }
+  }, [pendingItems, reviewCursor, focusItem, closeReview]);
+
+  const decide = (key: string, apply: () => void) => {
+    setActiveSuspect(null);
+    if (reviewing) decidedKeyRef.current = key;
+    apply();
+  };
+
+  useEffect(() => {
+    if (reviewSignal === handledSignalRef.current || pendingItems.length === 0) return;
+    handledSignalRef.current = reviewSignal;
+    setReviewing(true);
+    focusItem(0);
+  }, [reviewSignal, pendingItems, focusItem]);
+
+  useEffect(() => {
+    if (pendingItems.length === 0) return;
     const onArrowKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
-      jumpToLowConfidence(e.key === "ArrowDown" ? 1 : -1);
+      jumpToPending(e.key === "ArrowDown" ? 1 : -1);
     };
     window.addEventListener("keydown", onArrowKey);
     return () => window.removeEventListener("keydown", onArrowKey);
-  }, [jumpToLowConfidence, lowConfidenceTokens.length]);
+  }, [jumpToPending, pendingItems.length]);
 
   const handlePreviewSelection = useCallback(() => {
     const surface = previewSurfaceRef.current;
@@ -616,6 +649,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 const res = resultsMap[doc.id];
                 const hitCount = res ? res.mappings.length : 0;
                 const hasSecret = res && res.secretHits.length > 0;
+                const suspectCount = countSuspects(res?.segments, reviewedTerms);
                 return (
                   <div
                     key={doc.id}
@@ -634,7 +668,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       </div>
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
-                        <span>{hitCount} 处</span>
+                        <span className="nowrap">{hitCount} 处</span>
+                        {suspectCount > 0 && (
+                          <span className="pill-suspect tabular-nums">{suspectCount} 待确认</span>
+                        )}
                         {hasSecret && <span className="pill-secret">含密级</span>}
                       </div>
                     </div>
@@ -742,16 +779,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {neuralBackendSummary.text}
                 </span>
               )}
-              {lowConfidenceTokens.length > 0 && (
+              {pendingItems.length > 0 && (
                 <button
                   type="button"
                   className="btn btn-sm low-conf-nav-btn tabular-nums"
                   data-testid="next-low-conf-btn"
-                  title="逐条核对低置信度模型识别项（支持 ↑/↓ 键跳转）"
-                  onClick={() => jumpToLowConfidence(1)}
+                  title="逐条查看软件拿不准的内容（支持 ↑/↓ 键跳转）"
+                  onClick={() => jumpToPending(1)}
                 >
-                  下一处待核对 ({lowConfCursor >= 0 ? `${lowConfCursor + 1}/` : ""}
-                  {lowConfidenceTokens.length})
+                  下一处待确认 ({reviewCursor >= 0 ? `${Math.min(reviewCursor + 1, pendingItems.length)}/` : ""}
+                  {pendingItems.length})
                 </button>
               )}
               {activeRes && activeRes.mappings.length > 0 && (
@@ -812,6 +849,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             ref={previewScrollerRef}
             onClick={() => {
               onSelectToken(null);
+              closeReview();
               const sel = window.getSelection();
               if (!sel || sel.isCollapsed) {
                 closeSelectionPopover();
@@ -830,19 +868,44 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   if (seg.kind === "plain") {
                     return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
                   }
+                  if (seg.kind === "suspect") {
+                    if (reviewedTerms.has(seg.text)) {
+                      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                    }
+                    return (
+                      <span
+                        key={idx}
+                        data-seg-idx={idx}
+                        data-testid="suspect"
+                        title={`待确认：${seg.reason}`}
+                        className={`suspect ${activeSuspect?.text === seg.text ? "selected" : ""}`}
+                        onClick={(e) => {
+                          // Dragging across a hint is still a text selection.
+                          if (!window.getSelection()?.isCollapsed) return;
+                          e.stopPropagation();
+                          onSelectToken(null);
+                          setReviewing(false);
+                          setActiveSuspect({
+                            text: seg.text,
+                            category: seg.category,
+                            reason: seg.reason,
+                          });
+                        }}
+                      >
+                        {seg.text}
+                      </span>
+                    );
+                  }
                   const isSelected = selectedMapping?.token === seg.token;
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
-                  const isLowConf =
-                    seg.source === "model" &&
-                    typeof seg.confidence === "number" &&
-                    seg.confidence < 0.85;
+                  const isLowConf = isLowConfidence(seg) && !reviewedTerms.has(seg.orig);
                   return (
                     <span
                       key={idx}
                       data-seg-idx={idx}
                       title={
                         isLowConf && typeof seg.confidence === "number"
-                          ? `低置信度模型识别（${Math.round(seg.confidence * 100)}%），建议点击核对`
+                          ? `已脱敏，但把握只有 ${Math.round(seg.confidence * 100)}%，建议点击核对`
                           : undefined
                       }
                       className={`tok source-${seg.source} ${isSelected ? "selected" : ""} ${
@@ -940,6 +1003,63 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           )}
 
+          {activeSuspect && !selectedMapping && (
+            <div
+              className="token-inspector"
+              data-testid="suspect-inspector"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="inspector-head">
+                <span className="pill-suspect">待确认</span>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  aria-label="关闭"
+                  onClick={closeReview}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="inspector-orig">{activeSuspect.text}</div>
+              <div className="inspector-meta">{activeSuspect.reason}，当前未脱敏</div>
+              <div className="inspector-actions">
+                <button
+                  className="btn btn-sm btn-primary"
+                  data-testid="suspect-redact-btn"
+                  title="本次会话内，所有文档中的这处内容都会脱敏"
+                  onClick={() =>
+                    decide(activeSuspect.text, () =>
+                      onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
+                    )
+                  }
+                >
+                  脱敏
+                </button>
+                <button
+                  className="btn btn-sm"
+                  data-testid="suspect-ignore-btn"
+                  title="保留原文，关闭软件前不再提示"
+                  onClick={() =>
+                    decide(activeSuspect.text, () =>
+                      onMarkReviewed(activeSuspect.text, `本次不再提示「${activeSuspect.text}」`)
+                    )
+                  }
+                >
+                  本次忽略
+                </button>
+                <button
+                  className="btn btn-sm"
+                  data-testid="suspect-whitelist-btn"
+                  title="加入白名单，以后都不脱敏也不提示"
+                  onClick={() =>
+                    decide(activeSuspect.text, () => onAddToWhitelist(activeSuspect.text))
+                  }
+                >
+                  永不脱敏
+                </button>
+              </div>
+            </div>
+          )}
+
           {selectedMapping && (
             <div className="token-inspector" onClick={(e) => e.stopPropagation()}>
               <div className="inspector-head">
@@ -958,6 +1078,19 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 作用域：{rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}
               </div>
               <div className="inspector-actions">
+                {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
+                  <button
+                    className="btn btn-sm"
+                    data-testid="inspector-confirm-btn"
+                    onClick={() =>
+                      decide(selectedMapping.orig, () =>
+                        onMarkReviewed(selectedMapping.orig, `已确认「${selectedMapping.orig}」需要脱敏`)
+                      )
+                    }
+                  >
+                    确认无误
+                  </button>
+                )}
                 <button
                   className="btn btn-sm"
                   onClick={() => onAddToWhitelist(selectedMapping.orig)}

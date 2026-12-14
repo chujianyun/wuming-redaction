@@ -73,13 +73,13 @@ const LABEL_CATEGORY: Record<string, EntityCategory> = Object.fromEntries([
 const isHan = (c: string) => /^[一-龥]$/.test(c);
 const inSet = (set: string, c: string) => c !== "" && set.includes(c);
 
-function validIdCard(id: string): boolean {
+export function validIdCard(id: string): boolean {
   const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
   const sum = weights.reduce((acc, w, i) => acc + w * Number(id[i]), 0);
   return "10X98765432"[sum % 11] === id[17].toUpperCase();
 }
 
-function validLuhn(digits: string): boolean {
+export function validLuhn(digits: string): boolean {
   let sum = 0;
   [...digits].reverse().forEach((c, i) => {
     const d = Number(c) * (i % 2 ? 2 : 1);
@@ -88,7 +88,7 @@ function validLuhn(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function validUscc(code: string): boolean {
+export function validUscc(code: string): boolean {
   const charset = "0123456789ABCDEFGHJKLMNPQRTUWXY";
   const weights = [1, 3, 9, 27, 19, 26, 16, 17, 20, 29, 25, 13, 8, 24, 10, 30, 28];
   const sum = weights.reduce((acc, w, i) => acc + w * charset.indexOf(code[i]), 0);
@@ -185,6 +185,28 @@ function orgRanges(text: string): Array<[number, number]> {
   return out;
 }
 
+/** `高级经理`, `金融部长`: a job title the surname rule mistakes for a person. */
+export function isGenericTitle(hit: string): boolean {
+  return NOT_NAMES.includes(
+    hit.replace(/(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监)$/, "")
+  );
+}
+
+/** Mirror of `splits_number` in `dictionary.rs`. */
+export function splitsNumber(
+  text: string,
+  start: number,
+  end: number,
+  category: EntityCategory
+): boolean {
+  const digit = (i: number) => /^[0-9]$/.test(text.charAt(i));
+  const joiner = (i: number) => category === "amount" && /^[.,]$/.test(text.charAt(i));
+  return (
+    (digit(start) && (digit(start - 1) || (joiner(start - 1) && digit(start - 2)))) ||
+    (digit(end - 1) && (digit(end) || (joiner(end) && digit(end + 1))))
+  );
+}
+
 export function findSuspectRanges(
   text: string,
   rules: RuleConfig,
@@ -264,7 +286,7 @@ export function findSuspectRanges(
       const [hit, name, title] = m;
       const end = m.index + hit.length;
       const before = text.charAt(m.index - 1);
-      const clearStart = !isHan(before) || "请由与和及给对是让找问跟叫被的以系".includes(before);
+      const clearStart = !isHan(before) || "请由与和及给对是让找问跟叫被的以系人".includes(before);
       const single = name.length === 1;
       const isTitle =
         title !== "总" ||

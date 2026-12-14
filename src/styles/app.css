@@ -22,6 +22,8 @@
   --amber-bg: #fef6e4;
   --amber-border: #f2d28b;
   --amber-ink: #8c5300;
+  --suspect-bg: #fff3a8;
+  --suspect-line: #c98a00;
 
   --green-bg: #ecf8f2;
   --green-border: #b7e4ce;
@@ -61,6 +63,8 @@
   --amber-bg: rgba(240, 180, 90, 0.13);
   --amber-border: rgba(240, 180, 90, 0.34);
   --amber-ink: #f0b45a;
+  --suspect-bg: rgba(255, 214, 64, 0.2);
+  --suspect-line: #e0b12e;
 
   --green-bg: rgba(94, 196, 134, 0.13);
   --green-border: rgba(94, 196, 134, 0.34);
@@ -95,6 +99,8 @@
     --amber-bg: rgba(240, 180, 90, 0.13);
     --amber-border: rgba(240, 180, 90, 0.34);
     --amber-ink: #f0b45a;
+    --suspect-bg: rgba(255, 214, 64, 0.2);
+    --suspect-line: #e0b12e;
 
     --green-bg: rgba(94, 196, 134, 0.13);
     --green-border: rgba(94, 196, 134, 0.34);
@@ -2322,15 +2328,56 @@ textarea {
 
 /* Batch-1: Low-confidence review, Office metadata scrub box & Quick Clipboard Sheet */
 .tok.low-confidence {
-  border: 1px dashed var(--warn);
-  background: var(--warn-soft);
-  color: var(--warn);
+  border: 1px dashed var(--amber-ink);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+
+/* Not redacted yet: original text with a marker highlight, never a token box. */
+.suspect {
+  background: var(--suspect-bg);
+  text-decoration: underline wavy var(--suspect-line) 1.5px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.suspect.selected {
+  outline: 2px solid var(--suspect-line);
+  outline-offset: 1px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.pill-suspect {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--suspect-bg);
+  color: var(--amber-ink);
+}
+
+.suspect-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--suspect-bg);
+  color: var(--amber-ink);
 }
 
 .low-conf-nav-btn {
-  border-color: var(--warn);
-  color: var(--warn);
-  background: var(--warn-soft);
+  border-color: var(--amber-border);
+  color: var(--amber-ink);
+  background: var(--amber-bg);
 }
 
 .low-conf-nav-btn:hover {
