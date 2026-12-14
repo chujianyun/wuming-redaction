@@ -5,15 +5,15 @@
   "platforms": {
     "darwin-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG52aXhWT3o5MHpKeG9Ob2I4dy9pZkdRK0pRL2pmWjFoWmthMFl6ZlAvQkRGRzNkVEFmNko1SWVSdEN1dFQ1cTN6SG1wcFRKc2FZVFlJM1BZUEg0UEFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjU4OTIwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMwpGendiYXJjNnljQk9EQS9ZdmEwbnU1WUt4ZDFOZUs5dlppQzBsNzNiMnQwcytubXBLNXRXRTQrc2FpcFFseHEvTDBMREYySFpjT0REUUJ5ZG5ycHBCUT09Cg==",
-      "url": "https://redaction.wumingai.xyz/downloads/v0.3.3/wuming-redaction_0.3.3_macos-arm64.app.tar.gz"
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHVUdzc4czRYNTRNcVZWNlpENHVUeWdrUEZMQktDYXRwR3pnVzI2WmRWTStXUmFsZ2Mzd0FmOUtPc3lpanp0NElhZks4enI0SXJ3RkhvenJ5Y3NvWXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjU4OTk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4zX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMwpzTmU5eHJ0N1NsWjlUa1g4U2VNNGtoV25BNTFFaGk4b2VBbVdueWpxSUZ0SzY2TWRnQkxIMTlBdEpwQklJbVRtV2tNWHFOTWNYWGxKYWt4T2JOS0JCZz09Cg==",
-      "url": "https://redaction.wumingai.xyz/downloads/v0.3.3/wuming-redaction_0.3.3_windows-x64-setup.exe"
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_windows-x64-setup.exe"
     },
     "windows-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZoRGlDWnh2dlNVdW9ZVDVKdWVrbkdKVmltenN6dWVGcEdXczhHOTNpYm9PRG1qT0NicjNxR2E1L3EwMTZnQnpiZVM0T215QjlTZkVnajZrQUxSaHdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjU5MDg3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4zX2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMy4zCkRRMEZIdnBxWG5GbzR6QkNWZXNLOTFRNHc1aWxPZHh0SDJBeWZVcnRQS2ZkdDF3YTdwbVdwSkNNT29HYkpYSEJLb2VMdS9JK0MyaE5tYXNySHVWQUJ3PT0K",
-      "url": "https://redaction.wumingai.xyz/downloads/v0.3.3/wuming-redaction_0.3.3_windows-arm64-setup.exe"
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_windows-arm64-setup.exe"
     }
   }
 }

@@ -8,7 +8,7 @@
       "subtitle": "适用于 M1 / M2 / M3 / M4 芯片 Mac",
       "format": "DMG",
       "filename": "wuming-redaction_0.3.3_macos-arm64.dmg",
-      "url": "./downloads/v0.3.3/wuming-redaction_0.3.3_macos-arm64.dmg",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_macos-arm64.dmg",
       "sizeBytes": 20042781,
       "sizeText": "19.11 MB",
       "sha256": "c647e463ed7ff2595ce7e65d4fedb635e75facbed868fe3b460fb013a3583af7"
@@ -30,7 +30,7 @@
       "subtitle": "适用于主流 Intel / AMD 处理器 PC",
       "format": "EXE 安装包",
       "filename": "wuming-redaction_0.3.3_windows-x64-setup.exe",
-      "url": "./downloads/v0.3.3/wuming-redaction_0.3.3_windows-x64-setup.exe",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_windows-x64-setup.exe",
       "sizeBytes": 21201487,
       "sizeText": "20.22 MB",
       "sha256": "ab6a0f0aac094954833ebac6d4bcd07eb28c6bdc6b75ddf227ea1e83880aee6b"
@@ -41,7 +41,7 @@
       "subtitle": "适用于高通 Snapdragon X / ARM 设备",
       "format": "EXE 安装包",
       "filename": "wuming-redaction_0.3.3_windows-arm64-setup.exe",
-      "url": "./downloads/v0.3.3/wuming-redaction_0.3.3_windows-arm64-setup.exe",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.3_windows-arm64-setup.exe",
       "sizeBytes": 20063917,
       "sizeText": "19.13 MB",
       "sha256": "50fdefea4015c54a4ddf29278f1868093afcb0cd329651c94c77c2832cc52185"

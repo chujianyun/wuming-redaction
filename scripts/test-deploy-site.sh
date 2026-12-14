@@ -56,7 +56,7 @@ create_mock_required_artifacts "$MOCK_TARGET"
 DEPLOY_TARGET_DIR="$MOCK_TARGET" \
 DEPLOY_STAGE_DIR="$MOCK_STAGE" \
 DEPLOY_WEBSITE_DIR="$MOCK_WEBSITE" \
-SITE_BASE_URL="http://118.31.4.112:8789" \
+OSS_BASE_URL="https://oss.example.com/pkg/" \
 RELEASE_NOTES="测试发布说明 v${VERSION}" \
   ./scripts/deploy-site.sh --dry-run >/dev/null
 
@@ -76,7 +76,7 @@ assert len(rel["artifacts"]) == 4
 by_id = {a["id"]: a for a in rel["artifacts"]}
 assert by_id["macos-intel"]["url"] is None
 for k in ("macos-arm64", "windows-x64", "windows-arm64"):
-    assert by_id[k]["url"].startswith(f"./downloads/v{version}/")
+    assert by_id[k]["url"] == f"https://oss.example.com/pkg/{by_id[k]['filename']}", f"bad url for {k}"
     assert by_id[k]["sizeBytes"] > 0
     assert len(by_id[k]["sha256"]) == 64
 
@@ -89,7 +89,7 @@ platforms = latest["platforms"]
 assert set(platforms.keys()) == {"darwin-aarch64", "windows-x86_64", "windows-aarch64"}
 for key, entry in platforms.items():
     assert entry["signature"].strip() != "", f"empty signature for {key}"
-    assert entry["url"].startswith(f"http://118.31.4.112:8789/downloads/v{version}/"), f"bad url for {key}"
+    assert entry["url"].startswith("https://oss.example.com/pkg/"), f"bad url for {key}"
     fname = entry["url"].rsplit("/", 1)[-1]
     assert os.path.isfile(os.path.join(stage_dir, "downloads", f"v{version}", fname)), f"missing staged file {fname}"
 

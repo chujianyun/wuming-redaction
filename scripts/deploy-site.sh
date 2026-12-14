@@ -16,7 +16,8 @@ set -euo pipefail
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD Ed25519 私钥密码（默认空字符串）
 #   UPDATER_KEY_FILE                   本机私钥文件路径（默认 ~/.wuming-redaction/updater.key）
 #   RELEASE_NOTES                      写入 latest.json 的更新日志说明
-#   SITE_BASE_URL                      更新包与清单的基础 URL（默认 http://<PUBLIC_IP>:<SITE_PORT>）
+#   SITE_BASE_URL                      官网与更新清单的基础 URL（默认 https://redaction.wumingai.xyz）
+#   OSS_BASE_URL                       安装包与更新包的 OSS 公开地址前缀（需与本机 PicGo 配置的 bucket / path 一致）
 #   DEPLOY_TARGET_DIR                  Cargo 构建产物目录（默认 src-tauri/target）
 #   DEPLOY_STAGE_DIR                   本地暂存目录（默认 .deploy-stage）
 #   DEPLOY_WEBSITE_DIR                 静态官网目录（默认 website）
@@ -34,6 +35,8 @@ SITE_PORT="${SITE_PORT:-8789}"
 PUBLIC_IP="${REMOTE_HOST#*@}"
 SITE_BASE_URL="${SITE_BASE_URL:-https://redaction.wumingai.xyz}"
 SITE_BASE_URL="${SITE_BASE_URL%/}"
+OSS_BASE_URL="${OSS_BASE_URL:-https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025}"
+OSS_BASE_URL="${OSS_BASE_URL%/}"
 UPDATER_KEY_FILE="${UPDATER_KEY_FILE:-$HOME/.wuming-redaction/updater.key}"
 TARGET_DIR="${DEPLOY_TARGET_DIR:-$ROOT_DIR/src-tauri/target}"
 STAGE_DIR="${DEPLOY_STAGE_DIR:-$ROOT_DIR/.deploy-stage}"
@@ -64,6 +67,37 @@ PUB_DATE="${RELEASE_PUB_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 RELEASE_NOTES="${RELEASE_NOTES:-悟鸣文档脱敏专家 v${VERSION} 发布，包含功能更新与体验优化。}"
 
 echo "==> Product: $PRODUCT_NAME | Version: v$VERSION | Date: $RELEASED_AT | PubDate: $PUB_DATE"
+
+oss_sha256() {
+  # 输出 OSS 上同名文件的 SHA-256；文件不存在时输出空
+  local tmp sha=""
+  tmp="$(mktemp)"
+  if curl --noproxy '*' -fsS --max-time 300 -o "$tmp" "$1" 2>/dev/null; then
+    sha="$(shasum -a 256 "$tmp" | cut -d' ' -f1)"
+  fi
+  rm -f "$tmp"
+  printf '%s' "$sha"
+}
+
+upload_packages_to_oss() {
+  # 先传 OSS 并校验内容，再发布清单，避免官网与客户端拿到不可用的链接
+  command -v picgo >/dev/null || { echo "ERROR: picgo CLI not found; cannot upload packages to OSS." >&2; exit 1; }
+  local file url want
+  for file in "$STAGE_DIR/downloads/v${VERSION}"/*; do
+    url="${OSS_BASE_URL}/$(basename "$file")"
+    want="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+    if [[ "$(oss_sha256 "$url")" == "$want" ]]; then
+      echo "  -> already on OSS: $url"
+      continue
+    fi
+    picgo upload "$file"
+    if [[ "$(oss_sha256 "$url")" != "$want" ]]; then
+      echo "ERROR: OSS package missing or SHA-256 mismatch after upload: $url" >&2
+      exit 1
+    fi
+    echo "  -> uploaded: $url"
+  done
+}
 
 deploy_stats_service() {
   echo "==> Syncing Nginx config (connected to wuming-admin 127.0.0.1:18800) to ${REMOTE_HOST} ..."
@@ -172,7 +206,7 @@ mkdir -p "$STAGE_DIR/downloads/v${VERSION}"
 cp -R "$WEBSITE_DIR/." "$STAGE_DIR/"
 
 python3 - "$VERSION" "$PRODUCT_NAME" "$RELEASED_AT" "$PUB_DATE" "$RELEASE_NOTES" \
-  "$SITE_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \
+  "$OSS_BASE_URL" "$STAGE_DIR" "$WEBSITE_DIR" \
   "$MAC_ARM_DMG_SRC" "$MAC_X64_DMG_SRC" \
   "$MAC_ARM_UPDATER_DIR" "$MAC_X64_UPDATER_DIR" \
   "$WIN_X64_SRC" "$WIN_ARM_SRC" <<'PY'
@@ -189,7 +223,7 @@ import sys
     released_at,
     pub_date,
     release_notes,
-    site_base_url,
+    oss_base_url,
     stage_dir,
     website_dir,
     mac_arm_dmg,
@@ -270,7 +304,7 @@ for art_id, label, subtitle, fmt, ascii_name, src, required in installer_specs:
         "subtitle": subtitle,
         "format": fmt,
         "filename": ascii_name,
-        "url": f"./downloads/v{version}/{ascii_name}",
+        "url": f"{oss_base_url}/{ascii_name}",
         "sizeBytes": size,
         "sizeText": f"{size / (1024 * 1024):.2f} MB",
         "sha256": h.hexdigest(),
@@ -317,7 +351,7 @@ for target_key, ascii_name, src, required in updater_specs:
 
     platforms[target_key] = {
         "signature": sig,
-        "url": f"{site_base_url}/downloads/v{version}/{ascii_name}",
+        "url": f"{oss_base_url}/{ascii_name}",
     }
 
 latest_manifest = {
@@ -356,6 +390,9 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   cat "$STAGE_DIR/latest.json"
   exit 0
 fi
+
+echo "==> Uploading installers & updater packages to Aliyun OSS ..."
+upload_packages_to_oss
 
 echo "==> Syncing site, installers & updater manifests to ${REMOTE_HOST}:${REMOTE_DIR} ..."
 ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "mkdir -p '$REMOTE_DIR/downloads'"
@@ -398,7 +435,7 @@ with open(releases_path, "r", encoding="utf-8") as f:
 for art in releases.get("artifacts", []):
     rel = art.get("url")
     if rel:
-        full = f"{base_url}/{rel.lstrip('./')}"
+        full = rel if rel.startswith(("http://", "https://")) else f"{base_url}/{rel.lstrip('./')}"
         if full not in seen:
             seen.add(full)
             urls.append(full)
