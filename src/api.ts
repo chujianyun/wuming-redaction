@@ -222,7 +222,7 @@ function browserFallbackRedactBatch(
     };
 
     if (rules.contact) {
-      addRegex(/(?:^|[^0-9])(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
+      addRegex(/(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
       addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, undefined, (v) => (validIdCard(v) ? undefined : 0.8));
       addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1, validLuhn);
       addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);

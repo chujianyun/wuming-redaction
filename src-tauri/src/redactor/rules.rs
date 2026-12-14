@@ -25,7 +25,7 @@ struct CompiledRules {
 fn rules() -> &'static CompiledRules {
     static RULES: OnceLock<CompiledRules> = OnceLock::new();
     RULES.get_or_init(|| CompiledRules {
-        cn_mobile: Regex::new(r"(?:^|[^0-9])(1[3-9]\d{9})(?:[^0-9]|$)").unwrap(),
+        cn_mobile: Regex::new(r"(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?:[^0-9]|$)").unwrap(),
         cn_id: Regex::new(r"(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?:[^0-9A-Za-z]|$)").unwrap(),
         bank_card: Regex::new(r"(?:^|[^0-9])(\d{16,19})(?:[^0-9]|$)").unwrap(),
         uscc: Regex::new(r"(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?:[^0-9A-Z]|$)").unwrap(),
