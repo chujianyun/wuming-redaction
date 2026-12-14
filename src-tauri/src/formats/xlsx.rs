@@ -3,6 +3,7 @@ use crate::formats::docx::{
     compute_run_preserving_replacements, extract_xml_tag_values, scrub_app_properties_xml,
     scrub_core_properties_xml,
 };
+use crate::formats::links;
 use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::collections::HashMap;
@@ -257,16 +258,18 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 XLSX 失败: {e}"))?;
 
     let mut lines = Vec::new();
+    let mut link_texts = Vec::new();
     if let Ok(mut ss) = archive.by_name("xl/sharedStrings.xml") {
         let mut xml = String::new();
         ss.read_to_string(&mut xml).map_err(|e| e.to_string())?;
         lines.extend(extract_grouped_text(&xml, b"si")?);
     }
 
-    let sheet_names: Vec<String> = (0..archive.len())
+    let part_names: Vec<String> = (0..archive.len())
         .filter_map(|i| {
             let name = archive.by_index(i).ok()?.name().to_string();
-            if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
+            let is_sheet = name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml");
+            if is_sheet || name.ends_with(".rels") {
                 Some(name)
             } else {
                 None
@@ -274,14 +277,19 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
         })
         .collect();
 
-    for sheet_name in sheet_names {
-        if let Ok(mut sheet) = archive.by_name(&sheet_name) {
+    for name in part_names {
+        if let Ok(mut part) = archive.by_name(&name) {
             let mut xml = String::new();
-            sheet.read_to_string(&mut xml).map_err(|e| e.to_string())?;
-            lines.extend(extract_sheet_text(&xml)?);
+            part.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+            link_texts.extend(links::collect_link_texts(&xml)?);
+            if !name.ends_with(".rels") {
+                lines.extend(extract_sheet_text(&xml)?);
+            }
         }
     }
 
+    let hidden = links::hidden_link_lines(&link_texts, &lines.join("\n"));
+    lines.extend(hidden);
     Ok(lines.join("\n"))
 }
 
@@ -425,19 +433,35 @@ fn flush_xlsx_cell(
 }
 
 /// Transforms shared strings, inline strings (including rich-text multi-`<t>` runs), formula results
-/// and identifier-like numbers in XLSX XML. `<f>` formulas and other numbers stay untouched.
+/// identifier-like numbers and link addresses in XLSX XML. Other formulas and numbers stay untouched.
 pub fn transform_xlsx_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
     let mut container_tag: Option<Vec<u8>> = None;
     let mut container_events: Vec<Event<'static>> = Vec::new();
     let mut standalone_in_t = false;
+    let mut in_formula = false;
 
     loop {
         let ev = match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(e) => e.into_owned(),
+            Ok(e) => links::transform_link_event(e.into_owned(), transform_fn),
             Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
+        };
+        let ev = match ev {
+            Event::Text(t) if in_formula => {
+                let formula = t.unescape().map_err(|e| e.to_string())?;
+                let updated = links::transform_formula(&formula, transform_fn);
+                if updated == formula { Event::Text(t) } else { Event::Text(BytesText::new(&updated).into_owned()) }
+            }
+            ev => {
+                match &ev {
+                    Event::Start(s) if local_name(s.name().as_ref()) == b"f" => in_formula = true,
+                    Event::End(e) if local_name(e.name().as_ref()) == b"f" => in_formula = false,
+                    _ => {}
+                }
+                ev
+            }
         };
 
         if let Some(ref tag) = container_tag {
@@ -538,6 +562,15 @@ pub fn transform_xlsx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = transform_xlsx_xml(&xml, transform_fn)?;
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if name.ends_with(".rels") {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = links::transform_rels_xml(&xml, transform_fn)?;
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;

@@ -1,4 +1,5 @@
 use crate::domain::HiddenMetadataItem;
+use crate::formats::links;
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -21,6 +22,11 @@ fn local_name(name: &[u8]) -> &[u8] {
         Some(pos) => &name[pos + 1..],
         None => name,
     }
+}
+
+/// Visible text, or the code of a field.
+fn is_run_text(name: &[u8]) -> bool {
+    matches!(local_name(name), b"t" | b"instrText")
 }
 
 fn extract_xml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
@@ -81,20 +87,26 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 DOCX 失败: {e}"))?;
 
     let mut all_paragraphs = Vec::new();
+    let mut link_texts = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = entry.name().to_string();
-        if !is_word_xml_part(&name) {
+        let is_rels = name.ends_with(".rels");
+        if !is_rels && !is_word_xml_part(&name) {
             continue;
         }
         let mut xml = String::new();
         entry
             .read_to_string(&mut xml)
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-        let mut paras = extract_xml_paragraphs(&xml)?;
-        all_paragraphs.append(&mut paras);
+        link_texts.extend(links::collect_link_texts(&xml)?);
+        if !is_rels {
+            all_paragraphs.append(&mut extract_xml_paragraphs(&xml)?);
+        }
     }
 
+    let hidden = links::hidden_link_lines(&link_texts, &all_paragraphs.join("\n"));
+    all_paragraphs.extend(hidden);
     Ok(all_paragraphs.join("\n"))
 }
 
@@ -200,7 +212,7 @@ pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
     loop {
         let ev = match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(e) => e.into_owned(),
+            Ok(e) => links::transform_link_event(e.into_owned(), transform_fn),
             Err(e) => return Err(format!("解析 DOCX XML 失败: {e}")),
         };
 
@@ -259,6 +271,8 @@ fn flush_paragraph(
 
     let mut groups: Vec<Vec<TRunInfo>> = Vec::new();
     let mut current_group: Vec<TRunInfo> = Vec::new();
+    // Field codes (`<w:instrText>`) hold link addresses; each one ends at the next `<w:fldChar>`.
+    let mut codes: Vec<Vec<TRunInfo>> = vec![Vec::new()];
     let mut active_t_start: Option<usize> = None;
     let mut active_t_text = String::new();
 
@@ -269,7 +283,12 @@ fn flush_paragraph(
                     groups.push(std::mem::take(&mut current_group));
                 }
             }
-            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"t" => {
+            ParagraphItem::Ev(Event::Start(s) | Event::Empty(s))
+                if local_name(s.name().as_ref()) == b"fldChar" =>
+            {
+                codes.push(Vec::new());
+            }
+            ParagraphItem::Ev(Event::Start(s)) if is_run_text(s.name().as_ref()) => {
                 active_t_start = Some(idx);
                 active_t_text.clear();
             }
@@ -278,9 +297,11 @@ fn flush_paragraph(
                     active_t_text.push_str(&u);
                 }
             }
-            ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => {
+            ParagraphItem::Ev(Event::End(e)) if is_run_text(e.name().as_ref()) => {
                 if let Some(start_idx) = active_t_start.take() {
-                    current_group.push(TRunInfo {
+                    let is_code = local_name(e.name().as_ref()) == b"instrText";
+                    let group = if is_code { codes.last_mut().unwrap() } else { &mut current_group };
+                    group.push(TRunInfo {
                         start_item_idx: start_idx,
                         text: std::mem::take(&mut active_t_text),
                     });
@@ -304,9 +325,12 @@ fn flush_paragraph(
         std::collections::HashMap::new();
     let mut any_changed = false;
 
-    for group in &groups {
+    let transform_code = |code: &str| links::transform_field_code(code, transform_fn);
+    let texts = groups.iter().map(|g| (g, transform_fn));
+    let codes = codes.iter().map(|g| (g, &transform_code as &dyn Fn(&str) -> String));
+    for (group, transform) in texts.chain(codes) {
         let run_texts: Vec<String> = group.iter().map(|r| r.text.clone()).collect();
-        if let Some(updated_runs) = compute_run_preserving_replacements(&run_texts, transform_fn) {
+        if let Some(updated_runs) = compute_run_preserving_replacements(&run_texts, transform) {
             any_changed = true;
             for (info, new_text) in group.iter().zip(updated_runs.into_iter()) {
                 if new_text != info.text {
@@ -340,7 +364,7 @@ fn flush_paragraph(
                     .write_all(bytes)
                     .map_err(|e| format!("写入嵌套段落失败: {e}"))?;
             }
-            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"t" => {
+            ParagraphItem::Ev(Event::Start(s)) if is_run_text(s.name().as_ref()) => {
                 if let Some(new_text) = replacement_by_t_start.get(&idx) {
                     skipping_t_text = true;
                     let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
@@ -364,7 +388,7 @@ fn flush_paragraph(
             ParagraphItem::Ev(Event::Text(_)) if skipping_t_text => {
                 // Already emitted updated text for this `<w:t>`.
             }
-            ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"t" => {
+            ParagraphItem::Ev(Event::End(e)) if is_run_text(e.name().as_ref()) => {
                 skipping_t_text = false;
                 writer
                     .write_event(Event::End(e.clone()))
@@ -687,6 +711,15 @@ pub fn transform_docx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = transform_word_xml(&xml, transform_fn)?;
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if name.ends_with(".rels") {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = links::transform_rels_xml(&xml, transform_fn)?;
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;

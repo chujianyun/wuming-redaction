@@ -1,5 +1,6 @@
 pub mod docx;
 pub mod legacy;
+mod links;
 pub mod pdf;
 pub mod txt;
 pub mod xlsx;

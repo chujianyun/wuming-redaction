@@ -622,3 +622,112 @@ fn xlsx_redacts_numbers_stored_as_numbers_and_formula_results() {
     transform_xlsx_file(&out, &back, &restore).unwrap();
     assert_eq!(read_xlsx_text(&back).unwrap(), content);
 }
+
+fn write_zip(path: &std::path::Path, parts: &[(&str, &str)]) {
+    let mut zip = ZipWriter::new(File::create(path).unwrap());
+    for (name, content) in parts {
+        zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+fn read_parts(path: &std::path::Path) -> Vec<(String, String)> {
+    let mut zip = ZipArchive::new(File::open(path).unwrap()).unwrap();
+    (0..zip.len())
+        .map(|i| {
+            let mut part = zip.by_index(i).unwrap();
+            let mut text = String::new();
+            part.read_to_string(&mut text).unwrap();
+            (part.name().to_string(), text)
+        })
+        .collect()
+}
+
+/// Redacts `src`, checks that none of `secrets` is left in any part, then restores the file and
+/// checks that every part is back to what it was. Returns the redacted parts.
+fn assert_links_round_trip(src: &std::path::Path, secrets: &[&str]) -> Vec<(String, String)> {
+    let is_word = src.extension().unwrap() == "docx";
+    let (read, transform): (fn(&std::path::Path) -> Result<String, String>, fn(&std::path::Path, &std::path::Path, &dyn Fn(&str) -> String) -> Result<(), String>) =
+        if is_word { (read_docx_text, transform_docx_file) } else { (read_xlsx_text, transform_xlsx_file) };
+    let content = read(src).unwrap();
+    let rules = RuleConfig::default();
+    let docs = [DocInput { id: "d".into(), name: "a".into(), content: content.clone() }];
+    let out = redact_batch(&docs, &[], &[], &rules, false);
+
+    let redacted = src.with_file_name("redacted.zip");
+    transform(src, &redacted, &|s| apply_mappings_safely(s, &out.global_mappings, &rules, &HashSet::new())).unwrap();
+    let parts = read_parts(&redacted);
+    for (name, text) in &parts {
+        for secret in secrets {
+            assert!(!text.contains(secret), "{secret} left in {name}: {text}");
+        }
+    }
+
+    let restored = src.with_file_name("restored.zip");
+    transform(&redacted, &restored, &|s| restore_document("d", s, &out.global_mappings, true).restored_text).unwrap();
+    // A value split over two runs comes back in one of them, and quotes may be written differently.
+    let plain = |parts: Vec<(String, String)>| -> Vec<(String, String)> {
+        let clean = |t: String| {
+            t.replace(" xml:space=\"preserve\"", "")
+                .replace("</w:instrText></w:r><w:r><w:instrText>", "")
+                .replace("&quot;", "\"")
+                .replace('\'', "\"")
+        };
+        parts.into_iter().map(|(name, text)| (name, clean(text))).collect()
+    };
+    assert_eq!(plain(read_parts(&restored)), plain(read_parts(src)));
+    assert_eq!(read(&restored).unwrap(), content);
+    parts
+}
+
+#[test]
+fn xlsx_link_addresses_are_redacted_and_restored() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("a.xlsx");
+    write_zip(&src, &[
+        ("xl/worksheets/sheet1.xml", r##"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>li@example.com</t></is></c><c r="B1" t="inlineStr"><is><t>联系王工</t></is></c><c r="C1" t="str"><f>HYPERLINK("mailto:zhao@example.com","写信")</f><v>写信</v></c><c r="D1"><f>IF(A2&gt;1,"li@example.com","")</f><v>2</v></c></row></sheetData><hyperlinks><hyperlink ref="A1" r:id="rId1" display="li@example.com" tooltip="发给 li@example.com"/><hyperlink ref="B1" r:id="rId2"/><hyperlink ref="D1" location="Sheet2!A1"/></hyperlinks></worksheet>"##),
+        ("xl/worksheets/_rels/sheet1.xml.rels", r#"<Relationships><Relationship Id="rId1" Type="t/hyperlink" Target="mailto:li@example.com?subject=a%26b" TargetMode="External"/><Relationship Id="rId2" Type="t/hyperlink" Target="tel:+8613800000001" TargetMode="External"/><Relationship Id="rId3" Type="t/hyperlink" Target="https://example.com/docs" TargetMode="External"/><Relationship Id="rId4" Type="t/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#),
+    ]);
+    let content = read_xlsx_text(&src).unwrap();
+    assert!(content.contains("链接地址：tel:+8613800000001"), "{content}");
+    assert_eq!(content.matches("链接地址：").count(), 2, "visible addresses are not repeated: {content}");
+
+    let parts = assert_links_round_trip(&src, &["zhao@example.com", "13800000001", "mailto:li@example.com"]);
+    let sheet = &parts[0].1;
+    assert!(sheet.contains(r#"display="〔邮01〕" tooltip="发给 〔邮01〕""#), "{sheet}");
+    assert!(sheet.contains("li@example.com"), "formulas other than HYPERLINK stay as they are");
+    let rels = &parts[1].1;
+    assert!(rels.contains("mailto:〔邮01〕?subject=a%26b"), "{rels}");
+    assert!(rels.contains("https://example.com/docs") && rels.contains("../drawings/drawing1.xml"), "{rels}");
+}
+
+#[test]
+fn docx_link_addresses_and_field_codes_are_redacted_and_restored() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("a.docx");
+    write_zip(&src, &[
+        ("word/document.xml", r##"<w:document><w:body><w:p><w:r><w:t>邮箱 </w:t></w:r><w:hyperlink r:id="rId1" w:tooltip="li@example.com"><w:r><w:t>li@example.com</w:t></w:r></w:hyperlink></w:p><w:p><w:r><w:t>找王工</w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> HYPERLINK "mailto:wa</w:instrText></w:r><w:r><w:instrText>ng@example.com" \o "王工" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>写信</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:fldSimple w:instr=' HYPERLINK "http://192.168.1.20/oa" '><w:r><w:t>办公系统</w:t></w:r></w:fldSimple><w:r><w:instrText> PAGE </w:instrText></w:r></w:p></w:body></w:document>"##),
+        ("word/_rels/document.xml.rels", r#"<Relationships><Relationship Id="rId1" Type="t/hyperlink" Target="mailto:li@example.com" TargetMode="External"/></Relationships>"#),
+        ("word/_rels/footnotes.xml.rels", r#"<Relationships><Relationship Id="rId1" Type="t/hyperlink" Target="tel:13900000002" TargetMode="External"/></Relationships>"#),
+    ]);
+    let content = read_docx_text(&src).unwrap();
+    assert!(content.starts_with("邮箱 li@example.com\n找王工写信\n办公系统"), "{content}");
+    assert_eq!(content.matches("链接地址：").count(), 3, "{content}");
+
+    let parts = assert_links_round_trip(&src, &["example.com", "192.168.1.20", "13900000002", ">ng@"]);
+    assert!(parts[0].1.contains("<w:instrText> PAGE </w:instrText>"));
+}
+
+#[test]
+fn percent_encoded_link_addresses_are_redacted() {
+    let dir = tempdir().unwrap();
+    let (src, out) = (dir.path().join("a.xlsx"), dir.path().join("b.xlsx"));
+    write_zip(&src, &[
+        ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>li@example.com</t></is></c></row></sheetData></worksheet>"),
+        ("xl/worksheets/_rels/sheet1.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="https://example.com/?to=li%40example.com&amp;t=a%20b" TargetMode="External"/></Relationships>"#),
+    ]);
+    transform_xlsx_file(&src, &out, &|s| s.replace("li@example.com", "〔邮01〕")).unwrap();
+    let rels = &read_parts(&out)[1].1;
+    assert!(rels.contains("https://example.com/?to=〔邮01〕&amp;t=a%20b"), "{rels}");
+}
