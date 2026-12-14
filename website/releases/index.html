@@ -6,7 +6,7 @@
     <title>版本发布 · 悟鸣文档脱敏专家</title>
     <meta
       name="description"
-      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.0 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
+      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.1 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/releases/" />
     <meta name="color-scheme" content="light dark" />
@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.0</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.1</span>
         </a>
 
         <button
@@ -148,7 +148,7 @@
           按时间倒序记录悟鸣文档脱敏专家的真实发布历史。所有安装包均提供官网高速下载与 GitHub Releases 校验对照，未开启严格纯离线模式的桌面端也会收到非打断式自动更新提示。
         </p>
         <div class="releases-actions">
-          <a class="btn small" href="/#downloads">下载最新版 v0.3.0</a>
+          <a class="btn small" href="/#downloads">下载最新版 v0.3.1</a>
           <a
             class="btn small ghost"
             href="https://github.com/chujianyun/wuming-redaction/releases"
@@ -162,12 +162,75 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.1 -->
+        <article class="release-entry is-latest" id="v0.3.1">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.1">v0.3.1</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-14">2026-12-14</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.1"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">右上角「用户群 / 联系我们」合并入口与三码合一弹窗</h2>
+            <p class="release-summary">
+              将应用顶栏的「加入用户群」与「联系我们」合并为单一入口「用户群 / 联系我们」，在一个弹窗内整合脱敏用户交流群、作者个人微信（附群码过期拉群指引）与微信公众号二维码，并同步修正二维码素材对应关系。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>顶栏「用户群 / 联系我们」三码合一弹窗</strong>：在应用右上角提供统一入口，点击并排展示「脱敏用户交流群」「作者个人微信」「微信公众号」三张二维码卡片，并附群二维码过期后的加群提示，完整适配浅色 / 深色主题，支持 <code>Esc</code>、遮罩点击与按钮关闭。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>桌面端联系二维码素材修正</strong>：同步修正桌面客户端中个人微信与微信公众号二维码的素材对应关系。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.1/wuming-redaction_0.3.1_macos-arm64.dmg"
+                download="wuming-redaction_0.3.1_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>18.89 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.1/wuming-redaction_0.3.1_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.1_windows-x64-setup.exe"
+              >
+                Windows 64 位 (x64) <span>20.05 MB</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="/d/v0.3.1/wuming-redaction_0.3.1_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.1_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>18.98 MB</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.0 -->
-        <article class="release-entry is-latest" id="v0.3.0">
+        <article class="release-entry" id="v0.3.0">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.0">v0.3.0</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-12">2026-12-12</time>
             <a
@@ -214,7 +277,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 href="/d/v0.3.0/wuming-redaction_0.3.0_macos-arm64.dmg"
