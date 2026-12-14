@@ -2205,9 +2205,10 @@ textarea {
   overflow-y: auto;
 }
 
-/* Contact Us Modal */
+/* Contact Us & User Group Unified Modal */
 .contact-sheet {
-  width: 580px;
+  width: 780px;
+  max-width: calc(100vw - 48px);
 }
 
 .contact-intro {
@@ -2220,7 +2221,11 @@ textarea {
 .contact-qr-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
+}
+
+.contact-qr-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .contact-qr-card {
@@ -2228,10 +2233,14 @@ textarea {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 18px 16px 16px;
+  padding: 16px 14px 14px;
   border-radius: 10px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
+}
+
+.contact-qr-card-primary {
+  border-color: var(--green-border);
 }
 
 .contact-qr-badge {
@@ -2257,8 +2266,8 @@ textarea {
 }
 
 .contact-qr-frame {
-  width: 184px;
-  height: 184px;
+  width: 172px;
+  height: 172px;
   padding: 8px;
   border-radius: 10px;
   background: #ffffff;
@@ -2279,22 +2288,16 @@ textarea {
 }
 
 .contact-qr-title {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-primary);
   margin-bottom: 4px;
 }
 
 .contact-qr-desc {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--ink-secondary);
-}
-
-.user-group-qr-frame {
-  width: 192px;
-  height: 192px;
-  padding: 10px;
 }
 
 .user-group-expire-note {
@@ -2309,8 +2312,9 @@ textarea {
   text-align: center;
 }
 
-@media (max-width: 560px) {
-  .contact-qr-grid {
+@media (max-width: 720px) {
+  .contact-qr-grid,
+  .contact-qr-grid-3 {
     grid-template-columns: 1fr;
   }
 }

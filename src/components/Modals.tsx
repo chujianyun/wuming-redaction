@@ -1593,6 +1593,7 @@ export const ContactSheet: React.FC<{
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         onClose();
       }
     };
@@ -1603,7 +1604,11 @@ export const ContactSheet: React.FC<{
   if (!open) return null;
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div
+      className="sheet-backdrop"
+      data-testid="contact-backdrop"
+      onClick={onClose}
+    >
       <div
         className="sheet contact-sheet"
         role="dialog"
@@ -1613,11 +1618,11 @@ export const ContactSheet: React.FC<{
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sheet-header">
-          <span id="contact-sheet-title">联系我们</span>
+          <span id="contact-sheet-title">加入用户群与联系我们</span>
           <button
             className="btn btn-sm btn-ghost"
             data-testid="contact-close-btn"
-            aria-label="关闭联系我们弹窗"
+            aria-label="关闭用户群与联系我们弹窗"
             onClick={onClose}
           >
             ✕
@@ -1625,21 +1630,36 @@ export const ContactSheet: React.FC<{
         </div>
         <div className="sheet-body">
           <p className="contact-intro">
-            使用过程中有任何问题、功能建议或交流想法，欢迎随时扫码联系。
+            欢迎扫码加入悟鸣文档脱敏专家用户交流群，交流使用技巧、反馈建议，或关注公众号获取最新动态。
           </p>
-          <div className="contact-qr-grid">
+          <div className="contact-qr-grid contact-qr-grid-3">
+            <div className="contact-qr-card contact-qr-card-primary" data-testid="user-group-qr-card">
+              <span className="contact-qr-badge contact-qr-badge-wechat">用户交流群</span>
+              <div className="contact-qr-frame">
+                <img
+                  className="contact-qr-img"
+                  src={USER_GROUP_QR_URL}
+                  alt="脱敏用户交流群二维码"
+                />
+              </div>
+              <div className="contact-qr-title">脱敏用户交流群</div>
+              <div className="contact-qr-desc">
+                微信扫一扫直接加入用户交流群，与作者和其他用户一起讨论
+              </div>
+            </div>
+
             <div className="contact-qr-card" data-testid="contact-wechat-card">
-              <span className="contact-qr-badge contact-qr-badge-wechat">微信交流</span>
+              <span className="contact-qr-badge contact-qr-badge-wechat">作者个人微信</span>
               <div className="contact-qr-frame">
                 <img
                   className="contact-qr-img"
                   src={WECHAT_QR_URL}
-                  alt="个人微信二维码"
+                  alt="作者个人微信二维码"
                 />
               </div>
-              <div className="contact-qr-title">扫码加微信交流</div>
+              <div className="contact-qr-title">添加作者个人微信</div>
               <div className="contact-qr-desc">
-                反馈使用体验、提出改进建议，或交流本地离线脱敏场景
+                扫码添加好友并备注「脱敏」，拉你进入脱敏用户交流群或反馈建议
               </div>
             </div>
 
@@ -1658,98 +1678,9 @@ export const ContactSheet: React.FC<{
               </div>
             </div>
           </div>
-        </div>
-        <div className="sheet-footer">
-          <button className="btn btn-primary" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export const UserGroupSheet: React.FC<{
-  open: boolean;
-  onClose: () => void;
-}> = ({ open, onClose }) => {
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="sheet-backdrop"
-      data-testid="user-group-backdrop"
-      onClick={onClose}
-    >
-      <div
-        className="sheet contact-sheet user-group-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="user-group-sheet-title"
-        data-testid="user-group-sheet"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet-header">
-          <span id="user-group-sheet-title">加入用户群</span>
-          <button
-            className="btn btn-sm btn-ghost"
-            data-testid="user-group-close-btn"
-            aria-label="关闭加入用户群弹窗"
-            onClick={onClose}
-          >
-            ✕
-          </button>
-        </div>
-        <div className="sheet-body">
-          <p className="contact-intro">
-            欢迎加入悟鸣文档脱敏专家用户交流群，交流使用技巧、反馈建议与获取版本更新。
-          </p>
-          <div className="contact-qr-grid">
-            <div className="contact-qr-card" data-testid="user-group-qr-card">
-              <span className="contact-qr-badge contact-qr-badge-wechat">用户交流群</span>
-              <div className="contact-qr-frame user-group-qr-frame">
-                <img
-                  className="contact-qr-img"
-                  src={USER_GROUP_QR_URL}
-                  alt="脱敏用户交流群二维码"
-                />
-              </div>
-              <div className="contact-qr-title">脱敏用户交流群</div>
-              <div className="contact-qr-desc">
-                微信扫一扫直接加入用户交流群，与作者和其他用户一起讨论
-              </div>
-            </div>
-
-            <div className="contact-qr-card" data-testid="user-group-wechat-card">
-              <span className="contact-qr-badge contact-qr-badge-official">作者个人微信</span>
-              <div className="contact-qr-frame user-group-qr-frame">
-                <img
-                  className="contact-qr-img"
-                  src={WECHAT_QR_URL}
-                  alt="作者个人微信二维码"
-                />
-              </div>
-              <div className="contact-qr-title">添加作者个人微信</div>
-              <div className="contact-qr-desc">
-                扫码添加好友并备注「脱敏」，拉你进入脱敏用户交流群
-              </div>
-            </div>
-          </div>
 
           <div className="user-group-expire-note" data-testid="user-group-expire-note">
-            温馨提示：如果群二维码已过期，可扫描右侧个人微信，拉你进入脱敏用户交流群。
+            温馨提示：如果群二维码已过期，可扫描中间的作者个人微信，拉你进入脱敏用户交流群。
           </div>
         </div>
         <div className="sheet-footer">

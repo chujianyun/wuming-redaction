@@ -1079,16 +1079,26 @@ async function run() {
       );
     });
 
-    await checkTour("E2E-27", "顶部「联系我们」入口与左右微信/公众号二维码弹窗", "27-contact-us-modal.png", async () => {
+    await checkTour("E2E-27", "顶部「用户群 / 联系我们」合并入口与三码合一弹窗（群码 + 个人微信 + 公众号）", "27-contact-us-modal.png", async () => {
+      // Must NOT have a separate user-group-btn anymore
+      assert.equal(
+        await tourPage.locator('[data-testid="user-group-btn"]').count(),
+        0,
+        "separate user-group-btn must be merged into unified contact-us-btn"
+      );
+
       const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
       await contactBtn.waitFor({ state: "visible" });
+      assert.equal((await contactBtn.innerText()).trim(), "用户群 / 联系我们");
       await contactBtn.click();
 
       const sheet = tourPage.locator('[data-testid="contact-sheet"]');
       await sheet.waitFor({ state: "visible" });
 
+      const groupCard = sheet.locator('[data-testid="user-group-qr-card"]');
       const wechatCard = sheet.locator('[data-testid="contact-wechat-card"]');
       const officialCard = sheet.locator('[data-testid="contact-official-card"]');
+      await groupCard.waitFor({ state: "visible" });
       await wechatCard.waitFor({ state: "visible" });
       await officialCard.waitFor({ state: "visible" });
       assert.ok(
@@ -1096,13 +1106,20 @@ async function run() {
         "Official Account card should show updated description"
       );
 
+      const groupBox = await groupCard.boundingBox();
       const wechatBox = await wechatCard.boundingBox();
       const officialBox = await officialCard.boundingBox();
-      assert.ok(wechatBox && officialBox, "both QR cards must have layout bounds");
+      assert.ok(groupBox && wechatBox && officialBox, "all 3 QR cards must have layout bounds");
       assert.ok(
-        wechatBox.x + wechatBox.width <= officialBox.x + 1,
-        `WeChat QR card should be on the left and Official Account QR card on the right (wechat.x=${wechatBox.x}, official.x=${officialBox.x})`
+        groupBox.x + groupBox.width <= wechatBox.x + 1 &&
+          wechatBox.x + wechatBox.width <= officialBox.x + 1,
+        `QR cards should be ordered left-to-right: group -> wechat -> official (group.x=${groupBox.x}, wechat.x=${wechatBox.x}, official.x=${officialBox.x})`
       );
+
+      await tourPage.waitForFunction(() => {
+        const imgs = Array.from(document.querySelectorAll('[data-testid="contact-sheet"] img.contact-qr-img'));
+        return imgs.length === 3 && imgs.every((img) => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+      });
 
       const qrStatus = await sheet.evaluate((el) => {
         const imgs = Array.from(el.querySelectorAll("img.contact-qr-img"));
@@ -1113,7 +1130,7 @@ async function run() {
           naturalHeight: img.naturalHeight,
         }));
       });
-      assert.equal(qrStatus.length, 2, "expected 2 QR images in contact modal");
+      assert.equal(qrStatus.length, 3, "expected 3 QR images in unified contact/user-group modal");
       for (const img of qrStatus) {
         assert.ok(
           img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
@@ -1122,7 +1139,6 @@ async function run() {
       }
 
       // Take a clean open-modal screenshot right before testing close interactions
-      // (checkTour also takes a screenshot after fn finishes, so reopen before returning)
       await tourPage.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
 
@@ -1742,81 +1758,40 @@ async function run() {
       );
     });
 
-    await checkTour("E2E-37", "顶部「加入用户群」入口与双二维码弹窗（群码 + 个人微信 + 过期提示）", "37-user-group-modal.png", async () => {
-      const groupBtn = tourPage.locator('[data-testid="user-group-btn"]');
-      await groupBtn.waitFor({ state: "visible" });
-      assert.equal((await groupBtn.innerText()).trim(), "加入用户群");
+    await checkTour("E2E-37", "合并后「用户群 / 联系我们」弹窗（过期提示、遮罩关闭与浅色/暗色主题截图）", "37-user-group-modal.png", async () => {
+      assert.equal(
+        await tourPage.locator('[data-testid="user-group-btn"]').count(),
+        0,
+        "must not render separate user-group-btn"
+      );
+
+      const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
+      await contactBtn.waitFor({ state: "visible" });
+      assert.equal((await contactBtn.innerText()).trim(), "用户群 / 联系我们");
 
       // Verify titlebar right controls do not overflow horizontally
       const titlebarOverflow = await tourPage.evaluate(() => {
         const tb = document.querySelector(".titlebar");
         return tb ? tb.scrollWidth > tb.clientWidth + 1 : true;
       });
-      assert.equal(titlebarOverflow, false, "titlebar must not overflow horizontally with 加入用户群 button");
+      assert.equal(titlebarOverflow, false, "titlebar must not overflow horizontally with merged 用户群 / 联系我们 button");
 
-      await groupBtn.click();
-      const sheet = tourPage.locator('[data-testid="user-group-sheet"]');
+      await contactBtn.click();
+      const sheet = tourPage.locator('[data-testid="contact-sheet"]');
       await sheet.waitFor({ state: "visible" });
-
-      const groupCard = sheet.locator('[data-testid="user-group-qr-card"]');
-      const wechatCard = sheet.locator('[data-testid="user-group-wechat-card"]');
-      await groupCard.waitFor({ state: "visible" });
-      await wechatCard.waitFor({ state: "visible" });
-
-      const groupBox = await groupCard.boundingBox();
-      const wechatBox = await wechatCard.boundingBox();
-      assert.ok(groupBox && wechatBox, "both QR cards must have layout bounds");
-      assert.ok(
-        groupBox.x + groupBox.width <= wechatBox.x + 1,
-        `User group QR card should be on the left and personal WeChat QR card on the right (group.x=${groupBox.x}, wechat.x=${wechatBox.x})`
-      );
-
-      await tourPage.waitForFunction(() => {
-        const imgs = Array.from(document.querySelectorAll('[data-testid="user-group-sheet"] img.contact-qr-img'));
-        return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
-      });
-
-      const qrStatus = await sheet.evaluate((el) => {
-        const imgs = Array.from(el.querySelectorAll("img.contact-qr-img"));
-        return imgs.map((img) => ({
-          alt: img.alt,
-          complete: img.complete,
-          naturalWidth: img.naturalWidth,
-          naturalHeight: img.naturalHeight,
-        }));
-      });
-      assert.equal(qrStatus.length, 2, "expected 2 QR images in user group modal");
-      for (const img of qrStatus) {
-        assert.ok(
-          img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
-          `QR image failed to load: ${JSON.stringify(img)}`
-        );
-      }
 
       const expireNote = await sheet.locator('[data-testid="user-group-expire-note"]').innerText();
       assert.ok(
-        expireNote.includes("如果群二维码已过期，可扫描右侧个人微信，拉你进入脱敏用户交流群"),
+        expireNote.includes("如果群二维码已过期") && expireNote.includes("拉你进入脱敏用户交流群"),
         `expected expire hint text, got: ${expireNote}`
       );
 
-      // Verify Escape closes modal
-      await tourPage.keyboard.press("Escape");
-      await sheet.waitFor({ state: "detached" });
-
-      // Verify close button closes modal
-      await groupBtn.click();
-      await sheet.waitFor({ state: "visible" });
-      await sheet.locator('[data-testid="user-group-close-btn"]').click();
-      await sheet.waitFor({ state: "detached" });
-
       // Verify backdrop click closes modal
-      await groupBtn.click();
-      await sheet.waitFor({ state: "visible" });
-      await tourPage.locator('[data-testid="user-group-backdrop"]').click({ position: { x: 10, y: 10 } });
+      await tourPage.locator('[data-testid="contact-backdrop"]').click({ position: { x: 10, y: 10 } });
       await sheet.waitFor({ state: "detached" });
 
       // Reopen for dark-mode and light-mode verification screenshots
-      await groupBtn.click();
+      await contactBtn.click();
       await sheet.waitFor({ state: "visible" });
       await tourPage.evaluate(() => {
         document.documentElement.dataset.theme = "dark";
