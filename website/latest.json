@@ -1,7 +1,7 @@
 {
   "version": "0.3.5",
-  "notes": "悟鸣文档脱敏专家 v0.3.5 发布，包含功能更新与体验优化。",
-  "pub_date": "2026-12-14T16:42:02Z",
+  "notes": "悟鸣文档脱敏专家 v0.3.5：Word 和 Excel 超链接里的邮箱、电话也会脱敏；识别 +86 后面的手机号。导出过带超链接文件的用户，建议升级后重新导出。",
+  "pub_date": "2026-12-14T16:48:32Z",
   "platforms": {
     "darwin-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGdKRlZ3NE9temJtNDlwQmdRSnFDRmd3NGRjbUpldmtFa1c2azJ1TjNFblN3ZWMzZWVMc2F4cmdTb1p5TnJVOSs5S2JINnhiekczVWthM1VBNnN3cXdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjY2NTcyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNQo4V1JmeGc1N3hwVHlEK1RCZjNjR3daaXdCY1k0dWE0dGNkVU9ybDdkVWxoOCtBWkFaa2JjbUJPM0IveXhmbWZUOWJzbnhOVkFqVXhVQ096aXVnbHdBZz09Cg==",
