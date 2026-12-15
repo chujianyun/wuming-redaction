@@ -2,6 +2,7 @@ pub mod docx;
 pub mod legacy;
 mod links;
 pub mod pdf;
+pub mod pptx;
 pub mod txt;
 pub mod xlsx;
 
@@ -42,9 +43,22 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             let file = convert_legacy(path, LegacyKind::Xls)?;
             (xlsx::read_xlsx_text(&file.path)?, file.converter.warning(LegacyKind::Xls, &ext))
         }
+        "ppt" | "dps" => {
+            let file = convert_legacy(path, LegacyKind::Ppt)?;
+            let base_warn = file.converter.warning(LegacyKind::Ppt, &ext);
+            let warn = match base_warn {
+                Some(w) => format!("幻灯片里图片/截图内的文字不会做打码处理；{w}"),
+                None => "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into(),
+            };
+            (pptx::read_pptx_text(&file.path)?, Some(warn))
+        }
         "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None),
         "docx" => (docx::read_docx_text(path)?, None),
         "xlsx" => (xlsx::read_xlsx_text(path)?, None),
+        "pptx" => (
+            pptx::read_pptx_text(path)?,
+            Some("仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into()),
+        ),
         "pdf" => (
             pdf::read_pdf_text(path)?,
             Some("文字版 PDF 脱敏后将导出为 .md 供 AI 使用，不覆盖原 PDF 排版。".into()),
@@ -78,7 +92,10 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
     let items = match ext.as_str() {
         "docx" if path.exists() => docx::inspect_docx_metadata(path).unwrap_or_default(),
         "xlsx" if path.exists() => xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
-        "doc" | "xls" | "wps" | "et" if path.exists() => inspect_legacy_metadata(path, &ext).unwrap_or_default(),
+        "pptx" if path.exists() => pptx::inspect_pptx_metadata(path).unwrap_or_default(),
+        "doc" | "xls" | "ppt" | "wps" | "et" | "dps" if path.exists() => {
+            inspect_legacy_metadata(path, &ext).unwrap_or_default()
+        }
         _ => Vec::new(),
     };
     let total_count = items.len();
@@ -96,6 +113,7 @@ fn inspect_legacy_metadata(path: &Path, ext: &str) -> Result<Vec<HiddenMetadataI
     match kind {
         LegacyKind::Doc => docx::inspect_docx_metadata(&file.path),
         LegacyKind::Xls => xlsx::inspect_xlsx_metadata(&file.path),
+        LegacyKind::Ppt => pptx::inspect_pptx_metadata(&file.path),
     }
 }
 
@@ -132,6 +150,9 @@ pub fn export_document_with_options(
         ("xlsx", Some(src)) if src.exists() => {
             xlsx::transform_xlsx_file_with_options(src, output_path, transform_fn, scrub_metadata)
         }
+        ("pptx", Some(src)) if src.exists() => {
+            pptx::transform_pptx_file_with_options(src, output_path, transform_fn, scrub_metadata)
+        }
         ("doc" | "wps", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Doc)?;
             docx::transform_docx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
@@ -139,6 +160,10 @@ pub fn export_document_with_options(
         ("xls" | "et", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Xls)?;
             xlsx::transform_xlsx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+        }
+        ("ppt" | "dps", Some(src)) => {
+            let file = convert_legacy(src, LegacyKind::Ppt)?;
+            pptx::transform_pptx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
         }
         // Excel on Windows reads a CSV without a BOM as GBK and garbles Chinese text.
         ("csv", _) => txt::write_utf8_text(output_path, &format!("\u{feff}{transformed_text}")),

@@ -18,9 +18,12 @@
 				<string>com.microsoft.word.doc</string>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
 				<string>com.microsoft.excel.xls</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>com.microsoft.powerpoint.ppt</string>
 				<string>org.openwpsformat.wordprocessing.document</string>
 				<string>cn.wps.text</string>
 				<string>org.openwpsformat.spreadsheetml.sheet</string>
+				<string>org.openwpsformat.presentationml.presentation</string>
 				<!-- LibreOffice 把 .wps 登记成这个类型。 -->
 				<string>org.libreoffice.wks-document</string>
 				<string>public.comma-separated-values-text</string>
@@ -30,7 +33,7 @@
 			</array>
 		</dict>
 	</array>
-	<!-- 没装 WPS 的电脑也能认出 .wps / .et。 -->
+	<!-- 没装 WPS 的电脑也能认出 .wps / .et / .dps。 -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -67,6 +70,23 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.openwpsformat.presentationml.presentation</string>
+			<key>UTTypeDescription</key>
+			<string>WPS 演示文稿</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>dps</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<!-- Finder 右键菜单项，一次可接收多个文件。 -->
 	<key>NSServices</key>
@@ -89,9 +109,12 @@
 				<string>com.microsoft.word.doc</string>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
 				<string>com.microsoft.excel.xls</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>com.microsoft.powerpoint.ppt</string>
 				<string>org.openwpsformat.wordprocessing.document</string>
 				<string>cn.wps.text</string>
 				<string>org.openwpsformat.spreadsheetml.sheet</string>
+				<string>org.openwpsformat.presentationml.presentation</string>
 				<!-- LibreOffice 把 .wps 登记成这个类型。 -->
 				<string>org.libreoffice.wks-document</string>
 				<string>public.comma-separated-values-text</string>

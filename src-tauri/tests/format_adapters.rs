@@ -821,3 +821,86 @@ fn docx_deleted_revisions_are_visible_redacted_and_restored() {
     assert!(doc_xml.contains("<w:t>编号138</w:t>"), "adjacent <w:t> must not merge with <w:delText>: {doc_xml}");
     assert!(doc_xml.contains("<w:delText>00000002</w:delText>"), "separate <w:delText> stays untouched when not sensitive: {doc_xml}");
 }
+
+#[test]
+fn pptx_and_dps_load_warning_redact_export_and_restore() {
+    use wuming_redaction_lib::formats::{export_document_with_options, export_ext, load_document};
+
+    let dir = tempdir().unwrap();
+    let pptx_path = dir.path().join("q4-review.pptx");
+    let dps_path = dir.path().join("q4-review.dps");
+
+    let parts = [
+        (
+            "[Content_Types].xml",
+            r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#,
+        ),
+        (
+            "ppt/slides/slide1.xml",
+            r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>项目汇报：华东能源</a:t></a:r><a:r><a:t>集团有限公司，联系人李明华，电话 13812345678</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+        ),
+        (
+            "ppt/notesSlides/notesSlide1.xml",
+            r#"<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>备注邮箱：liminghua@huadong-energy.cn</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"#,
+        ),
+    ];
+    write_zip(&pptx_path, &parts);
+    // Modern WPS .dps files are OOXML packages under the .dps extension.
+    write_zip(&dps_path, &parts);
+
+    assert_eq!(export_ext("pptx"), "pptx");
+    assert_eq!(export_ext("ppt"), "pptx");
+    assert_eq!(export_ext("dps"), "pptx");
+
+    for src in [&pptx_path, &dps_path] {
+        let loaded = load_document(src).unwrap();
+        let warning = loaded.warning.expect("presentation files must emit image-text warning");
+        assert!(
+            warning.contains("幻灯片里图片/截图内的文字不会做打码处理"),
+            "unexpected warning: {warning}"
+        );
+        assert!(loaded.content.contains("华东能源集团有限公司"));
+        assert!(loaded.content.contains("13812345678"));
+        assert!(loaded.content.contains("liminghua@huadong-energy.cn"));
+
+        let redacted_out = dir.path().join(format!("{}_redacted.pptx", loaded.ext));
+        let restored_out = dir.path().join(format!("{}_restored.pptx", loaded.ext));
+        let redact_fn = |s: &str| {
+            s.replace("华东能源集团有限公司", "〔企01〕")
+                .replace("李明华", "〔人01〕")
+                .replace("13812345678", "〔电01〕")
+                .replace("liminghua@huadong-energy.cn", "〔邮01〕")
+        };
+        export_document_with_options(Some(src), &loaded.ext, "", &redact_fn, &redacted_out, true)
+            .unwrap();
+
+        let after_redact = load_document(&redacted_out).unwrap().content;
+        assert!(!after_redact.contains("华东能源集团有限公司"));
+        assert!(!after_redact.contains("13812345678"));
+        assert!(!after_redact.contains("liminghua@huadong-energy.cn"));
+        assert!(after_redact.contains("〔企01〕"));
+        assert!(after_redact.contains("〔邮01〕"));
+
+        let restore_fn = |s: &str| {
+            s.replace("〔企01〕", "华东能源集团有限公司")
+                .replace("〔人01〕", "李明华")
+                .replace("〔电01〕", "13812345678")
+                .replace("〔邮01〕", "liminghua@huadong-energy.cn")
+        };
+        export_document_with_options(
+            Some(&redacted_out),
+            "pptx",
+            "",
+            &restore_fn,
+            &restored_out,
+            false,
+        )
+        .unwrap();
+
+        let after_restore = load_document(&restored_out).unwrap().content;
+        assert!(after_restore.contains("华东能源集团有限公司"));
+        assert!(after_restore.contains("李明华"));
+        assert!(after_restore.contains("13812345678"));
+        assert!(after_restore.contains("liminghua@huadong-energy.cn"));
+    }
+}

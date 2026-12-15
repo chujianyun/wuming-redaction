@@ -1,6 +1,7 @@
-//! Binary office formats: convert `.doc` / `.xls` (Office 97-2003) and `.wps` / `.et` (WPS Office) to
-//! `.docx` / `.xlsx` locally, then reuse those adapters. WPS stores the same binary structures as
-//! Office 97-2003 under its own extensions; newer WPS files may also be plain OOXML packages.
+//! Binary office formats: convert `.doc` / `.xls` / `.ppt` (Office 97-2003) and
+//! `.wps` / `.et` / `.dps` (WPS Office) to `.docx` / `.xlsx` / `.pptx` locally, then reuse those
+//! adapters. WPS stores the same binary structures as Office 97-2003 under its own extensions;
+//! newer WPS files may also be plain OOXML packages.
 //!
 //! Converters keep different amounts of the document (LibreOffice keeps tables, images and headers;
 //! the built-in readers keep text and values only). The one used at import is remembered and reused at export,
@@ -28,6 +29,7 @@ const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
 pub enum LegacyKind {
     Doc,
     Xls,
+    Ppt,
 }
 
 impl LegacyKind {
@@ -35,6 +37,7 @@ impl LegacyKind {
         match ext {
             "doc" | "wps" => Some(Self::Doc),
             "xls" | "et" => Some(Self::Xls),
+            "ppt" | "dps" => Some(Self::Ppt),
             _ => None,
         }
     }
@@ -43,6 +46,7 @@ impl LegacyKind {
         match self {
             Self::Doc => "doc",
             Self::Xls => "xls",
+            Self::Ppt => "ppt",
         }
     }
 
@@ -50,6 +54,7 @@ impl LegacyKind {
         match self {
             Self::Doc => "docx",
             Self::Xls => "xlsx",
+            Self::Ppt => "pptx",
         }
     }
 
@@ -84,6 +89,7 @@ impl Converter {
             (Self::TextUtil, _) => "表格和图片不保留",
             (Self::BuiltIn, LegacyKind::Doc) => "只保留文字",
             (Self::BuiltIn, LegacyKind::Xls) => "只保留内容，不含公式和样式",
+            (Self::BuiltIn, LegacyKind::Ppt) => "只保留文字",
         };
         Some(format!(
             ".{old} 将导出为 .{new}，{lost}；需要完整排版请先另存为 .{new}。"
@@ -173,6 +179,7 @@ pub fn convert_with(
         Converter::BuiltIn => match kind {
             LegacyKind::Doc => write_plain_docx(&path, &WordBinary::open(src)?.paragraphs()?)?,
             LegacyKind::Xls => write_plain_xlsx(&path, &read_xls_sheets(src)?)?,
+            LegacyKind::Ppt => write_plain_pptx(&path, &read_ppt_slides(src)?)?,
         },
     }
     if !path.is_file() {
@@ -619,6 +626,159 @@ fn sheet_xml(sheet: &XlsSheet) -> String {
     )
 }
 
+const PPT_SLIDE_CONTAINER: u16 = 0x03EE;
+const PPT_NOTES_CONTAINER: u16 = 0x03F0;
+const PPT_TEXT_CHARS_ATOM: u16 = 0x0FA0;
+const PPT_TEXT_BYTES_ATOM: u16 = 0x0FA8;
+
+fn clean_ppt_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '\r' | '\u{000B}' => out.push('\n'),
+            '\t' | '\n' => out.push(c),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.trim().to_string()
+}
+
+fn collect_ppt_records(
+    buf: &[u8],
+    in_slide: bool,
+    current_slide: &mut Vec<String>,
+    slides: &mut Vec<Vec<String>>,
+    loose: &mut Vec<String>,
+) {
+    let mut pos = 0usize;
+    while pos + 8 <= buf.len() {
+        let ver_inst = u16::from_le_bytes([buf[pos], buf[pos + 1]]);
+        let rec_type = u16::from_le_bytes([buf[pos + 2], buf[pos + 3]]);
+        let rec_len = u32::from_le_bytes([buf[pos + 4], buf[pos + 5], buf[pos + 6], buf[pos + 7]])
+            as usize;
+        pos += 8;
+        let Some(payload) = buf.get(pos..pos.saturating_add(rec_len)) else {
+            break;
+        };
+        pos += rec_len;
+
+        let is_container = (ver_inst & 0x000F) == 0x000F;
+        if rec_type == PPT_SLIDE_CONTAINER || rec_type == PPT_NOTES_CONTAINER {
+            let mut group = Vec::new();
+            collect_ppt_records(payload, true, &mut group, slides, loose);
+            if !group.is_empty() {
+                slides.push(group);
+            }
+        } else if is_container {
+            collect_ppt_records(payload, in_slide, current_slide, slides, loose);
+        } else if rec_type == PPT_TEXT_CHARS_ATOM {
+            let units: Vec<u16> = payload
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
+            let text = clean_ppt_text(&String::from_utf16_lossy(&units));
+            if !text.is_empty() {
+                if in_slide {
+                    current_slide.push(text);
+                } else {
+                    loose.push(text);
+                }
+            }
+        } else if rec_type == PPT_TEXT_BYTES_ATOM {
+            let (decoded, _, _) = WINDOWS_1252.decode(payload);
+            let text = clean_ppt_text(&decoded);
+            if !text.is_empty() {
+                if in_slide {
+                    current_slide.push(text);
+                } else {
+                    loose.push(text);
+                }
+            }
+        }
+    }
+}
+
+fn read_ppt_slides(path: &Path) -> Result<Vec<Vec<String>>, String> {
+    let mut file = cfb::open(path).map_err(|_| LegacyKind::Ppt.unreadable())?;
+    if file.exists("/EncryptedSummary")
+        || file.exists("/EncryptionInfo")
+        || file.exists("/EncryptedPackage")
+    {
+        return Err("演示稿设有打开密码，请先在 PowerPoint / WPS 中取消密码后再导入。".into());
+    }
+    let mut doc = Vec::new();
+    file.open_stream("/PowerPoint Document")
+        .and_then(|mut s| s.read_to_end(&mut doc))
+        .map_err(|_| LegacyKind::Ppt.unreadable())?;
+
+    let mut slides = Vec::new();
+    let mut loose = Vec::new();
+    let mut current = Vec::new();
+    collect_ppt_records(&doc, false, &mut current, &mut slides, &mut loose);
+    if !loose.is_empty() {
+        slides.push(loose);
+    }
+    if slides.is_empty() {
+        return Err(LegacyKind::Ppt.unreadable());
+    }
+    Ok(slides)
+}
+
+fn write_plain_pptx(path: &Path, slides: &[Vec<String>]) -> Result<(), String> {
+    const P_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    const A_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    let mut types = vec![(
+        "/ppt/presentation.xml".to_string(),
+        "presentationml.presentation.main",
+    )];
+    let (mut sld_id_list, mut pres_rels) = (String::new(), String::new());
+    let mut parts: Vec<(String, String)> = Vec::new();
+
+    for (i, lines) in slides.iter().enumerate() {
+        let id = i + 1;
+        types.push((format!("/ppt/slides/slide{id}.xml"), "presentationml.slide"));
+        sld_id_list.push_str(&format!(
+            r#"<p:sldId id="{}" r:id="rId{id}"/>"#,
+            256 + i
+        ));
+        pres_rels.push_str(&format!(
+            r#"<Relationship Id="rId{id}" Type="{REL_NS}/slide" Target="slides/slide{id}.xml"/>"#
+        ));
+
+        let mut paras = String::new();
+        for block in lines {
+            for line in block.split('\n') {
+                paras.push_str("<a:p><a:r><a:t>");
+                paras.push_str(&quick_xml::escape::escape(line));
+                paras.push_str("</a:t></a:r></a:p>");
+            }
+        }
+        let slide_xml = format!(
+            r#"{XML_HEAD}<p:sld xmlns:a="{A_NS}" xmlns:r="{REL_NS}" xmlns:p="{P_NS}"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="TextBox 1"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="457200"/><a:ext cx="8229600" cy="5943600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>{paras}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+        );
+        parts.push((format!("ppt/slides/slide{id}.xml"), slide_xml));
+    }
+
+    let type_refs: Vec<(&str, &str)> = types.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    parts.push(("[Content_Types].xml".into(), content_types(&type_refs)));
+    parts.push(("_rels/.rels".into(), root_rels("ppt/presentation.xml")));
+    parts.push((
+        "ppt/presentation.xml".into(),
+        format!(
+            r#"{XML_HEAD}<p:presentation xmlns:a="{A_NS}" xmlns:r="{REL_NS}" xmlns:p="{P_NS}"><p:sldIdLst>{sld_id_list}</p:sldIdLst><p:sldSz cx="9144000" cy="6858000" type="screen4x3"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#
+        ),
+    ));
+    parts.push((
+        "ppt/_rels/presentation.xml.rels".into(),
+        format!(
+            r#"{XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{pres_rels}</Relationships>"#
+        ),
+    ));
+    write_package(path, &parts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -635,5 +795,40 @@ mod tests {
     fn names_cells_past_column_z() {
         let names = [(0, 0), (1, 25), (2, 26), (9, 701), (9, 702)].map(|(r, c)| cell_ref(r, c));
         assert_eq!(names, ["A1", "Z2", "AA3", "ZZ10", "AAA10"]);
+    }
+
+    #[test]
+    fn reads_binary_ppt_and_dps_via_builtin_converter() {
+        let dir = TempDir::new().unwrap();
+        let dps_path = dir.path().join("report.dps");
+
+        // Build a minimal CFB container with a /PowerPoint Document stream containing a SlideContainer
+        // and a TextCharsAtom (UTF-16LE).
+        let text_utf16: Vec<u8> = "汇报人：李四\r星河科技"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        let mut atom = Vec::new();
+        atom.extend_from_slice(&0x0000u16.to_le_bytes());
+        atom.extend_from_slice(&PPT_TEXT_CHARS_ATOM.to_le_bytes());
+        atom.extend_from_slice(&(text_utf16.len() as u32).to_le_bytes());
+        atom.extend_from_slice(&text_utf16);
+
+        let mut slide = Vec::new();
+        slide.extend_from_slice(&0x000Fu16.to_le_bytes());
+        slide.extend_from_slice(&PPT_SLIDE_CONTAINER.to_le_bytes());
+        slide.extend_from_slice(&(atom.len() as u32).to_le_bytes());
+        slide.extend_from_slice(&atom);
+
+        let mut comp = cfb::create(&dps_path).unwrap();
+        let mut stream = comp.create_stream("/PowerPoint Document").unwrap();
+        stream.write_all(&slide).unwrap();
+        drop(stream);
+        comp.flush().unwrap();
+
+        let converted = convert_with(&dps_path, LegacyKind::Ppt, Converter::BuiltIn).unwrap();
+        let text = crate::formats::pptx::read_pptx_text(&converted.path).unwrap();
+        assert!(text.contains("汇报人：李四"));
+        assert!(text.contains("星河科技"));
     }
 }

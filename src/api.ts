@@ -704,7 +704,22 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
     filters: [
       {
         name: "办公文档",
-        extensions: ["docx", "doc", "wps", "xlsx", "xls", "et", "csv", "pdf", "md", "markdown", "txt"],
+        extensions: [
+          "docx",
+          "doc",
+          "wps",
+          "xlsx",
+          "xls",
+          "et",
+          "pptx",
+          "ppt",
+          "dps",
+          "csv",
+          "pdf",
+          "md",
+          "markdown",
+          "txt",
+        ],
       },
     ],
   });
@@ -1799,16 +1814,22 @@ export async function inspectDocumentsMetadataApi(
     .filter((d) => isOfficeExt(d.ext))
     .map((d) => {
       const items: HiddenMetadataItem[] =
-        d.ext === "docx"
+        d.ext === "docx" || d.ext === "doc" || d.ext === "wps"
           ? [
               { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
               { kind: "last_modified_by", label: "最后修改人", detail: "最后修改人" },
               { kind: "comments", label: "批注", detail: "批注/脚注/尾注" },
             ]
-          : [
-              { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
-              { kind: "comments", label: "批注", detail: "工作表批注" },
-            ];
+          : d.ext === "pptx" || d.ext === "ppt" || d.ext === "dps"
+            ? [
+                { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
+                { kind: "notes", label: "演讲者备注", detail: "演讲者备注" },
+                { kind: "comments", label: "批注", detail: "幻灯片批注" },
+              ]
+            : [
+                { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
+                { kind: "comments", label: "批注", detail: "工作表批注" },
+              ];
       return {
         docPath: d.sourcePath ?? d.name,
         docName: d.name,

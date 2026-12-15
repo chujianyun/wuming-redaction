@@ -782,6 +782,36 @@ textarea {
   color: var(--green-ink);
 }
 
+.ext-pptx,
+.ext-ppt,
+.ext-dps {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+
+.queue-item-ppt-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.ppt-notice-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--amber-ink);
+  flex-shrink: 0;
+}
+
 .ext-pdf {
   background: var(--red-bg);
   color: var(--red-ink);
@@ -932,6 +962,13 @@ textarea {
   font-size: 12.5px;
   color: var(--ink-secondary);
   flex-shrink: 0;
+}
+
+.office-readonly-bar.is-ppt-notice {
+  background: var(--amber-bg);
+  border-bottom-color: var(--amber-border);
+  color: var(--amber-ink);
+  font-weight: 500;
 }
 
 .preview-surface {

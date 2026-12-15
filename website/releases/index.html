@@ -162,12 +162,48 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.9 -->
+        <article class="release-entry is-latest" id="v0.3.9">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.9">v0.3.9</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.9"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">支持 PPT / WPS 演示稿文字脱敏与图片文字不打码高亮提示</h2>
+            <p class="release-summary">
+              新增 PowerPoint（<code>.pptx</code> / <code>.ppt</code>）与 WPS 演示稿（<code>.dps</code>）批量脱敏及无损还原能力，并在导入的演示稿文件处增加醒目的高亮边界提醒，避免误以为图片/截图内文字已打码。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>PowerPoint (<code>.pptx</code>) 原生原位脱敏与无损还原</strong>：在 XML 节点层面替换幻灯片正文、演讲者备注、图表/SmartArt 文字、批注与外部超链接地址，自动净化作者与公司等核心属性，保留原有排版与样式。</li>
+                <li><strong>旧版 <code>.ppt</code> 与 WPS 演示稿 <code>.dps</code> 支持</strong>：在本机自动转换并导出为 <code>.pptx</code>（装有 LibreOffice 时保留完整排版，未安装时内置解析兜底提取文字），同步接入 macOS / Windows 系统右键菜单「加入悟鸣脱敏队列」。</li>
+                <li><strong>演示稿图片文字不打码高亮说明</strong>：在左侧导入队列的演示稿卡片下方与中间原文栏顶部同步展示琥珀色高亮提示「幻灯片里图片/截图内的文字不会做打码处理」，明暗双模式均清晰醒目。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads"></div>
+          </div>
+        </article>
+
         <!-- v0.3.8 -->
-        <article class="release-entry is-latest" id="v0.3.8">
+        <article class="release-entry" id="v0.3.8">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.8">v0.3.8</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-15">2026-12-15</time>
             <a
@@ -194,7 +230,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_macos-arm64.dmg"

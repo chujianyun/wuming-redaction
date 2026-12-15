@@ -110,7 +110,7 @@ import {
   UpdateStatus,
 } from "./types";
 
-const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pdf"]);
+const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
 export const CURRENT_DISCLAIMER_VERSION = 1;
@@ -125,7 +125,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="import"]',
     title: "导入待脱敏文档",
     description:
-      "拖入或点此添加 Word（.docx/.doc）、WPS（.wps/.et）、Excel（.xlsx/.xls）、CSV、文字版 PDF、Markdown 或纯文本，也可在文件上右键选「加入悟鸣脱敏队列」一次多选。",
+      "拖入或点此添加 Word（.docx/.doc）、Excel（.xlsx/.xls）、PPT（.pptx/.ppt）、WPS（.wps/.et/.dps）、CSV、文字版 PDF、Markdown 或纯文本，也可在文件上右键选「加入悟鸣脱敏队列」一次多选。",
     preferredPlacement: "right",
   },
   {
