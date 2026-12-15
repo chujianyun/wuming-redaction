@@ -126,6 +126,16 @@ const IS_MAC_TAURI =
   "__TAURI_INTERNALS__" in window &&
   /Mac/i.test(navigator.platform || navigator.userAgent);
 
+const IS_WIN_TAURI =
+  typeof window !== "undefined" &&
+  "__TAURI_INTERNALS__" in window &&
+  /Win/i.test(navigator.platform || navigator.userAgent);
+
+const IS_WIN_UI =
+  IS_WIN_TAURI ||
+  (typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("os") === "win");
+
 const ONBOARDING_STEPS: TourStep[] = [
   {
     id: "import",
@@ -212,6 +222,7 @@ export const App: React.FC = () => {
   ]);
   const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
   const [profileModalMode, setProfileModalMode] = useState<"create" | "manage" | null>(null);
+  const [isWindowMaximized, setIsWindowMaximized] = useState<boolean>(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState<boolean>(false);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus>({
     outboundRequestCount: 0,
@@ -769,10 +780,40 @@ export const App: React.FC = () => {
 
   // Detect Windows vs macOS styling tokens once on mount, and load persisted settings + models.
   useEffect(() => {
-    const isWin = navigator.userAgent.toLowerCase().includes("windows");
+    const forceWin = new URLSearchParams(window.location.search).get("os") === "win";
+    const isWin = forceWin || navigator.userAgent.toLowerCase().includes("windows");
     document.body.setAttribute("data-os", isWin ? "win" : "mac");
 
     let cancelled = false;
+    let unlistenResize: (() => void) | null = null;
+    if (IS_WIN_TAURI) {
+      void (async () => {
+        try {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          const win = getCurrentWindow();
+          if (!cancelled) {
+            setIsWindowMaximized(await win.isMaximized());
+          }
+          const unlisten = await win.onResized(async () => {
+            try {
+              if (!cancelled) {
+                setIsWindowMaximized(await win.isMaximized());
+              }
+            } catch {
+              // Ignore transient resize query errors.
+            }
+          });
+          if (cancelled) {
+            unlisten();
+          } else {
+            unlistenResize = unlisten;
+          }
+        } catch {
+          // Ignore when running outside Tauri window context.
+        }
+      })();
+    }
+
     let silentCheckTimer: number | null = null;
     Promise.allSettled([
       getSettingsApi(),
@@ -941,6 +982,7 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      unlistenResize?.();
       if (silentCheckTimer !== null) {
         window.clearTimeout(silentCheckTimer);
       }
@@ -2194,8 +2236,47 @@ export const App: React.FC = () => {
     return exitAppApi();
   }, []);
 
+  const handleWinMinimize = useCallback(async () => {
+    if (!IS_WIN_TAURI) return;
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().minimize();
+    } catch {
+      // Ignore outside Tauri runtime.
+    }
+  }, []);
+
+  const handleWinToggleMaximize = useCallback(async () => {
+    if (!IS_WIN_TAURI) {
+      if (IS_WIN_UI) setIsWindowMaximized((prev) => !prev);
+      return;
+    }
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      const win = getCurrentWindow();
+      await win.toggleMaximize();
+      setIsWindowMaximized(await win.isMaximized());
+    } catch {
+      // Ignore outside Tauri runtime.
+    }
+  }, []);
+
+  const handleWinClose = useCallback(async () => {
+    if (!IS_WIN_TAURI) return;
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().close();
+    } catch {
+      // Ignore outside Tauri runtime.
+    }
+  }, []);
+
   return (
-    <div className="app-shell" onClick={() => trustOpen && setTrustOpen(false)}>
+    <div
+      className={`app-shell${IS_WIN_UI ? " app-shell-win-frameless" : ""}`}
+      data-maximized={IS_WIN_UI ? (isWindowMaximized ? "true" : "false") : undefined}
+      onClick={() => trustOpen && setTrustOpen(false)}
+    >
       {toast && (
         <div className="toast" role="status" data-testid="toast">
           <span>{toast.message}</span>
@@ -2217,7 +2298,7 @@ export const App: React.FC = () => {
       )}
 
       <header
-        className={`titlebar${IS_MAC_TAURI ? " titlebar-macos-overlay" : ""}`}
+        className={`titlebar${IS_MAC_TAURI ? " titlebar-macos-overlay" : ""}${IS_WIN_UI ? " titlebar-win-custom" : ""}`}
         data-tauri-drag-region
       >
         <div className="titlebar-left" data-tauri-drag-region>
@@ -2338,6 +2419,79 @@ export const App: React.FC = () => {
             </svg>
             <span className="sr-only">设置</span>
           </button>
+
+          {IS_WIN_UI && (
+            <div className="win-window-controls" data-testid="win-window-controls">
+              <button
+                type="button"
+                className="win-ctrl-btn"
+                data-testid="win-minimize-btn"
+                aria-label="最小化"
+                title="最小化"
+                onClick={() => void handleWinMinimize()}
+              >
+                <svg width="11" height="11" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M1 5h8" stroke="currentColor" strokeWidth="1.1" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="win-ctrl-btn"
+                data-testid="win-maximize-btn"
+                aria-label={isWindowMaximized ? "还原窗口" : "最大化"}
+                title={isWindowMaximized ? "还原" : "最大化"}
+                onClick={() => void handleWinToggleMaximize()}
+              >
+                {isWindowMaximized ? (
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <path
+                      d="M3 3V1.7a.7.7 0 0 1 .7-.7h4.6a.7.7 0 0 1 .7.7v4.6a.7.7 0 0 1-.7.7H7"
+                      stroke="currentColor"
+                      strokeWidth="1.05"
+                    />
+                    <rect
+                      x="1"
+                      y="3"
+                      width="6"
+                      height="6"
+                      rx="0.7"
+                      stroke="currentColor"
+                      strokeWidth="1.05"
+                    />
+                  </svg>
+                ) : (
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="7"
+                      height="7"
+                      rx="0.8"
+                      stroke="currentColor"
+                      strokeWidth="1.1"
+                    />
+                  </svg>
+                )}
+              </button>
+              <button
+                type="button"
+                className="win-ctrl-btn win-ctrl-close"
+                data-testid="win-close-btn"
+                aria-label="关闭窗口"
+                title="关闭"
+                onClick={() => void handleWinClose()}
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path
+                    d="M1.5 1.5l7 7M8.5 1.5l-7 7"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
