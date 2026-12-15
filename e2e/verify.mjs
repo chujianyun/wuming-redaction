@@ -1273,7 +1273,7 @@ async function run() {
       const toastAction = tourPage.locator('[data-testid="toast-action"]');
       await toast.waitFor({ state: "visible" });
       await toastAction.waitFor({ state: "visible" });
-      assert.ok((await toast.innerText()).includes("已导出"), `expected export toast, got: ${await toast.innerText()}`);
+      assert.ok(/(已导出|已按批次导出)/.test(await toast.innerText()), `expected export toast, got: ${await toast.innerText()}`);
       assert.equal((await toastAction.innerText()).trim(), "清空队列");
 
       await tourPage.screenshot({ path: path.join(OUT_DIR, "29a-export-toast-clear-btn.png"), fullPage: false });
@@ -1503,16 +1503,28 @@ async function run() {
       await tourPage.waitForTimeout(100);
       assert.equal(await popover.isVisible(), false, "selection > 40 chars must not open popover");
 
-      // 4) Q3: "More" dropdown (low-frequency category "址")
+      // 4) Q3: Quick bar promotes 址 & 域 and merges 词 into More menu (keeping 敏 on quick bar)
       await selectPreviewPlainText(tourPage, "滨海新区能源港");
       await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-址"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-域"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-敏"]').waitFor({ state: "visible" });
+      assert.equal(
+        await tourPage.locator('[data-testid="selection-cat-词"]').count(),
+        0,
+        "词 should be folded into More menu instead of duplicating 敏 on the primary bar"
+      );
       await tourPage.locator('[data-testid="selection-cat-more"]').click();
       await tourPage.locator('[data-testid="selection-more-menu"]').waitFor({ state: "visible" });
+      await tourPage
+        .locator('[data-testid="selection-more-menu"] [data-testid="selection-cat-词"]')
+        .waitFor({ state: "visible" });
       await tourPage.screenshot({ path: path.join(OUT_DIR, "33a-preview-selection-more-menu.png"), fullPage: false });
+      // Click promoted 址 directly on the primary quick bar
       await tourPage.locator('[data-testid="selection-cat-址"]').click();
       await tourPage.waitForTimeout(250);
       const afterAddrPreview = await tourPage.locator(".preview-surface").innerText();
-      assert.ok(!afterAddrPreview.includes("滨海新区能源港"), "address term should be redacted via More menu");
+      assert.ok(!afterAddrPreview.includes("滨海新区能源港"), "address term should be redacted via quick bar");
       assert.ok(afterAddrPreview.includes("〔址"), "address token should use 址 prefix");
 
       // 5) Q4: Whitelist conflict ("国务院") auto-removal + Undo restores whitelist

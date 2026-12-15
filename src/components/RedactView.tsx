@@ -106,12 +106,12 @@ const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
   { code: "企", label: "单位", title: "单位 / 企业" },
   { code: "人", label: "人名", title: "人名" },
   { code: "项", label: "项目", title: "项目 / 产品" },
-  { code: "词", label: "专词", title: "专有词 / 代号" },
-  { code: "敏", label: "敏感词", title: "自定义敏感词" },
+  { code: "址", label: "地址", title: "地址" },
+  { code: "域", label: "域名", title: "域名" },
+  { code: "敏", label: "敏感词", title: "自定义敏感词 / 专有词" },
 ];
 
 const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
-  { code: "址", label: "地址" },
   { code: "日", label: "日期" },
   { code: "文", label: "公文文号" },
   { code: "密", label: "密钥/密级" },
@@ -122,7 +122,7 @@ const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "邮", label: "邮箱" },
   { code: "金", label: "金额" },
   { code: "网", label: "内网IP" },
-  { code: "域", label: "域名" },
+  { code: "词", label: "专词/其他" },
 ];
 
 interface SelectionPopoverState {
@@ -414,7 +414,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
       return;
     }
 
-    const estimatedHalfWidth = 148;
+    const estimatedHalfWidth = Math.min(196, Math.max(120, paneRect.width / 2 - 12));
     const rawLeft = rect.left - paneRect.left + rect.width / 2;
     const clampedLeft = Math.max(
       estimatedHalfWidth + 10,
