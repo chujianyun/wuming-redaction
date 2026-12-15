@@ -1,19 +1,19 @@
 {
-  "version": "0.3.11",
-  "notes": "悟鸣文档脱敏专家 v0.3.11：修复合同模板中填空括号包裹金额（如 ¥[22123.89]、¥[2876.11】、人民币[贰万伍仟]元整、[25000]元等）未能自动识别的问题，并增强疑似漏网金额扫描。",
-  "pub_date": "2026-12-15T07:48:59Z",
+  "version": "0.3.12",
+  "notes": "悟鸣文档脱敏专家 v0.3.12：新增内置「敏」标签与设置页自定义单字脱敏标签；上线离线模型双渠道下载专页（OSS + HF-Mirror）与严格离线入口；修复批量还原未载入钥匙时误报零残留的问题并打通剪贴板速脱映射。",
+  "pub_date": "2026-12-15T08:26:33Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGxEYllPeHNRN0tZcGpsUFJ2cE1idkM3QkQzUmVleTE5YjZOa01aKzB6Sk1KSXdJcXRocHhkb2d5emRXZUlBWmh4ZEJBRTlkMFo0dEVFL2lmMUNxZ2dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIwOTg3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMTEKT29VVmtnMVYwcUFtcU1PNDFjdEZFeWcrczdISEV6dVFFUm41WWtWcUk4U0MwWks1eTlNanVuSVlJZGU5bmxMRjF3TXc1VE9nT21USWtKdFdxRlc3RGc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.11_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlhWFhiVHNITXNrRkdhc04yeVErOVRQTnRKdXNqRjRCYTAxVXNxa1VCVkpTaG5FdXA2TkRjaXcwSHkrQzVyQmhEMlFnV05VK05JUk0wUlJmcjNHMmd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIzMjM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMTIKNy9iK0h0SHBlVFc0OVRteUZMclg0Wi9rK0FvVElsTDZVOWsySjBocDNQZ2Fic2tpNTMvSzZncXBkSDN4ekdZY2V5bzRMRlpSSWl1WlpzWHVocUE1Q3c9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHB3QzVXalJFOHhTaXFpUWVRLy9Jenpvck1aWFpYSmRwVjZOYUV3eDRMR3RLQ2NNd3Y2bTRMekxwYzRrRytaeU5kL2g2WjRDVlowY2ZjWjcxZXBsb0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIxMDI4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjExClgzMXZvSWlMYStSVGlwL05OcHJwUEdnU01UMElGRVdKcFh6LzVzUWFnQ0NKRlplNWRzQkdyWGpXTkhwUWZ2SW5iak1pMW0wakZWckpZd0QycTk4N0N3PT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.11_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGdlTk1YeGJ3TTRRdytGbkNDUDU4U3Q5eUU2Q3duZTlGUkIrVS9odFJ4Wll6UUEvNmw4dGk0alJ1R1o0cis2a01Bc1ZlS0xYSnp1YVBXazBDNGlMS2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIzMjc1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjEyCm80NTNvbUtOaCtLSmFOc2hoL2FTdUV1NG5Qb01ZWk85YnVVTGxWY1JIY25Dd3p2by9hSmJBdEVpZ2VNL3Q0YkR6WGtEdS9BSEN2dm4xUDRDL3JqWEN3PT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlVUFdaVXBFeTlEc3NZVStxMEt5RmZVbDAwbSsrVkYrVXc5RnQ5aDBuSVAzdnEvSm9uRFRUd3VCcW41RW9Bb3QzM082SUVRWnhSYWt0QU1nazFLTWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIxMDYzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMTEKOWd4S05takd1bTk2MmplRy9ST0NRM3cvWW9UNjlMOE1Nbjljc2V6bWlmbnRLa2p1ZC94WDRaQzIvaFhCc3Z6NllNeUs5bkEyc3cxNEdocGFLd0U3Qmc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.11_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGhodlN4SUJaS0g1QmxramI0Z2puemwxdWVtMTBxUWlBalIrL0JmZmtGK2VqVkdwWDl2cjFzeWxZN2cxQ2Jmc25LSURhbzIrWlllRklpRjRhenQ0cFFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzIzMzExCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMTIKVDR5Qm9xVDc5SGdIREkvWnZwUFMveDlOYUlEd2wzbElqOWlpdWk1d2pISkUxaUVqQ3pVZ1FZWEE4K1NWZHduNVJ2OG84V2hYZ3h4MVcrTThIUWJwRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_windows-arm64-setup.exe"
     }
   }
 }
