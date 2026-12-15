@@ -134,7 +134,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.csv,.md,.markdown,.txt"
+              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.pptx,.ppt,.dps,.csv,.md,.markdown,.txt"
               data-testid="restore-file-input"
               style={{ display: "none" }}
               onChange={(e) => {

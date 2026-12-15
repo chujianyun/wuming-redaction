@@ -232,8 +232,13 @@
                 <td>原位替换单元格文本与共享字符串，不破坏原有公式；同步处理公式得出的文字、以数字存储的手机号/身份证号/银行卡号、文本框/形状文字（以「文本框：」标明来源）、超链接里的邮箱与电话，以及作者属性、批注与隐藏工作表名净化；以数字存储的金额和日期暂不处理，请人工检查</td>
               </tr>
               <tr>
-                <td>WPS (<code>.wps</code> / <code>.et</code>)、旧版 Office (<code>.doc</code> / <code>.xls</code>)</td>
-                <td><code>.docx</code> / <code>.xlsx</code></td>
+                <td>PowerPoint (<code>.pptx</code>)</td>
+                <td>原格式 <code>.pptx</code></td>
+                <td>在 XML 节点层面原位替换幻灯片正文、演讲者备注、图表/SmartArt 文字、批注与超链接目标地址，并净化作者属性，保留原有排版且支持无损还原；导入时会高亮提醒「幻灯片里图片/截图内的文字不会做打码处理」</td>
+              </tr>
+              <tr>
+                <td>WPS (<code>.wps</code> / <code>.et</code> / <code>.dps</code>)、旧版 Office (<code>.doc</code> / <code>.xls</code> / <code>.ppt</code>)</td>
+                <td><code>.docx</code> / <code>.xlsx</code> / <code>.pptx</code></td>
                 <td>在本机转换后脱敏。装有 LibreOffice 时保留完整排版，否则主要保留文字内容</td>
               </tr>
               <tr>

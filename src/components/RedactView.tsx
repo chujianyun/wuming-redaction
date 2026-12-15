@@ -14,6 +14,7 @@ import {
   RuleConfig,
   RuleKey,
   isOfficeExt,
+  isPresentationExt,
 } from "../types";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
@@ -553,7 +554,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.csv,.pdf,.md,.markdown,.txt"
+              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.pptx,.ppt,.dps,.csv,.pdf,.md,.markdown,.txt"
               style={{ display: "none" }}
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
@@ -584,7 +585,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入至待脱敏队列"
-                : "拖入或点此添加：.docx / .doc / .wps / .xlsx / .xls / .et / .csv / .md / .txt / 文字版 .pdf"}
+                : "拖入或点此添加：.docx/.doc · .xlsx/.xls · .pptx/.ppt · .wps/.et/.dps · .csv/.md/.txt · 文字版 .pdf"}
             </div>
 
             {docs.length === 0 && (
@@ -638,6 +639,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         )}
                         {hasSecret && <span className="pill-secret">含密级</span>}
                       </div>
+                      {isPresentationExt(doc.ext) && (
+                        <div className="queue-item-ppt-notice" data-testid="ppt-queue-image-notice">
+                          <span className="ppt-notice-dot" aria-hidden="true" />
+                          <span>幻灯片里图片/截图内的文字不会做打码处理</span>
+                        </div>
+                      )}
                     </div>
                     <button
                       className="queue-remove"
@@ -683,19 +690,27 @@ export const RedactView: React.FC<RedactViewProps> = ({
               {activeDoc ? `${activeDoc.content.length} 字` : ""}
             </span>
           </div>
-          {isReadOnlyOffice && activeDoc && (
-            <div className="office-readonly-bar" data-testid="office-readonly-bar">
+          {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (
+            <div
+              className={`office-readonly-bar ${isPresentationExt(activeDoc.ext) ? "is-ppt-notice" : ""}`}
+              data-testid={isPresentationExt(activeDoc.ext) ? "ppt-image-notice-bar" : "office-readonly-bar"}
+            >
               <span>
-                {activeDoc.warning ?? "原格式文件默认只读，导出时直接按原 XML 结构安全替换"}
+                {activeDoc.warning ??
+                  (isPresentationExt(activeDoc.ext)
+                    ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
+                    : "原格式文件默认只读，导出时直接按原 XML 结构安全替换")}
               </span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="convert-office-to-text-btn"
-                onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
-              >
-                转为纯文本副本编辑
-              </button>
+              {isReadOnlyOffice && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="convert-office-to-text-btn"
+                  onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
+                >
+                  转为纯文本副本编辑
+                </button>
+              )}
             </div>
           )}
           <div className="pane-body">

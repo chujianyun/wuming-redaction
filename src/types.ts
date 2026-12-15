@@ -340,15 +340,20 @@ export type UpdateStatus =
       message: string;
     };
 
-const OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et"]);
+const OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps"]);
+const PRESENTATION_EXTS = new Set(["pptx", "ppt", "dps"]);
 
 export function isOfficeExt(ext: string): boolean {
   return OFFICE_EXTS.has(ext);
 }
 
+export function isPresentationExt(ext: string): boolean {
+  return PRESENTATION_EXTS.has(ext);
+}
+
 /** Extension of the exported file; must match `export_ext` in Rust. */
 export function exportExt(ext: string): string {
-  return { pdf: "md", doc: "docx", wps: "docx", xls: "xlsx", et: "xlsx" }[ext] ?? ext;
+  return { pdf: "md", doc: "docx", wps: "docx", xls: "xlsx", et: "xlsx", ppt: "pptx", dps: "pptx" }[ext] ?? ext;
 }
 
 export interface QueueDoc {

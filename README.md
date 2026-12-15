@@ -51,7 +51,7 @@
 ## 核心优势
 
 ### 1. 多格式原生处理与隐藏文字净化
-- 支持 **Word (`.docx` / `.doc`)**、**Excel (`.xlsx` / `.xls`)**、**WPS (`.wps` / `.et`)**、**CSV (`.csv`)**、**文字版 PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量处理；WPS 文件与旧版 `.doc` / `.xls` 在本机转换，导出为 `.docx` / `.xlsx`（装有 LibreOffice 时保留完整排版）。
+- 支持 **Word (`.docx` / `.doc`)**、**Excel (`.xlsx` / `.xls`)**、**PowerPoint (`.pptx` / `.ppt`)**、**WPS (`.wps` / `.et` / `.dps`)**、**CSV (`.csv`)**、**文字版 PDF (`.pdf`)**、**Markdown (`.md`)** 与 **纯文本 (`.txt`)** 批量处理；WPS 文件与旧版 `.doc` / `.xls` / `.ppt` 在本机转换，导出为 `.docx` / `.xlsx` / `.pptx`（装有 LibreOffice 时保留完整排版）。演示稿导入时会高亮提示「幻灯片里图片/截图内的文字不会做打码处理」。
 - 支持拖入窗口，或在访达 / 资源管理器中多选文件右键「加入悟鸣脱敏队列」。
 - 在 XML 文档节点层面原位替换，保留标题层级、段落、表格样式与 Excel 原有公式；同步处理 **Excel 以数字存储的手机号/身份证/银行卡号及公式结果**、**Word/Excel 超链接目标地址**、**Excel 文本框/形状文字**、**Word 已删除未接受修订文字**，以及作者属性、批注、脚注/尾注与隐藏工作表名净化，导出无残留且支持无损还原。
 - 自动检测并拦截含密级标识的文件，降低误操作风险。
@@ -86,14 +86,14 @@
 
 ## 下载与安装
 
-推荐直接前往 **[官方网站（https://redaction.wumingai.xyz）](https://redaction.wumingai.xyz)** 获取国内高速下载，或前往 **[GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases)** 下载对应安装包（最新版本：`v0.3.8`）：
+推荐直接前往 **[官方网站（https://redaction.wumingai.xyz）](https://redaction.wumingai.xyz)** 获取国内高速下载，或前往 **[GitHub Releases](https://github.com/chujianyun/wuming-redaction/releases)** 下载对应安装包（最新版本：`v0.3.9`）：
 
 | 平台 | 架构 | 格式 | 国内高速直链（阿里云 OSS） | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
-| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | [下载 DMG (19.15 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_macos-arm64.dmg) | 可用 |
+| macOS | Apple Silicon (M1 / M2 / M3 / M4) | `.dmg` | [下载 DMG (19.22 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_macos-arm64.dmg) | 可用 |
 | macOS | Intel (x86_64) | `.dmg` | — | 构建中 |
-| Windows | 64 位 (x64) | `.exe` (NSIS) | [下载 EXE (20.26 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-x64-setup.exe) | 可用 |
-| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | [下载 EXE (19.16 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.8_windows-arm64-setup.exe) | 可用 |
+| Windows | 64 位 (x64) | `.exe` (NSIS) | [下载 EXE (20.29 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_windows-x64-setup.exe) | 可用 |
+| Windows | ARM64 (Snapdragon X 等) | `.exe` (NSIS) | [下载 EXE (19.18 MB)](https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_windows-arm64-setup.exe) | 可用 |
 
 ### 首次运行提示说明
 
