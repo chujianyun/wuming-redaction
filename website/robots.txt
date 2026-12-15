@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /d/
+
+Sitemap: https://redaction.wumingai.xyz/sitemap.xml

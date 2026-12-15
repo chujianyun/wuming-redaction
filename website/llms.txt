@@ -1,0 +1,29 @@
+# 悟鸣文档脱敏专家
+
+> 在自己电脑上运行的文档脱敏工具。自动找出姓名、手机号、身份证、机构、金额等敏感信息，换成占位符，再放心交给 AI 或外部处理，改完后可以一键还原。
+
+- 官网：https://redaction.wumingai.xyz/
+- 适用系统：macOS（Apple 芯片）、Windows（x64 / ARM64）。Intel 芯片 Mac 版暂未提供
+- 支持格式：Word、Excel、PPT、WPS、CSV、文字版 PDF、Markdown、纯文本
+- 价格：免费，源码公开
+- 隐私：识别、脱敏、加密和还原都在本机完成，文档内容不上传
+- 不适合：给扫描件或图片打码。含国家秘密或单位禁止出网的资料，请不要发给外部 AI
+
+## 下载
+
+- [下载客户端](https://redaction.wumingai.xyz/#downloads)：页面会按你的电脑推荐安装包
+- [版本发布](https://redaction.wumingai.xyz/releases/)：更新记录与历史安装包
+- [最新版本信息（JSON）](https://redaction.wumingai.xyz/releases.json)：版本号、安装包地址与校验值
+
+## 使用文档
+
+- [快速开始](https://redaction.wumingai.xyz/docs/)：安装、首次打开提示、第一次脱敏与还原
+- [核心功能](https://redaction.wumingai.xyz/docs/features/)：文件格式、识别方式、词库与白名单、还原
+- [隐私与离线安全](https://redaction.wumingai.xyz/docs/privacy/)：数据去向、纯离线模式、加密方式
+- [离线模型下载](https://redaction.wumingai.xyz/docs/models/)：内网或离线电脑使用的模型包
+- [常见问题](https://redaction.wumingai.xyz/docs/faq/)：安装提示、格式排版、占位符还原
+
+## 源码与反馈
+
+- [GitHub 仓库](https://github.com/chujianyun/wuming-redaction)
+- [联系我们](https://redaction.wumingai.xyz/#contact)
