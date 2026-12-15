@@ -275,6 +275,22 @@ async function run() {
       assert.equal(await lfmDownloadBtn.count(), 0, "lfm25 download button must be hidden in strict offline mode");
       assert.equal(await page.locator('[data-testid="toggle-source-panel-btn"]').count(), 0, "source settings toggle must be hidden in strict offline mode");
       assert.ok(await uieImportBtn.isVisible(), "manual import must remain available in strict offline mode");
+      assert.ok(
+        await page.locator('[data-testid="strict-offline-model-guide"]').isVisible(),
+        "strict offline model guide banner must be visible"
+      );
+      assert.ok(
+        await page.locator('[data-testid="open-offline-models-page-btn"]').isVisible(),
+        "open offline models page button must be visible in strict offline mode"
+      );
+      assert.ok(
+        await page.locator('[data-testid="copy-offline-models-url-btn"]').isVisible(),
+        "copy offline models URL button must be visible in strict offline mode"
+      );
+      assert.ok(
+        await page.locator('[data-testid="model-offline-page-btn-uie"]').isVisible(),
+        "per-model offline package guide button must be visible in strict offline mode"
+      );
 
       // Turn strict offline mode back off and configure custom source URL
       await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();

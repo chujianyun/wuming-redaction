@@ -1397,6 +1397,9 @@ export function mergeImportedDepartmentConfig(
 /** Mirror of `WEBSITE_URL` in `src-tauri/src/commands.rs`. */
 export const WEBSITE_URL = "https://redaction.wumingai.xyz/";
 
+/** Mirror of `OFFLINE_MODELS_PAGE_URL` in `src-tauri/src/commands.rs`. */
+export const OFFLINE_MODELS_PAGE_URL = "https://redaction.wumingai.xyz/docs/models/";
+
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,
   strictOfflineMode: false,
@@ -1715,6 +1718,15 @@ export async function openWebsiteApi(): Promise<void> {
     return;
   }
   window.open(WEBSITE_URL, "_blank", "noopener,noreferrer");
+}
+
+/** Opens the offline model download guide page (OSS ZIP + HF-Mirror) in the system browser. */
+export async function openOfflineModelsPageApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("cmd_open_offline_models_page");
+    return;
+  }
+  window.open(OFFLINE_MODELS_PAGE_URL, "_blank", "noopener,noreferrer");
 }
 
 export async function pickExportDirApi(currentDir?: string): Promise<string | null> {
