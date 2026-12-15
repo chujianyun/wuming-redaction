@@ -23,6 +23,7 @@ const MON =
 const CN_DAY = `${D}(?:${WS}${TO}${WS}${D})?${WS}[日号](?:${WS}${TO}${WS}${D}${WS}[日号])?`;
 
 const PATTERNS: Array<[Boundary, RegExp]> = [
+  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
   ["cnDigits", new RegExp(`(?:(?:${Y}|[0-9]{2})${WS}年${WS})?(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
   [
     "cnNumerals",
@@ -31,9 +32,13 @@ const PATTERNS: Array<[Boundary, RegExp]> = [
       "g"
     ),
   ],
+  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
   ["cnDigits", new RegExp(`${Y}${WS}年${WS}${M}${WS}月?${WS}${TO}${WS}${M}${WS}月`, "g")],
   ["cnDigits", new RegExp(`${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
   ["cnNumerals", new RegExp(`${CN_Y}${WS}年${WS}${CN_M}${WS}月`, "g")],
+  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年`, "g")],
+  ["cnDigits", new RegExp(`${Y}${WS}年`, "g")],
+  ["cnNumerals", new RegExp(`${CN_Y}${WS}年`, "g")],
   [
     "numeric",
     new RegExp(

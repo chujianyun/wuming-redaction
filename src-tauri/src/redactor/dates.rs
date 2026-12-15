@@ -1,7 +1,8 @@
 //! Deterministic date recognition (L2). Mirrored by `src/utils/dateRules.ts` for browser preview.
 //!
-//! Bare years (`2026年`), quarters and clock times are intentionally left alone: they rarely identify
-//! anything on their own and redacting them would make reports unreadable.
+//! Covers full dates, year-month dates, standalone years (`2025年`, `二〇二五年`), and cross-year
+//! ranges (`2020年至2021年9月`, `2020-2021年`). Standalone clock times and bare 4-digit numbers
+//! without `年` are intentionally left alone.
 
 use crate::domain::{EntityCategory, MatchSource, Span};
 use regex::Regex;
@@ -46,6 +47,10 @@ fn patterns() -> &'static [(Boundary, Regex)] {
         let sources = [
             (
                 Boundary::CnDigits,
+                format!("{Y}{WS}{TO}{WS}{Y}{WS}年{WS}(?:{M}|元){WS}月{WS}{cn_day}"),
+            ),
+            (
+                Boundary::CnDigits,
                 format!("(?:(?:{Y}|[0-9]{{2}}){WS}年{WS})?(?:{M}|元){WS}月{WS}{cn_day}"),
             ),
             (
@@ -54,10 +59,17 @@ fn patterns() -> &'static [(Boundary, Regex)] {
             ),
             (
                 Boundary::CnDigits,
+                format!("{Y}{WS}{TO}{WS}{Y}{WS}年{WS}(?:{M}|元){WS}月"),
+            ),
+            (
+                Boundary::CnDigits,
                 format!("{Y}{WS}年{WS}{M}{WS}月?{WS}{TO}{WS}{M}{WS}月"),
             ),
             (Boundary::CnDigits, format!("{Y}{WS}年{WS}(?:{M}|元){WS}月")),
             (Boundary::CnNumerals, format!("{CN_Y}{WS}年{WS}{CN_M}{WS}月")),
+            (Boundary::CnDigits, format!("{Y}{WS}{TO}{WS}{Y}{WS}年")),
+            (Boundary::CnDigits, format!("{Y}{WS}年")),
+            (Boundary::CnNumerals, format!("{CN_Y}{WS}年")),
             (
                 Boundary::Numeric,
                 format!(
