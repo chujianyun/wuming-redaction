@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
-import { DocRestoreResult, RestoreDoc } from "../types";
+import { DocRestoreResult, RestoreDoc, WmapCandidate } from "../types";
 import { restorePieces } from "../utils/linkedPieces";
 
 interface RestoreViewProps {
@@ -10,6 +10,10 @@ interface RestoreViewProps {
   globalMappingCount: number;
   highlightRestored: boolean;
   isDraggingFile?: boolean;
+  matchedWmaps?: WmapCandidate[];
+  activeLoadedWmapPath?: string | null;
+  onUnlockMatchedWmap?: (candidate: WmapCandidate) => void;
+  onDismissMatchedWmaps?: () => void;
   onSelectRestoreDoc: (id: string) => void;
   onAddRestoreFiles: () => void;
   onDropRestoreLocalFiles: (files: FileList) => void;
@@ -33,6 +37,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   globalMappingCount,
   highlightRestored,
   isDraggingFile = false,
+  matchedWmaps = [],
+  activeLoadedWmapPath = null,
+  onUnlockMatchedWmap,
+  onDismissMatchedWmaps,
   onSelectRestoreDoc,
   onAddRestoreFiles,
   onDropRestoreLocalFiles,
@@ -114,6 +122,52 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           </>
         )}
       </div>
+
+      {matchedWmaps.length > 0 && matchedWmaps[0].path !== activeLoadedWmapPath && (
+        <div className="wmap-match-bar" data-testid="restore-auto-wmap-bar">
+          <div className="wmap-match-info">
+            <span className="wmap-match-badge">
+              {matchedWmaps[0].isStrongMatch ? "自动匹配钥匙" : "候选钥匙"}
+            </span>
+            <span className="wmap-match-text" title={matchedWmaps[0].path}>
+              {matchedWmaps[0].fileName}
+              <span className="wmap-match-meta">
+                （{matchedWmaps[0].relationLabel}
+                {matchedWmaps[0].totalDocTokens > 0
+                  ? ` · 命中 ${matchedWmaps[0].matchedTokens}/${matchedWmaps[0].totalDocTokens} 处标记`
+                  : ""}
+                ）
+              </span>
+            </span>
+          </div>
+          <div className="wmap-match-actions">
+            {matchedWmaps.slice(0, 3).map((cand, idx) => (
+              <button
+                key={cand.path}
+                type="button"
+                className={`btn btn-sm ${idx === 0 ? "btn-primary" : ""}`}
+                data-testid={idx === 0 ? "restore-auto-wmap-unlock-btn" : `restore-auto-wmap-alt-${idx}`}
+                title={cand.path}
+                onClick={() => onUnlockMatchedWmap?.(cand)}
+              >
+                {idx === 0
+                  ? "输入口令载入"
+                  : `${cand.relationLabel}${
+                      cand.totalDocTokens > 0 ? ` (${cand.matchedTokens}/${cand.totalDocTokens})` : ""
+                    }`}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              data-testid="restore-auto-wmap-dismiss-btn"
+              onClick={() => onDismissMatchedWmaps?.()}
+            >
+              忽略
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="batch-shell">
         <aside className="pane queue-pane">
@@ -243,7 +297,11 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </div>
           </div>
           <div className="queue-footer-stack">
-            <span className="pane-meta">已自动匹配共享映射表（{globalMappingCount} 条）</span>
+            <span className="pane-meta" title={activeLoadedWmapPath ?? undefined}>
+              {activeLoadedWmapPath
+                ? `已载入钥匙：${activeLoadedWmapPath.split(/[\\/]/).pop()}（${globalMappingCount} 条）`
+                : `已自动匹配共享映射表（${globalMappingCount} 条）`}
+            </span>
             <button
               className="btn btn-primary"
               disabled={restoreDocs.length === 0}

@@ -16,6 +16,7 @@ import {
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
+  findMatchingWmapsApi,
   getAppVersionApi,
   getExportDirInfoApi,
   getHardwareInfoApi,
@@ -27,6 +28,7 @@ import {
   importOfflineModelPackageApi,
   importProfileJsonApi,
   importWmapApi,
+  importWmapFromPathApi,
   inspectDocumentsMetadataApi,
   installReadyUpdateApi,
   listenAppUpdateStatus,
@@ -108,6 +110,7 @@ import {
   SecurityStatus,
   ThemeMode,
   UpdateStatus,
+  WmapCandidate,
 } from "./types";
 
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pdf"]);
@@ -378,6 +381,14 @@ export const App: React.FC = () => {
   const [restoreDocs, setRestoreDocs] = useState<RestoreDoc[]>([]);
   const [activeRestoreId, setActiveRestoreId] = useState<string | null>(null);
   const [restoreResultsMap, setRestoreResultsMap] = useState<Record<string, DocRestoreResult>>({});
+  const [lastExportBatchDir, setLastExportBatchDir] = useState<string | null>(null);
+  const [matchedWmaps, setMatchedWmaps] = useState<WmapCandidate[]>([]);
+  const [dismissedWmapKeys, setDismissedWmapKeys] = useState<Record<string, boolean>>({});
+  const [activeLoadedWmapPath, setActiveLoadedWmapPath] = useState<string | null>(null);
+  const [activeRestoreBatchDir, setActiveRestoreBatchDir] = useState<string | null>(null);
+  const [pendingWmapTarget, setPendingWmapTarget] = useState<WmapCandidate | null>(null);
+  const sessionPassphraseRef = useRef<string | null>(null);
+  const autoUnlockAttemptedRef = useRef<Set<string>>(new Set());
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
@@ -1691,8 +1702,75 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
+  const activeRestoreDoc = useMemo(
+    () => restoreDocs.find((d) => d.id === activeRestoreId) ?? null,
+    [restoreDocs, activeRestoreId]
+  );
+
+  useEffect(() => {
+    if (tab !== "restore" || !activeRestoreDoc) {
+      setMatchedWmaps([]);
+      return;
+    }
+    let cancelled = false;
+    const docId = activeRestoreDoc.id;
+    const sourcePath = activeRestoreDoc.sourcePath;
+    const docName = activeRestoreDoc.name;
+    const aiText = activeRestoreDoc.aiText;
+    const timer = window.setTimeout(() => {
+      void findMatchingWmapsApi({ sourcePath, docName, aiText })
+        .then(async (candidates) => {
+          if (cancelled) return;
+          const visible = candidates.filter(
+            (c) => !dismissedWmapKeys[`${docId}::${c.path}`]
+          );
+          setMatchedWmaps(visible);
+
+          const top = visible[0];
+          const currentExact = restoreResultsMap[docId]?.exactCount ?? 0;
+          const savedPass = sessionPassphraseRef.current;
+          const attemptKey = `${docId}::${top?.path ?? ""}`;
+          if (
+            top &&
+            top.isStrongMatch &&
+            top.path !== activeLoadedWmapPath &&
+            currentExact === 0 &&
+            savedPass &&
+            !autoUnlockAttemptedRef.current.has(attemptKey)
+          ) {
+            autoUnlockAttemptedRef.current.add(attemptKey);
+            try {
+              const loaded = await importWmapFromPathApi(top.path, savedPass);
+              if (cancelled) return;
+              setGlobalMappings(loaded);
+              setActiveLoadedWmapPath(top.path);
+              setActiveRestoreBatchDir(top.batchDir);
+              showToast(`已自动匹配并载入还原钥匙：${top.fileName}（${loaded.length} 条）`);
+            } catch {
+              // Passphrase does not match this wmap; keep the banner so user can unlock manually.
+            }
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setMatchedWmaps([]);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    tab,
+    activeRestoreDoc,
+    dismissedWmapKeys,
+    activeLoadedWmapPath,
+    restoreResultsMap,
+    showToast,
+  ]);
+
   const handleConfirmBatchExport = async (alsoWmap: boolean, passphrase: string) => {
     const selected = docs.filter((d) => d.selected);
+    const docStems = selected.map((d) => d.name.replace(/\.[^.]+$/, ""));
     try {
       const summary = await exportRedactedApi({
         items: selected.map((d) => ({
@@ -1707,15 +1785,26 @@ export const App: React.FC = () => {
         whitelist,
         scrubOfficeMetadata,
       });
+      setLastExportBatchDir(summary.batchDir ?? null);
       if (alsoWmap && passphrase) {
-        await exportWmapApi(globalMappings, passphrase, false);
+        await exportWmapApi(globalMappings, passphrase, false, {
+          targetDir: summary.batchDir,
+          docStems,
+        });
+        sessionPassphraseRef.current = passphrase;
       }
       setExportOpen(false);
-      showToast(`已导出 ${summary.exportedPaths.length} 份脱敏文档至 ${summary.outputDir}`, {
-        actionLabel: "清空队列",
-        onAction: handleClearQueue,
-        durationMs: 5000,
-      });
+      const displayDir = summary.batchDir ?? summary.outputDir;
+      showToast(
+        alsoWmap && passphrase
+          ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}`
+          : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}`,
+        {
+          actionLabel: "清空队列",
+          onAction: handleClearQueue,
+          durationMs: 5000,
+        }
+      );
     } catch (e) {
       showToast(String(e));
     }
@@ -1726,20 +1815,62 @@ export const App: React.FC = () => {
       showToast("当前会话暂无可导出的还原映射");
       return;
     }
+    setPendingWmapTarget(null);
     setPassphraseMode("export");
   };
 
   const handleImportWmapInteractive = () => {
+    setPendingWmapTarget(null);
     setPassphraseMode("import");
   };
 
+  const handleUnlockMatchedWmap = useCallback(
+    async (candidate: WmapCandidate) => {
+      const savedPass = sessionPassphraseRef.current;
+      if (savedPass) {
+        try {
+          const loaded = await importWmapFromPathApi(candidate.path, savedPass);
+          setGlobalMappings(loaded);
+          setActiveLoadedWmapPath(candidate.path);
+          setActiveRestoreBatchDir(candidate.batchDir);
+          showToast(`已载入匹配钥匙：${candidate.fileName}（${loaded.length} 条）`);
+          return;
+        } catch {
+          // Saved passphrase didn't unlock this key; ask user to enter passphrase.
+        }
+      }
+      setPendingWmapTarget(candidate);
+      setPassphraseMode("import");
+    },
+    [showToast]
+  );
+
+  const handleDismissMatchedWmaps = useCallback(() => {
+    if (!activeRestoreDoc || matchedWmaps.length === 0) return;
+    setDismissedWmapKeys((prev) => {
+      const next = { ...prev };
+      for (const cand of matchedWmaps) {
+        next[`${activeRestoreDoc.id}::${cand.path}`] = true;
+      }
+      return next;
+    });
+    setMatchedWmaps([]);
+  }, [activeRestoreDoc, matchedWmaps]);
+
   const handlePassphraseConfirm = async (passphrase: string) => {
     const mode = passphraseMode;
+    const target = pendingWmapTarget;
     setPassphraseMode(null);
+    setPendingWmapTarget(null);
     if (!mode) return;
     if (mode === "export") {
       try {
-        const path = await exportWmapApi(globalMappings, passphrase, autoOpenFolder);
+        const docStems = docs.filter((d) => d.selected).map((d) => d.name.replace(/\.[^.]+$/, ""));
+        const path = await exportWmapApi(globalMappings, passphrase, autoOpenFolder, {
+          targetDir: lastExportBatchDir ?? undefined,
+          docStems,
+        });
+        sessionPassphraseRef.current = passphrase;
         showToast(`已保存加密还原钥匙：${path}`);
       } catch (e) {
         showToast(String(e));
@@ -1747,10 +1878,23 @@ export const App: React.FC = () => {
       return;
     }
     try {
+      if (target) {
+        const loaded = await importWmapFromPathApi(target.path, passphrase);
+        setGlobalMappings(loaded);
+        setActiveLoadedWmapPath(target.path);
+        setActiveRestoreBatchDir(target.batchDir);
+        sessionPassphraseRef.current = passphrase;
+        showToast(`已载入匹配钥匙：${target.fileName}（${loaded.length} 条）`);
+        return;
+      }
       const loaded = await importWmapApi(passphrase);
       if (loaded) {
-        setGlobalMappings(loaded);
-        showToast(`已导入 ${loaded.length} 条还原映射`);
+        setGlobalMappings(loaded.mappings);
+        setActiveLoadedWmapPath(loaded.path);
+        const parentDir = loaded.path.replace(/[\\/][^\\/]+$/, "");
+        setActiveRestoreBatchDir(parentDir || null);
+        sessionPassphraseRef.current = passphrase;
+        showToast(`已导入 ${loaded.mappings.length} 条还原映射`);
       } else {
         showToast("请在桌面端窗口中导入本地 .wmap 文件");
       }
@@ -1777,8 +1921,9 @@ export const App: React.FC = () => {
         })),
         mappings: globalMappings,
         autoOpenFolder,
+        targetBatchDir: activeRestoreBatchDir ?? undefined,
       });
-      showToast(`已批量导出 ${summary.exportedPaths.length} 份还原终稿`);
+      showToast(`已批量导出 ${summary.exportedPaths.length} 份还原终稿至 ${summary.outputDir}`);
     } catch (e) {
       showToast(String(e));
     }
@@ -1786,6 +1931,14 @@ export const App: React.FC = () => {
 
   const handleBurn = () => {
     clearUndoSnapshotRef.current = null;
+    sessionPassphraseRef.current = null;
+    autoUnlockAttemptedRef.current.clear();
+    setLastExportBatchDir(null);
+    setMatchedWmaps([]);
+    setDismissedWmapKeys({});
+    setActiveLoadedWmapPath(null);
+    setActiveRestoreBatchDir(null);
+    setPendingWmapTarget(null);
     setDocs([]);
     setRestoreDocs([]);
     setGlobalMappings([]);
@@ -2236,6 +2389,10 @@ export const App: React.FC = () => {
           globalMappingCount={globalMappings.length}
           highlightRestored={highlightRestored}
           isDraggingFile={isDraggingFile}
+          matchedWmaps={matchedWmaps}
+          activeLoadedWmapPath={activeLoadedWmapPath}
+          onUnlockMatchedWmap={handleUnlockMatchedWmap}
+          onDismissMatchedWmaps={handleDismissMatchedWmaps}
           onSelectRestoreDoc={setActiveRestoreId}
           onAddRestoreFiles={handleAddRestoreFiles}
           onDropRestoreLocalFiles={handleDropRestoreBrowserFiles}
@@ -2703,7 +2860,11 @@ export const App: React.FC = () => {
       <PassphraseSheet
         open={passphraseMode !== null}
         mode={passphraseMode ?? "export"}
-        onClose={() => setPassphraseMode(null)}
+        targetWmap={pendingWmapTarget}
+        onClose={() => {
+          setPassphraseMode(null);
+          setPendingWmapTarget(null);
+        }}
         onConfirm={handlePassphraseConfirm}
       />
 

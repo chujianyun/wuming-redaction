@@ -10,12 +10,25 @@ fn token_scanner() -> &'static Regex {
     })
 }
 
-fn strip_brackets(token: &str) -> String {
+pub fn strip_brackets(token: &str) -> String {
     token
         .trim_matches(|c| matches!(c, '〔' | '〕' | '【' | '】' | '[' | ']' | '(' | ')' | '（' | '）'))
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect()
+}
+
+/// Extracts all unique normalized placeholder tokens (without brackets/whitespace) from text.
+pub fn extract_normalized_tokens(text: &str) -> Vec<String> {
+    let mut set = std::collections::BTreeSet::new();
+    for caps in token_scanner().captures_iter(text) {
+        let inner_raw = caps.get(2).unwrap().as_str();
+        let norm_inner: String = inner_raw.chars().filter(|c| !c.is_whitespace()).collect();
+        if !norm_inner.is_empty() {
+            set.insert(norm_inner);
+        }
+    }
+    set.into_iter().collect()
 }
 
 /// Single-pass restoration: never re-scans replaced output, eliminating chained replacement pollution.

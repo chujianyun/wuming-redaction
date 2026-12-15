@@ -1,4 +1,4 @@
-use crate::crypto::{decrypt_wmap, encrypt_wmap};
+use crate::crypto::{decrypt_wmap, encrypt_wmap_with_meta};
 use crate::domain::{
     AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DictionaryProfile, DocInput,
     DocRestoreResult, DocumentMetadataSummary, HardwareAccelerationInfo, LayerHitStats,
@@ -35,6 +35,10 @@ use crate::telemetry::{format_provider_label, SecurityStatus, TelemetryState};
 use crate::updater::{
     check_for_update_tauri, global_updater, install_ready_update_tauri, UpdateStatus,
     APP_UPDATE_STATUS_EVENT,
+};
+use crate::wmap_discovery::{
+    build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps, unique_dir_path,
+    WmapCandidate,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -81,9 +85,10 @@ pub fn sync_global_shortcut(app: &tauri::AppHandle, enabled: bool, shortcut_str:
     }
 }
 
-pub const EXPORT_SUBDIR_REDACTED: &str = "已脱敏";
+pub const EXPORT_SUBDIR_REDACTED: &str = "脱敏稿";
 pub const EXPORT_SUBDIR_RESTORED: &str = "已还原";
 pub const EXPORT_SUBDIR_METADATA: &str = "映射与词库";
+pub const WMAP_BATCH_FILENAME: &str = "【勿发AI】还原钥匙";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -324,12 +329,30 @@ pub struct ExportRedactedRequest {
 pub struct ExportSummary {
     pub output_dir: String,
     pub exported_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_dir: Option<String>,
 }
 
 #[tauri::command(async)]
 pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, String> {
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    let export_root = resolve_export_root_dir();
+    fs::create_dir_all(&export_root).map_err(|e| format!("创建导出目录失败: {e}"))?;
+
+    let doc_stems: Vec<String> = req
+        .items
+        .iter()
+        .map(|item| {
+            Path::new(&item.name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("文档")
+                .to_string()
+        })
+        .collect();
+    let batch_name = build_batch_dir_name(&doc_stems);
+    let batch_dir = unique_dir_path(&export_root, &batch_name);
+    let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
 
     let active_rules = req.rules.unwrap_or_default();
     let scrub_metadata = req
@@ -377,6 +400,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     Ok(ExportSummary {
         output_dir: out_dir.to_string_lossy().to_string(),
         exported_paths,
+        batch_dir: Some(batch_dir.to_string_lossy().to_string()),
     })
 }
 
@@ -397,6 +421,8 @@ pub struct ExportRestoredRequest {
     pub items: Vec<ExportRestoredItem>,
     pub mappings: Vec<MappingEntry>,
     pub auto_open_folder: bool,
+    #[serde(default)]
+    pub target_batch_dir: Option<String>,
 }
 
 #[tauri::command(async)]
@@ -411,7 +437,24 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         return Err("存在未确认的疑似被 AI 改写标记，已拦截批量导出，请先复核确认。".into());
     }
 
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_RESTORED);
+    let resolved_batch_dir = req
+        .target_batch_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .or_else(|| {
+            req.items
+                .iter()
+                .find_map(|item| item.source_path.as_deref().and_then(|p| detect_batch_dir_for_restore(Path::new(p))))
+        });
+
+    let out_dir = if let Some(ref batch_dir) = resolved_batch_dir {
+        batch_dir.join(EXPORT_SUBDIR_RESTORED)
+    } else {
+        resolve_export_subdir(EXPORT_SUBDIR_RESTORED)
+    };
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     let mut exported_paths = Vec::new();
@@ -446,6 +489,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
     Ok(ExportSummary {
         output_dir: out_dir.to_string_lossy().to_string(),
         exported_paths,
+        batch_dir: resolved_batch_dir.map(|p| p.to_string_lossy().to_string()),
     })
 }
 
@@ -454,11 +498,33 @@ pub fn cmd_export_wmap(
     mappings: Vec<MappingEntry>,
     passphrase: String,
     auto_open_folder: bool,
+    target_dir: Option<String>,
+    doc_stems: Option<Vec<String>>,
 ) -> Result<String, String> {
-    let encrypted = encrypt_wmap(&mappings, &passphrase).map_err(|e| e.to_string())?;
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
+    let resolved_target_dir = target_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let batch_dir_name = resolved_target_dir
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string());
+    let stems = doc_stems.unwrap_or_default();
+    let encrypted = encrypt_wmap_with_meta(&mappings, &passphrase, &stems, batch_dir_name)
+        .map_err(|e| e.to_string())?;
+
+    let (out_dir, stem_name) = if let Some(dir) = resolved_target_dir {
+        (dir, WMAP_BATCH_FILENAME.to_string())
+    } else {
+        (
+            resolve_export_subdir(EXPORT_SUBDIR_METADATA),
+            format!("批量任务_{}条", mappings.len()),
+        )
+    };
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    let path = unique_output_path(&out_dir, &format!("批量任务_{}条", mappings.len()), "wmap");
+    let path = unique_output_path(&out_dir, &stem_name, "wmap");
     fs::write(&path, encrypted.as_bytes()).map_err(|e| format!("保存 .wmap 失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
@@ -470,6 +536,21 @@ pub fn cmd_export_wmap(
 pub fn cmd_import_wmap(path: String, passphrase: String) -> Result<Vec<MappingEntry>, String> {
     let raw = fs::read_to_string(&path).map_err(|e| format!("读取 .wmap 失败: {e}"))?;
     decrypt_wmap(&raw, &passphrase).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn cmd_find_matching_wmaps(
+    source_path: Option<String>,
+    doc_name: String,
+    ai_text: String,
+) -> Vec<WmapCandidate> {
+    let export_root = resolve_export_root_dir();
+    find_matching_wmaps(
+        source_path.as_deref().map(Path::new),
+        &doc_name,
+        &ai_text,
+        &export_root,
+    )
 }
 
 #[tauri::command]
@@ -646,10 +727,10 @@ pub fn cmd_open_export_dir() -> Result<String, String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
-/// Opens the folder that holds redacted exports, not the export root.
+/// Opens the export root folder containing per-batch export subfolders.
 #[tauri::command]
 pub fn cmd_open_redacted_dir() -> Result<String, String> {
-    let dir = resolve_export_subdir(EXPORT_SUBDIR_REDACTED);
+    let dir = resolve_export_root_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
     open_directory_in_file_manager(&dir)?;
     Ok(dir.to_string_lossy().to_string())

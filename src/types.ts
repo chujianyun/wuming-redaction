@@ -189,6 +189,29 @@ export interface DocRestoreResult {
   fuzzyCount: number;
 }
 
+export type WmapMatchRelation =
+  | "same_dir"
+  | "parent_dir"
+  | "sibling_dir"
+  | "export_root_batch"
+  | "export_root_legacy";
+
+export interface WmapCandidate {
+  path: string;
+  fileName: string;
+  batchDir: string | null;
+  relation: WmapMatchRelation;
+  relationLabel: string;
+  version: number;
+  matchedTokens: number;
+  totalDocTokens: number;
+  coverage: number;
+  score: number;
+  totalWmapTokens: number | null;
+  modifiedAtMs: number;
+  isStrongMatch: boolean;
+}
+
 export type InstallOrigin =
   | "builtin"
   | "downloaded"

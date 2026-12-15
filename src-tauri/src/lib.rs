@@ -9,6 +9,7 @@ pub mod restore;
 pub mod settings;
 pub mod telemetry;
 pub mod updater;
+pub mod wmap_discovery;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -106,6 +107,7 @@ pub fn run() {
             commands::cmd_export_restored,
             commands::cmd_export_wmap,
             commands::cmd_import_wmap,
+            commands::cmd_find_matching_wmaps,
             commands::cmd_export_department_toml,
             commands::cmd_load_dictionary_profile,
             commands::cmd_save_dictionary_profile,
