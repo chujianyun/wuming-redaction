@@ -9,9 +9,9 @@
       "format": "DMG",
       "filename": "wuming-redaction_0.3.19_macos-arm64.dmg",
       "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_macos-arm64.dmg",
-      "sizeBytes": 20271417,
-      "sizeText": "19.33 MB",
-      "sha256": "e1f225dfefb18d4c88261d5f01c830ad7295b3d4c6aabbf1fca549a21fb3d542"
+      "sizeBytes": 20290866,
+      "sizeText": "19.35 MB",
+      "sha256": "81627da51a8504e2211d3cddb495865cce3886ec1dd9165332ecf751aa13af0f"
     },
     {
       "id": "macos-intel",
@@ -31,9 +31,9 @@
       "format": "EXE 安装包",
       "filename": "wuming-redaction_0.3.19_windows-x64-setup.exe",
       "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_windows-x64-setup.exe",
-      "sizeBytes": 21379259,
-      "sizeText": "20.39 MB",
-      "sha256": "7c184cb14dc26ca42969e651999b6a41db490ce12bf401f24679caee1892566e"
+      "sizeBytes": 21397503,
+      "sizeText": "20.41 MB",
+      "sha256": "174202b76dc1a5a36b80696490bf04cd3735f3bb62a1bb31b48a9f009aeb5c18"
     },
     {
       "id": "windows-arm64",
@@ -42,9 +42,9 @@
       "format": "EXE 安装包",
       "filename": "wuming-redaction_0.3.19_windows-arm64-setup.exe",
       "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_windows-arm64-setup.exe",
-      "sizeBytes": 20193016,
-      "sizeText": "19.26 MB",
-      "sha256": "d6bc3b4a2ff255dc561acfa93667e15c96afc55b0c5dbd8d0a9422188b452088"
+      "sizeBytes": 20212667,
+      "sizeText": "19.28 MB",
+      "sha256": "d13f2bf22f98add89a7a99bbcff348e9b3d8136886cce0fc87aa7ca18b75a1e3"
     }
   ]
 }
