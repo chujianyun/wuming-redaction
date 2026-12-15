@@ -146,6 +146,7 @@ PY
 }
 
 if [[ "$SITE_ONLY" -eq 1 ]]; then
+  python3 "$ROOT_DIR/scripts/sync-site-version.py" "$WEBSITE_DIR"
   rm -rf "$STAGE_DIR"
   mkdir -p "$STAGE_DIR"
   cp -R "$WEBSITE_DIR/." "$STAGE_DIR/"
@@ -399,6 +400,7 @@ if not platforms:
 
 print(f"Generated releases.json and latest.json successfully (platforms: {', '.join(platforms.keys())}).")
 PY
+python3 "$ROOT_DIR/scripts/sync-site-version.py" "$STAGE_DIR" "$WEBSITE_DIR"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "==> Dry run complete. Staged files in $STAGE_DIR"

@@ -6,7 +6,7 @@
     <title>版本发布 · 悟鸣文档脱敏专家</title>
     <meta
       name="description"
-      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含最新 v0.3.12 及各历史版本的新增功能、体验优化、问题修复与安装包下载入口。"
+      content="悟鸣文档脱敏专家历史版本发布记录与更新日志，包含各版本的新增功能、体验优化、问题修复与安装包下载入口。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/releases/" />
     <meta name="color-scheme" content="light dark" />
@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.12</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.19</span>
         </a>
 
         <button
@@ -148,7 +148,7 @@
           按时间倒序记录悟鸣文档脱敏专家的真实发布历史。所有安装包均提供官网高速下载与 GitHub Releases 校验对照，未开启严格纯离线模式的桌面端也会收到非打断式自动更新提示。
         </p>
         <div class="releases-actions">
-          <a class="btn small" href="/#downloads">下载最新版 v0.3.12</a>
+          <a class="btn small" href="/#downloads">下载最新版</a>
           <a
             class="btn small ghost"
             href="https://github.com/chujianyun/wuming-redaction/releases"
@@ -162,12 +162,410 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.19 -->
+        <article class="release-entry is-latest" id="v0.3.19">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.19">v0.3.19</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.19"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">任务文件夹与共用词库分开存放，旧任务可一键清理</h2>
+            <p class="release-summary">
+              每次脱敏都放进独立的任务文件夹，用完可以整包删除；共用词库单独存放，不受影响。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>词库自动保存提示</strong>：词库页顶部新增「✓ 已自动保存」，日常修改不用再手动导出；「导出配置」改名为「导出共用词库」。</li>
+                <li><strong>词库另存为</strong>：导出词库时使用系统「另存为」窗口，默认覆盖同一份文件，不再产生一堆带编号的副本。</li>
+                <li><strong>任务文件夹独立</strong>：脱敏稿、已还原文件和本次还原钥匙放在同一个任务文件夹，还原稿不再写入共用目录。</li>
+                <li><strong>清理旧任务</strong>：设置页可查看任务文件夹的数量和占用空间，并把 30 天前的旧任务移入系统回收站，不影响共用词库与配置。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_macos-arm64.dmg"
+                download="wuming-redaction_0.3.19_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.19_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.19_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.19_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.18 -->
+        <article class="release-entry" id="v0.3.18">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.18">v0.3.18</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.18"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">新增「问题反馈」入口</h2>
+            <p class="release-summary">
+              点击右上角「问题反馈」会自动截取当前界面，可再附加最多 3 张截图，一键提交。
+            </p>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.18_macos-arm64.dmg"
+                download="wuming-redaction_0.3.18_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.18_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.18_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.18_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.18_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.17 -->
+        <article class="release-entry" id="v0.3.17">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.17">v0.3.17</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.17"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">日期可以选择只脱年份、年月或具体日期</h2>
+            <p class="release-summary">
+              顶部规则栏的「日期」改为下拉多选，可自由组合。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>日期下拉多选</strong>：可勾选年份、年月、年月日 / 月日，下拉底部有实时示例。</li>
+                <li><strong>年份专属占位符</strong>：年份显示为 <code>〔年01〕</code>，年月与具体日期仍为 <code>〔日01〕</code>。</li>
+                <li><strong>只脱年份</strong>：例如 <code>2021年11月</code> 变为 <code>〔年01〕11月</code>。旧版日期设置继续有效。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.17_macos-arm64.dmg"
+                download="wuming-redaction_0.3.17_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.17_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.17_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.17_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.17_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.16 -->
+        <article class="release-entry" id="v0.3.16">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.16">v0.3.16</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.16"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">支持独立年份与跨年日期范围</h2>
+            <p class="release-summary">
+              标题和正文里单独出现的年份，以及跨年的时间范围，现在也能识别。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>独立年份</strong>：支持 <code>2021年</code>、<code>2026年度</code>、<code>二〇二六年</code> 等写法。</li>
+                <li><strong>跨年范围</strong>：支持 <code>2020年至2021年9月</code>、<code>2020年至今</code>、<code>2020-2021年</code> 等写法。</li>
+                <li><strong>避免误拆</strong>：优先识别完整日期，不会把其中的年份单独拆出来。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.16_macos-arm64.dmg"
+                download="wuming-redaction_0.3.16_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.16_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.16_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.16_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.16_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.15 -->
+        <article class="release-entry" id="v0.3.15">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.15">v0.3.15</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.15"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">Windows 界面与 macOS 保持一致</h2>
+            <p class="release-summary">
+              Windows 版改用一体化顶栏，不再出现两层标题栏。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>一体化顶栏</strong>：最小化、最大化和关闭按钮并入顶栏右侧，拖拽和双击最大化照常可用。</li>
+                <li><strong>外观统一</strong>：颜色、圆角与 macOS 版一致，并调整了滚动条。</li>
+                <li><strong>窄窗口适配</strong>：窗口较窄时，顶栏按钮不再重叠。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.15_macos-arm64.dmg"
+                download="wuming-redaction_0.3.15_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.15_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.15_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.15_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.15_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.14 -->
+        <article class="release-entry" id="v0.3.14">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.14">v0.3.14</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.14"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">顶部菜单更清晰，支持从系统右键打开文件</h2>
+            <p class="release-summary">
+              调整顶部菜单布局，并支持通过系统右键菜单和文件关联直接打开文档。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>菜单布局</strong>：「批量脱敏 / 批量还原」居中显示，其他入口收到右侧。</li>
+                <li><strong>新手引导</strong>：修复第 5 步按钮超出卡片的问题。</li>
+                <li><strong>系统打开</strong>：从右键菜单或文件关联打开的文档会直接进入脱敏队列。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.14_macos-arm64.dmg"
+                download="wuming-redaction_0.3.14_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.14_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.14_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.14_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.14_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- v0.3.13 -->
+        <article class="release-entry" id="v0.3.13">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.13">v0.3.13</a>
+            </div>
+            <time class="release-date" datetime="2026-12-15">2026-12-15</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.13"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">划词时可直接选择「地址」和「域名」</h2>
+            <p class="release-summary">
+              划词工具条新增两个常用分类，词库页的分类名称也同步统一。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>常用分类</strong>：划词工具条可直接点「址」和「域」，加入必脱词库。</li>
+                <li><strong>合并重复分类</strong>：工具条保留「敏」，原来的「词」收进「更多」，旧词库继续可用。</li>
+                <li><strong>词库分类补齐</strong>：词库与白名单页新增「地址」「域名」分类。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.13_macos-arm64.dmg"
+                download="wuming-redaction_0.3.13_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.13_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.13_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.13_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.13_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.12 -->
-        <article class="release-entry is-latest" id="v0.3.12">
+        <article class="release-entry" id="v0.3.12">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.12">v0.3.12</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-15">2026-12-15</time>
             <a
@@ -202,7 +600,29 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads"></div>
+            <div class="release-downloads">
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_macos-arm64.dmg"
+                download="wuming-redaction_0.3.12_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.12_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.12_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.12_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
           </div>
         </article>
 
