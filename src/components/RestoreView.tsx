@@ -79,21 +79,24 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
 
   let totalExact = 0;
   let totalFuzzy = 0;
+  let totalUnmatched = 0;
   for (const d of restoreDocs) {
     const r = restoreResultsMap[d.id];
     if (r) {
       totalExact += r.exactCount;
       totalFuzzy += r.fuzzyCount;
+      totalUnmatched += r.unmatchedCount;
     }
   }
 
   return (
     <div className="main-area">
-      <div className={`gate-bar ${totalFuzzy === 0 ? "ok" : ""}`}>
+      <div className={`gate-bar ${totalFuzzy === 0 && totalUnmatched === 0 ? "ok" : ""}`}>
         {totalFuzzy > 0 ? (
           <>
             <span>
               共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 发现 {totalFuzzy} 处疑似被 AI 改写标记
+              {totalUnmatched > 0 ? ` · 另有 ${totalUnmatched} 处未匹配标记` : ""}
             </span>
             <div className="gate-actions">
               {activeRes && activeRes.fuzzyCount > 0 && (
@@ -107,6 +110,24 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <button className="btn btn-sm" onClick={onExportKey}>
                 导出统一还原钥匙 (.wmap)
               </button>
+            </div>
+          </>
+        ) : totalUnmatched > 0 ? (
+          <>
+            <span>
+              {globalMappingCount === 0
+                ? `共 ${restoreDocs.length} 份文档：检测到 ${totalUnmatched} 处脱敏标记尚未还原（当前无还原映射）· 请先导入对应的 .wmap 还原钥匙`
+                : `共 ${restoreDocs.length} 份文档：已精准还原 ${totalExact} 处 · 另有 ${totalUnmatched} 处脱敏标记未在当前映射表中找到（可能来自其他批次）`}
+            </span>
+            <div className="gate-actions">
+              <button className="btn btn-sm btn-primary" onClick={onImportKey}>
+                导入还原钥匙 (.wmap)
+              </button>
+              {globalMappingCount > 0 && (
+                <button className="btn btn-sm" onClick={onExportKey}>
+                  导出统一还原钥匙 (.wmap)
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -274,9 +295,13 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
                         <span>还原 {res?.exactCount ?? 0} 处</span>
-                        {res && res.fuzzyCount > 0 ? (
+                        {res && res.fuzzyCount > 0 && (
                           <span className="pill-fuzzy">{res.fuzzyCount} 疑似</span>
-                        ) : (
+                        )}
+                        {res && res.unmatchedCount > 0 && (
+                          <span className="pill-unmatched">{res.unmatchedCount} 未匹配</span>
+                        )}
+                        {(!res || (res.fuzzyCount === 0 && res.unmatchedCount === 0)) && (
                           <span className="pill-ok">零残留</span>
                         )}
                       </div>
@@ -375,11 +400,22 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       <React.Fragment key={idx}>{seg.orig}</React.Fragment>
                     );
                   }
+                  if (seg.kind === "fuzzy") {
+                    return (
+                      <span
+                        key={idx}
+                        className="tok-fuzzy"
+                        title={`疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
+                      >
+                        {seg.raw}
+                      </span>
+                    );
+                  }
                   return (
                     <span
                       key={idx}
-                      className="tok-fuzzy"
-                      title={`疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
+                      className="tok-unmatched"
+                      title={`未在当前映射表中找到 ${seg.raw}，请导入对应的 .wmap 还原钥匙`}
                     >
                       {seg.raw}
                     </span>
@@ -394,6 +430,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <div style={{ display: "flex", gap: 10, fontSize: 12.5 }}>
               <span className="tok-restored">已精准还原</span>
               <span className="tok-fuzzy">疑似被 AI 改写</span>
+              {totalUnmatched > 0 && <span className="tok-unmatched">未匹配标记</span>}
             </div>
             <button
               className="btn btn-sm btn-primary"

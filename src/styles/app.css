@@ -883,6 +883,7 @@ textarea {
 
 .pill-secret,
 .pill-fuzzy,
+.pill-unmatched,
 .pill-ok {
   font-size: 11px;
   padding: 1px 6px;
@@ -900,6 +901,11 @@ textarea {
 .pill-fuzzy {
   background: var(--amber-bg);
   color: var(--amber-ink);
+}
+
+.pill-unmatched {
+  background: var(--red-bg);
+  color: var(--red-ink);
 }
 
 .pill-ok {
@@ -1318,6 +1324,16 @@ textarea {
   background: var(--amber-bg);
   color: var(--amber-ink);
   border: 1px dashed var(--amber-ink);
+}
+
+.tok-unmatched {
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--red-bg);
+  color: var(--red-ink);
+  border: 1px dashed var(--red-ink);
 }
 
 /* Model Discover Strip */

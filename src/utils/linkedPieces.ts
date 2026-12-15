@@ -21,7 +21,7 @@ export function restorePieces(segments: RestoreSegment[], aiText: string): Linke
     let right: string;
     if (seg.kind === "plain") {
       left = right = seg.text;
-    } else if (seg.kind === "fuzzy") {
+    } else if (seg.kind === "fuzzy" || seg.kind === "unmatched") {
       left = right = seg.raw;
     } else {
       marker.lastIndex = cursor;

@@ -204,7 +204,8 @@ export interface BatchRedactionOutput {
 export type RestoreSegment =
   | { kind: "plain"; text: string }
   | { kind: "restored"; token: string; orig: string }
-  | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string };
+  | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string }
+  | { kind: "unmatched"; raw: string };
 
 export interface DocRestoreResult {
   docId: string;
@@ -212,6 +213,7 @@ export interface DocRestoreResult {
   segments: RestoreSegment[];
   exactCount: number;
   fuzzyCount: number;
+  unmatchedCount: number;
 }
 
 export type WmapMatchRelation =

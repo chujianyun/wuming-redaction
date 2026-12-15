@@ -622,6 +622,7 @@ function browserFallbackRestoreBatch(
     let restoredText = "";
     let exactCount = 0;
     let fuzzyCount = 0;
+    let unmatchedCount = 0;
     let cursor = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(d.aiText)) !== null) {
@@ -631,7 +632,9 @@ function browserFallbackRestoreBatch(
         segments.push({ kind: "plain", text: plain });
       }
       const raw = match[0];
+      const lb = match[1];
       const normInner = match[2].replace(/\s+/g, "");
+      const rb = match[3];
       const exact = exactMap.get(raw);
       if (exact) {
         exactCount++;
@@ -649,6 +652,10 @@ function browserFallbackRestoreBatch(
             restoredText += raw;
             segments.push({ kind: "fuzzy", raw, expectedToken: fuzzy.token, orig: fuzzy.orig });
           }
+        } else if ((lb === "〔" && rb === "〕") || (lb === "【" && rb === "】")) {
+          unmatchedCount++;
+          restoredText += raw;
+          segments.push({ kind: "unmatched", raw });
         } else {
           restoredText += raw;
           segments.push({ kind: "plain", text: raw });
@@ -661,7 +668,7 @@ function browserFallbackRestoreBatch(
       restoredText += tail;
       segments.push({ kind: "plain", text: tail });
     }
-    return { docId: d.docId, restoredText, segments, exactCount, fuzzyCount };
+    return { docId: d.docId, restoredText, segments, exactCount, fuzzyCount, unmatchedCount };
   });
 }
 

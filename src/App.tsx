@@ -1143,7 +1143,18 @@ export const App: React.FC = () => {
     sessionOnlyTerms,
   ]);
 
-  // Re-run restore whenever restoreDocs or globalMappings change.
+  // Main RestoreView shares session mappings from batch redaction / imported .wmap,
+  // with quick-clipboard mappings as fallback so users can restore quick-redacted text here too.
+  const effectiveRestoreMappings = useMemo(() => {
+    if (lastQuickMappings.length === 0) return globalMappings;
+    if (globalMappings.length === 0) return lastQuickMappings;
+    const map = new Map<string, MappingEntry>();
+    for (const m of lastQuickMappings) map.set(m.token, m);
+    for (const m of globalMappings) map.set(m.token, m);
+    return Array.from(map.values());
+  }, [globalMappings, lastQuickMappings]);
+
+  // Re-run restore whenever restoreDocs or effectiveRestoreMappings change.
   useEffect(() => {
     let cancelled = false;
     if (restoreDocs.length === 0) {
@@ -1154,7 +1165,7 @@ export const App: React.FC = () => {
       restoreDocs.map((d) => ({
         docId: d.id,
         aiText: d.aiText,
-        mappings: globalMappings,
+        mappings: effectiveRestoreMappings,
         fuzzyConfirmed: d.fuzzyConfirmed,
       }))
     ).then((resList) => {
@@ -1168,7 +1179,7 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [restoreDocs, globalMappings]);
+  }, [restoreDocs, effectiveRestoreMappings]);
 
   const buildRestoreDemoFromSelected = useCallback(() => {
     const selectedDocs = docs.filter((d) => d.selected);
@@ -1820,7 +1831,7 @@ export const App: React.FC = () => {
   };
 
   const handleExportWmapInteractive = () => {
-    if (globalMappings.length === 0) {
+    if (effectiveRestoreMappings.length === 0) {
       showToast("当前会话暂无可导出的还原映射");
       return;
     }
@@ -1875,7 +1886,7 @@ export const App: React.FC = () => {
     if (mode === "export") {
       try {
         const docStems = docs.filter((d) => d.selected).map((d) => d.name.replace(/\.[^.]+$/, ""));
-        const path = await exportWmapApi(globalMappings, passphrase, autoOpenFolder, {
+        const path = await exportWmapApi(effectiveRestoreMappings, passphrase, autoOpenFolder, {
           targetDir: lastExportBatchDir ?? undefined,
           docStems,
         });
@@ -1918,6 +1929,16 @@ export const App: React.FC = () => {
       showToast(`仍有 ${totalFuzzy} 处疑似被 AI 改写标记未确认，已拦截批量导出`);
       return;
     }
+    const totalUnmatched = Object.values(restoreResultsMap).reduce(
+      (s, r) => s + r.unmatchedCount,
+      0
+    );
+    if (effectiveRestoreMappings.length === 0 && totalUnmatched > 0) {
+      showToast(
+        `当前未载入还原映射表，仍有 ${totalUnmatched} 处脱敏标记未还原，请先点击「导入钥匙」载入 .wmap`
+      );
+      return;
+    }
     try {
       const summary = await exportRestoredApi({
         items: restoreDocs.map((d) => ({
@@ -1928,7 +1949,7 @@ export const App: React.FC = () => {
           aiText: d.aiText,
           fuzzyConfirmed: d.fuzzyConfirmed,
         })),
-        mappings: globalMappings,
+        mappings: effectiveRestoreMappings,
         autoOpenFolder,
         targetBatchDir: activeRestoreBatchDir ?? undefined,
       });
@@ -2400,7 +2421,7 @@ export const App: React.FC = () => {
           restoreDocs={restoreDocs}
           activeRestoreId={activeRestoreId}
           restoreResultsMap={restoreResultsMap}
-          globalMappingCount={globalMappings.length}
+          globalMappingCount={effectiveRestoreMappings.length}
           highlightRestored={highlightRestored}
           isDraggingFile={isDraggingFile}
           matchedWmaps={matchedWmaps}

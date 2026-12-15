@@ -437,6 +437,13 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         return Err("存在未确认的疑似被 AI 改写标记，已拦截批量导出，请先复核确认。".into());
     }
 
+    let total_unmatched: usize = results.iter().map(|r| r.unmatched_count).sum();
+    if req.mappings.is_empty() && total_unmatched > 0 {
+        return Err(format!(
+            "当前未载入还原映射表，检测到 {total_unmatched} 处脱敏标记尚未还原，请先点击「导入钥匙」载入对应的 .wmap 文件。"
+        ));
+    }
+
     let resolved_batch_dir = req
         .target_batch_dir
         .as_deref()

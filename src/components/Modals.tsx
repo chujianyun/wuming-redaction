@@ -2068,6 +2068,10 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                         restoreResult && restoreResult.fuzzyCount > 0
                           ? ` · ${restoreResult.fuzzyCount} 疑似`
                           : ""
+                      }${
+                        restoreResult && restoreResult.unmatchedCount > 0
+                          ? ` · ${restoreResult.unmatchedCount} 未匹配`
+                          : ""
                       }`}
                 </span>
               </div>
@@ -2107,8 +2111,16 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                       <span key={idx} className="tok-restored" title={`由 ${seg.token} 还原`}>
                         {seg.orig}
                       </span>
-                    ) : (
+                    ) : seg.kind === "fuzzy" ? (
                       <span key={idx} className="tok-fuzzy" title={`疑似 ${seg.expectedToken}`}>
+                        {seg.raw}
+                      </span>
+                    ) : (
+                      <span
+                        key={idx}
+                        className="tok-unmatched"
+                        title={`未在当前映射表中找到 ${seg.raw}，请先导入对应的 .wmap 钥匙`}
+                      >
                         {seg.raw}
                       </span>
                     )
