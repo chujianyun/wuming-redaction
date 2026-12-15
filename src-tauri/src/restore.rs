@@ -50,11 +50,14 @@ pub fn restore_document(
     let mut restored_text = String::with_capacity(ai_text.len());
     let mut exact_count = 0usize;
     let mut fuzzy_count = 0usize;
+    let mut unmatched_count = 0usize;
     let mut cursor = 0usize;
 
     for caps in token_scanner().captures_iter(ai_text) {
         let full = caps.get(0).unwrap();
+        let lb = caps.get(1).unwrap().as_str();
         let inner_raw = caps.get(2).unwrap().as_str();
+        let rb = caps.get(3).unwrap().as_str();
         let norm_inner: String = inner_raw.chars().filter(|c| !c.is_whitespace()).collect();
 
         if full.start() > cursor {
@@ -90,6 +93,12 @@ pub fn restore_document(
                     orig: entry.orig.clone(),
                 });
             }
+        } else if (lb == "〔" && rb == "〕") || (lb == "【" && rb == "】") {
+            unmatched_count += 1;
+            restored_text.push_str(raw);
+            segments.push(RestoreSegment::Unmatched {
+                raw: raw.to_string(),
+            });
         } else {
             restored_text.push_str(raw);
             segments.push(RestoreSegment::Plain {
@@ -114,9 +123,59 @@ pub fn restore_document(
         segments,
         exact_count,
         fuzzy_count,
+        unmatched_count,
     }
 }
 
 pub fn zero_residual_gate_passes(results: &[DocRestoreResult]) -> bool {
     results.iter().all(|r| r.fuzzy_count == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{EntityCategory, MatchSource};
+
+    fn entry(token: &str, orig: &str) -> MappingEntry {
+        MappingEntry {
+            token: token.to_string(),
+            orig: orig.to_string(),
+            category: EntityCategory::Org,
+            source: MatchSource::Dict,
+            confidence: Some(1.0),
+        }
+    }
+
+    #[test]
+    fn flags_standard_placeholders_as_unmatched_when_mappings_empty() {
+        let text = "甲方〔企01〕与【人01】签署协议，详见（图01）与[表02]。";
+        let res = restore_document("d1", text, &[], false);
+        assert_eq!(res.exact_count, 0);
+        assert_eq!(res.fuzzy_count, 0);
+        assert_eq!(res.unmatched_count, 2);
+        assert_eq!(res.restored_text, text);
+        let unmatched: Vec<&str> = res
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                RestoreSegment::Unmatched { raw } => Some(raw.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(unmatched, vec!["〔企01〕", "【人01】"]);
+    }
+
+    #[test]
+    fn restores_manually_edited_text_and_reports_other_batch_unmatched_tokens() {
+        let mappings = vec![entry("〔企01〕", "华星科技")];
+        let text = "手动补充一句：甲方〔企01〕同意与〔企02〕合作，参考（表01）。";
+        let res = restore_document("d2", text, &mappings, false);
+        assert_eq!(res.exact_count, 1);
+        assert_eq!(res.fuzzy_count, 0);
+        assert_eq!(res.unmatched_count, 1);
+        assert_eq!(
+            res.restored_text,
+            "手动补充一句：甲方华星科技同意与〔企02〕合作，参考（表01）。"
+        );
+    }
 }

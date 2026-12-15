@@ -418,6 +418,9 @@ pub enum RestoreSegment {
         expected_token: String,
         orig: String,
     },
+    Unmatched {
+        raw: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -428,6 +431,7 @@ pub struct DocRestoreResult {
     pub segments: Vec<RestoreSegment>,
     pub exact_count: usize,
     pub fuzzy_count: usize,
+    pub unmatched_count: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
