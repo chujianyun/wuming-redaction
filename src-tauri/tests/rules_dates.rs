@@ -112,3 +112,30 @@ fn settings_saved_before_date_support_load_with_dates_enabled() {
     assert!(settings.rules.date);
     assert!(!settings.rules.person && !settings.rules.org, "other saved choices must survive");
 }
+
+#[test]
+fn standalone_year_and_year_month_coexist_without_interference() {
+    let cfg = RuleConfig::default();
+    let text = "以民生为重\n—— 2021年困难群众救助补助资金审计\n2021年11月部署，覆盖2020年至2021年9月。";
+    let out = redact_batch(&doc(text), &[], &[], &cfg, false);
+    let expected = "以民生为重\n—— 〔日01〕困难群众救助补助资金审计\n〔日02〕部署，覆盖〔日03〕至〔日04〕。";
+    assert_eq!(out.results[0].redacted_text, expected);
+
+    let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
+    assert_eq!(exported, expected);
+
+    let restored = restore_document("d1", &expected, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[restored]));
+
+    // Whitelisting a longer date (`2021年11月`) must not leak-redact its `2021年` prefix.
+    let wl = vec!["2021年11月".to_string()];
+    let wl_set: HashSet<String> = wl.iter().cloned().collect();
+    let out_wl = redact_batch(&doc(text), &wl, &[], &cfg, false);
+    let expected_wl = "以民生为重\n—— 〔日01〕困难群众救助补助资金审计\n2021年11月部署，覆盖〔日02〕至〔日03〕。";
+    assert_eq!(out_wl.results[0].redacted_text, expected_wl);
+    assert_eq!(
+        apply_mappings_safely(text, &out_wl.global_mappings, &cfg, &wl_set),
+        expected_wl
+    );
+}

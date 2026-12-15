@@ -188,13 +188,13 @@ try {
   await page.getByRole("button", { name: "+ 空白" }).click();
   const editor = page.locator('[data-testid="redact-source-textarea"]');
   const sample =
-    "补充协议\n\n本协议于2026年12月14日签订，服务期为2027年1月1日至2027年12月31日。\n首付款应于3月15日前支付，尾款于2027-06-30结清。\n归档编号：合同_20261214，签署日期：二〇二六年十二月十四日。\n2026年度重点工作不受影响。";
+    "补充协议\n—— 2025年重点项目审计材料\n\n本协议于2026年12月14日签订，覆盖2020年至2021年9月，服务期为2027年1月1日至2027年12月31日。\n首付款应于3月15日前支付，尾款于2027-06-30结清。\n归档编号：合同_20261214，签署日期：二〇二六年十二月十四日。\n会议时间 14:20 不受影响。";
   await editor.fill(sample);
   const surface = page.locator(".preview-surface");
   await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("〔日"));
   const text = await surface.innerText();
-  assert.ok(!/12月14日|3月15日|06-30|20261214|十二月/.test(text), text);
-  assert.ok(text.includes("2026年度重点工作"));
+  assert.ok(!/2025年|2020年|2021年9月|12月14日|3月15日|06-30|20261214|十二月/.test(text), text);
+  assert.ok(text.includes("会议时间 14:20 不受影响"));
   await shot("01-date-redaction.png");
   await dateSwitch.uncheck();
   await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("2026年12月14日"));
