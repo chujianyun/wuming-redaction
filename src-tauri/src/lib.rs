@@ -3,6 +3,7 @@ pub mod crypto;
 pub mod domain;
 pub mod feedback;
 pub mod formats;
+pub mod mapping_history;
 pub mod opened_files;
 pub mod profiles;
 pub mod redactor;
@@ -114,6 +115,8 @@ pub fn run() {
             commands::cmd_export_wmap,
             commands::cmd_import_wmap,
             commands::cmd_find_matching_wmaps,
+            commands::cmd_record_mapping_history,
+            commands::cmd_match_mapping_history,
             commands::cmd_export_department_toml,
             commands::cmd_load_dictionary_profile,
             commands::cmd_save_dictionary_profile,
@@ -130,9 +133,7 @@ pub fn run() {
             commands::cmd_get_export_dir_info,
             commands::cmd_get_export_storage_stats,
             commands::cmd_cleanup_old_task_batches,
-            commands::cmd_cleanup_old_shared_wmaps,
             commands::cmd_open_export_dir,
-            commands::cmd_open_shared_dir,
             commands::cmd_open_redacted_dir,
             commands::cmd_open_website,
             commands::cmd_open_offline_models_page,

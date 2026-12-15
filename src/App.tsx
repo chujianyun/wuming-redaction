@@ -11,7 +11,6 @@ import {
   deleteProfileApi,
   downloadModelApi,
   exitAppApi,
-  cleanupOldSharedWmapsApi,
   cleanupOldTaskBatchesApi,
   exportDepartmentTomlApi,
   exportProfileJsonApi,
@@ -48,7 +47,8 @@ import {
   mergeImportedDepartmentConfig,
   OFFLINE_MODELS_PAGE_URL,
   openExportDirApi,
-  openSharedDirApi,
+  recordMappingHistoryApi,
+  matchMappingHistoryApi,
   openModelsDirApi,
   openOfflineModelsPageApi,
   openWebsiteApi,
@@ -310,12 +310,11 @@ export const App: React.FC = () => {
   const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
     defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
     effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
-    sharedDir: "~/Documents/悟鸣文档脱敏专家/共用词库与配置",
+    sharedDir: "~/Desktop",
     isCustom: false,
   });
   const [exportStorageStats, setExportStorageStats] = useState<ExportStorageStats | null>(null);
   const [cleaningOldBatches, setCleaningOldBatches] = useState(false);
-  const [cleaningOldSharedWmaps, setCleaningOldSharedWmaps] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
@@ -414,7 +413,6 @@ export const App: React.FC = () => {
   const [restoreDocs, setRestoreDocs] = useState<RestoreDoc[]>([]);
   const [activeRestoreId, setActiveRestoreId] = useState<string | null>(null);
   const [restoreResultsMap, setRestoreResultsMap] = useState<Record<string, DocRestoreResult>>({});
-  const [lastExportBatchDir, setLastExportBatchDir] = useState<string | null>(null);
   const [matchedWmaps, setMatchedWmaps] = useState<WmapCandidate[]>([]);
   const [dismissedWmapKeys, setDismissedWmapKeys] = useState<Record<string, boolean>>({});
   const [activeLoadedWmapPath, setActiveLoadedWmapPath] = useState<string | null>(null);
@@ -877,7 +875,7 @@ export const App: React.FC = () => {
         (): ExportDirInfo => ({
           defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
           effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
-          sharedDir: "~/Documents/悟鸣文档脱敏专家/共用词库与配置",
+          sharedDir: "~/Desktop",
           isCustom: false,
         })
       ),
@@ -1832,10 +1830,11 @@ export const App: React.FC = () => {
       await writeClipboardTextApi(quickClipRedactResult.redactedText + guard);
       if (quickClipRedactResult.mappings.length > 0) {
         setLastQuickMappings(quickClipRedactResult.mappings);
+        void recordMappingHistoryApi(quickClipRedactResult.mappings, "剪贴板速脱").catch(() => undefined);
       }
       setQuickClipOpen(false);
       showToast(
-        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处，已缓存还原映射）`
+        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处，已记入内置还原历史）`
       );
     } else {
       if (!quickClipRestoreResult) return;
@@ -1858,6 +1857,26 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    if (!quickClipOpen || quickClipMode !== "restore") return;
+    const text = quickClipInput.trim();
+    if (!text) return;
+    if ((quickClipRestoreResult?.exactCount ?? 0) > 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void matchMappingHistoryApi(text)
+        .then((matched) => {
+          if (cancelled || !matched || matched.mappings.length === 0) return;
+          setLastQuickMappings(matched.mappings);
+        })
+        .catch(() => undefined);
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [quickClipOpen, quickClipMode, quickClipInput, quickClipRestoreResult?.exactCount]);
+
+  useEffect(() => {
     if (tab !== "restore" || !activeRestoreDoc) {
       setMatchedWmaps([]);
       return;
@@ -1867,9 +1886,23 @@ export const App: React.FC = () => {
     const sourcePath = activeRestoreDoc.sourcePath;
     const docName = activeRestoreDoc.name;
     const aiText = activeRestoreDoc.aiText;
+    const currentExact = restoreResultsMap[docId]?.exactCount ?? 0;
     const timer = window.setTimeout(() => {
-      void findMatchingWmapsApi({ sourcePath, docName, aiText })
-        .then(async (candidates) => {
+      void (async () => {
+        if (currentExact === 0) {
+          const histKey = `hist::${docId}`;
+          if (!autoUnlockAttemptedRef.current.has(histKey)) {
+            const matched = await matchMappingHistoryApi(aiText).catch(() => null);
+            if (!cancelled && matched && matched.mappings.length > 0) {
+              autoUnlockAttemptedRef.current.add(histKey);
+              setGlobalMappings(matched.mappings);
+              showToast(`已从内置历史自动匹配还原映射（${matched.mappings.length} 条）`);
+              return;
+            }
+          }
+        }
+        try {
+          const candidates = await findMatchingWmapsApi({ sourcePath, docName, aiText });
           if (cancelled) return;
           const visible = candidates.filter(
             (c) => !dismissedWmapKeys[`${docId}::${c.path}`]
@@ -1877,7 +1910,6 @@ export const App: React.FC = () => {
           setMatchedWmaps(visible);
 
           const top = visible[0];
-          const currentExact = restoreResultsMap[docId]?.exactCount ?? 0;
           const savedPass = sessionPassphraseRef.current;
           const attemptKey = `${docId}::${top?.path ?? ""}`;
           if (
@@ -1900,10 +1932,10 @@ export const App: React.FC = () => {
               // Passphrase does not match this wmap; keep the banner so user can unlock manually.
             }
           }
-        })
-        .catch(() => {
+        } catch {
           if (!cancelled) setMatchedWmaps([]);
-        });
+        }
+      })();
     }, 220);
     return () => {
       cancelled = true;
@@ -1935,7 +1967,9 @@ export const App: React.FC = () => {
         whitelist,
         scrubOfficeMetadata,
       });
-      setLastExportBatchDir(summary.batchDir ?? null);
+      if (globalMappings.length > 0) {
+        void recordMappingHistoryApi(globalMappings, "文档脱敏").catch(() => undefined);
+      }
       if (alsoWmap && passphrase) {
         await exportWmapApi(globalMappings, passphrase, false, {
           targetDir: summary.batchDir,
@@ -2017,11 +2051,12 @@ export const App: React.FC = () => {
       try {
         const docStems = docs.filter((d) => d.selected).map((d) => d.name.replace(/\.[^.]+$/, ""));
         const path = await exportWmapApi(effectiveRestoreMappings, passphrase, autoOpenFolder, {
-          targetDir: lastExportBatchDir ?? undefined,
           docStems,
+          promptSaveAs: true,
         });
+        if (!path) return;
         sessionPassphraseRef.current = passphrase;
-        showToast(`已保存加密还原钥匙：${path}`);
+        showToast(`已另存加密还原钥匙：${path}`);
       } catch (e) {
         showToast(String(e));
       }
@@ -2103,7 +2138,6 @@ export const App: React.FC = () => {
     clearUndoSnapshotRef.current = null;
     sessionPassphraseRef.current = null;
     autoUnlockAttemptedRef.current.clear();
-    setLastExportBatchDir(null);
     setMatchedWmaps([]);
     setDismissedWmapKeys({});
     setActiveLoadedWmapPath(null);
@@ -2954,7 +2988,6 @@ export const App: React.FC = () => {
         exportDirInfo={exportDirInfo}
         exportStorageStats={exportStorageStats}
         cleaningOldBatches={cleaningOldBatches}
-        cleaningOldSharedWmaps={cleaningOldSharedWmaps}
         themeMode={themeMode}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
@@ -3174,14 +3207,6 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           }
         }}
-        onOpenSharedDir={async () => {
-          try {
-            const dir = await openSharedDirApi();
-            showToast(`已打开共用词库与配置目录：${dir}`);
-          } catch (e) {
-            showToast(e instanceof Error ? e.message : String(e));
-          }
-        }}
         onChangeExportDir={async () => {
           try {
             const picked = await pickExportDirApi(exportDirInfo.effectiveDir);
@@ -3220,7 +3245,7 @@ export const App: React.FC = () => {
                   ? `${(res.freedBytes / (1024 * 1024)).toFixed(1)} MB`
                   : `${Math.max(1, Math.round(res.freedBytes / 1024))} KB`;
               showToast(
-                `已将 ${res.movedCount} 个旧任务文件夹移入回收站（释放 ${sizeLabel}），共用词库未受影响`
+                `已将 ${res.movedCount} 个旧任务文件夹移入回收站（释放 ${sizeLabel}）`
               );
             } else if (res.failedCount > 0) {
               showToast(`有 ${res.failedCount} 个旧任务文件夹移入回收站失败，请检查文件是否正被占用`);
@@ -3231,31 +3256,6 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           } finally {
             setCleaningOldBatches(false);
-          }
-        }}
-        onCleanupOldSharedWmaps={async () => {
-          setCleaningOldSharedWmaps(true);
-          try {
-            const res = await cleanupOldSharedWmapsApi(30);
-            const nextStats = await getExportStorageStatsApi(30).catch(() => null);
-            if (nextStats) setExportStorageStats(nextStats);
-            if (res.movedCount > 0) {
-              const sizeLabel =
-                res.freedBytes >= 1024 * 1024
-                  ? `${(res.freedBytes / (1024 * 1024)).toFixed(1)} MB`
-                  : `${Math.max(1, Math.round(res.freedBytes / 1024))} KB`;
-              showToast(
-                `已将 ${res.movedCount} 个超过 30 天的共用映射移入回收站（释放 ${sizeLabel}），共用词库未受影响`
-              );
-            } else if (res.failedCount > 0) {
-              showToast(`有 ${res.failedCount} 个共用映射移入回收站失败，请检查文件是否正被占用`);
-            } else {
-              showToast("当前没有超过 30 天的旧共用映射文件");
-            }
-          } catch (e) {
-            showToast(e instanceof Error ? e.message : String(e));
-          } finally {
-            setCleaningOldSharedWmaps(false);
           }
         }}
         onChangeThemeMode={(mode) => {

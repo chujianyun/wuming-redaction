@@ -107,7 +107,6 @@ interface SettingsSheetProps {
   exportDirInfo: ExportDirInfo;
   exportStorageStats: ExportStorageStats | null;
   cleaningOldBatches: boolean;
-  cleaningOldSharedWmaps: boolean;
   themeMode: ThemeMode;
   appVersion: string;
   autoCheckUpdates: boolean;
@@ -137,11 +136,9 @@ interface SettingsSheetProps {
   globalShortcut: string;
   onToggleGlobalShortcut: (enabled: boolean) => void;
   onOpenExportDir: () => void;
-  onOpenSharedDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
   onCleanupOldBatches: () => void;
-  onCleanupOldSharedWmaps: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onOpenModelsDir: () => void;
   onOpenOfflineModelsPage: () => void;
@@ -169,7 +166,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   exportDirInfo,
   exportStorageStats,
   cleaningOldBatches,
-  cleaningOldSharedWmaps,
   themeMode,
   appVersion,
   autoCheckUpdates,
@@ -199,11 +195,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   globalShortcut,
   onToggleGlobalShortcut,
   onOpenExportDir,
-  onOpenSharedDir,
   onChangeExportDir,
   onResetExportDir,
   onCleanupOldBatches,
-  onCleanupOldSharedWmaps,
   onChangeThemeMode,
   onOpenModelsDir,
   onOpenOfflineModelsPage,
@@ -1214,8 +1208,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <div className="export-dir-subdirs">
                       本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
                       <code>已还原</code>、<code>还原钥匙.wmap</code>
-                      ），可放心全选清空或整包删除；共用词库与配置独立保存在平级的{" "}
-                      <code>共用词库与配置</code> 目录（软件内词库修改已自动保存）。
+                      ），可放心全选清空或整包删除；剪贴板脱敏的还原映射自动保存在软件内置历史中（最近 50 条 / 30 天自动滚动清理），词库修改自动保存在软件内。
                     </div>
                     <div className="export-storage-row" data-testid="export-storage-row">
                       <span className="export-storage-meta">
@@ -1252,65 +1245,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
-                <div className="setting-row setting-row-block">
-                  <div className="export-dir-panel">
-                    <div className="export-dir-head">
-                      <div>
-                        <div className="setting-title">共用词库与配置目录</div>
-                        <div className="setting-desc">
-                          独立存放于默认导出目录平级的 <code>{exportDirInfo.sharedDir}</code>
-                          ，用于保存手动导出的共用词库 (.toml)、词库包与共用映射；清理或删除导出目录不会影响这里。
-                        </div>
-                      </div>
-                      <div className="export-dir-actions">
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={onOpenSharedDir}
-                          data-testid="open-shared-dir-btn"
-                        >
-                          打开目录
-                        </button>
-                        <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                          导出共用词库 (.toml)
-                        </button>
-                      </div>
-                    </div>
-                    <div className="export-storage-row" data-testid="shared-wmap-storage-row">
-                      <span className="export-storage-meta">
-                        {exportStorageStats
-                          ? `当前共 ${exportStorageStats.sharedWmapCount} 个共用映射 .wmap（${
-                              exportStorageStats.sharedWmapBytes >= 1024 * 1024
-                                ? `${(exportStorageStats.sharedWmapBytes / (1024 * 1024)).toFixed(1)} MB`
-                                : exportStorageStats.sharedWmapCount > 0
-                                  ? `${Math.max(1, Math.round(exportStorageStats.sharedWmapBytes / 1024))} KB`
-                                  : "0 KB"
-                            }）`
-                          : "仅统计手动导出的共用映射 .wmap，不影响词库配置"}
-                        {exportStorageStats && exportStorageStats.oldSharedWmapCount > 0
-                          ? ` · 其中 ${exportStorageStats.oldSharedWmapCount} 个超过 ${exportStorageStats.olderThanDays} 天`
-                          : ""}
-                      </span>
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={
-                          cleaningOldSharedWmaps ||
-                          !exportStorageStats ||
-                          exportStorageStats.oldSharedWmapCount === 0
-                        }
-                        onClick={onCleanupOldSharedWmaps}
-                        data-testid="cleanup-old-shared-wmaps-btn"
-                        title="仅将超过 30 天的旧共用映射 (.wmap) 移入系统回收站，绝不影响 .toml/.json 词库"
-                      >
-                        {cleaningOldSharedWmaps
-                          ? "清理中…"
-                          : exportStorageStats && exportStorageStats.oldSharedWmapCount > 0
-                            ? `清理 ${exportStorageStats.olderThanDays} 天前共用映射（移入回收站）`
-                            : "暂无 30 天前旧映射"}
-                      </button>
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">导出词库配置 (.toml)</div>
+                    <div className="setting-desc">
+                      软件内白名单与必脱词库修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
                     </div>
                   </div>
+                  <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
+                    另存为词库 (.toml)
+                  </button>
                 </div>
               </>
             )}

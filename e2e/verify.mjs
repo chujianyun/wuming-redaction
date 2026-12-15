@@ -1929,8 +1929,8 @@ async function run() {
       await tourPage.locator(".settings-nav button", { hasText: "安全与数据" }).click();
       const subdirsText = await tourPage.locator(".export-dir-subdirs").innerText();
       assert.ok(
-        subdirsText.includes("独立任务文件夹") && subdirsText.includes("共用词库与配置"),
-        `expected two-bucket dir explanation, got: ${subdirsText}`
+        subdirsText.includes("独立任务文件夹") && subdirsText.includes("内置历史"),
+        `expected clean export dir explanation, got: ${subdirsText}`
       );
       const storageRow = tourPage.locator('[data-testid="export-storage-row"]');
       await storageRow.waitFor({ state: "visible" });

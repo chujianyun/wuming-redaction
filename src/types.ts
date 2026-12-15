@@ -391,10 +391,6 @@ export interface ExportStorageStats {
   totalBytes: number;
   oldBatchCount: number;
   oldBatchBytes: number;
-  sharedWmapCount: number;
-  sharedWmapBytes: number;
-  oldSharedWmapCount: number;
-  oldSharedWmapBytes: number;
   olderThanDays: number;
 }
 
@@ -406,12 +402,13 @@ export interface CleanupOldBatchesResult {
   remainingBytes: number;
 }
 
-export interface CleanupOldSharedWmapsResult {
-  movedCount: number;
-  freedBytes: number;
-  failedCount: number;
-  remainingWmapCount: number;
-  remainingBytes: number;
+export interface MatchedMappingHistory {
+  entryId: string;
+  source: string;
+  createdAtMs: number;
+  matchedTokens: number;
+  totalDocTokens: number;
+  mappings: MappingEntry[];
 }
 
 export type UpdateStatus =

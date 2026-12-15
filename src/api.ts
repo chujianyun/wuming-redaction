@@ -23,7 +23,7 @@ import {
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CleanupOldBatchesResult,
-  CleanupOldSharedWmapsResult,
+  MatchedMappingHistory,
   ComputePreference,
   CustomTag,
   DictGroup,
@@ -836,7 +836,7 @@ export async function pickAndLoadFolders(): Promise<Array<{ ok?: LoadedFile; err
 }
 
 const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
-const DEFAULT_BROWSER_SHARED_DIR = "~/Documents/悟鸣文档脱敏专家/共用词库与配置";
+const DEFAULT_BROWSER_SAVE_AS_DIR = "~/Desktop";
 
 function resolveBrowserExportRootDir(): string {
   const custom = loadBrowserSettings().customExportDir?.trim();
@@ -957,22 +957,42 @@ export async function exportWmapApi(
   mappings: MappingEntry[],
   passphrase: string,
   autoOpenFolder: boolean,
-  options?: { targetDir?: string; docStems?: string[] }
-): Promise<string> {
+  options?: { targetDir?: string; targetPath?: string; docStems?: string[]; promptSaveAs?: boolean }
+): Promise<string | null> {
   if (isTauriRuntime()) {
+    let resolvedTargetPath = options?.targetPath?.trim() || null;
+    const resolvedTargetDir = options?.targetDir?.trim() || null;
+    if (!resolvedTargetPath && (!resolvedTargetDir || options?.promptSaveAs)) {
+      const baseDir = await getExportDirInfoApi()
+        .then((info) => info.sharedDir)
+        .catch(() => "");
+      const sep = baseDir.includes("\\") ? "\\" : "/";
+      const defaultName = `还原钥匙_${mappings.length}条.wmap`;
+      const defaultPath = baseDir
+        ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${defaultName}`
+        : defaultName;
+      const chosen = await save({
+        title: "另存为还原钥匙 (.wmap)",
+        defaultPath,
+        filters: [{ name: "悟鸣还原钥匙", extensions: ["wmap"] }],
+      });
+      if (!chosen) return null;
+      resolvedTargetPath = chosen;
+    }
     return invoke<string>("cmd_export_wmap", {
       mappings,
       passphrase,
       autoOpenFolder,
-      targetDir: options?.targetDir ?? null,
+      targetDir: resolvedTargetPath ? null : resolvedTargetDir,
+      targetPath: resolvedTargetPath,
       docStems: options?.docStems ?? null,
     });
   }
   const targetDir = options?.targetDir?.trim() || null;
-  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `共用映射_${mappings.length}条.wmap`;
+  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `还原钥匙_${mappings.length}条.wmap`;
   const path = targetDir
     ? `${targetDir}/${fileName}`
-    : `${DEFAULT_BROWSER_SHARED_DIR}/${fileName}`;
+    : `${DEFAULT_BROWSER_SAVE_AS_DIR}/${fileName}`;
   const tokens = Array.from(
     new Set(mappings.map((m) => stripTokenBrackets(m.token)).filter(Boolean))
   );
@@ -1121,7 +1141,7 @@ export async function exportDepartmentTomlApi(params: {
       autoOpenFolder: params.autoOpenFolder,
     });
   }
-  return `${DEFAULT_BROWSER_SHARED_DIR}/${filename}`;
+  return `${DEFAULT_BROWSER_SAVE_AS_DIR}/${filename}`;
 }
 
 const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
@@ -1744,12 +1764,95 @@ export async function getExportDirInfoApi(): Promise<ExportDirInfo> {
   return {
     defaultDir: DEFAULT_BROWSER_EXPORT_DIR,
     effectiveDir,
-    sharedDir: DEFAULT_BROWSER_SHARED_DIR,
+    sharedDir: DEFAULT_BROWSER_SAVE_AS_DIR,
     isCustom: Boolean(custom),
   };
 }
 
 const BROWSER_MOCK_STORAGE_STATS_KEY = "wuming_redaction_mock_storage_stats_v1";
+const BROWSER_MAPPING_HISTORY_KEY = "wuming_redaction_mapping_history_v1";
+
+interface BrowserHistoryEntry {
+  id: string;
+  createdAtMs: number;
+  source: string;
+  mappings: MappingEntry[];
+}
+
+export async function recordMappingHistoryApi(
+  mappings: MappingEntry[],
+  source = "剪贴板速脱"
+): Promise<number> {
+  if (mappings.length === 0) return 0;
+  if (isTauriRuntime()) {
+    return invoke<number>("cmd_record_mapping_history", { mappings, source });
+  }
+  try {
+    const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+    const list: BrowserHistoryEntry[] = raw ? JSON.parse(raw) : [];
+    const now = Date.now();
+    const maxAge = 30 * 86_400_000;
+    const pruned = list
+      .filter((e) => e.mappings?.length > 0 && now - e.createdAtMs <= maxAge)
+      .slice(0, 49);
+    pruned.unshift({
+      id: `hist_${now}`,
+      createdAtMs: now,
+      source,
+      mappings,
+    });
+    window.localStorage.setItem(BROWSER_MAPPING_HISTORY_KEY, JSON.stringify(pruned));
+    return pruned.length;
+  } catch {
+    return 0;
+  }
+}
+
+export async function matchMappingHistoryApi(
+  aiText: string
+): Promise<MatchedMappingHistory | null> {
+  if (!aiText.trim()) return null;
+  if (isTauriRuntime()) {
+    return invoke<MatchedMappingHistory | null>("cmd_match_mapping_history", { aiText });
+  }
+  try {
+    const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+    const list: BrowserHistoryEntry[] = raw ? JSON.parse(raw) : [];
+    const docTokens = new Set<string>();
+    const re = /(?:〔|\[|【)([^〔〕\[\]【】\s]{1,24})(?:〕|\]|】)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(aiText)) !== null) {
+      if (m[1]) docTokens.add(m[1]);
+    }
+    if (docTokens.size === 0) return null;
+    let best: MatchedMappingHistory | null = null;
+    for (const entry of list) {
+      const entryTokens = new Set(entry.mappings.map((x) => stripTokenBrackets(x.token)));
+      let matched = 0;
+      for (const tok of docTokens) {
+        if (entryTokens.has(tok)) matched += 1;
+      }
+      if (matched === 0) continue;
+      if (
+        !best ||
+        matched > best.matchedTokens ||
+        (matched === best.matchedTokens && entry.createdAtMs > best.createdAtMs)
+      ) {
+        best = {
+          entryId: entry.id,
+          source: entry.source,
+          createdAtMs: entry.createdAtMs,
+          matchedTokens: matched,
+          totalDocTokens: docTokens.size,
+          mappings: entry.mappings,
+        };
+      }
+    }
+    return best;
+  } catch {
+    return null;
+  }
+}
 
 export async function getExportStorageStatsApi(olderThanDays = 30): Promise<ExportStorageStats> {
   if (isTauriRuntime()) {
@@ -1764,10 +1867,6 @@ export async function getExportStorageStatsApi(olderThanDays = 30): Promise<Expo
         totalBytes: parsed.totalBytes ?? 0,
         oldBatchCount: parsed.oldBatchCount ?? 0,
         oldBatchBytes: parsed.oldBatchBytes ?? 0,
-        sharedWmapCount: parsed.sharedWmapCount ?? 0,
-        sharedWmapBytes: parsed.sharedWmapBytes ?? 0,
-        oldSharedWmapCount: parsed.oldSharedWmapCount ?? 0,
-        oldSharedWmapBytes: parsed.oldSharedWmapBytes ?? 0,
         olderThanDays,
       };
     }
@@ -1779,10 +1878,6 @@ export async function getExportStorageStatsApi(olderThanDays = 30): Promise<Expo
     totalBytes: 0,
     oldBatchCount: 0,
     oldBatchBytes: 0,
-    sharedWmapCount: 0,
-    sharedWmapBytes: 0,
-    oldSharedWmapCount: 0,
-    oldSharedWmapBytes: 0,
     olderThanDays,
   };
 }
@@ -1795,7 +1890,6 @@ export async function cleanupOldTaskBatchesApi(
   }
   const current = await getExportStorageStatsApi(olderThanDays);
   const next: ExportStorageStats = {
-    ...current,
     batchCount: Math.max(0, current.batchCount - current.oldBatchCount),
     totalBytes: Math.max(0, current.totalBytes - current.oldBatchBytes),
     oldBatchCount: 0,
@@ -1816,47 +1910,11 @@ export async function cleanupOldTaskBatchesApi(
   };
 }
 
-export async function cleanupOldSharedWmapsApi(
-  olderThanDays = 30
-): Promise<CleanupOldSharedWmapsResult> {
-  if (isTauriRuntime()) {
-    return invoke<CleanupOldSharedWmapsResult>("cmd_cleanup_old_shared_wmaps", { olderThanDays });
-  }
-  const current = await getExportStorageStatsApi(olderThanDays);
-  const next: ExportStorageStats = {
-    ...current,
-    sharedWmapCount: Math.max(0, current.sharedWmapCount - current.oldSharedWmapCount),
-    sharedWmapBytes: Math.max(0, current.sharedWmapBytes - current.oldSharedWmapBytes),
-    oldSharedWmapCount: 0,
-    oldSharedWmapBytes: 0,
-    olderThanDays,
-  };
-  try {
-    window.localStorage.setItem(BROWSER_MOCK_STORAGE_STATS_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors.
-  }
-  return {
-    movedCount: current.oldSharedWmapCount,
-    freedBytes: current.oldSharedWmapBytes,
-    failedCount: 0,
-    remainingWmapCount: next.sharedWmapCount,
-    remainingBytes: next.sharedWmapBytes,
-  };
-}
-
 export async function openExportDirApi(): Promise<string> {
   if (isTauriRuntime()) {
     return invoke<string>("cmd_open_export_dir");
   }
   return resolveBrowserExportRootDir();
-}
-
-export async function openSharedDirApi(): Promise<string> {
-  if (isTauriRuntime()) {
-    return invoke<string>("cmd_open_shared_dir");
-  }
-  return DEFAULT_BROWSER_SHARED_DIR;
 }
 
 export async function openRedactedDirApi(): Promise<string> {
