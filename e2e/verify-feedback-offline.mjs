@@ -78,15 +78,23 @@ try {
     await context.close();
   }
 
-  // 3. 标准模式：有截图提醒，移除截图后提交，计入安全白盒
+  // 3. 标准模式：默认不自动截屏、展示隐私提示，支持手动截取当前窗口并移除后提交，计入安全白盒
   {
     const { context, page, external } = await openApp({});
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
-    await dialog.getByTestId("feedback-screenshot-hint").waitFor();
+    const privacyHint = dialog.getByTestId("feedback-privacy-hint");
+    await privacyHint.waitFor();
+    assert.ok((await privacyHint.innerText()).includes("请勿上传包含未脱敏聊天记录的截图"));
+    assert.equal(await dialog.locator("img").count(), 0, "默认打开反馈弹窗不应自动截屏");
+    assert.equal(await dialog.getByTestId("feedback-screenshot-hint").count(), 0);
     await dialog.locator("textarea").fill("自动化测试反馈");
     await shot(page, "03-standard-mode-form.png");
+    await dialog.getByTestId("feedback-capture-btn").click();
+    await dialog.getByTestId("feedback-screenshot-hint").waitFor();
+    assert.equal(await dialog.locator("img").count(), 1, "点击手动截屏按钮后应添加 1 张当前窗口截图");
     await dialog.getByRole("button", { name: "移除截图" }).click();
+    assert.equal(await dialog.locator("img").count(), 0);
     assert.equal(await dialog.getByTestId("feedback-screenshot-hint").count(), 0);
     await dialog.getByRole("button", { name: "提交", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
@@ -101,7 +109,7 @@ try {
     const list = await page.getByTestId("security-outbound-list").innerText();
     assert.ok(list.includes("问题反馈") && list.includes("admin.wumingai.xyz"), list);
     await shot(page, "04-whitebox-record.png");
-    console.log("PASS 标准模式提交并计入安全白盒");
+    console.log("PASS 标准模式默认不截屏、手动截屏可添加移除并计入安全白盒");
     await context.close();
   }
 
@@ -129,7 +137,11 @@ try {
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
     await dialog.waitFor();
-    if (!strictOfflineMode) await dialog.getByTestId("feedback-screenshot-hint").waitFor();
+    if (!strictOfflineMode) {
+      await dialog.getByTestId("feedback-privacy-hint").waitFor();
+      await dialog.getByTestId("feedback-capture-btn").click();
+      await dialog.getByTestId("feedback-screenshot-hint").waitFor();
+    }
     const box = await dialog.boundingBox();
     assert.ok(box.y >= 0 && box.y + box.height <= viewport.height, `窗口被裁切: ${JSON.stringify(box)}`);
     await shot(page, strictOfflineMode ? "09-min-dark-blocked.png" : "10-min-dark-standard.png");

@@ -68,7 +68,9 @@ import {
   writeClipboardTextApi,
 } from "./api";
 import { DictView } from "./components/DictView";
-import { FeedbackModal, captureCurrentScreen } from "./components/FeedbackModal";
+import { FeedbackModal } from "./components/FeedbackModal";
+
+const EMPTY_FEEDBACK_SCREENSHOTS: string[] = [];
 import { ProfileModal } from "./components/ProfileSwitcher";
 import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
 import { WalkthroughModal } from "./components/WalkthroughModal";
@@ -435,26 +437,10 @@ export const App: React.FC = () => {
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [feedbackShots, setFeedbackShots] = useState<string[]>([]);
-  const [capturingFeedback, setCapturingFeedback] = useState(false);
 
-  const handleOpenFeedback = useCallback(async () => {
-    if (capturingFeedback) return;
-    if (settingsRef.current.strictOfflineMode) {
-      // 该模式下不能提交，也就不必截取界面
-      setFeedbackShots([]);
-      setFeedbackOpen(true);
-      return;
-    }
-    setCapturingFeedback(true);
-    try {
-      const shot = await captureCurrentScreen();
-      setFeedbackShots(shot ? [shot] : []);
-    } finally {
-      setCapturingFeedback(false);
-      setFeedbackOpen(true);
-    }
-  }, [capturingFeedback]);
+  const handleOpenFeedback = useCallback(() => {
+    setFeedbackOpen(true);
+  }, []);
 
   const handleSubmitFeedback = useCallback(async (submission: FeedbackSubmission) => {
     // 等设置落盘后再发，避免刚打开的纯离线模式还没生效；后端会再检查一次
@@ -2472,9 +2458,8 @@ export const App: React.FC = () => {
             className="btn btn-ghost titlebar-icon-btn"
             data-testid="feedback-btn"
             aria-label="问题反馈"
-            title="问题反馈（自动截取当前界面）"
-            disabled={capturingFeedback}
-            onClick={() => void handleOpenFeedback()}
+            title="问题反馈"
+            onClick={handleOpenFeedback}
           >
             <svg
               width="15"
@@ -3392,7 +3377,7 @@ export const App: React.FC = () => {
         open={feedbackOpen}
         siteId="redaction"
         appVersion={appVersion}
-        initialScreenshots={feedbackShots}
+        initialScreenshots={EMPTY_FEEDBACK_SCREENSHOTS}
         meta={{
           tab,
           docsCount: docs.length,

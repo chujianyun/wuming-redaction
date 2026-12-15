@@ -134,6 +134,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [contact, setContact] = useState("");
   const [hasSavedContact, setHasSavedContact] = useState(false);
   const [screenshots, setScreenshots] = useState<string[]>([]);
+  const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [dragOver, setDragOver] = useState(false);
@@ -148,6 +149,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       setContact(remembered);
       setHasSavedContact(Boolean(remembered));
       setError("");
+      setCapturing(false);
       setSubmitting(false);
       setZoomSrc(null);
       setScreenshots(initialScreenshots.slice(0, MAX_SCREENSHOTS));
@@ -196,6 +198,22 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     }
     if (encoded.length > 0) {
       setScreenshots((prev) => [...prev, ...encoded].slice(0, MAX_SCREENSHOTS));
+    }
+  };
+
+  const handleCaptureWindow = async () => {
+    if (capturing || submitting || screenshots.length >= MAX_SCREENSHOTS) return;
+    setCapturing(true);
+    setError("");
+    try {
+      const shot = await captureCurrentScreen();
+      if (shot) {
+        setScreenshots((prev) => [...prev, shot].slice(0, MAX_SCREENSHOTS));
+      } else {
+        setError("截取当前窗口失败，您也可以手动粘贴或拖入图片");
+      }
+    } finally {
+      setCapturing(false);
     }
   };
 
@@ -423,8 +441,47 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           </div>
 
           <div>
-            <div style={{ fontSize: 13, fontWeight: 500, color: "#374151", marginBottom: 8 }}>
-              屏幕截图（最多 {MAX_SCREENSHOTS} 张）：
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                marginBottom: 8,
+              }}
+            >
+              <div style={{ fontSize: 13, fontWeight: 500, color: "#374151" }}>
+                屏幕截图（选填，最多 {MAX_SCREENSHOTS} 张）：
+              </div>
+              <button
+                type="button"
+                data-testid="feedback-capture-btn"
+                disabled={capturing || submitting || screenshots.length >= MAX_SCREENSHOTS}
+                onClick={() => void handleCaptureWindow()}
+                style={{
+                  height: 28,
+                  padding: "0 10px",
+                  borderRadius: 7,
+                  border: "1px solid #d1d5db",
+                  background:
+                    capturing || submitting || screenshots.length >= MAX_SCREENSHOTS
+                      ? "#f3f4f6"
+                      : "#ffffff",
+                  color:
+                    capturing || submitting || screenshots.length >= MAX_SCREENSHOTS
+                      ? "#9ca3af"
+                      : "#374151",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor:
+                    capturing || submitting || screenshots.length >= MAX_SCREENSHOTS
+                      ? "not-allowed"
+                      : "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                {capturing ? "截图中..." : "添加当前窗口截图"}
+              </button>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {screenshots.map((src, idx) => (
@@ -540,12 +597,18 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 e.target.value = "";
               }}
             />
+            <div
+              data-testid="feedback-privacy-hint"
+              style={{ marginTop: 8, fontSize: 12, lineHeight: 1.55, color: "#b45309" }}
+            >
+              请勿上传包含未脱敏聊天记录的截图，避免泄露个人或他人隐私。
+            </div>
             {screenshots.length > 0 && (
               <div
                 data-testid="feedback-screenshot-hint"
-                style={{ marginTop: 8, fontSize: 12, lineHeight: 1.6, color: "#b45309" }}
+                style={{ marginTop: 4, fontSize: 12, lineHeight: 1.55, color: "#92400e" }}
               >
-                截图里可能有文档内容，会随反馈一起发送。提交前请点开检查，不想发送就点 × 移除。
+                已添加的截图会随反馈一并发送，提交前请点开检查，不想发送可点 × 移除。
               </div>
             )}
           </div>
