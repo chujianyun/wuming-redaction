@@ -114,6 +114,10 @@ const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
 export const CURRENT_DISCLAIMER_VERSION = 1;
+const IS_MAC_TAURI =
+  typeof window !== "undefined" &&
+  "__TAURI_INTERNALS__" in window &&
+  /Mac/i.test(navigator.platform || navigator.userAgent);
 
 const ONBOARDING_STEPS: TourStep[] = [
   {
@@ -145,7 +149,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="export"]',
     title: "批量脱敏导出与一键复制",
     description:
-      "勾选后点「批量脱敏导出」保留原格式输出（含超链接、批注、文本框与修订文字），导完可点左上角「已脱敏文件」直达文件夹；或点右侧「复制当前份」附带防改写提示发给外部 AI。",
+      "勾选后点「批量脱敏导出」保留原格式输出（含超链接、批注、文本框与修订文字），导完可点右上角「已脱敏文件」直达文件夹；或点右侧「复制当前份」附带防改写提示发给外部 AI。",
     preferredPlacement: "right",
   },
   {
@@ -153,7 +157,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="nav-tabs"]',
     title: "批量还原、词库与剪贴板速脱",
     description:
-      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库与白名单」沉淀单位词库。零散文字可点左上角「剪贴板速脱」，随时点右上角「引导」重看。",
+      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库与白名单」沉淀单位词库。零散文字可点右上角「剪贴板速脱」，随时点右上角「引导」重看。",
     preferredPlacement: "bottom",
   },
 ];
@@ -1994,24 +1998,21 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <header className="titlebar">
-        <div className="titlebar-left">
-          <button
-            className="btn"
-            data-testid="quick-clipboard-btn"
-            title="从剪贴板极速脱敏或一键速还"
-            onClick={() => void openQuickClipboard("redact")}
-          >
-            剪贴板速脱
-          </button>
-          <button
-            className="btn"
-            data-testid="open-redacted-dir-btn"
-            title="打开脱敏后文件的保存文件夹"
-            onClick={() => void handleOpenRedactedDir()}
-          >
-            已脱敏文件
-          </button>
+      <header
+        className={`titlebar${IS_MAC_TAURI ? " titlebar-macos-overlay" : ""}`}
+        data-tauri-drag-region
+      >
+        <div className="titlebar-left" data-tauri-drag-region>
+          <img
+            className="brand-mark"
+            src={new URL("../src-tauri/icons/64x64.png", import.meta.url).href}
+            alt=""
+            draggable={false}
+            data-tauri-drag-region
+          />
+          <span className="app-title" data-tauri-drag-region>
+            悟鸣文档脱敏专家
+          </span>
         </div>
 
         <nav className="segmented" aria-label="主功能切换" data-tour="nav-tabs">
@@ -2041,7 +2042,24 @@ export const App: React.FC = () => {
           </button>
         </nav>
 
-        <div className="titlebar-right">
+        <div className="titlebar-right" data-tauri-drag-region>
+          <button
+            className="btn"
+            data-testid="quick-clipboard-btn"
+            title="从剪贴板极速脱敏或一键速还"
+            onClick={() => void openQuickClipboard("redact")}
+          >
+            剪贴板速脱
+          </button>
+          <button
+            className="btn"
+            data-testid="open-redacted-dir-btn"
+            title="打开脱敏后文件的保存文件夹"
+            onClick={() => void handleOpenRedactedDir()}
+          >
+            已脱敏文件
+          </button>
+          <span className="titlebar-sep" aria-hidden="true" />
           <button
             className="btn btn-ghost"
             data-testid="onboarding-replay-btn"
