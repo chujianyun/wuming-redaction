@@ -33,8 +33,10 @@ const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
   { code: "企", label: "单位" },
   { code: "人", label: "人员" },
   { code: "项", label: "项目" },
-  { code: "词", label: "其他" },
+  { code: "址", label: "地址" },
+  { code: "域", label: "域名" },
   { code: "敏", label: "敏感词" },
+  { code: "词", label: "专词/其他" },
 ];
 
 export const DictView: React.FC<DictViewProps> = ({
