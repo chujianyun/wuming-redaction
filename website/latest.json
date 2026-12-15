@@ -1,19 +1,19 @@
 {
-  "version": "0.3.9",
-  "notes": "悟鸣文档脱敏专家 v0.3.9 发布，包含功能更新与体验优化。",
-  "pub_date": "2026-12-15T01:12:27Z",
+  "version": "0.3.10",
+  "notes": "悟鸣文档脱敏专家 v0.3.10：新增 Excel 表头列感知与《百家姓》（含复姓）内置人名识别，支持自动脱敏被 Excel 精度截断的银行卡号并标低置信度复核。",
+  "pub_date": "2026-12-15T02:32:22Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHNENU9SbVZsaFJRRXVaQ2IwQTZTR0o3WUJTM3E2bDA4VXRhRUVjaHAzR1VxcEZkNU5Zd1UvVjJpSVpMbHF1MnFrSVJFSlpiZE5mZ3FBMmU0YzJLK0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjk3MTkwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuOQpEQzBQcDF3bENWVW1vRTJ0ajFVL2VqWjdWUlZQMTZKcFdnc0ZpTGhiQTdaNFJuNllwUDRVdWxGdm5xbzFURU9KaFQ1RUtHOEJrYWJlYnRmMEtlNCtDQT09Cg==",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGovM3ppTmVEUDNSaWpFc0hLR09QUWdrcnBVNk1pVDVVL3BTdGZzQ0ROK2pnRWxQcUkyM1NnT3BIUEU3UG4wMCsxR3BDNWU3Y3JwSjlESUcwNmdBeWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzAxOTk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMTAKdnRiVnVsRVNScDBWek9HeEZmTFN3ckZJUndESTFyeERZL01vMWpqN0FvdmM0cVBDMGVQMkFtcGYwa2ZUK1JmcVF3N1dQNUYzVkRlbTZHR2ZZNzk2QUE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.10_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZrSFE5TjMzZzZWTVRuZ1ZEQldsanUxTG1UTS81bXBiUzY2K0JtSm44UExmOHo3KzltSHZkTmpXUUYydGVmS212aXdvU0xtWUVOWWl5ZEgwaUwrQlFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjk3MjMwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuOQprbFJtVHpSZjVuZ0NvcDRTSzFmNkpsZ24vMVNJTjZnR0JnKzVVdWRmRUR6Skxjd0dXQmNaRjE2b1FiTno1Tmw4NVV6YzF5Y2tkZlY1SjhKWHR2RHREUT09Cg==",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHJGaGc4ZE5WVGN4cGphWGpsS3FIR2NEdE1SeVQxVGNkd00rTERycTA3TmtqSlpGSFVPOC8wUDNRMHpGTGJ1SWpKNkN1TlduREQzSmZEN0NuR2xScXd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzAyMDU4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjEwCm9lRHlicW9VS3psNlJwRUhDY3ZjTTlKUlQ2L2E1QUZ1Rk1idk8rK21uVjBrMEFJTnhaeUFJd3Byc2xPYmxRYWZqeE0xUGhqclgzS210ZEYwdlNyVkJRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.10_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHVNWWU0cFlJa2t5a1FuMWxBalVLdnA1d2tYQmFtNlBET3pxMHMydXJKQUM3cFVBZGFZZFRiZy96cmpnaHZsUFkxRmt4cnBJV3R2UVFiVW1oSU0wTEFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Mjk3MjY1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45X2FybTY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMy45CjVTeXJyRnNZMlRTbUJWZjZtMk1qUE9XMXlEWnMrQk5EMXdwcHF3aFhPZXVReXdTZFdlbFhMQTd3SkdjTHEzMm9HbGtzMmdFTEhWeGV1K01pZk5iMkJRPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.9_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5xNUdQRnA2MU1RaXlsdDFWYzVWZDZvZHhQNFFlUzhUVHI2R1F6bjZMNldiaTJFeVV4LzNYRk10K1ArR1JpTmp5WW9uNFlaYUNMc2tXb1lsMmpsYVFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzAyMTEwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4xMF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMTAKMUFLNlRicC80T01CL2VoanF1T2U0K1VORVFHOUNrZHlHdVBGQVlqV01CaHNaby9pZG1PVk5DQ3NpWE8vT3VlcWE4YTNSdEFpNDdsT21lOE9teDVKQUE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.10_windows-arm64-setup.exe"
     }
   }
 }
