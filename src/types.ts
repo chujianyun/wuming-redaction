@@ -339,6 +339,19 @@ export interface OutboundRequestRecord {
   timestamp: string;
 }
 
+/** 与 `src-tauri/src/feedback.rs` 的 `FeedbackSubmission` 一致。 */
+export interface FeedbackSubmission {
+  site: string;
+  content: string;
+  contact: string;
+  appVersion: string;
+  osName: string;
+  osVersion: string;
+  arch: string;
+  meta: Record<string, unknown>;
+  screenshots: string[];
+}
+
 export interface SecurityStatus {
   outboundRequestCount: number;
   recentOutboundRequests: OutboundRequestRecord[];

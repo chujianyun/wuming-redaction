@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod crypto;
 pub mod domain;
+pub mod feedback;
 pub mod formats;
 pub mod opened_files;
 pub mod profiles;
@@ -143,6 +144,7 @@ pub fn run() {
             commands::cmd_install_ready_update,
             commands::cmd_exit_app,
             commands::cmd_get_security_status,
+            commands::cmd_submit_feedback,
             commands::cmd_list_profiles,
             commands::cmd_get_profile,
             commands::cmd_create_profile,

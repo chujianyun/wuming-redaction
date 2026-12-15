@@ -25,6 +25,8 @@ import {
   getHardwareInfoApi,
   getProfileApi,
   getSecurityStatusApi,
+  STRICT_OFFLINE_FEEDBACK_ERROR,
+  submitFeedbackApi,
   getSettingsApi,
   getUpdateStatusApi,
   importDepartmentTomlApi,
@@ -92,6 +94,7 @@ import {
   INITIAL_DOCS,
 } from "./seedData";
 import {
+  FeedbackSubmission,
   ActiveModelBackendInfo,
   AppSettings,
   AppTab,
@@ -439,6 +442,12 @@ export const App: React.FC = () => {
 
   const handleOpenFeedback = useCallback(async () => {
     if (capturingFeedback) return;
+    if (settingsRef.current.strictOfflineMode) {
+      // 该模式下不能提交，也就不必截取界面
+      setFeedbackShots([]);
+      setFeedbackOpen(true);
+      return;
+    }
     setCapturingFeedback(true);
     try {
       const shot = await captureCurrentScreen();
@@ -448,6 +457,15 @@ export const App: React.FC = () => {
       setFeedbackOpen(true);
     }
   }, [capturingFeedback]);
+
+  const handleSubmitFeedback = useCallback(async (submission: FeedbackSubmission) => {
+    // 等设置落盘后再发，避免刚打开的纯离线模式还没生效；后端会再检查一次
+    await settingsSaveQueueRef.current;
+    if (settingsRef.current.strictOfflineMode) {
+      throw new Error(STRICT_OFFLINE_FEEDBACK_ERROR);
+    }
+    return submitFeedbackApi(submission);
+  }, []);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
@@ -2891,7 +2909,7 @@ export const App: React.FC = () => {
             <span>
               {strictOfflineMode
                 ? "严格纯离线模式 · 零网络请求"
-                : "文档处理纯本机离线 · 仅模型按需下载"}
+                : "文档处理纯本机离线 · 仅按需联网"}
             </span>
           </button>
           <span>批量跨文档一致 · 单遍无损替换</span>
@@ -3379,6 +3397,13 @@ export const App: React.FC = () => {
           tab,
           docsCount: docs.length,
           restoreDocsCount: restoreDocs.length,
+        }}
+        strictOfflineMode={strictOfflineMode}
+        onSubmit={handleSubmitFeedback}
+        onOpenSecuritySettings={() => {
+          setFeedbackOpen(false);
+          setSettingsTab("security");
+          setSettingsOpen(true);
         }}
         onClose={() => setFeedbackOpen(false)}
         onSubmitted={(id, savedContact) =>

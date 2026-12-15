@@ -940,7 +940,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">严格纯离线模式</div>
                     <div className="setting-desc">
-                      开启后彻底禁止应用内模型在线下载与软件自动更新，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
+                      开启后不能在线下载模型、自动更新和提交问题反馈，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
                     </div>
                   </div>
                   <input

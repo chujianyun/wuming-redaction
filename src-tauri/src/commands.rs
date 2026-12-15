@@ -5,6 +5,7 @@ use crate::domain::{
     LoadedDictionaryProfile, MappingEntry, OfflineModelInfo, RedactionProfile,
     RedactionProfileSummary, RuleConfig,
 };
+use crate::feedback::{submit_feedback, FeedbackSubmission, FEEDBACK_ENDPOINT};
 use crate::formats::{
     export_document, export_document_with_options, export_ext, inspect_document_metadata, load_document,
     open_directory_in_file_manager, reveal_in_file_manager, LoadedFile,
@@ -1227,6 +1228,19 @@ pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), Strin
 #[tauri::command]
 pub fn cmd_exit_app(app: tauri::AppHandle) {
     app.exit(0);
+}
+
+#[tauri::command]
+pub async fn cmd_submit_feedback(submission: FeedbackSubmission) -> Result<Option<i64>, String> {
+    // 读不到设置时不发送：无法确认用户是否开启了严格纯离线模式。
+    let settings = load_settings()?;
+    submit_feedback(
+        FEEDBACK_ENDPOINT,
+        &settings,
+        TelemetryState::global(),
+        &submission,
+    )
+    .await
 }
 
 #[tauri::command]

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { domToJpeg } from "modern-screenshot";
+import { FeedbackSubmission } from "../types";
 
-const FEEDBACK_ENDPOINT = "https://admin.wumingai.xyz/api/feedback";
 const CONTACT_STORAGE_KEY = "wuming_feedback_contact";
 const MAX_SCREENSHOTS = 3;
 
@@ -32,8 +32,12 @@ export interface FeedbackModalProps {
   appVersion: string;
   initialScreenshots: string[];
   meta?: Record<string, unknown>;
+  /** 严格纯离线模式：只显示说明，不提供提交入口。 */
+  strictOfflineMode: boolean;
+  onSubmit: (submission: FeedbackSubmission) => Promise<number | null>;
+  onOpenSecuritySettings: () => void;
   onClose: () => void;
-  onSubmitted?: (feedbackId?: number, savedContact?: boolean) => void;
+  onSubmitted?: (feedbackId: number | null, savedContact: boolean) => void;
 }
 
 export async function captureCurrentScreen(): Promise<string | null> {
@@ -120,6 +124,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   appVersion,
   initialScreenshots,
   meta,
+  strictOfflineMode,
+  onSubmit,
+  onOpenSecuritySettings,
   onClose,
   onSubmitted,
 }) => {
@@ -204,38 +211,30 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     try {
       const env = detectPlatformInfo();
       const trimmedContact = contact.trim();
-      const res = await fetch(FEEDBACK_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Site-Id": siteId,
+      const feedbackId = await onSubmit({
+        site: siteId,
+        content: trimmed,
+        contact: trimmedContact,
+        appVersion,
+        osName: env.osName,
+        osVersion: env.osVersion,
+        arch: env.arch,
+        meta: {
+          window: `${window.innerWidth}x${window.innerHeight}`,
+          ...(meta || {}),
         },
-        body: JSON.stringify({
-          site: siteId,
-          content: trimmed,
-          contact: trimmedContact,
-          appVersion,
-          osName: env.osName,
-          osVersion: env.osVersion,
-          arch: env.arch,
-          meta: {
-            window: `${window.innerWidth}x${window.innerHeight}`,
-            ...(meta || {}),
-          },
-          screenshots,
-        }),
+        screenshots,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || `提交失败（HTTP ${res.status}）`);
-      }
       if (trimmedContact) {
         saveContact(trimmedContact);
       }
-      onSubmitted?.(data.id, Boolean(trimmedContact));
+      onSubmitted?.(feedbackId, Boolean(trimmedContact));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "网络异常，提交失败，请稍后重试");
+      // 后端命令失败时抛出的是字符串
+      setError(
+        err instanceof Error ? err.message : String(err || "网络异常，提交失败，请稍后重试")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -319,6 +318,19 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
         {/* Body */}
         <div style={{ padding: "14px 20px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
+          {strictOfflineMode ? (
+            <div
+              data-testid="feedback-offline-notice"
+              style={{ fontSize: 13.5, lineHeight: 1.7, color: "#374151" }}
+            >
+              <div style={{ fontWeight: 600, color: "#111827", marginBottom: 4 }}>
+                已开启严格纯离线模式，暂时不能提交反馈
+              </div>
+              提交反馈需要联网，所以现在不会发送任何内容。想反馈的话，请先在「设置 →
+              安全与数据」关闭该模式，提交后可以再打开。
+            </div>
+          ) : (
+            <>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "#6b7280" }}>
             如果您在使用过程中遇到任何问题，请随时反馈给我们。您的反馈将帮助我们不断改进和优化产品。
           </p>
@@ -528,10 +540,20 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 e.target.value = "";
               }}
             />
+            {screenshots.length > 0 && (
+              <div
+                data-testid="feedback-screenshot-hint"
+                style={{ marginTop: 8, fontSize: 12, lineHeight: 1.6, color: "#b45309" }}
+              >
+                截图里可能有文档内容，会随反馈一起发送。提交前请点开检查，不想发送就点 × 移除。
+              </div>
+            )}
           </div>
 
           {error && (
             <div style={{ fontSize: 12.5, color: "#dc2626", marginTop: -4 }}>{error}</div>
+          )}
+            </>
           )}
         </div>
 
@@ -564,6 +586,26 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           >
             取消
           </button>
+          {strictOfflineMode ? (
+            <button
+              type="button"
+              data-testid="feedback-open-security"
+              onClick={onOpenSecuritySettings}
+              style={{
+                height: 34,
+                padding: "0 18px",
+                borderRadius: 8,
+                border: "none",
+                background: "#16a34a",
+                color: "#ffffff",
+                fontSize: 13.5,
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
+              去设置
+            </button>
+          ) : (
           <button
             type="button"
             disabled={submitting || !content.trim()}
@@ -582,6 +624,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           >
             {submitting ? "提交中..." : "提交"}
           </button>
+          )}
         </div>
       </div>
 

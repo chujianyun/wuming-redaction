@@ -54,6 +54,7 @@ import {
   RedactionProfileSummary,
   RestoreSegment,
   RuleConfig,
+  FeedbackSubmission,
   SecurityStatus,
   ThemeMode,
   UpdateStatus,
@@ -2414,6 +2415,42 @@ export async function getSecurityStatusApi(): Promise<SecurityStatus> {
     lastRedactDurationMs: browserTelemetry.lastRedactDurationMs,
     lastLayerCounts: { ...browserTelemetry.lastLayerCounts },
   };
+}
+
+// ---------- Feedback ----------
+
+/** Mirror of the constants in `src-tauri/src/feedback.rs`. */
+const FEEDBACK_ENDPOINT = "https://admin.wumingai.xyz/api/feedback";
+export const STRICT_OFFLINE_FEEDBACK_ERROR =
+  "当前已开启严格纯离线模式，反馈没有发送。如需提交，请先在「设置 → 安全与数据」关闭该模式。";
+
+/** 桌面端由后端发送；这里的 fetch 只用于浏览器预览与端到端测试。 */
+export async function submitFeedbackApi(submission: FeedbackSubmission): Promise<number | null> {
+  if (isTauriRuntime()) {
+    return invoke<number | null>("cmd_submit_feedback", { submission });
+  }
+  if (loadBrowserSettings().strictOfflineMode) {
+    throw new Error(STRICT_OFFLINE_FEEDBACK_ERROR);
+  }
+  browserTelemetry.outboundRequestCount += 1;
+  browserTelemetry.recentOutboundRequests = [
+    {
+      purpose: "问题反馈",
+      targetDomain: new URL(FEEDBACK_ENDPOINT).host,
+      timestamp: new Date().toISOString(),
+    },
+    ...browserTelemetry.recentOutboundRequests,
+  ].slice(0, 10);
+  const res = await fetch(FEEDBACK_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Site-Id": submission.site },
+    body: JSON.stringify(submission),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `提交失败（HTTP ${res.status}）`);
+  }
+  return data.id ?? null;
 }
 
 // ---------- Local Redaction Profiles ----------

@@ -214,7 +214,7 @@ async function run() {
     await check("E2E-09", "状态栏与信任卡片文案及严格纯离线模式持久化", "09-strict-offline-mode.png", async () => {
       const trustBtn = page.locator(".trust-trigger");
       assert.ok(
-        (await trustBtn.innerText()).includes("文档处理纯本机离线 · 仅模型按需下载"),
+        (await trustBtn.innerText()).includes("文档处理纯本机离线 · 仅按需联网"),
         "default status bar should show on-demand model download wording"
       );
       await trustBtn.click();
@@ -259,7 +259,7 @@ async function run() {
       await page.locator('[data-testid="strict-offline-toggle"]').uncheck();
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
       assert.ok(
-        (await page.locator(".trust-trigger").innerText()).includes("文档处理纯本机离线 · 仅模型按需下载"),
+        (await page.locator(".trust-trigger").innerText()).includes("文档处理纯本机离线 · 仅按需联网"),
         "status bar should restore default wording after turning off strict offline mode"
       );
     });
@@ -1379,7 +1379,7 @@ async function run() {
       assert.equal(await tourPage.locator(".queue-item").count(), 2, "importing file should append to restore queue");
 
       // Verify .wmap export uses PassphraseSheet (masked password) instead of window.prompt and closes on Esc
-      await tourPage.getByRole("button", { name: /导出统一还原钥匙/ }).click();
+      await tourPage.getByRole("button", { name: /单独备份还原钥匙/ }).click();
       const passSheet = tourPage.locator('[data-testid="passphrase-sheet"]');
       await passSheet.waitFor({ state: "visible" });
       assert.equal(

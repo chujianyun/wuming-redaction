@@ -95,7 +95,7 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
           <span className="wb-value" data-testid="security-mode-label">
             {strictOfflineMode
               ? "严格纯离线模式（已阻断一切联网）"
-              : "标准本地（文档零外传 · 仅按需联网）"}
+              : "标准本地（文档在本机处理 · 仅按需联网）"}
           </span>
         </div>
         <div className="wb-row">
@@ -122,7 +122,7 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
 
       {outboundCount > 0 && recentRequests.length > 0 && (
         <div className="wb-outbound-box" data-testid="security-outbound-list">
-          <div className="wb-section-title">外网请求明细（仅含功能性请求，绝不含文档文本）</div>
+          <div className="wb-section-title">外网请求明细（不会自动发送文档内容）</div>
           <ul className="wb-outbound-list">
             {recentRequests.map((item, idx) => (
               <li key={`${item.timestamp}-${idx}`} className="wb-outbound-item">
