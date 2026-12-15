@@ -1,5 +1,5 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
-use crate::redactor::dates::find_date_spans;
+use crate::redactor::dates::{find_date_spans, DateRuleOptions};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -458,8 +458,16 @@ pub fn find_regex_spans(
         push_capture_spans(&r.doc_no, text, 0, EntityCategory::DocNo, whitelist, |_| true, &mut spans);
     }
 
-    if config.date {
-        spans.extend(find_date_spans(text, whitelist));
+    if config.any_date() {
+        spans.extend(find_date_spans(
+            text,
+            DateRuleOptions {
+                year: config.date_year,
+                year_month: config.date_year_month,
+                full: config.date_full,
+            },
+            whitelist,
+        ));
     }
 
     if config.secret {
@@ -489,7 +497,9 @@ mod tests {
             credit_code: false,
             email: false,
             doc_no: false,
-            date: false,
+            date_year: false,
+            date_year_month: false,
+            date_full: false,
             secret: false,
             ip: false,
             domain: false,

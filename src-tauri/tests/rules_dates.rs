@@ -56,7 +56,12 @@ fn leaves_non_dates_untouched() {
 #[test]
 fn date_switch_and_whitelist_are_respected() {
     let text = "成立于1月1日，交付于2026年12月14日，金额100万元";
-    let off = RuleConfig { date: false, ..RuleConfig::default() };
+    let off = RuleConfig {
+        date_year: false,
+        date_year_month: false,
+        date_full: false,
+        ..RuleConfig::default()
+    };
     let out = redact_batch(&doc(text), &[], &[], &off, false);
     assert_eq!(out.results[0].redacted_text, "成立于1月1日，交付于2026年12月14日，金额〔金01〕万元");
 
@@ -109,8 +114,12 @@ fn settings_saved_before_date_support_load_with_dates_enabled() {
         }
     });
     let settings: AppSettings = serde_json::from_value(legacy).unwrap();
-    assert!(settings.rules.date);
+    assert!(settings.rules.date_year && settings.rules.date_year_month && settings.rules.date_full);
     assert!(!settings.rules.person && !settings.rules.org, "other saved choices must survive");
+
+    let legacy_date_off = serde_json::json!({ "rules": { "date": false } });
+    let settings_off: AppSettings = serde_json::from_value(legacy_date_off).unwrap();
+    assert!(!settings_off.rules.date_year && !settings_off.rules.date_year_month && !settings_off.rules.date_full);
 }
 
 #[test]
@@ -118,7 +127,7 @@ fn standalone_year_and_year_month_coexist_without_interference() {
     let cfg = RuleConfig::default();
     let text = "以民生为重\n—— 2021年困难群众救助补助资金审计\n2021年11月部署，覆盖2020年至2021年9月。";
     let out = redact_batch(&doc(text), &[], &[], &cfg, false);
-    let expected = "以民生为重\n—— 〔日01〕困难群众救助补助资金审计\n〔日02〕部署，覆盖〔日03〕至〔日04〕。";
+    let expected = "以民生为重\n—— 〔年01〕困难群众救助补助资金审计\n〔日01〕部署，覆盖〔年02〕至〔日02〕。";
     assert_eq!(out.results[0].redacted_text, expected);
 
     let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
@@ -132,10 +141,51 @@ fn standalone_year_and_year_month_coexist_without_interference() {
     let wl = vec!["2021年11月".to_string()];
     let wl_set: HashSet<String> = wl.iter().cloned().collect();
     let out_wl = redact_batch(&doc(text), &wl, &[], &cfg, false);
-    let expected_wl = "以民生为重\n—— 〔日01〕困难群众救助补助资金审计\n2021年11月部署，覆盖〔日02〕至〔日03〕。";
+    let expected_wl = "以民生为重\n—— 〔年01〕困难群众救助补助资金审计\n2021年11月部署，覆盖〔年02〕至〔日01〕。";
     assert_eq!(out_wl.results[0].redacted_text, expected_wl);
     assert_eq!(
         apply_mappings_safely(text, &out_wl.global_mappings, &cfg, &wl_set),
         expected_wl
     );
+}
+
+#[test]
+fn date_granularity_combinations_work_as_designed() {
+    let text = "标题2021年，部署于2021年11月，签订于2026年12月14日，尾款2027-06-30。";
+
+    let check = |year: bool, year_month: bool, full: bool, expected: &str| {
+        let cfg = RuleConfig {
+            date_year: year,
+            date_year_month: year_month,
+            date_full: full,
+            ..RuleConfig::default()
+        };
+        let out = redact_batch(&doc(text), &[], &[], &cfg, false);
+        assert_eq!(
+            out.results[0].redacted_text, expected,
+            "granularity ({year}, {year_month}, {full})"
+        );
+        let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
+        assert_eq!(exported, expected);
+        let restored = restore_document("d1", expected, &out.global_mappings, false);
+        assert_eq!(restored.restored_text, text);
+        assert!(zero_residual_gate_passes(&[restored]));
+    };
+
+    // 3/3 all
+    check(true, true, true, "标题〔年01〕，部署于〔日01〕，签订于〔日02〕，尾款〔日03〕。");
+    // 2/3 no standalone year
+    check(false, true, true, "标题2021年，部署于〔日01〕，签订于〔日02〕，尾款〔日03〕。");
+    // 1/3 full date only
+    check(false, false, true, "标题2021年，部署于2021年11月，签订于〔日01〕，尾款〔日02〕。");
+    // 1/3 year-month only (must not slice `2026年12月14日` into `〔日01〕14日` or `2027-06-30` into `〔日01〕-30`)
+    check(false, true, false, "标题2021年，部署于〔日01〕，签订于2026年12月14日，尾款2027-06-30。");
+    // 1/3 year only (uses `〔年01〕` cleanly inside longer Chinese dates)
+    check(true, false, false, "标题〔年01〕，部署于〔年01〕11月，签订于〔年02〕12月14日，尾款2027-06-30。");
+    // 2/3 year + full
+    check(true, false, true, "标题〔年01〕，部署于〔年01〕11月，签订于〔日01〕，尾款〔日02〕。");
+    // 2/3 year + year-month
+    check(true, true, false, "标题〔年01〕，部署于〔日01〕，签订于〔年02〕12月14日，尾款2027-06-30。");
+    // 0/3 none
+    check(false, false, false, text);
 }

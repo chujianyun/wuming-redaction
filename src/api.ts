@@ -392,8 +392,12 @@ function browserFallbackRedactBatch(
         0
       );
     }
-    if (rules.date) {
-      for (const r of findDateRanges(doc.content, wl)) {
+    if (rules.dateYear || rules.dateYearMonth || rules.dateFull) {
+      for (const r of findDateRanges(doc.content, wl, {
+        year: rules.dateYear,
+        yearMonth: rules.dateYearMonth,
+        full: rules.dateFull,
+      })) {
         cands.push({ ...r, category: "date", source: "regex" });
       }
     }

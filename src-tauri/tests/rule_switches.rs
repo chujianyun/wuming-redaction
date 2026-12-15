@@ -44,7 +44,11 @@ fn each_switch_only_affects_its_own_kind() {
         ("wang@example.com", |c| c.email = false),
         ("3200", |c| c.amount = false),
         ("浙政发〔2024〕12号", |c| c.doc_no = false),
-        ("2026年12月15日", |c| c.date = false),
+        ("2026年12月15日", |c| {
+            c.date_year = false;
+            c.date_year_month = false;
+            c.date_full = false;
+        }),
         ("sk-abcdef1234567890", |c| c.secret = false),
         ("192.168.1.20", |c| c.ip = false),
     ];
@@ -131,7 +135,16 @@ fn settings_from_older_versions_keep_every_choice() {
     ] {
         assert!(!old.allows(category), "{category:?}");
     }
-    assert!(old.date && !old.shared_mapping && !old.keep_amount_unit);
+    assert!(
+        old.date_year
+            && old.date_year_month
+            && old.date_full
+            && !old.shared_mapping
+            && !old.keep_amount_unit
+    );
+
+    let legacy_date_off = load(r#"{"date":false}"#);
+    assert!(!legacy_date_off.date_year && !legacy_date_off.date_year_month && !legacy_date_off.date_full);
 
     let new = with(|c| {
         c.doc_no = false;

@@ -1,5 +1,20 @@
 // Browser-preview mirror of `src-tauri/src/redactor/dates.rs`. Keep both in sync.
 
+export interface DateRuleOptions {
+  year: boolean;
+  yearMonth: boolean;
+  full: boolean;
+}
+
+export interface DateRange {
+  start: number;
+  end: number;
+  text: string;
+  customCode?: string;
+}
+
+type DateGranularity = "full" | "ym" | "year";
+
 type Boundary =
   | "cnDigits"
   | "cnNumerals"
@@ -22,37 +37,39 @@ const MON =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
 const CN_DAY = `${D}(?:${WS}${TO}${WS}${D})?${WS}[日号](?:${WS}${TO}${WS}${D}${WS}[日号])?`;
 
-const PATTERNS: Array<[Boundary, RegExp]> = [
-  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
-  ["cnDigits", new RegExp(`(?:(?:${Y}|[0-9]{2})${WS}年${WS})?(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
+const PATTERNS: Array<[DateGranularity, Boundary, RegExp]> = [
+  ["full", "cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
+  ["full", "cnDigits", new RegExp(`(?:(?:${Y}|[0-9]{2})${WS}年${WS})?(?:${M}|元)${WS}月${WS}${CN_DAY}`, "g")],
   [
+    "full",
     "cnNumerals",
     new RegExp(
       `(?:${CN_Y}${WS}年${WS})?${CN_M}${WS}月${WS}${CN_D}${WS}[日号](?:${WS}${TO}${WS}${CN_D}${WS}[日号])?`,
       "g"
     ),
   ],
-  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
-  ["cnDigits", new RegExp(`${Y}${WS}年${WS}${M}${WS}月?${WS}${TO}${WS}${M}${WS}月`, "g")],
-  ["cnDigits", new RegExp(`${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
-  ["cnNumerals", new RegExp(`${CN_Y}${WS}年${WS}${CN_M}${WS}月`, "g")],
-  ["cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年`, "g")],
-  ["cnDigits", new RegExp(`${Y}${WS}年`, "g")],
-  ["cnNumerals", new RegExp(`${CN_Y}${WS}年`, "g")],
+  ["ym", "cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
+  ["ym", "cnDigits", new RegExp(`${Y}${WS}年${WS}${M}${WS}月?${WS}${TO}${WS}${M}${WS}月`, "g")],
+  ["ym", "cnDigits", new RegExp(`${Y}${WS}年${WS}(?:${M}|元)${WS}月`, "g")],
+  ["ym", "cnNumerals", new RegExp(`${CN_Y}${WS}年${WS}${CN_M}${WS}月`, "g")],
+  ["year", "cnDigits", new RegExp(`${Y}${WS}${TO}${WS}${Y}${WS}年`, "g")],
+  ["year", "cnDigits", new RegExp(`${Y}${WS}年`, "g")],
+  ["year", "cnNumerals", new RegExp(`${CN_Y}${WS}年`, "g")],
   [
+    "full",
     "numeric",
     new RegExp(
       `${Y}(?:-${M}-${D}(?:${WS}[~～至到]${WS}${M}-${D})?|/${M}/${D}(?:${WS}${TO}${WS}${M}/${D})?|\\.${M}\\.${D}(?:${WS}${TO}${WS}${M}\\.${D})?)`,
       "g"
     ),
   ],
-  ["compact", new RegExp(`${Y}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])`, "g")],
-  ["numeric", new RegExp(`${Y}\\.${M}${WS}${TO}${WS}(?:${Y}\\.${M}|今)`, "g")],
-  ["yearMonth", new RegExp(`${Y}[-/](?:0[1-9]|1[0-2])`, "g")],
-  ["yearLast", new RegExp(`${D}/${D}/${Y}`, "g")],
-  ["english", new RegExp(`${MON}[ \\t]*${D}(?:st|nd|rd|th)?,?[ \\t]*${Y}`, "gi")],
-  ["english", new RegExp(`${D}(?:st|nd|rd|th)?[ \\t-]*(?:of[ \\t]+)?${MON},?[ \\t-]*${Y}`, "gi")],
-  ["english", new RegExp(`${MON},?[ \\t]+${Y}`, "gi")],
+  ["full", "compact", new RegExp(`${Y}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])`, "g")],
+  ["ym", "numeric", new RegExp(`${Y}\\.${M}${WS}${TO}${WS}(?:${Y}\\.${M}|今)`, "g")],
+  ["ym", "yearMonth", new RegExp(`${Y}[-/](?:0[1-9]|1[0-2])`, "g")],
+  ["full", "yearLast", new RegExp(`${D}/${D}/${Y}`, "g")],
+  ["full", "english", new RegExp(`${MON}[ \\t]*${D}(?:st|nd|rd|th)?,?[ \\t]*${Y}`, "gi")],
+  ["full", "english", new RegExp(`${D}(?:st|nd|rd|th)?[ \\t-]*(?:of[ \\t]+)?${MON},?[ \\t-]*${Y}`, "gi")],
+  ["ym", "english", new RegExp(`${MON},?[ \\t]+${Y}`, "gi")],
 ];
 
 const isDigit = (c: string) => /^[0-9]$/.test(c);
@@ -97,11 +114,21 @@ function hasCleanBoundary(kind: Boundary, text: string, start: number, end: numb
 
 export function findDateRanges(
   text: string,
-  whitelist: ReadonlySet<string>
-): Array<{ start: number; end: number; text: string }> {
+  whitelist: ReadonlySet<string>,
+  opts: DateRuleOptions = { year: true, yearMonth: true, full: true }
+): DateRange[] {
+  if (!opts.year && !opts.yearMonth && !opts.full) return [];
   const claimed: Array<[number, number]> = [];
-  const out: Array<{ start: number; end: number; text: string }> = [];
-  for (const [kind, re] of PATTERNS) {
+  const disabledFull: Array<[number, number]> = [];
+  const out: DateRange[] = [];
+  for (const [granularity, kind, re] of PATTERNS) {
+    const enabled =
+      granularity === "full"
+        ? opts.full
+        : granularity === "ym"
+        ? opts.yearMonth
+        : opts.year;
+    if (!enabled && granularity !== "full") continue;
     for (const m of text.matchAll(re)) {
       const start = m.index;
       const end = start + m[0].length;
@@ -111,8 +138,22 @@ export function findDateRanges(
       ) {
         continue;
       }
+      if (!enabled) {
+        disabledFull.push([start, end]);
+        continue;
+      }
+      if (granularity === "ym" && disabledFull.some(([s, e]) => start < e && s < end)) {
+        continue;
+      }
       claimed.push([start, end]);
-      if (!whitelist.has(m[0])) out.push({ start, end, text: m[0] });
+      if (!whitelist.has(m[0])) {
+        out.push({
+          start,
+          end,
+          text: m[0],
+          customCode: granularity === "year" ? "年" : undefined,
+        });
+      }
     }
   }
   return out;

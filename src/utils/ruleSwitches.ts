@@ -32,7 +32,15 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
   },
   { key: "amount", label: "金额", hint: "合同价、预算、大写金额" },
   { key: "docNo", label: "文号", hint: "公文发文字号，如 浙政发〔2024〕12号" },
-  { key: "date", label: "日期", hint: "年月日、起止日期" },
+  {
+    id: "date",
+    label: "日期",
+    items: [
+      { key: "dateYear", label: "年份", hint: "2025年、二〇二六年" },
+      { key: "dateYearMonth", label: "年月", hint: "2021年9月、2026-12" },
+      { key: "dateFull", label: "年月日 / 月日", hint: "2026年12月14日、3月15日" },
+    ],
+  },
   {
     id: "tech",
     label: "技术内网",
@@ -54,7 +62,6 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
   email: "email",
   amount: "amount",
   doc_no: "docNo",
-  date: "date",
   secret: "secret",
   ip: "ip",
   domain: "domain",
@@ -62,6 +69,7 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
 
 /** Projects, addresses and custom terms have no switch of their own, so they are always on. */
 export function ruleAllows(rules: RuleConfig, category: EntityCategory): boolean {
+  if (category === "date") return anyDate(rules);
   const key = CATEGORY_RULE[category];
   return key === undefined || rules[key];
 }
@@ -75,6 +83,10 @@ export function anyContact(rules: RuleConfig): boolean {
   return rules.phone || rules.idCard || rules.bankCard || rules.creditCode || rules.email;
 }
 
+export function anyDate(rules: RuleConfig): boolean {
+  return rules.dateYear || rules.dateYearMonth || rules.dateFull;
+}
+
 export const DEFAULT_RULE_CONFIG: RuleConfig = {
   person: true,
   org: true,
@@ -85,7 +97,9 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   email: true,
   amount: true,
   docNo: true,
-  date: true,
+  dateYear: true,
+  dateYearMonth: true,
+  dateFull: true,
   secret: true,
   ip: true,
   domain: true,
@@ -94,10 +108,11 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   keepAmountUnit: true,
 };
 
-/** Switches saved up to v0.3.4 covered several kinds at once; each kind inherits its old switch. */
+/** Switches saved up to v0.3.4/v0.3.16 covered several kinds at once; each kind inherits its old switch. */
 interface LegacyRules {
   orgPerson?: boolean;
   contact?: boolean;
+  date?: boolean;
   tech?: boolean;
 }
 
@@ -112,7 +127,9 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     email: raw.email ?? raw.contact ?? true,
     amount: raw.amount ?? true,
     docNo: raw.docNo ?? raw.amount ?? true,
-    date: raw.date ?? true,
+    dateYear: raw.dateYear ?? raw.date ?? true,
+    dateYearMonth: raw.dateYearMonth ?? raw.date ?? true,
+    dateFull: raw.dateFull ?? raw.date ?? true,
     secret: raw.secret ?? raw.tech ?? true,
     ip: raw.ip ?? raw.tech ?? true,
     domain: raw.domain ?? raw.tech ?? true,
