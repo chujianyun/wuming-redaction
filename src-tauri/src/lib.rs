@@ -89,6 +89,11 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             {
+                use tauri::Manager;
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.set_decorations(false);
+                    let _ = win.set_shadow(true);
+                }
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir().unwrap_or_default();
                 opened_files::receive(app.handle(), opened_files::paths_from_args(&args, &cwd));
