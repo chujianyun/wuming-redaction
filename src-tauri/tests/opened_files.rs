@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use tempfile::tempdir;
+use wuming_redaction_lib::commands::cmd_load_files;
 use wuming_redaction_lib::opened_files::{paths_from_args, OpenedFiles};
 
 #[test]
@@ -11,11 +12,63 @@ fn files_wait_in_order_until_taken_once() {
     }
     let files = OpenedFiles::default();
     assert!(files.add(paths.clone()));
-    // Repeats, folders and missing files are ignored.
+    // Repeats (including via parent folder) and missing files are ignored.
     assert!(!files.add([paths[0].clone(), dir.path().into(), dir.path().join("没有.txt")]));
     let expected: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into()).collect();
     assert_eq!(files.take(), expected);
     assert!(files.take().is_empty());
+}
+
+#[test]
+fn folders_expand_recursively_to_supported_documents_only() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("子目录");
+    let hidden_dir = dir.path().join(".git");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(&hidden_dir).unwrap();
+
+    let root_txt = dir.path().join("01_说明.txt");
+    let sub_md = sub.join("02_汇报.md");
+    std::fs::write(&root_txt, "根目录文本").unwrap();
+    std::fs::write(&sub_md, "# 子目录文档").unwrap();
+    // Should be ignored when scanning a folder:
+    std::fs::write(dir.path().join("photo.png"), b"png").unwrap();
+    std::fs::write(dir.path().join(".DS_Store"), b"ds").unwrap();
+    std::fs::write(dir.path().join("~$临时锁文件.docx"), b"lock").unwrap();
+    std::fs::write(hidden_dir.join("ignored.txt"), "hidden").unwrap();
+
+    let files = OpenedFiles::default();
+    assert!(files.add([dir.path().to_path_buf()]));
+    let taken = files.take();
+    assert_eq!(
+        taken,
+        vec![
+            root_txt.to_string_lossy().into_owned(),
+            sub_md.to_string_lossy().into_owned(),
+        ]
+    );
+}
+
+#[test]
+fn cmd_load_files_expands_folders_and_reports_empty_folder() {
+    let dir = tempdir().unwrap();
+    let docs_dir = dir.path().join("待脱敏");
+    let empty_dir = dir.path().join("空目录");
+    std::fs::create_dir_all(&docs_dir).unwrap();
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    std::fs::write(docs_dir.join("a.txt"), "张三 13800138000").unwrap();
+    std::fs::write(docs_dir.join("b.png"), b"img").unwrap();
+
+    let results = cmd_load_files(vec![
+        docs_dir.to_string_lossy().into_owned(),
+        empty_dir.to_string_lossy().into_owned(),
+    ]);
+    assert_eq!(results.len(), 2);
+    let loaded = results[0].as_ref().expect("supported file in folder should load");
+    assert_eq!(loaded.name, "a.txt");
+    assert!(loaded.content.contains("张三"));
+    let err = results[1].as_ref().expect_err("empty folder should return friendly error");
+    assert!(err.contains("空目录") && err.contains("未找到支持的文档文件"), "got: {err}");
 }
 
 #[test]

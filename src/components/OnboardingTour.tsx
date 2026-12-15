@@ -30,7 +30,7 @@ interface BoxRect {
 const SPOTLIGHT_PAD = 6;
 const CARD_GAP = 14;
 const VIEWPORT_MARGIN = 16;
-const DEFAULT_CARD_WIDTH = 340;
+const DEFAULT_CARD_WIDTH = 388;
 const DEFAULT_CARD_HEIGHT = 210;
 
 function clamp(val: number, min: number, max: number): number {
@@ -315,15 +315,17 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
         <p className="onboarding-desc">{currentStep.description}</p>
 
         <div className="onboarding-card-footer">
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              data-testid="onboarding-skip"
-              onClick={onSkip}
-            >
-              跳过引导
-            </button>
+          <div className="onboarding-card-aux">
+            {!isLast && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                data-testid="onboarding-skip"
+                onClick={onSkip}
+              >
+                跳过引导
+              </button>
+            )}
             {onOpenWalkthrough && (
               <button
                 type="button"

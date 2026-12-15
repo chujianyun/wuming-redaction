@@ -155,8 +155,24 @@ async function run() {
     });
 
     await check("E2E-06", "词库可视化列表、快速添加与白名单管理", "06-dict-whitelist.png", async () => {
-      await page.locator(".seg-btn", { hasText: "词库与白名单" }).click();
+      const segTexts = await page.locator(".segmented .seg-btn").allInnerTexts();
+      assert.equal(segTexts.length, 2, `segmented nav should only have 2 tabs, got: ${JSON.stringify(segTexts)}`);
+      assert.ok(
+        segTexts[0].includes("批量脱敏") && segTexts[1].includes("批量还原"),
+        `unexpected segmented order: ${JSON.stringify(segTexts)}`
+      );
+      const quickBox = await page.locator('[data-testid="quick-clipboard-btn"]').boundingBox();
+      const redactedBox = await page.locator('[data-testid="open-redacted-dir-btn"]').boundingBox();
+      const dictBtn = page.locator('[data-testid="dict-tab-btn"]');
+      const dictBox = await dictBtn.boundingBox();
+      assert.ok(quickBox && redactedBox && dictBox, "titlebar action buttons must be visible");
+      assert.ok(
+        quickBox.x + quickBox.width <= redactedBox.x + 1 && redactedBox.x + redactedBox.width <= dictBox.x + 1,
+        "titlebar action buttons must be ordered: 剪贴板速脱 -> 已脱敏文件 -> 词库"
+      );
+      await dictBtn.click();
       await page.waitForSelector(".dict-list");
+      assert.equal(await dictBtn.getAttribute("aria-pressed"), "true", "dict button should be marked active");
       const beforeRows = await page.locator(".dict-row").count();
       await page.fill('input[placeholder*="输入全称或姓名"]', "华南新能源有限公司");
       await page.fill('input[placeholder*="简称/别称"]', "华南新能");
@@ -636,7 +652,7 @@ async function run() {
     });
 
     await check("E2E-18", "词库与白名单跨刷新自动持久化与导入/恢复入口", "18-dict-persistence.png", async () => {
-      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.locator('[data-testid="dict-tab-btn"]').click();
       await page.waitForSelector(".dict-grid");
 
       // Verify 导入配置 & 恢复默认示例 buttons exist
@@ -662,7 +678,7 @@ async function run() {
 
       await page.waitForTimeout(200);
       await page.reload({ waitUntil: "networkidle" });
-      await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+      await page.locator('[data-testid="dict-tab-btn"]').click();
       await page.waitForSelector(".dict-grid");
 
       const dictText = await page.locator(".dict-list").innerText();
@@ -1026,7 +1042,7 @@ async function run() {
       await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
       // Switch to 词库与白名单 and replay again, then dismiss via 跳过引导
-      await tourPage.locator(".seg-btn", { hasText: "词库与白名单" }).click();
+      await tourPage.locator('[data-testid="dict-tab-btn"]').click();
       await tourPage.waitForSelector(".dict-list");
       await replayBtn.click();
       assert.ok(
@@ -1105,7 +1121,7 @@ async function run() {
 
       const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
       await contactBtn.waitFor({ state: "visible" });
-      assert.equal((await contactBtn.innerText()).trim(), "用户群 / 联系我们");
+      assert.equal((await contactBtn.innerText()).trim(), "用户群");
       await contactBtn.click();
 
       const sheet = tourPage.locator('[data-testid="contact-sheet"]');
@@ -1285,7 +1301,7 @@ async function run() {
       assert.equal(await tourPage.locator(".queue-item").count(), 0);
 
       // Re-upload a new file directly via file input
-      await tourPage.locator('input[type="file"]').setInputFiles({
+      await tourPage.locator('input[type="file"]').first().setInputFiles({
         name: "下一批合同评审.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("新项目联系人：李华，联系电话 13912345678，合同金额 88万元。", "utf8"),
@@ -1766,7 +1782,7 @@ async function run() {
       );
 
       // Go to 词库与白名单 tab and add project-specific term "量子星图科技"
-      await tourPage.locator(".seg-btn", { hasText: "词库与白名单" }).click();
+      await tourPage.locator('[data-testid="dict-tab-btn"]').click();
       const hintText = await tourPage.locator('[data-testid="dict-profile-hint"]').innerText();
       assert.ok(hintText.includes("星辰审计项目") && hintText.includes("叠加"), `expected overlay hint, got: ${hintText}`);
 
@@ -1830,7 +1846,7 @@ async function run() {
 
       const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
       await contactBtn.waitFor({ state: "visible" });
-      assert.equal((await contactBtn.innerText()).trim(), "用户群 / 联系我们");
+      assert.equal((await contactBtn.innerText()).trim(), "用户群");
 
       // Verify titlebar right controls do not overflow horizontally
       const titlebarOverflow = await tourPage.evaluate(() => {

@@ -94,6 +94,22 @@ async function assertStepLayout(page, expectedIndicator, expectedTextFragments) 
     cBox.y < sBox.y + sBox.height - 2 &&
     cBox.y + cBox.height > sBox.y + 2;
   assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedIndicator}`);
+
+  const btnBoxes = await card.locator("button").evaluateAll((els) =>
+    els.map((el) => ({ text: el.textContent?.trim() || "", rect: el.getBoundingClientRect().toJSON() }))
+  );
+  for (const b of btnBoxes) {
+    assert.ok(
+      b.rect.left >= cBox.x - 1 &&
+        b.rect.right <= cBox.x + cBox.width + 1 &&
+        b.rect.top >= cBox.y - 1 &&
+        b.rect.bottom <= cBox.y + cBox.height + 1,
+      `button "${b.text}" overflows onboarding card at ${expectedIndicator}: btn=${JSON.stringify(b.rect)}, card=${JSON.stringify(cBox)}`
+    );
+  }
+  if (expectedIndicator === "5 / 5") {
+    assert.equal(await card.locator('[data-testid="onboarding-skip"]').count(), 0, "last step should hide 跳过引导");
+  }
 }
 
 async function run() {
@@ -153,7 +169,7 @@ async function run() {
     await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
     // Test replay from another tab + walkthrough keyboard navigation
-    await page.locator(".segmented .seg-btn", { hasText: "词库与白名单" }).click();
+    await page.locator('[data-testid="dict-tab-btn"]').click();
     await page.locator('[data-testid="onboarding-replay-btn"]').click();
     await assertStepLayout(page, "1 / 5", [".wps/.et"]);
 

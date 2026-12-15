@@ -30,6 +30,7 @@
 				<string>com.adobe.pdf</string>
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
+				<string>public.folder</string>
 			</array>
 		</dict>
 	</array>
@@ -121,6 +122,7 @@
 				<string>com.adobe.pdf</string>
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
+				<string>public.folder</string>
 			</array>
 		</dict>
 	</array>

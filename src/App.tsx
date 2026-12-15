@@ -48,6 +48,7 @@ import {
   openWebsiteApi,
   openRedactedDirApi,
   pickAndLoadDocuments,
+  pickAndLoadFolders,
   pickExportDirApi,
   readClipboardTextApi,
   redactBatchApi,
@@ -131,7 +132,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="import"]',
     title: "导入待脱敏文档",
     description:
-      "拖入或点此添加 Word（.docx/.doc）、Excel（.xlsx/.xls）、PPT（.pptx/.ppt）、WPS（.wps/.et/.dps）、CSV、文字版 PDF、Markdown 或纯文本，也可在文件上右键选「加入悟鸣脱敏队列」一次多选。",
+      "拖入或点此添加 Word（.docx/.doc）、Excel（.xlsx/.xls）、PPT（.pptx/.ppt）、WPS（.wps/.et/.dps）、CSV、文字版 PDF、Markdown 或纯文本，也支持直接选择或拖入文件夹，或在文件/文件夹上右键选「加入悟鸣脱敏队列」。",
     preferredPlacement: "right",
   },
   {
@@ -163,7 +164,7 @@ const ONBOARDING_STEPS: TourStep[] = [
     targetSelector: '[data-tour="nav-tabs"]',
     title: "批量还原、词库与剪贴板速脱",
     description:
-      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库与白名单」沉淀单位词库。零散文字可点右上角「剪贴板速脱」，随时点右上角「引导」重看。",
+      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库」管理自定义词库与白名单。零散文字可点右上角「剪贴板速脱」，随时点右上角「?」重看引导。",
     preferredPlacement: "bottom",
   },
 ];
@@ -1333,6 +1334,12 @@ export const App: React.FC = () => {
     ingestLoadedFilesToRedact(loaded);
   }, [ingestLoadedFilesToRedact]);
 
+  const handleAddFolder = useCallback(async () => {
+    const loaded = await pickAndLoadFolders();
+    if (loaded.length === 0) return;
+    ingestLoadedFilesToRedact(loaded);
+  }, [ingestLoadedFilesToRedact]);
+
   const handleOpenRedactedDir = async () => {
     try {
       const dir = await openRedactedDirApi();
@@ -1348,12 +1355,27 @@ export const App: React.FC = () => {
     ingestLoadedFilesToRestore(loaded);
   }, [ingestLoadedFilesToRestore]);
 
-  const handleDropBrowserFiles = async (fileList: FileList) => {
+  const handleAddRestoreFolder = useCallback(async () => {
+    const loaded = await pickAndLoadFolders();
+    if (loaded.length === 0) return;
+    ingestLoadedFilesToRestore(loaded);
+  }, [ingestLoadedFilesToRestore]);
+
+  const handleDropBrowserFiles = async (fileList: FileList, fromFolder = false) => {
     const added: QueueDoc[] = [];
+    const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
     for (const file of Array.from(fileList)) {
+      if (fromFolder && (file.name.startsWith(".") || file.name.startsWith("~$"))) {
+        continue;
+      }
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
       if (BINARY_OFFICE_EXTS.has(ext)) {
-        showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        if (!fromFolder) {
+          showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        }
+        continue;
+      }
+      if (fromFolder && !allowedTextExts.has(ext)) {
         continue;
       }
       const content = await file.text();
@@ -1371,15 +1393,26 @@ export const App: React.FC = () => {
       setDocs((prev) => [...added, ...prev]);
       setActiveDocId(added[0].id);
       showToast(`已添加 ${added.length} 份文档`);
+    } else if (fromFolder) {
+      showToast("文件夹中未找到可直接读取的文本文档（Office/PDF 请在桌面客户端导入）");
     }
   };
 
-  const handleDropRestoreBrowserFiles = async (fileList: FileList) => {
+  const handleDropRestoreBrowserFiles = async (fileList: FileList, fromFolder = false) => {
     const added: RestoreDoc[] = [];
+    const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
     for (const file of Array.from(fileList)) {
+      if (fromFolder && (file.name.startsWith(".") || file.name.startsWith("~$"))) {
+        continue;
+      }
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
       if (BINARY_OFFICE_EXTS.has(ext)) {
-        showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        if (!fromFolder) {
+          showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+        }
+        continue;
+      }
+      if (fromFolder && !allowedTextExts.has(ext)) {
         continue;
       }
       const aiText = await file.text();
@@ -1395,6 +1428,8 @@ export const App: React.FC = () => {
       setRestoreDocs((prev) => [...added, ...prev]);
       setActiveRestoreId(added[0].id);
       showToast(`已导入 ${added.length} 份待还原文档`);
+    } else if (fromFolder) {
+      showToast("文件夹中未找到可直接读取的文本文档（Office/PDF 请在桌面客户端导入）");
     }
   };
 
@@ -2217,12 +2252,6 @@ export const App: React.FC = () => {
               </span>
             )}
           </button>
-          <button
-            className={`seg-btn ${tab === "dict" ? "active" : ""}`}
-            onClick={() => handleSwitchTab("dict")}
-          >
-            <span>词库与白名单</span>
-          </button>
         </nav>
 
         <div className="titlebar-right" data-tauri-drag-region>
@@ -2242,31 +2271,72 @@ export const App: React.FC = () => {
           >
             已脱敏文件
           </button>
-          <span className="titlebar-sep" aria-hidden="true" />
           <button
-            className="btn btn-ghost"
-            data-testid="onboarding-replay-btn"
-            title="重看 5 步新手引导"
-            onClick={startOnboardingTour}
+            className={`btn${tab === "dict" ? " btn-active" : ""}`}
+            data-testid="dict-tab-btn"
+            aria-pressed={tab === "dict"}
+            title="管理自定义脱敏词库与白名单"
+            onClick={() => handleSwitchTab("dict")}
           >
-            引导
+            词库
           </button>
+          <span className="titlebar-sep" aria-hidden="true" />
           <button
             className="btn btn-ghost"
             data-testid="contact-us-btn"
             title="扫码加入脱敏用户交流群、添加个人微信或关注公众号"
             onClick={() => setContactOpen(true)}
           >
-            用户群 / 联系我们
+            用户群
           </button>
           <button
-            className="btn"
+            className="btn btn-ghost titlebar-icon-btn"
+            data-testid="onboarding-replay-btn"
+            aria-label="新手引导"
+            title="重看 5 步新手引导"
+            onClick={startOnboardingTour}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.8" />
+              <circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+          <button
+            className="btn btn-ghost titlebar-icon-btn"
+            data-testid="settings-btn"
+            aria-label="设置"
+            title="设置"
             onClick={() => {
               setSettingsTab("models");
               setSettingsOpen(true);
             }}
           >
-            设置
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span className="sr-only">设置</span>
           </button>
         </div>
       </header>
@@ -2354,6 +2424,7 @@ export const App: React.FC = () => {
           onPasteQuickRedact={handlePasteQuickRedact}
           onLoadSampleDocs={handleLoadSampleDocs}
           onAddFiles={handleAddFiles}
+          onAddFolder={handleAddFolder}
           onDropLocalFiles={handleDropBrowserFiles}
           onRemoveDoc={(id) => {
             setDocs((prev) => {
@@ -2430,6 +2501,7 @@ export const App: React.FC = () => {
           onDismissMatchedWmaps={handleDismissMatchedWmaps}
           onSelectRestoreDoc={setActiveRestoreId}
           onAddRestoreFiles={handleAddRestoreFiles}
+          onAddRestoreFolder={handleAddRestoreFolder}
           onDropRestoreLocalFiles={handleDropRestoreBrowserFiles}
           onAddBlankRestoreDoc={handleAddBlankRestoreDoc}
           onRemoveRestoreDoc={(id) => {

@@ -4,6 +4,7 @@
 //! while the page is still loading.
 
 use crate::commands::show_main_window;
+use crate::formats::collect_supported_files_in_dir;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -14,14 +15,24 @@ pub const FILES_OPENED_EVENT: &str = "files-opened";
 pub struct OpenedFiles(Mutex<Vec<String>>);
 
 impl OpenedFiles {
-    /// Keeps existing files only, which also drops command line flags. Returns whether any were added.
+    /// Keeps existing files and expands directories into supported document files,
+    /// dropping command line flags and missing paths. Returns whether any were added.
     pub fn add(&self, paths: impl IntoIterator<Item = PathBuf>) -> bool {
         let mut waiting = self.0.lock().unwrap();
         let before = waiting.len();
-        for path in paths.into_iter().filter(|p| p.is_file()) {
-            let path = path.to_string_lossy().into_owned();
-            if !waiting.contains(&path) {
-                waiting.push(path);
+        for path in paths {
+            if path.is_file() {
+                let s = path.to_string_lossy().into_owned();
+                if !waiting.contains(&s) {
+                    waiting.push(s);
+                }
+            } else if path.is_dir() {
+                for file in collect_supported_files_in_dir(&path) {
+                    let s = file.to_string_lossy().into_owned();
+                    if !waiting.contains(&s) {
+                        waiting.push(s);
+                    }
+                }
             }
         }
         waiting.len() > before

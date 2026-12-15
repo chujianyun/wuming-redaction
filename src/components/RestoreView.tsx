@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import { DocRestoreResult, RestoreDoc, WmapCandidate } from "../types";
 import { restorePieces } from "../utils/linkedPieces";
@@ -16,7 +16,8 @@ interface RestoreViewProps {
   onDismissMatchedWmaps?: () => void;
   onSelectRestoreDoc: (id: string) => void;
   onAddRestoreFiles: () => void;
-  onDropRestoreLocalFiles: (files: FileList) => void;
+  onAddRestoreFolder: () => void;
+  onDropRestoreLocalFiles: (files: FileList, fromFolder?: boolean) => void;
   onAddBlankRestoreDoc: (initialText?: string) => void;
   onRemoveRestoreDoc: (id: string) => void;
   onUpdateAiText: (id: string, text: string) => void;
@@ -43,6 +44,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onDismissMatchedWmaps,
   onSelectRestoreDoc,
   onAddRestoreFiles,
+  onAddRestoreFolder,
   onDropRestoreLocalFiles,
   onAddBlankRestoreDoc,
   onRemoveRestoreDoc,
@@ -57,6 +59,13 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onBatchRestoreExport,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.setAttribute("webkitdirectory", "");
+      folderInputRef.current.setAttribute("directory", "");
+    }
+  }, []);
   const activeDoc = restoreDocs.find((d) => d.id === activeRestoreId) ?? null;
   const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
 
@@ -219,6 +228,19 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 }
               }}
             />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              data-testid="restore-folder-input"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onDropRestoreLocalFiles(e.target.files, true);
+                  e.target.value = "";
+                }
+              }}
+            />
             <div
               className={`dropzone ${restoreDocs.length === 0 ? "dropzone-empty" : ""} ${
                 isDraggingFile ? "drag-over" : ""
@@ -241,7 +263,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             >
               {isDraggingFile
                 ? "松开即可导入 AI 返回稿"
-                : "拖入或点此导入 AI 返回稿：Word / Excel / .csv / .md / .txt"}
+                : "拖入文件/文件夹或点此导入 AI 返回稿：Word / Excel / .csv / .md / .txt"}
             </div>
             <div className="queue-top-actions">
               <button
@@ -256,7 +278,21 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   }
                 }}
               >
-                导入 AI 返回稿
+                导入文件
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="restore-import-folder-btn"
+                onClick={() => {
+                  if ("__TAURI_INTERNALS__" in window) {
+                    onAddRestoreFolder();
+                  } else {
+                    folderInputRef.current?.click();
+                  }
+                }}
+              >
+                导入文件夹
               </button>
               <button
                 type="button"
@@ -264,7 +300,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 data-testid="restore-add-blank-btn"
                 onClick={() => onAddBlankRestoreDoc("")}
               >
-                + 粘贴文本
+                + 粘贴
               </button>
             </div>
             {restoreDocs.length === 0 && (

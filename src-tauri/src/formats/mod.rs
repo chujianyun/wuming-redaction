@@ -9,8 +9,68 @@ pub mod xlsx;
 use crate::domain::{DocumentMetadataSummary, HiddenMetadataItem};
 use serde::{Deserialize, Serialize};
 use legacy::{convert_legacy, LegacyKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+pub const SUPPORTED_DOCUMENT_EXTENSIONS: &[&str] = &[
+    "docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "csv", "pdf", "md",
+    "markdown", "txt",
+];
+
+pub fn is_supported_document_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if name.starts_with('.') || name.starts_with("~$") {
+        return false;
+    }
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    SUPPORTED_DOCUMENT_EXTENSIONS.contains(&ext.to_lowercase().as_str())
+}
+
+/// Recursively collects supported document files inside `dir` in deterministic path order.
+/// Skips hidden files/directories, `__MACOSX`, Office lock files (`~$...`), and symlinked directories.
+pub fn collect_supported_files_in_dir(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    collect_supported_files_recursive(dir, &mut out);
+    out
+}
+
+fn collect_supported_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<PathBuf> = read_dir.filter_map(|e| e.ok().map(|de| de.path())).collect();
+    entries.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+
+    for path in entries {
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') || name == "__MACOSX" {
+            continue;
+        }
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            if path.is_file() && is_supported_document_file(&path) {
+                out.push(path);
+            }
+            continue;
+        }
+        if meta.is_dir() {
+            collect_supported_files_recursive(&path, out);
+        } else if is_supported_document_file(&path) {
+            out.push(path);
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

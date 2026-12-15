@@ -276,7 +276,33 @@ pub fn cmd_restore_batch(
 // Converting legacy Office files takes seconds, so keep it off the main thread.
 #[tauri::command(async)]
 pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
-    paths.iter().map(|p| load_document(Path::new(p))).collect()
+    let mut results = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for raw in paths {
+        let path = Path::new(&raw);
+        if path.is_dir() {
+            let files = crate::formats::collect_supported_files_in_dir(path);
+            if files.is_empty() {
+                let dir_name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&raw);
+                results.push(Err(format!("文件夹「{dir_name}」中未找到支持的文档文件")));
+                continue;
+            }
+            for file in files {
+                let key = file.to_string_lossy().into_owned();
+                if seen.insert(key) {
+                    results.push(load_document(&file));
+                }
+            }
+        } else if seen.insert(raw.clone()) {
+            results.push(load_document(path));
+        }
+    }
+
+    results
 }
 
 #[tauri::command(async)]

@@ -71,7 +71,8 @@ interface RedactViewProps {
   onPasteQuickRedact: () => void;
   onLoadSampleDocs: () => void;
   onAddFiles: () => void;
-  onDropLocalFiles: (files: FileList) => void;
+  onAddFolder: () => void;
+  onDropLocalFiles: (files: FileList, fromFolder?: boolean) => void;
   onRemoveDoc: (id: string) => void;
   onClearQueue: () => void;
   onUpdateDocContent: (id: string, content: string) => void;
@@ -166,6 +167,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onPasteQuickRedact,
   onLoadSampleDocs,
   onAddFiles,
+  onAddFolder,
   onDropLocalFiles,
   onRemoveDoc,
   onClearQueue,
@@ -190,6 +192,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenBatchExport,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.setAttribute("webkitdirectory", "");
+      folderInputRef.current.setAttribute("directory", "");
+    }
+  }, []);
   const previewPaneRef = useRef<HTMLElement>(null);
   const previewSurfaceRef = useRef<HTMLDivElement>(null);
   const previewScrollerRef = useRef<HTMLDivElement>(null);
@@ -569,6 +578,19 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 }
               }}
             />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              data-testid="redact-folder-input"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onDropLocalFiles(e.target.files, true);
+                  e.target.value = "";
+                }
+              }}
+            />
             <div
               className={`dropzone ${docs.length === 0 ? "dropzone-empty" : ""} ${
                 isDraggingFile ? "drag-over" : ""
@@ -590,8 +612,38 @@ export const RedactView: React.FC<RedactViewProps> = ({
               }}
             >
               {isDraggingFile
-                ? "松开即可导入至待脱敏队列"
-                : "拖入或点此添加：.docx/.doc · .xlsx/.xls · .pptx/.ppt · .wps/.et/.dps · .csv/.md/.txt · 文字版 .pdf"}
+                ? "松开即可导入文件或文件夹至待脱敏队列"
+                : "拖入文件/文件夹或点此添加：.docx/.doc · .xlsx/.xls · .pptx/.ppt · .wps/.et/.dps · .csv/.md/.txt · 文字版 .pdf"}
+            </div>
+            <div className="queue-top-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="redact-add-files-btn"
+                onClick={() => {
+                  if ("__TAURI_INTERNALS__" in window) {
+                    onAddFiles();
+                  } else {
+                    fileInputRef.current?.click();
+                  }
+                }}
+              >
+                选择文件
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="redact-add-folder-btn"
+                onClick={() => {
+                  if ("__TAURI_INTERNALS__" in window) {
+                    onAddFolder();
+                  } else {
+                    folderInputRef.current?.click();
+                  }
+                }}
+              >
+                选择文件夹
+              </button>
             </div>
 
             {docs.length === 0 && (

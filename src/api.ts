@@ -813,6 +813,20 @@ export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; e
   return loadFilesByPathsApi(paths);
 }
 
+export async function pickAndLoadFolders(): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  const selected = await open({
+    directory: true,
+    multiple: true,
+    title: "选择要批量脱敏的文件夹",
+  });
+  if (!selected) return [];
+  const paths = Array.isArray(selected) ? selected : [selected];
+  return loadFilesByPathsApi(paths);
+}
+
 const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
 
 function resolveBrowserExportRootDir(): string {
