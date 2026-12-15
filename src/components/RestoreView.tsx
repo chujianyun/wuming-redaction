@@ -116,8 +116,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <button className="btn btn-sm btn-primary" onClick={onConfirmAllFuzzy}>
                 全部文档一键确认
               </button>
-              <button className="btn btn-sm" onClick={onExportKey}>
-                导出统一还原钥匙 (.wmap)
+              <button
+                className="btn btn-sm"
+                onClick={onExportKey}
+                title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
+              >
+                单独备份还原钥匙 (.wmap)
               </button>
             </div>
           </>
@@ -133,8 +137,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 导入还原钥匙 (.wmap)
               </button>
               {globalMappingCount > 0 && (
-                <button className="btn btn-sm" onClick={onExportKey}>
-                  导出统一还原钥匙 (.wmap)
+                <button
+                  className="btn btn-sm"
+                  onClick={onExportKey}
+                  title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
+                >
+                  单独备份还原钥匙 (.wmap)
                 </button>
               )}
             </div>
@@ -145,8 +153,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 全部零残留 · 可放心批量发稿
             </span>
             <div className="gate-actions">
-              <button className="btn btn-sm" onClick={onExportKey}>
-                导出统一还原钥匙 (.wmap)
+              <button
+                className="btn btn-sm"
+                onClick={onExportKey}
+                title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
+              >
+                单独备份还原钥匙 (.wmap)
               </button>
             </div>
           </>

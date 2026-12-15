@@ -11,6 +11,7 @@ import {
   deleteProfileApi,
   downloadModelApi,
   exitAppApi,
+  cleanupOldSharedWmapsApi,
   cleanupOldTaskBatchesApi,
   exportDepartmentTomlApi,
   exportProfileJsonApi,
@@ -311,6 +312,7 @@ export const App: React.FC = () => {
   });
   const [exportStorageStats, setExportStorageStats] = useState<ExportStorageStats | null>(null);
   const [cleaningOldBatches, setCleaningOldBatches] = useState(false);
+  const [cleaningOldSharedWmaps, setCleaningOldSharedWmaps] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
@@ -2934,6 +2936,7 @@ export const App: React.FC = () => {
         exportDirInfo={exportDirInfo}
         exportStorageStats={exportStorageStats}
         cleaningOldBatches={cleaningOldBatches}
+        cleaningOldSharedWmaps={cleaningOldSharedWmaps}
         themeMode={themeMode}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
@@ -3210,6 +3213,31 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           } finally {
             setCleaningOldBatches(false);
+          }
+        }}
+        onCleanupOldSharedWmaps={async () => {
+          setCleaningOldSharedWmaps(true);
+          try {
+            const res = await cleanupOldSharedWmapsApi(30);
+            const nextStats = await getExportStorageStatsApi(30).catch(() => null);
+            if (nextStats) setExportStorageStats(nextStats);
+            if (res.movedCount > 0) {
+              const sizeLabel =
+                res.freedBytes >= 1024 * 1024
+                  ? `${(res.freedBytes / (1024 * 1024)).toFixed(1)} MB`
+                  : `${Math.max(1, Math.round(res.freedBytes / 1024))} KB`;
+              showToast(
+                `已将 ${res.movedCount} 个超过 30 天的共用映射移入回收站（释放 ${sizeLabel}），共用词库未受影响`
+              );
+            } else if (res.failedCount > 0) {
+              showToast(`有 ${res.failedCount} 个共用映射移入回收站失败，请检查文件是否正被占用`);
+            } else {
+              showToast("当前没有超过 30 天的旧共用映射文件");
+            }
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          } finally {
+            setCleaningOldSharedWmaps(false);
           }
         }}
         onChangeThemeMode={(mode) => {

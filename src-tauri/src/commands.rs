@@ -107,6 +107,10 @@ pub struct ExportStorageStats {
     pub total_bytes: u64,
     pub old_batch_count: usize,
     pub old_batch_bytes: u64,
+    pub shared_wmap_count: usize,
+    pub shared_wmap_bytes: u64,
+    pub old_shared_wmap_count: usize,
+    pub old_shared_wmap_bytes: u64,
     pub older_than_days: u32,
 }
 
@@ -117,6 +121,16 @@ pub struct CleanupOldBatchesResult {
     pub freed_bytes: u64,
     pub failed_count: usize,
     pub remaining_batch_count: usize,
+    pub remaining_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupOldSharedWmapsResult {
+    pub moved_count: usize,
+    pub freed_bytes: u64,
+    pub failed_count: usize,
+    pub remaining_wmap_count: usize,
     pub remaining_bytes: u64,
 }
 
@@ -881,8 +895,44 @@ fn is_older_than_days(
         .unwrap_or(false)
 }
 
+fn list_shared_wmap_files(shared_dir: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
+    let mut files = Vec::new();
+    let Ok(entries) = fs::read_dir(shared_dir) else {
+        return files;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let is_wmap = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("wmap"))
+            .unwrap_or(false);
+        if !is_wmap {
+            continue;
+        }
+        let modified = meta.modified().ok();
+        files.push((path, meta.len(), modified));
+    }
+    files
+}
+
 pub fn collect_export_storage_stats_at(
     export_root: &Path,
+    older_than_days: u32,
+    now: std::time::SystemTime,
+) -> ExportStorageStats {
+    collect_export_storage_stats_with_shared_at(export_root, None, older_than_days, now)
+}
+
+pub fn collect_export_storage_stats_with_shared_at(
+    export_root: &Path,
+    shared_dir: Option<&Path>,
     older_than_days: u32,
     now: std::time::SystemTime,
 ) -> ExportStorageStats {
@@ -897,16 +947,33 @@ pub fn collect_export_storage_stats_at(
             old_batch_bytes = old_batch_bytes.saturating_add(*bytes);
         }
     }
+
+    let shared_wmaps = shared_dir.map(list_shared_wmap_files).unwrap_or_default();
+    let mut shared_wmap_bytes = 0u64;
+    let mut old_shared_wmap_count = 0usize;
+    let mut old_shared_wmap_bytes = 0u64;
+    for (_, bytes, modified) in &shared_wmaps {
+        shared_wmap_bytes = shared_wmap_bytes.saturating_add(*bytes);
+        if is_older_than_days(*modified, now, older_than_days) {
+            old_shared_wmap_count += 1;
+            old_shared_wmap_bytes = old_shared_wmap_bytes.saturating_add(*bytes);
+        }
+    }
+
     ExportStorageStats {
         batch_count: batches.len(),
         total_bytes,
         old_batch_count,
         old_batch_bytes,
+        shared_wmap_count: shared_wmaps.len(),
+        shared_wmap_bytes,
+        old_shared_wmap_count,
+        old_shared_wmap_bytes,
         older_than_days,
     }
 }
 
-fn move_dir_to_system_trash(path: &Path) -> Result<(), String> {
+fn move_path_to_system_trash(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let status = std::process::Command::new("osascript")
@@ -933,9 +1000,14 @@ fn move_dir_to_system_trash(path: &Path) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let escaped = path.to_string_lossy().replace('\'', "''");
+        let method = if path.is_dir() {
+            "DeleteDirectory"
+        } else {
+            "DeleteFile"
+        };
         let script = format!(
             "Add-Type -AssemblyName Microsoft.VisualBasic; \
-             [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(\
+             [Microsoft.VisualBasic.FileIO.FileSystem]::{method}(\
              '{escaped}', \
              [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, \
              [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)"
@@ -969,7 +1041,13 @@ fn move_dir_to_system_trash(path: &Path) -> Result<(), String> {
 pub fn cmd_get_export_storage_stats(older_than_days: Option<u32>) -> ExportStorageStats {
     let days = older_than_days.unwrap_or(30).max(1);
     let export_root = resolve_export_root_dir();
-    collect_export_storage_stats_at(&export_root, days, std::time::SystemTime::now())
+    let shared_dir = default_shared_dir();
+    collect_export_storage_stats_with_shared_at(
+        &export_root,
+        Some(&shared_dir),
+        days,
+        std::time::SystemTime::now(),
+    )
 }
 
 #[tauri::command]
@@ -987,7 +1065,7 @@ pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<Clea
 
     for (path, bytes, modified) in batches {
         if is_older_than_days(modified, now, days) {
-            match move_dir_to_system_trash(&path) {
+            match move_path_to_system_trash(&path) {
                 Ok(()) => {
                     moved_count += 1;
                     freed_bytes = freed_bytes.saturating_add(bytes);
@@ -1009,6 +1087,49 @@ pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<Clea
         freed_bytes,
         failed_count,
         remaining_batch_count,
+        remaining_bytes,
+    })
+}
+
+#[tauri::command]
+pub fn cmd_cleanup_old_shared_wmaps(
+    older_than_days: Option<u32>,
+) -> Result<CleanupOldSharedWmapsResult, String> {
+    let days = older_than_days.unwrap_or(30).max(1);
+    let shared_dir = default_shared_dir();
+    let now = std::time::SystemTime::now();
+    let wmaps = list_shared_wmap_files(&shared_dir);
+
+    let mut moved_count = 0usize;
+    let mut freed_bytes = 0u64;
+    let mut failed_count = 0usize;
+    let mut remaining_wmap_count = 0usize;
+    let mut remaining_bytes = 0u64;
+
+    for (path, bytes, modified) in wmaps {
+        if is_older_than_days(modified, now, days) {
+            match move_path_to_system_trash(&path) {
+                Ok(()) => {
+                    moved_count += 1;
+                    freed_bytes = freed_bytes.saturating_add(bytes);
+                }
+                Err(_) => {
+                    failed_count += 1;
+                    remaining_wmap_count += 1;
+                    remaining_bytes = remaining_bytes.saturating_add(bytes);
+                }
+            }
+        } else {
+            remaining_wmap_count += 1;
+            remaining_bytes = remaining_bytes.saturating_add(bytes);
+        }
+    }
+
+    Ok(CleanupOldSharedWmapsResult {
+        moved_count,
+        freed_bytes,
+        failed_count,
+        remaining_wmap_count,
         remaining_bytes,
     })
 }
@@ -1327,5 +1448,34 @@ mod tests {
         assert!(!is_reserved_export_subdir(&batch_a));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn storage_stats_count_shared_wmaps_only_and_ignore_dictionary_configs() {
+        let base = make_temp_dir("shared_wmap_stats");
+        let export_root = base.join("导出");
+        let shared_dir = base.join(EXPORT_SUBDIR_SHARED);
+        fs::create_dir_all(&export_root).unwrap();
+        fs::create_dir_all(&shared_dir).unwrap();
+
+        fs::write(shared_dir.join("处室共享词库.toml"), vec![b'a'; 1200]).unwrap();
+        fs::write(shared_dir.join("词库包_2026.json"), vec![b'b'; 800]).unwrap();
+        fs::write(shared_dir.join("共用映射_5条.wmap"), vec![b'c'; 600]).unwrap();
+        fs::write(shared_dir.join("共用映射_12条.wmap"), vec![b'd'; 400]).unwrap();
+
+        let now = std::time::SystemTime::now();
+        let fresh = collect_export_storage_stats_with_shared_at(&export_root, Some(&shared_dir), 30, now);
+        assert_eq!(fresh.shared_wmap_count, 2);
+        assert_eq!(fresh.shared_wmap_bytes, 1000);
+        assert_eq!(fresh.old_shared_wmap_count, 0);
+        assert_eq!(fresh.old_shared_wmap_bytes, 0);
+
+        let future_now = now + std::time::Duration::from_secs(31 * 86_400);
+        let old = collect_export_storage_stats_with_shared_at(&export_root, Some(&shared_dir), 30, future_now);
+        assert_eq!(old.shared_wmap_count, 2);
+        assert_eq!(old.old_shared_wmap_count, 2);
+        assert_eq!(old.old_shared_wmap_bytes, 1000);
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

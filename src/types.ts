@@ -378,6 +378,10 @@ export interface ExportStorageStats {
   totalBytes: number;
   oldBatchCount: number;
   oldBatchBytes: number;
+  sharedWmapCount: number;
+  sharedWmapBytes: number;
+  oldSharedWmapCount: number;
+  oldSharedWmapBytes: number;
   olderThanDays: number;
 }
 
@@ -386,6 +390,14 @@ export interface CleanupOldBatchesResult {
   freedBytes: number;
   failedCount: number;
   remainingBatchCount: number;
+  remainingBytes: number;
+}
+
+export interface CleanupOldSharedWmapsResult {
+  movedCount: number;
+  freedBytes: number;
+  failedCount: number;
+  remainingWmapCount: number;
   remainingBytes: number;
 }
 

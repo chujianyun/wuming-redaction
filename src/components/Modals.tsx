@@ -107,6 +107,7 @@ interface SettingsSheetProps {
   exportDirInfo: ExportDirInfo;
   exportStorageStats: ExportStorageStats | null;
   cleaningOldBatches: boolean;
+  cleaningOldSharedWmaps: boolean;
   themeMode: ThemeMode;
   appVersion: string;
   autoCheckUpdates: boolean;
@@ -140,6 +141,7 @@ interface SettingsSheetProps {
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
   onCleanupOldBatches: () => void;
+  onCleanupOldSharedWmaps: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onOpenModelsDir: () => void;
   onOpenOfflineModelsPage: () => void;
@@ -167,6 +169,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   exportDirInfo,
   exportStorageStats,
   cleaningOldBatches,
+  cleaningOldSharedWmaps,
   themeMode,
   appVersion,
   autoCheckUpdates,
@@ -200,6 +203,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangeExportDir,
   onResetExportDir,
   onCleanupOldBatches,
+  onCleanupOldSharedWmaps,
   onChangeThemeMode,
   onOpenModelsDir,
   onOpenOfflineModelsPage,
@@ -1248,26 +1252,64 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">共用词库与配置目录</div>
-                    <div className="setting-desc">
-                      独立存放于默认导出目录平级的 <code>{exportDirInfo.sharedDir}</code>
-                      ，用于保存手动导出的共用词库 (.toml)、词库包与共用映射；清理或删除导出目录不会影响这里。
+                <div className="setting-row setting-row-block">
+                  <div className="export-dir-panel">
+                    <div className="export-dir-head">
+                      <div>
+                        <div className="setting-title">共用词库与配置目录</div>
+                        <div className="setting-desc">
+                          独立存放于默认导出目录平级的 <code>{exportDirInfo.sharedDir}</code>
+                          ，用于保存手动导出的共用词库 (.toml)、词库包与共用映射；清理或删除导出目录不会影响这里。
+                        </div>
+                      </div>
+                      <div className="export-dir-actions">
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={onOpenSharedDir}
+                          data-testid="open-shared-dir-btn"
+                        >
+                          打开目录
+                        </button>
+                        <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
+                          导出共用词库 (.toml)
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                    <button
-                      className="btn btn-sm"
-                      type="button"
-                      onClick={onOpenSharedDir}
-                      data-testid="open-shared-dir-btn"
-                    >
-                      打开目录
-                    </button>
-                    <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                      导出共用词库 (.toml)
-                    </button>
+                    <div className="export-storage-row" data-testid="shared-wmap-storage-row">
+                      <span className="export-storage-meta">
+                        {exportStorageStats
+                          ? `当前共 ${exportStorageStats.sharedWmapCount} 个共用映射 .wmap（${
+                              exportStorageStats.sharedWmapBytes >= 1024 * 1024
+                                ? `${(exportStorageStats.sharedWmapBytes / (1024 * 1024)).toFixed(1)} MB`
+                                : exportStorageStats.sharedWmapCount > 0
+                                  ? `${Math.max(1, Math.round(exportStorageStats.sharedWmapBytes / 1024))} KB`
+                                  : "0 KB"
+                            }）`
+                          : "仅统计手动导出的共用映射 .wmap，不影响词库配置"}
+                        {exportStorageStats && exportStorageStats.oldSharedWmapCount > 0
+                          ? ` · 其中 ${exportStorageStats.oldSharedWmapCount} 个超过 ${exportStorageStats.olderThanDays} 天`
+                          : ""}
+                      </span>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={
+                          cleaningOldSharedWmaps ||
+                          !exportStorageStats ||
+                          exportStorageStats.oldSharedWmapCount === 0
+                        }
+                        onClick={onCleanupOldSharedWmaps}
+                        data-testid="cleanup-old-shared-wmaps-btn"
+                        title="仅将超过 30 天的旧共用映射 (.wmap) 移入系统回收站，绝不影响 .toml/.json 词库"
+                      >
+                        {cleaningOldSharedWmaps
+                          ? "清理中…"
+                          : exportStorageStats && exportStorageStats.oldSharedWmapCount > 0
+                            ? `清理 ${exportStorageStats.olderThanDays} 天前共用映射（移入回收站）`
+                            : "暂无 30 天前旧映射"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </>

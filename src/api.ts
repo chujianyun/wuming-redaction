@@ -23,6 +23,7 @@ import {
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CleanupOldBatchesResult,
+  CleanupOldSharedWmapsResult,
   ComputePreference,
   CustomTag,
   DictGroup,
@@ -1762,6 +1763,10 @@ export async function getExportStorageStatsApi(olderThanDays = 30): Promise<Expo
         totalBytes: parsed.totalBytes ?? 0,
         oldBatchCount: parsed.oldBatchCount ?? 0,
         oldBatchBytes: parsed.oldBatchBytes ?? 0,
+        sharedWmapCount: parsed.sharedWmapCount ?? 0,
+        sharedWmapBytes: parsed.sharedWmapBytes ?? 0,
+        oldSharedWmapCount: parsed.oldSharedWmapCount ?? 0,
+        oldSharedWmapBytes: parsed.oldSharedWmapBytes ?? 0,
         olderThanDays,
       };
     }
@@ -1773,6 +1778,10 @@ export async function getExportStorageStatsApi(olderThanDays = 30): Promise<Expo
     totalBytes: 0,
     oldBatchCount: 0,
     oldBatchBytes: 0,
+    sharedWmapCount: 0,
+    sharedWmapBytes: 0,
+    oldSharedWmapCount: 0,
+    oldSharedWmapBytes: 0,
     olderThanDays,
   };
 }
@@ -1785,6 +1794,7 @@ export async function cleanupOldTaskBatchesApi(
   }
   const current = await getExportStorageStatsApi(olderThanDays);
   const next: ExportStorageStats = {
+    ...current,
     batchCount: Math.max(0, current.batchCount - current.oldBatchCount),
     totalBytes: Math.max(0, current.totalBytes - current.oldBatchBytes),
     oldBatchCount: 0,
@@ -1802,6 +1812,35 @@ export async function cleanupOldTaskBatchesApi(
     failedCount: 0,
     remainingBatchCount: next.batchCount,
     remainingBytes: next.totalBytes,
+  };
+}
+
+export async function cleanupOldSharedWmapsApi(
+  olderThanDays = 30
+): Promise<CleanupOldSharedWmapsResult> {
+  if (isTauriRuntime()) {
+    return invoke<CleanupOldSharedWmapsResult>("cmd_cleanup_old_shared_wmaps", { olderThanDays });
+  }
+  const current = await getExportStorageStatsApi(olderThanDays);
+  const next: ExportStorageStats = {
+    ...current,
+    sharedWmapCount: Math.max(0, current.sharedWmapCount - current.oldSharedWmapCount),
+    sharedWmapBytes: Math.max(0, current.sharedWmapBytes - current.oldSharedWmapBytes),
+    oldSharedWmapCount: 0,
+    oldSharedWmapBytes: 0,
+    olderThanDays,
+  };
+  try {
+    window.localStorage.setItem(BROWSER_MOCK_STORAGE_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors.
+  }
+  return {
+    movedCount: current.oldSharedWmapCount,
+    freedBytes: current.oldSharedWmapBytes,
+    failedCount: 0,
+    remainingWmapCount: next.sharedWmapCount,
+    remainingBytes: next.sharedWmapBytes,
   };
 }
 
