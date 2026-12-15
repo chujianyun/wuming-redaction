@@ -1,4 +1,5 @@
 use crate::domain::MappingEntry;
+use crate::restore::strip_brackets;
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
@@ -7,6 +8,8 @@ use argon2::Argon2;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -23,6 +26,29 @@ pub enum CryptoError {
     InvalidFormat,
 }
 
+/// Non-sensitive plaintext index header stored alongside the encrypted mappings in `.wmap` v2.
+/// Contains only placeholder tokens (e.g. "企01") and optional file stems — never original entities.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WmapMeta {
+    #[serde(default)]
+    pub tokens: Vec<String>,
+    #[serde(default)]
+    pub doc_stems: Vec<String>,
+    #[serde(default)]
+    pub token_count: usize,
+    #[serde(default)]
+    pub created_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_dir_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WmapInspectInfo {
+    pub version: u8,
+    pub meta: Option<WmapMeta>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct WmapEnvelope {
     version: u8,
@@ -31,6 +57,50 @@ struct WmapEnvelope {
     salt: String,
     nonce: String,
     ciphertext: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meta: Option<WmapMeta>,
+}
+
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn build_wmap_meta(
+    mappings: &[MappingEntry],
+    doc_stems: &[String],
+    batch_dir_name: Option<String>,
+) -> WmapMeta {
+    let tokens: Vec<String> = mappings
+        .iter()
+        .map(|m| strip_brackets(&m.token))
+        .filter(|t| !t.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let cleaned_stems: Vec<String> = doc_stems
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    WmapMeta {
+        token_count: tokens.len(),
+        tokens,
+        doc_stems: cleaned_stems,
+        created_at_ms: now_unix_ms(),
+        batch_dir_name: batch_dir_name.and_then(|s| {
+            let trimmed = s.trim().to_string();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            }
+        }),
+    }
 }
 
 fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], CryptoError> {
@@ -45,6 +115,15 @@ fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], CryptoError> {
 }
 
 pub fn encrypt_wmap(mappings: &[MappingEntry], passphrase: &str) -> Result<String, CryptoError> {
+    encrypt_wmap_with_meta(mappings, passphrase, &[], None)
+}
+
+pub fn encrypt_wmap_with_meta(
+    mappings: &[MappingEntry],
+    passphrase: &str,
+    doc_stems: &[String],
+    batch_dir_name: Option<String>,
+) -> Result<String, CryptoError> {
     let mut salt = [0u8; 16];
     let mut nonce_bytes = [0u8; 12];
     rand::thread_rng().fill_bytes(&mut salt);
@@ -58,21 +137,35 @@ pub fn encrypt_wmap(mappings: &[MappingEntry], passphrase: &str) -> Result<Strin
         .map_err(|_| CryptoError::EncryptFailed)?;
 
     let envelope = WmapEnvelope {
-        version: 1,
+        version: 2,
         kdf: "argon2id".to_string(),
         cipher: "aes-256-gcm".to_string(),
         salt: B64.encode(salt),
         nonce: B64.encode(nonce_bytes),
         ciphertext: B64.encode(ciphertext),
+        meta: Some(build_wmap_meta(mappings, doc_stems, batch_dir_name)),
     };
 
     serde_json::to_string_pretty(&envelope).map_err(|_| CryptoError::EncryptFailed)
 }
 
+/// Fast, non-decrypting inspection of a `.wmap` file header for automatic discovery.
+pub fn inspect_wmap_meta(raw: &str) -> Result<WmapInspectInfo, CryptoError> {
+    let envelope: WmapEnvelope =
+        serde_json::from_str(raw).map_err(|_| CryptoError::InvalidFormat)?;
+    if envelope.version != 1 && envelope.version != 2 {
+        return Err(CryptoError::InvalidFormat);
+    }
+    Ok(WmapInspectInfo {
+        version: envelope.version,
+        meta: envelope.meta,
+    })
+}
+
 pub fn decrypt_wmap(raw: &str, passphrase: &str) -> Result<Vec<MappingEntry>, CryptoError> {
     let envelope: WmapEnvelope =
         serde_json::from_str(raw).map_err(|_| CryptoError::InvalidFormat)?;
-    if envelope.version != 1 {
+    if envelope.version != 1 && envelope.version != 2 {
         return Err(CryptoError::InvalidFormat);
     }
     let salt = B64

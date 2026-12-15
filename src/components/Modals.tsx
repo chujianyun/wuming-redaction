@@ -1192,6 +1192,9 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             />
             <span>同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)</span>
           </label>
+          <div className="metadata-honest-note" style={{ marginBottom: alsoWmap ? 8 : 0 }}>
+            每次导出将创建独立批次子文件夹，脱敏稿放入「脱敏稿/」，还原钥匙同目录归档，后续还原时可自动匹配。
+          </div>
           {alsoWmap && (
             <input
               className="input"
@@ -1293,9 +1296,16 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
 export const PassphraseSheet: React.FC<{
   open: boolean;
   mode: "export" | "import";
+  targetWmap?: {
+    path: string;
+    fileName: string;
+    relationLabel?: string;
+    matchedTokens?: number;
+    totalDocTokens?: number;
+  } | null;
   onClose: () => void;
   onConfirm: (passphrase: string) => void | Promise<void>;
-}> = ({ open, mode, onClose, onConfirm }) => {
+}> = ({ open, mode, targetWmap, onClose, onConfirm }) => {
   const [passphrase, setPassphrase] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1341,7 +1351,11 @@ export const PassphraseSheet: React.FC<{
       >
         <div className="sheet-header">
           <span id="passphrase-sheet-title">
-            {isExport ? "设置 .wmap 还原钥匙口令" : "输入 .wmap 还原钥匙口令"}
+            {isExport
+              ? "设置 .wmap 还原钥匙口令"
+              : targetWmap
+              ? "解锁已匹配的还原钥匙"
+              : "输入 .wmap 还原钥匙口令"}
           </span>
           <button className="btn btn-sm btn-ghost" onClick={onClose}>
             ✕
@@ -1352,6 +1366,14 @@ export const PassphraseSheet: React.FC<{
             <p className="setting-desc" style={{ marginTop: 0, marginBottom: 12 }}>
               {isExport
                 ? "使用 Argon2id + AES-256-GCM 本地加密当前会话映射表，跨天还原时需输入相同口令。"
+                : targetWmap
+                ? `已定位钥匙：${targetWmap.fileName}${
+                    targetWmap.relationLabel ? `（${targetWmap.relationLabel}）` : ""
+                  }${
+                    targetWmap.totalDocTokens && targetWmap.totalDocTokens > 0
+                      ? ` · 命中 ${targetWmap.matchedTokens ?? 0}/${targetWmap.totalDocTokens} 处标记`
+                      : ""
+                  }，输入口令即可直接解密载入。`
                 : "请输入导出该 .wmap 文件时设置的本地加密口令，随后选择本地 .wmap 文件解密载入。"}
             </p>
             <input
@@ -1375,7 +1397,7 @@ export const PassphraseSheet: React.FC<{
               data-testid="passphrase-confirm-btn"
               disabled={passphrase.trim().length === 0}
             >
-              {isExport ? "加密导出" : "继续选择文件"}
+              {isExport ? "加密导出" : targetWmap ? "解密载入" : "继续选择文件"}
             </button>
           </div>
         </form>

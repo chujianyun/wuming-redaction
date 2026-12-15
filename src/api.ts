@@ -33,6 +33,7 @@ import {
   ExecutionProviderKind,
   ExportDirInfo,
   HardwareAccelerationInfo,
+  WmapCandidate,
   HiddenMetadataItem,
   ImportedDepartmentConfig,
   LoadedDictionaryProfile,
@@ -735,6 +736,65 @@ function resolveBrowserExportRootDir(): string {
   return custom ? custom : DEFAULT_BROWSER_EXPORT_DIR;
 }
 
+const BROWSER_MOCK_WMAPS_KEY = "wuming_redaction_mock_wmaps_v1";
+
+interface BrowserMockWmapRecord {
+  path: string;
+  fileName: string;
+  batchDir: string | null;
+  passphrase: string;
+  tokens: string[];
+  docStems: string[];
+  mappings: MappingEntry[];
+  modifiedAtMs: number;
+}
+
+function stripTokenBrackets(token: string): string {
+  return token.replace(/[〔〕【】[\]()（）\s]/g, "");
+}
+
+function extractBrowserDocTokens(text: string): string[] {
+  const re = /([〔【[(（])\s*([\u4e00-\u9fa5]\s*\d{2,})\s*([〕】\])）])/g;
+  const set = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const inner = m[2].replace(/\s+/g, "");
+    if (inner) set.add(inner);
+  }
+  return Array.from(set);
+}
+
+function loadBrowserMockWmaps(): BrowserMockWmapRecord[] {
+  try {
+    const raw = localStorage.getItem(BROWSER_MOCK_WMAPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBrowserMockWmap(record: BrowserMockWmapRecord): void {
+  try {
+    const existing = loadBrowserMockWmaps().filter((r) => r.path !== record.path);
+    existing.unshift(record);
+    localStorage.setItem(BROWSER_MOCK_WMAPS_KEY, JSON.stringify(existing.slice(0, 30)));
+  } catch {
+    // ignore storage quota errors in browser preview
+  }
+}
+
+function buildBrowserBatchDirName(names: string[]): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(
+    now.getHours()
+  )}${pad(now.getMinutes())}`;
+  const firstStem = (names[0] ?? "批量任务").replace(/\.[^.]+$/, "").slice(0, 28) || "批量任务";
+  return names.length <= 1 ? `${ts}_${firstStem}` : `${ts}_${firstStem}等${names.length}份`;
+}
+
 export async function exportRedactedApi(params: {
   items: Array<{ name: string; ext: string; sourcePath?: string; redactedText: string }>;
   mappings: MappingEntry[];
@@ -742,13 +802,16 @@ export async function exportRedactedApi(params: {
   rules?: RuleConfig;
   whitelist?: string[];
   scrubOfficeMetadata?: boolean;
-}): Promise<{ outputDir: string; exportedPaths: string[] }> {
+}): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
   }
-  const outputDir = `${resolveBrowserExportRootDir()}/已脱敏`;
+  const batchName = buildBrowserBatchDirName(params.items.map((i) => i.name));
+  const batchDir = `${resolveBrowserExportRootDir()}/${batchName}`;
+  const outputDir = `${batchDir}/脱敏稿`;
   return {
     outputDir,
+    batchDir,
     exportedPaths: params.items.map(
       (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已脱敏.${i.ext}`
     ),
@@ -766,13 +829,17 @@ export async function exportRestoredApi(params: {
   }>;
   mappings: MappingEntry[];
   autoOpenFolder: boolean;
-}): Promise<{ outputDir: string; exportedPaths: string[] }> {
+  targetBatchDir?: string;
+}): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_restored", { req: params });
   }
-  const outputDir = `${resolveBrowserExportRootDir()}/已还原`;
+  const outputDir = params.targetBatchDir
+    ? `${params.targetBatchDir}/已还原`
+    : `${resolveBrowserExportRootDir()}/已还原`;
   return {
     outputDir,
+    batchDir: params.targetBatchDir,
     exportedPaths: params.items.map(
       (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已还原.${i.ext}`
     ),
@@ -782,15 +849,42 @@ export async function exportRestoredApi(params: {
 export async function exportWmapApi(
   mappings: MappingEntry[],
   passphrase: string,
-  autoOpenFolder: boolean
+  autoOpenFolder: boolean,
+  options?: { targetDir?: string; docStems?: string[] }
 ): Promise<string> {
   if (isTauriRuntime()) {
-    return invoke<string>("cmd_export_wmap", { mappings, passphrase, autoOpenFolder });
+    return invoke<string>("cmd_export_wmap", {
+      mappings,
+      passphrase,
+      autoOpenFolder,
+      targetDir: options?.targetDir ?? null,
+      docStems: options?.docStems ?? null,
+    });
   }
-  return `${resolveBrowserExportRootDir()}/映射与词库/批量任务_${mappings.length}条.wmap`;
+  const targetDir = options?.targetDir?.trim() || null;
+  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `批量任务_${mappings.length}条.wmap`;
+  const path = targetDir
+    ? `${targetDir}/${fileName}`
+    : `${resolveBrowserExportRootDir()}/映射与词库/${fileName}`;
+  const tokens = Array.from(
+    new Set(mappings.map((m) => stripTokenBrackets(m.token)).filter(Boolean))
+  );
+  saveBrowserMockWmap({
+    path,
+    fileName,
+    batchDir: targetDir,
+    passphrase,
+    tokens,
+    docStems: options?.docStems ?? [],
+    mappings,
+    modifiedAtMs: Date.now(),
+  });
+  return path;
 }
 
-export async function importWmapApi(passphrase: string): Promise<MappingEntry[] | null> {
+export async function importWmapApi(
+  passphrase: string
+): Promise<{ mappings: MappingEntry[]; path: string } | null> {
   if (!isTauriRuntime()) {
     return null;
   }
@@ -799,7 +893,95 @@ export async function importWmapApi(passphrase: string): Promise<MappingEntry[] 
     filters: [{ name: "悟鸣还原钥匙", extensions: ["wmap"] }],
   });
   if (!selected || Array.isArray(selected)) return null;
-  return invoke<MappingEntry[]>("cmd_import_wmap", { path: selected, passphrase });
+  const mappings = await invoke<MappingEntry[]>("cmd_import_wmap", {
+    path: selected,
+    passphrase,
+  });
+  return { mappings, path: selected };
+}
+
+export async function importWmapFromPathApi(
+  path: string,
+  passphrase: string
+): Promise<MappingEntry[]> {
+  if (isTauriRuntime()) {
+    return invoke<MappingEntry[]>("cmd_import_wmap", { path, passphrase });
+  }
+  const found = loadBrowserMockWmaps().find((r) => r.path === path);
+  if (!found) {
+    throw new Error("未找到对应的 .wmap 还原钥匙");
+  }
+  if (found.passphrase !== passphrase) {
+    throw new Error("解密失败：口令错误或文件已损坏");
+  }
+  return found.mappings;
+}
+
+export async function findMatchingWmapsApi(params: {
+  sourcePath?: string;
+  docName: string;
+  aiText: string;
+}): Promise<WmapCandidate[]> {
+  if (isTauriRuntime()) {
+    return invoke<WmapCandidate[]>("cmd_find_matching_wmaps", {
+      sourcePath: params.sourcePath ?? null,
+      docName: params.docName,
+      aiText: params.aiText,
+    });
+  }
+  const docTokens = extractBrowserDocTokens(params.aiText);
+  const records = loadBrowserMockWmaps();
+  const candidates: WmapCandidate[] = [];
+  for (const rec of records) {
+    const wmapSet = new Set(rec.tokens);
+    const matchedTokens = docTokens.filter((t) => wmapSet.has(t)).length;
+    const totalDocTokens = docTokens.length;
+    const coverage = totalDocTokens > 0 ? matchedTokens / totalDocTokens : 0;
+    const isParentMatch =
+      Boolean(params.sourcePath && rec.batchDir) &&
+      params.sourcePath!.startsWith(`${rec.batchDir}/`);
+    if (!isParentMatch && totalDocTokens > 0 && matchedTokens === 0) continue;
+    if (!isParentMatch && totalDocTokens === 0) continue;
+    const relation = isParentMatch
+      ? "parent_dir"
+      : rec.batchDir
+      ? "export_root_batch"
+      : "export_root_legacy";
+    const relationLabel =
+      relation === "parent_dir"
+        ? "所属批次目录"
+        : relation === "export_root_batch"
+        ? "历史导出批次"
+        : "默认映射目录";
+    const score = Math.min(
+      100,
+      Math.round(((isParentMatch ? 42 : 10) + coverage * 50) * 10) / 10
+    );
+    const isStrongMatch =
+      (coverage >= 0.8 && matchedTokens >= 1) ||
+      (isParentMatch && matchedTokens >= 1 && coverage >= 0.5);
+    candidates.push({
+      path: rec.path,
+      fileName: rec.fileName,
+      batchDir: rec.batchDir,
+      relation,
+      relationLabel,
+      version: 2,
+      matchedTokens,
+      totalDocTokens,
+      coverage,
+      score,
+      totalWmapTokens: rec.tokens.length,
+      modifiedAtMs: rec.modifiedAtMs,
+      isStrongMatch,
+    });
+  }
+  candidates.sort((a, b) => {
+    if (a.isStrongMatch !== b.isStrongMatch) return a.isStrongMatch ? -1 : 1;
+    if (b.score !== a.score) return b.score - a.score;
+    return b.modifiedAtMs - a.modifiedAtMs;
+  });
+  return candidates.slice(0, 5);
 }
 
 export async function exportDepartmentTomlApi(params: {
