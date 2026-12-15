@@ -80,6 +80,36 @@ try {
     assert.equal(await contact.locator(".rule-menu").count(), 0, "点其他地方关闭菜单");
   });
 
+  await step("空队列状态：点禁用编辑区或禁用按钮也能关闭下拉", async () => {
+    const emptyCtx = await browser.newContext({ viewport: { width: 1320, height: 800 }, colorScheme: "light" });
+    const emptyPage = await emptyCtx.newPage();
+    await emptyPage.addInitScript(
+      ([key, value]) => localStorage.setItem(key, value),
+      [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true })]
+    );
+    await emptyPage.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
+
+    const contact = group(emptyPage, "contact");
+    const tech = group(emptyPage, "tech");
+    await contact.locator(".rule-group-trigger").click();
+    assert.equal(await contact.locator(".rule-menu").count(), 1);
+    const textareaBox = await emptyPage.locator("textarea.editor-textarea").boundingBox();
+    await emptyPage.mouse.click(textareaBox.x + textareaBox.width / 2, textareaBox.y + textareaBox.height / 2);
+    assert.equal(await contact.locator(".rule-menu").count(), 0, "点禁用编辑区应关闭证件联系下拉");
+
+    await tech.locator(".rule-group-trigger").click();
+    assert.equal(await tech.locator(".rule-menu").count(), 1);
+    const disabledBtnBox = await emptyPage.locator("button:disabled").first().boundingBox();
+    await emptyPage.mouse.click(disabledBtnBox.x + disabledBtnBox.width / 2, disabledBtnBox.y + disabledBtnBox.height / 2);
+    assert.equal(await tech.locator(".rule-menu").count(), 0, "点禁用按钮应关闭技术内网下拉");
+
+    await contact.locator(".rule-group-trigger").click();
+    await tech.locator(".rule-group-trigger").click();
+    assert.equal(await contact.locator(".rule-menu").count(), 0, "切到技术内网时应关闭证件联系");
+    assert.equal(await tech.locator(".rule-menu").count(), 1, "单次点击直接展开技术内网");
+    await emptyCtx.close();
+  });
+
   await step("点分组名：部分开启时全开，全开时全关", async () => {
     const contact = group(page, "contact");
     const chip = contact.locator(".rule-chip input");

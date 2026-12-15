@@ -34,21 +34,26 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
+    const onDocClick = (e: Event) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+    const onWindowBlur = () => setOpen(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("pointerdown", onDocClick, true);
+    window.addEventListener("mousedown", onDocClick, true);
+    window.addEventListener("blur", onWindowBlur);
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("pointerdown", onDocClick, true);
+      window.removeEventListener("mousedown", onDocClick, true);
+      window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);

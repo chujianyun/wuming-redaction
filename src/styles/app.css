@@ -349,6 +349,7 @@ textarea {
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 .btn-sm {
@@ -963,6 +964,10 @@ textarea {
   line-height: 1.82;
   background: var(--bg-surface);
   color: var(--ink-primary);
+}
+
+.editor-textarea:disabled {
+  pointer-events: none;
 }
 
 .editor-textarea.readonly {
