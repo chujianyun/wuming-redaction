@@ -1,4 +1,4 @@
-// 顶部栏布局验收：主切换居中，左右按钮对称平衡，无重叠或裁切。
+// 顶部栏布局验收：左侧展示应用图标与名称，默认宽度下主切换居中，最小宽度下无重叠或裁切。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const PORT = Number(process.env.E2E_PORT || 1433);
-const OUT_DIR = path.resolve(process.env.SCREENSHOT_DIR || "docs/test-reports/20261215-hidden-text-and-layout");
+const OUT_DIR = path.resolve(process.env.SCREENSHOT_DIR || "docs/test-reports/20261215-titlebar-brand-overlay");
 const CHROME_PATH = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const KEY = "wuming_redaction_settings_v1";
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -21,10 +21,10 @@ const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
 try {
-  for (const [width, height, colorScheme, file] of [
-    [1320, 800, "light", "01-layout-light.png"],
-    [1320, 800, "dark", "02-layout-dark.png"],
-    [1060, 680, "light", "03-layout-min-width.png"],
+  for (const [width, height, colorScheme, file, expectCentered] of [
+    [1320, 800, "light", "01-layout-light.png", true],
+    [1320, 800, "dark", "02-layout-dark.png", true],
+    [1060, 680, "light", "03-layout-min-width.png", false],
   ]) {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme });
     const page = await context.newPage();
@@ -44,33 +44,46 @@ try {
     const metrics = await page.evaluate(() => {
       const header = document.querySelector(".titlebar")?.getBoundingClientRect();
       const left = document.querySelector(".titlebar-left")?.getBoundingClientRect();
+      const brandMark = document.querySelector(".titlebar-left .brand-mark")?.getBoundingClientRect();
+      const appTitle = document.querySelector(".titlebar-left .app-title");
       const nav = document.querySelector(".segmented")?.getBoundingClientRect();
       const right = document.querySelector(".titlebar-right")?.getBoundingClientRect();
-      const leftBtns = Array.from(document.querySelectorAll(".titlebar-left button")).map((b) => ({
-        text: b.textContent?.trim(),
-        rect: b.getBoundingClientRect().toJSON(),
-      }));
       const rightBtns = Array.from(document.querySelectorAll(".titlebar-right button")).map((b) => ({
         text: b.textContent?.trim(),
         rect: b.getBoundingClientRect().toJSON(),
       }));
-      return { header: header?.toJSON(), left: left?.toJSON(), nav: nav?.toJSON(), right: right?.toJSON(), leftBtns, rightBtns };
+      return {
+        header: header?.toJSON(),
+        left: left?.toJSON(),
+        brandMark: brandMark?.toJSON(),
+        appTitleText: appTitle?.textContent?.trim(),
+        appTitleRect: appTitle?.getBoundingClientRect().toJSON(),
+        nav: nav?.toJSON(),
+        right: right?.toJSON(),
+        rightBtns,
+      };
     });
 
     assert.ok(metrics.header && metrics.left && metrics.nav && metrics.right, "titlebar sections must exist");
+    assert.ok(metrics.brandMark && metrics.brandMark.width >= 20, "brand mark must be visible");
+    assert.equal(metrics.appTitleText, "悟鸣文档脱敏专家", "app title must be rendered in titlebar-left");
+    assert.ok(metrics.appTitleRect.right < metrics.nav.left - 8, "brand title must not collide with nav");
+
     const headerCenter = metrics.header.left + metrics.header.width / 2;
     const navCenter = metrics.nav.left + metrics.nav.width / 2;
-    assert.ok(
-      Math.abs(headerCenter - navCenter) <= 2,
-      `segmented nav not centered at ${width}px: headerCenter=${headerCenter}, navCenter=${navCenter}`
-    );
+    if (expectCentered) {
+      assert.ok(
+        Math.abs(headerCenter - navCenter) <= 2,
+        `segmented nav not centered at ${width}px: headerCenter=${headerCenter}, navCenter=${navCenter}`
+      );
+    }
 
-    const lastLeftBtn = metrics.leftBtns[metrics.leftBtns.length - 1];
     const firstRightBtn = metrics.rightBtns[0];
-    assert.ok(lastLeftBtn.rect.right < metrics.nav.left - 8, "left buttons must not collide with centered nav");
-    assert.ok(firstRightBtn.rect.left > metrics.nav.right + 8, "right buttons must not collide with centered nav");
+    const lastRightBtn = metrics.rightBtns[metrics.rightBtns.length - 1];
+    assert.ok(firstRightBtn.rect.left > metrics.nav.right + 8, "right buttons must not collide with nav");
+    assert.ok(lastRightBtn.rect.right <= metrics.header.right, "right buttons must not overflow header");
 
-    for (const b of [...metrics.leftBtns, ...metrics.rightBtns]) {
+    for (const b of metrics.rightBtns) {
       assert.ok(b.rect.top >= metrics.header.top && b.rect.bottom <= metrics.header.bottom, `button clipped: ${b.text}`);
     }
 
