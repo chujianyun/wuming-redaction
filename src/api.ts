@@ -186,10 +186,18 @@ function browserFallbackRedactBatch(
 
     if (rules.person) {
       if (offlineModelEnabled) {
-        const reLabel =
-          /(?:联系人|负责人|经办人|签发人|审核人|汇报人|对接人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})/g;
-        const reTitle =
-          /([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))/g;
+        const baijiaxing =
+          "赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳酆鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯昝管卢莫经房裘缪干解应宗丁宣贲邓郁单杭洪包诸左石崔吉钮龚程嵇邢滑裴陆荣翁荀羊於惠甄曲家封芮羿储靳汲邴糜松井段富巫乌焦巴弓牧隗山谷车侯宓蓬全郗班仰秋仲伊宫宁仇栾暴甘钭厉戎祖武符刘景詹束龙叶幸司韶郜黎蓟薄印宿白怀蒲邰从鄂索咸籍赖卓蔺屠蒙池乔阴郁胥能苍双闻莘党翟谭贡劳逄姬申扶堵冉宰郦雍却璩桑桂濮牛寿通边扈燕冀郏浦尚农温别庄晏柴瞿阎充慕连茹习宦艾鱼容向古易慎戈廖庾终暨居衡步都耿满弘匡国文寇广禄阙东欧殳沃利蔚越夔隆师巩厍聂晁勾敖融冷訾辛阚那简饶空曾毋沙乜养鞠须丰巢关蒯相查后荆红游竺权逯盖益桓公肖付闫覃涂牟岳芦丛麦冼邝区苟敬漆帅鄢谌粟闭商迟仝佟隋";
+        const compound =
+          "欧阳|司马|诸葛|上官|皇甫|慕容|端木|东方|独孤|南宫|夏侯|公孙|宇文|长孙|司徒|司空|令狐|轩辕|百里|呼延|西门|东郭|南门|公羊|赫连|澹台|太史|闻人|尉迟|宗政|濮阳|申屠|钟离|鲜于|拓跋|仲孙|左丘|谷梁";
+        const reLabel = new RegExp(
+          `(?:联系人|负责人|经办人|签发人|审核人|汇报人|主讲人|参会人员|对接人|审批人|拟稿人|姓名|持卡人|收件人|户名)[：:]\\s*((?:(?:${compound})|[${baijiaxing}])[\\u4e00-\\u9fa5]{1,2})`,
+          "g"
+        );
+        const reTitle = new RegExp(
+          `((?:(?:${compound})|[王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤])[\\u4e00-\\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))`,
+          "g"
+        );
         for (const [re, conf] of [
           [reLabel, 0.92],
           [reTitle, 0.78],
@@ -235,14 +243,36 @@ function browserFallbackRedactBatch(
     }
     const codes = cands.length;
     if (rules.bankCard) {
-      addRegex(/(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g, "bank_card", 1, validLuhn);
+      const bankCardRe = /(?:^|[^0-9])(\d{16,19})(?=[^0-9]|$)/g;
+      const joins = (c: string) => /^[A-Za-z0-9_/=#&?-]$/.test(c);
+      let m: RegExpExecArray | null;
+      while ((m = bankCardRe.exec(doc.content)) !== null) {
+        const val = m[1];
+        if (!val || wl.has(val)) continue;
+        const start = m.index + m[0].indexOf(val);
+        const end = start + val.length;
+        if (validLuhn(val)) {
+          cands.push({ start, end, text: val, category: "bank_card", source: "regex" });
+        } else if (/^(62|4|5[1-5])/.test(val)) {
+          const prev = doc.content.charAt(start - 1);
+          const next = doc.content.charAt(end);
+          const clean =
+            !joins(prev) &&
+            prev !== "." &&
+            !joins(next) &&
+            !(next === "." && /^[A-Za-z0-9]$/.test(doc.content.charAt(end + 1)));
+          if (clean) {
+            cands.push({ start, end, text: val, category: "bank_card", source: "regex", confidence: 0.8 });
+          }
+        }
+      }
     }
     if (rules.creditCode) {
       addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
     }
     if (!rules.idCard) {
-      // Some ID numbers also pass another checksum. They are still ID numbers, which the user chose to keep.
-      const ids = [...doc.content.matchAll(ID_CARD_RE)].filter((m) => validIdCard(m[0]));
+      // Some ID numbers also match card prefixes or checksums. They are still ID numbers, which the user chose to keep.
+      const ids = [...doc.content.matchAll(ID_CARD_RE)];
       const kept = cands
         .splice(codes)
         .filter((c) => !ids.some((m) => c.start < m.index + m[0].length && m.index < c.end));

@@ -214,19 +214,92 @@ fn value_cell_text(cell_type: &str, value: &str) -> Option<String> {
     }
 }
 
-/// Inline strings and `<v>` text of one worksheet, in cell order, so the preview matches the export.
-fn extract_sheet_text(xml: &str) -> Result<Vec<String>, String> {
+/// Extracts every `<si>` entry from `xl/sharedStrings.xml`, keeping empty entries so indices match `<c t="s"><v>idx</v></c>`.
+fn extract_shared_strings(xml: &str) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut items = Vec::new();
+    let mut in_si = false;
+    let mut in_t = false;
+    let mut current = String::new();
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) => {
+                let name = s.name();
+                let ln = local_name(name.as_ref());
+                if ln == b"si" {
+                    in_si = true;
+                    current.clear();
+                } else if in_si && ln == b"t" {
+                    in_t = true;
+                }
+            }
+            Ok(Event::Text(t)) if in_t => {
+                if let Ok(u) = t.unescape() {
+                    current.push_str(&u);
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = e.name();
+                let ln = local_name(name.as_ref());
+                if ln == b"t" {
+                    in_t = false;
+                } else if ln == b"si" && in_si {
+                    in_si = false;
+                    items.push(std::mem::take(&mut current));
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
+            _ => {}
+        }
+    }
+
+    Ok(items)
+}
+
+fn parse_cell_col_index(cell_ref: &str) -> Option<usize> {
+    let mut col = 0usize;
+    let mut saw_letter = false;
+    for b in cell_ref.bytes() {
+        if b.is_ascii_alphabetic() {
+            saw_letter = true;
+            col = col * 26 + usize::from(b.to_ascii_uppercase() - b'A') + 1;
+        } else {
+            break;
+        }
+    }
+    saw_letter.then_some(col - 1)
+}
+
+/// Worksheet rows in cell order, tab-aligned by column index so header-column relationships
+/// (such as "姓名" -> "张三") are preserved for preview and heuristic detection.
+fn extract_sheet_rows(
+    xml: &str,
+    shared_strings: &[String],
+    used_shared: &mut [bool],
+) -> Result<Vec<String>, String> {
     let mut reader = Reader::from_str(xml);
     let mut lines = Vec::new();
     let mut cell_type = String::new();
     let (mut inline, mut value) = (String::new(), String::new());
     let (mut in_t, mut in_v) = (false, false);
+    let mut row_cells: Vec<(usize, String)> = Vec::new();
+    let mut current_col = 0usize;
+    let mut next_col = 0usize;
 
     loop {
         match reader.read_event() {
             Ok(Event::Start(s)) => match local_name(s.name().as_ref()) {
+                b"row" => {
+                    row_cells.clear();
+                    next_col = 0;
+                }
                 b"c" => {
                     cell_type = attr_value(&s, b"t");
+                    let cell_ref = attr_value(&s, b"r");
+                    current_col = parse_cell_col_index(&cell_ref).unwrap_or(next_col);
+                    next_col = current_col + 1;
                     inline.clear();
                     value.clear();
                 }
@@ -243,10 +316,37 @@ fn extract_sheet_text(xml: &str) -> Result<Vec<String>, String> {
                 b"t" => in_t = false,
                 b"v" => in_v = false,
                 b"c" => {
-                    if !inline.trim().is_empty() {
-                        lines.push(inline.clone());
-                    } else if let Some(text) = value_cell_text(&cell_type, &value) {
-                        lines.push(text);
+                    let resolved = if !inline.trim().is_empty() {
+                        Some(inline.clone())
+                    } else if cell_type == "s" {
+                        value
+                            .trim()
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|idx| {
+                                if let Some(flag) = used_shared.get_mut(idx) {
+                                    *flag = true;
+                                }
+                                shared_strings.get(idx)
+                            })
+                            .filter(|s| !s.trim().is_empty())
+                            .cloned()
+                    } else {
+                        value_cell_text(&cell_type, &value)
+                    };
+                    if let Some(text) = resolved {
+                        let normalized = text.replace(['\t', '\r', '\n'], " ");
+                        row_cells.push((current_col, normalized));
+                    }
+                }
+                b"row" => {
+                    if !row_cells.is_empty() {
+                        let max_col = row_cells.iter().map(|(c, _)| *c).max().unwrap_or(0);
+                        let mut cols = vec![String::new(); max_col + 1];
+                        for (c, text) in row_cells.drain(..) {
+                            cols[c] = text;
+                        }
+                        lines.push(cols.join("\t"));
                     }
                 }
                 _ => {}
@@ -264,11 +364,14 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
 
     let mut lines = Vec::new();
     let mut link_texts = Vec::new();
-    if let Ok(mut ss) = archive.by_name("xl/sharedStrings.xml") {
+    let shared_strings = if let Ok(mut ss) = archive.by_name("xl/sharedStrings.xml") {
         let mut xml = String::new();
         ss.read_to_string(&mut xml).map_err(|e| e.to_string())?;
-        lines.extend(extract_grouped_text(&xml, b"si")?);
-    }
+        extract_shared_strings(&xml)?
+    } else {
+        Vec::new()
+    };
+    let mut used_shared = vec![false; shared_strings.len()];
 
     let part_names: Vec<String> = (0..archive.len())
         .filter_map(|i| {
@@ -293,8 +396,14 @@ pub fn read_xlsx_text(path: &Path) -> Result<String, String> {
                     drawing_lines.push(format!("文本框：{}", line.trim()));
                 }
             } else if !name.ends_with(".rels") {
-                lines.extend(extract_sheet_text(&xml)?);
+                lines.extend(extract_sheet_rows(&xml, &shared_strings, &mut used_shared)?);
             }
+        }
+    }
+
+    for (idx, s) in shared_strings.into_iter().enumerate() {
+        if !used_shared[idx] && !s.trim().is_empty() {
+            lines.push(s);
         }
     }
 

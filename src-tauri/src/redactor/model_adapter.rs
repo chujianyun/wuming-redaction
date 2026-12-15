@@ -2,6 +2,9 @@ use crate::domain::{
     EntityCategory, InstallOrigin, InstalledModelMetadata, MatchSource, OfflineModelInfo, Span,
     VerificationStatus,
 };
+use crate::redactor::surnames::{
+    is_baijiaxing_person_name, is_person_column_header, BAIJIAXING_SINGLE, COMPOUND_SURNAMES,
+};
 use crate::redactor::suspects::{is_generic_title, SuspectSpan};
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -333,8 +336,9 @@ fn title_prefix(hit: &str) -> &str {
 fn person_with_title() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
+        let compound = COMPOUND_SURNAMES.join("|");
         Regex::new(&format!(
-            r"([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u{{4e00}}-\u{{9fa5}}]{{0,2}}(?:{TITLES}))"
+            r"((?:(?:{compound})|[王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤])[\u{{4e00}}-\u{{9fa5}}]{{0,2}}(?:{TITLES}))"
         ))
         .unwrap()
     })
@@ -359,8 +363,170 @@ pub trait ModelDetector {
     fn detect(&self, text: &str, whitelist: &HashSet<String>) -> Vec<Span>;
 }
 
+/// Splits a single table line into `(byte_start, byte_end, cell_text)` tuples for either
+/// tab-separated (Excel / TSV) or pipe-separated (Markdown) rows.
+fn split_table_row(line: &str, line_start: usize, delim: char) -> Vec<(usize, usize, &str)> {
+    let mut cells = Vec::new();
+    let delim_len = delim.len_utf8();
+
+    // For Markdown pipe tables, ignore optional leading/trailing `|`.
+    let mut slice_start = 0usize;
+    let mut slice_end = line.len();
+    if delim == '|' {
+        let trimmed = line.trim();
+        if trimmed.starts_with('|') {
+            if let Some(p) = line.find('|') {
+                slice_start = p + 1;
+            }
+        }
+        if trimmed.ends_with('|') {
+            if let Some(p) = line.rfind('|') {
+                if p >= slice_start {
+                    slice_end = p;
+                }
+            }
+        }
+    }
+
+    let inner = &line[slice_start..slice_end];
+    let mut cursor = 0usize;
+    for (idx, _) in inner.match_indices(delim) {
+        let raw = &inner[cursor..idx];
+        let trimmed = raw.trim();
+        let lead = raw.len() - raw.trim_start().len();
+        let abs_start = line_start + slice_start + cursor + lead;
+        let abs_end = abs_start + trimmed.len();
+        cells.push((abs_start, abs_end, trimmed));
+        cursor = idx + delim_len;
+    }
+    let raw = &inner[cursor..];
+    let trimmed = raw.trim();
+    let lead = raw.len() - raw.trim_start().len();
+    let abs_start = line_start + slice_start + cursor + lead;
+    let abs_end = abs_start + trimmed.len();
+    cells.push((abs_start, abs_end, trimmed));
+    cells
+}
+
+fn is_markdown_separator_row(cells: &[(usize, usize, &str)]) -> bool {
+    !cells.is_empty()
+        && cells.iter().all(|(_, _, c)| {
+            !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))
+        })
+}
+
+/// Detects Chinese personal names in columns headed by a person-name header (e.g. `姓名`, `联系人`)
+/// across tab-separated (Excel/TSV) and pipe-separated (Markdown) tables.
+fn detect_table_column_persons(
+    text: &str,
+    whitelist: &HashSet<String>,
+    discovered_names: &mut HashSet<String>,
+    spans: &mut Vec<Span>,
+) {
+    let mut active_delim: Option<char> = None;
+    let mut name_cols: Vec<usize> = Vec::new();
+    let mut line_start = 0usize;
+
+    for raw_line in text.split('\n') {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let next_line_start = line_start + raw_line.len() + 1;
+
+        if line.trim().is_empty() {
+            active_delim = None;
+            name_cols.clear();
+            line_start = next_line_start;
+            continue;
+        }
+
+        let delim = if line.contains('\t') {
+            Some('\t')
+        } else if line.contains('|') {
+            Some('|')
+        } else {
+            None
+        };
+
+        let Some(d) = delim else {
+            active_delim = None;
+            name_cols.clear();
+            line_start = next_line_start;
+            continue;
+        };
+
+        let cells = split_table_row(line, line_start, d);
+        if cells.len() < 2 {
+            active_delim = None;
+            name_cols.clear();
+            line_start = next_line_start;
+            continue;
+        }
+
+        if d == '|' && is_markdown_separator_row(&cells) {
+            line_start = next_line_start;
+            continue;
+        }
+
+        let header_cols: Vec<usize> = cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (_, _, cell))| is_person_column_header(cell).then_some(i))
+            .collect();
+
+        if !header_cols.is_empty() {
+            active_delim = Some(d);
+            name_cols = header_cols;
+            line_start = next_line_start;
+            continue;
+        }
+
+        if active_delim == Some(d) && !name_cols.is_empty() {
+            for &col_idx in &name_cols {
+                let Some(&(cell_start, _, cell_text)) = cells.get(col_idx) else {
+                    continue;
+                };
+                if cell_text.is_empty() {
+                    continue;
+                }
+                // Support multiple names inside one cell (e.g. "张三、李四" or "张三, 李四").
+                let mut offset = 0usize;
+                for part in cell_text.split(|c: char| matches!(c, '、' | '，' | ',' | '/' | ';' | '；' | ' ')) {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty()
+                        && !whitelist.contains(trimmed)
+                        && is_baijiaxing_person_name(trimmed)
+                    {
+                        let lead = part.len() - part.trim_start().len();
+                        let start = cell_start + offset + lead;
+                        let end = start + trimmed.len();
+                        if !spans.iter().any(|s| s.start == start && s.end == end) {
+                            discovered_names.insert(trimmed.to_string());
+                            spans.push(Span {
+                                start,
+                                end,
+                                text: trimmed.to_string(),
+                                category: EntityCategory::Person,
+                                source: MatchSource::Model,
+                                confidence: None,
+                            });
+                        }
+                    }
+                    offset += part.len();
+                    if offset < cell_text.len() {
+                        if let Some(sep) = cell_text[offset..].chars().next() {
+                            offset += sep.len_utf8();
+                        }
+                    }
+                }
+            }
+        }
+
+        line_start = next_line_start;
+    }
+}
+
 /// CPU-only offline heuristic detector used as the baseline seam before external ONNX weights
-/// are loaded. Catches contextual Chinese person names (e.g. 联系人：李明华, 王志强经理).
+/// are loaded. Catches contextual Chinese person names (e.g. 联系人：李明华, 王志强经理,
+/// and table columns headed by 姓名/联系人).
 pub struct BaselineLocalDetector;
 
 impl ModelDetector for BaselineLocalDetector {
@@ -368,19 +534,22 @@ impl ModelDetector for BaselineLocalDetector {
         static PERSON_AFTER_LABEL: OnceLock<Regex> = OnceLock::new();
 
         let re_label = PERSON_AFTER_LABEL.get_or_init(|| {
-            Regex::new(
-                r"(?:联系人|负责人|经办人|签发人|审核人|汇报人|主讲人|参会人员|对接人|审批人|拟稿人|姓名)[：:]\s*([王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤][\u4e00-\u9fa5]{1,2})",
-            )
+            let compound = COMPOUND_SURNAMES.join("|");
+            Regex::new(&format!(
+                r"(?:联系人|负责人|经办人|签发人|审核人|汇报人|主讲人|参会人员|对接人|审批人|拟稿人|姓名|持卡人|收件人|户名)[：:]\s*((?:(?:{compound})|[{BAIJIAXING_SINGLE}])[\u{{4e00}}-\u{{9fa5}}]{{1,2}})"
+            ))
             .unwrap()
         });
 
         let mut spans = Vec::new();
         let mut discovered_names: HashSet<String> = HashSet::new();
 
+        detect_table_column_persons(text, whitelist, &mut discovered_names, &mut spans);
+
         for caps in re_label.captures_iter(text) {
             if let Some(m) = caps.get(1) {
                 let name = m.as_str();
-                if !whitelist.contains(name) {
+                if !whitelist.contains(name) && is_baijiaxing_person_name(name) {
                     discovered_names.insert(name.to_string());
                     spans.push(Span {
                         start: m.start(),

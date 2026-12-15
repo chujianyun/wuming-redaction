@@ -243,3 +243,38 @@ fn id_numbers_with_a_wrong_check_digit_are_redacted_and_marked_for_review() {
     assert_eq!(out.global_mappings[0].confidence, None);
     assert!(out.global_mappings[1].confidence.unwrap() < 0.85);
 }
+
+#[test]
+fn bank_cards_with_bad_luhn_on_common_prefix_are_redacted_with_review_and_clean_boundaries() {
+    let docs = [DocInput {
+        id: "d".into(),
+        name: "cards.txt".into(),
+        content: "6222020200012345670\n6222021234567890\n订单 order_6222020200012345671_bak\n推文 1873649201837465920".into(),
+    }];
+    let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
+    assert_eq!(
+        out.results[0].redacted_text,
+        "〔卡01〕\n〔卡02〕\n订单 order_6222020200012345671_bak\n推文 1873649201837465920"
+    );
+    assert_eq!(out.global_mappings[0].confidence, None);
+    assert!(out.global_mappings[1].confidence.unwrap() < 0.85);
+}
+
+#[test]
+fn baijiaxing_single_and_compound_surnames_work_in_labels_and_tables() {
+    let content = concat!(
+        "联系人：欧阳修，经办人：戚继光，持卡人：窦娥\n\n",
+        "| 编号 | 姓名 | 部门 |\n",
+        "| --- | --- | --- |\n",
+        "| 1 | 司马光 | 历史部 |\n",
+        "| 2 | 倪妮 | 市场部 |\n",
+        "| 3 | 测试A | 临时 |\n",
+    );
+    let docs = [DocInput { id: "d".into(), name: "names.md".into(), content: content.into() }];
+    let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), true);
+    let redacted = &out.results[0].redacted_text;
+    for name in ["欧阳修", "戚继光", "窦娥", "司马光", "倪妮"] {
+        assert!(!redacted.contains(name), "expected {name} to be redacted in:\n{redacted}");
+    }
+    assert!(redacted.contains("测试A"));
+}
