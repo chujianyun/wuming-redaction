@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.8</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.9</span>
         </a>
 
         <button
@@ -214,7 +214,7 @@
           <div class="flow-box">
             <span class="flow-box-tag">STEP 01 · 仅本机</span>
             <h4>原始文档</h4>
-            <p>Word / WPS / Excel / PDF 等文件直接由本机 Rust 后端读取，不改动原文件。</p>
+            <p>Word / Excel / PPT / WPS / PDF 等文件直接由本机 Rust 后端读取，不改动原文件。</p>
           </div>
           <div class="flow-arrow" aria-hidden="true">→</div>
           <div class="flow-box">
@@ -251,9 +251,10 @@
           导出脱敏稿时生成的 <code>.wmap</code> 文件里保存着「占位符 → 原文」的对照关系，它本身属于敏感文件，因此软件不会明文落盘：
         </p>
         <ul>
-          <li>使用你输入的口令通过 <strong>Argon2</strong> 派生加密密钥，再用 <strong>AES-256-GCM</strong> 认证加密保存。</li>
-          <li>没有你设定的口令，任何人拿到 <code>.wmap</code> 文件都无法解开原文；口令也只在内存里短暂使用，软件不会把口令上传或存到云端。</li>
-          <li><strong>请妥善保管</strong>：不要把 <code>.wmap</code> 文件随脱敏稿一起发给外部 AI 或外部协作方，否则对方一旦知道口令就能反推原文。</li>
+          <li>使用你输入的口令通过 <strong>Argon2id</strong> 派生加密密钥，再用 <strong>AES-256-GCM</strong> 认证加密保存全部真实敏感词对照表。</li>
+          <li><strong>零原文泄露的自动匹配索引</strong>：新版 <code>.wmap</code>（v2）仅在密文外保留不含任何敏感原文的占位符编号指纹（如 <code>企01</code>、<code>人01</code>）用于还原时自动匹配对应钥匙，任何真实公司名、人名、身份证号和金额绝不以明文形式写入索引头，同时完全向后兼容旧版 v1 钥匙。</li>
+          <li>没有你设定的口令，任何人拿到 <code>.wmap</code> 文件都无法解开原文；口令也只在内存里短暂使用，软件不会把口令写入磁盘或上传云端。</li>
+          <li><strong>物理隔离防误传</strong>：按批次导出时，脱敏稿统一存放在批次目录下的 <code>脱敏稿/</code> 子目录，而 <code>【勿发AI】还原钥匙.wmap</code> 单独留在批次根目录，防止全选发给 AI 时顺手把钥匙传出去。</li>
         </ul>
 
         <h2 id="whitebox">本地安全白盒：不靠口号，随时可查</h2>

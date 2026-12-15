@@ -165,7 +165,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="#downloads">
-          下载 <span class="nav-ver" id="nav-version">v0.3.8</span>
+          下载 <span class="nav-ver" id="nav-version">v0.3.9</span>
         </a>
 
         <button
@@ -325,7 +325,7 @@
         <div class="grid preview-grid" aria-label="主界面核心区域说明">
           <div>
             <h3>左侧文档队列</h3>
-            <p>拖入或右键加入 Word / WPS / Excel / PDF / Markdown / TXT 批量处理，自动拦截含密级标识的文件，避免误操作流出。</p>
+            <p>支持右键批量加入或拖入 Word / Excel / PPT / WPS / PDF / Markdown / TXT 统一处理，自动拦截含密级标识的文件，避免误操作流出。</p>
           </div>
           <div>
             <h3>中间原文对照</h3>
@@ -348,18 +348,18 @@
         <div class="grid">
           <div>
             <span class="step-num">01</span>
-            <h3>导入文档并本地扫描</h3>
-            <p>拖进窗口，或在文件上点右键选「加入悟鸣脱敏队列」，可一次选多个。支持 Word、WPS、Excel、CSV、文字版 PDF、Markdown 与纯文本，结合规则与本地 ONNX NER 模型自动标注敏感实体。</p>
+            <h3>右键批量导入并本地扫描</h3>
+            <p>选中多个文件右键选「加入悟鸣脱敏队列」或直接拖进窗口，支持 Word、Excel、PPT、WPS、CSV、文字版 PDF、Markdown 与纯文本，结合规则与本地 ONNX NER 模型自动标注敏感实体。</p>
           </div>
           <div>
             <span class="step-num">02</span>
-            <h3>原位替换并加密存证</h3>
-            <p>用稳定占位符原位替换，保留原文档排版；原文与占位符的对应关系经 <code>AES-256-GCM</code> 加密保存在本地。</p>
+            <h3>按批次导出并加密归档</h3>
+            <p>用稳定占位符原位替换并保留排版，每批自动建独立子文件夹将脱敏稿与 <code>AES-256-GCM</code> 加密还原钥匙 <code>.wmap</code> 同目录分离归档。</p>
           </div>
           <div>
             <span class="step-num">03</span>
-            <h3>外部处理后一键还原</h3>
-            <p>将 AI 润色或外部修改后的脱敏稿导回软件，按原映射关系精准恢复真实姓名、机构、编号与金额。</p>
+            <h3>自动匹配钥匙一键还原</h3>
+            <p>将 AI 润色或外部修改后的脱敏稿导回软件，自动按目录层次与占位符指纹定位对应 <code>.wmap</code> 钥匙，输入口令即可精准恢复原文。</p>
           </div>
           <div>
             <h3>不破坏原有排版</h3>
