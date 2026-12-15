@@ -94,7 +94,9 @@ export type RuleKey =
   | "email"
   | "amount"
   | "docNo"
-  | "date"
+  | "dateYear"
+  | "dateYearMonth"
+  | "dateFull"
   | "secret"
   | "ip"
   | "domain";

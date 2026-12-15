@@ -602,6 +602,7 @@ textarea {
   top: calc(100% + 8px);
   left: -8px;
   z-index: 40;
+  width: max-content;
   min-width: 240px;
   padding: 4px;
   border: 1px solid var(--border-strong);
@@ -617,6 +618,7 @@ textarea {
   padding: 6px 8px;
   border-radius: 5px;
   font-size: 13.5px;
+  white-space: nowrap;
   cursor: default;
   user-select: none;
 }
@@ -636,6 +638,44 @@ textarea {
   padding-left: 16px;
   font-size: 12px;
   color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.rule-menu-divider {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 4px 6px;
+}
+
+.rule-menu-preview {
+  margin: 2px 4px 4px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.rule-menu-preview-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 3px;
+}
+
+.rule-menu-preview-text {
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.rule-menu-mini-tok {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft, #eff6ff);
+  border: 1px solid var(--accent-border, #bfdbfe);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .model-pill {

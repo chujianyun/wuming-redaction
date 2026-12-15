@@ -138,7 +138,7 @@ try {
   await step("旧版设置：关掉的大类，拆分后全部关闭", async () => {
     page = await open({ rules: { orgPerson: false, contact: false, amount: false, date: true, tech: true } });
     for (const key of ["person", "org", "amount", "docNo"]) assert.equal(await box(page, key).isChecked(), false, key);
-    assert.equal(await box(page, "date").isChecked(), true);
+    assert.match(await group(page, "date").innerText(), /3\/3/);
     assert.match(await group(page, "contact").innerText(), /0\/5/);
     assert.match(await group(page, "tech").innerText(), /3\/3/);
   });

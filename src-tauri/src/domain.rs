@@ -128,7 +128,9 @@ pub struct RuleConfig {
     pub email: bool,
     pub amount: bool,
     pub doc_no: bool,
-    pub date: bool,
+    pub date_year: bool,
+    pub date_year_month: bool,
+    pub date_full: bool,
     pub secret: bool,
     pub ip: bool,
     pub domain: bool,
@@ -150,7 +152,7 @@ impl RuleConfig {
             EntityCategory::Email => self.email,
             EntityCategory::Amount => self.amount,
             EntityCategory::DocNo => self.doc_no,
-            EntityCategory::Date => self.date,
+            EntityCategory::Date => self.any_date(),
             EntityCategory::Secret => self.secret,
             EntityCategory::Ip => self.ip,
             EntityCategory::Domain => self.domain,
@@ -169,6 +171,10 @@ impl RuleConfig {
 
     pub fn any_contact(&self) -> bool {
         self.phone || self.id_card || self.bank_card || self.credit_code || self.email
+    }
+
+    pub fn any_date(&self) -> bool {
+        self.date_year || self.date_year_month || self.date_full
     }
 
     /// The local models look for people and organisations.
@@ -195,6 +201,9 @@ struct StoredRuleConfig {
     amount: Option<bool>,
     doc_no: Option<bool>,
     date: Option<bool>,
+    date_year: Option<bool>,
+    date_year_month: Option<bool>,
+    date_full: Option<bool>,
     secret: Option<bool>,
     ip: Option<bool>,
     domain: Option<bool>,
@@ -216,7 +225,9 @@ impl From<StoredRuleConfig> for RuleConfig {
             email: pick(s.email, s.contact),
             amount: pick(s.amount, None),
             doc_no: pick(s.doc_no, s.amount),
-            date: pick(s.date, None),
+            date_year: pick(s.date_year, s.date),
+            date_year_month: pick(s.date_year_month, s.date),
+            date_full: pick(s.date_full, s.date),
             secret: pick(s.secret, s.tech),
             ip: pick(s.ip, s.tech),
             domain: pick(s.domain, s.tech),
@@ -239,7 +250,9 @@ impl Default for RuleConfig {
             email: true,
             amount: true,
             doc_no: true,
-            date: true,
+            date_year: true,
+            date_year_month: true,
+            date_full: true,
             secret: true,
             ip: true,
             domain: true,

@@ -164,10 +164,16 @@ try {
       const { findDateRanges } = await import("/src/utils/dateRules.ts");
       const render = (input) => {
         const seen = new Map();
+        const counters = new Map();
         let out = "";
         let cursor = 0;
         for (const r of findDateRanges(input, new Set()).sort((a, b) => a.start - b.start)) {
-          if (!seen.has(r.text)) seen.set(r.text, `〔日${String(seen.size + 1).padStart(2, "0")}〕`);
+          if (!seen.has(r.text)) {
+            const code = r.customCode ?? "日";
+            const next = (counters.get(code) ?? 0) + 1;
+            counters.set(code, next);
+            seen.set(r.text, `〔${code}${String(next).padStart(2, "0")}〕`);
+          }
           out += input.slice(cursor, r.start) + seen.get(r.text);
           cursor = r.end;
         }
@@ -183,7 +189,9 @@ try {
 
   await page.locator('[data-testid="load-sample-docs-btn"]').click();
   await page.waitForSelector(".tok");
-  const dateSwitch = page.locator(".rule-chip", { hasText: "日期" }).locator("input");
+  const dateGroup = page.locator('[data-testid="rule-group-date"]');
+  const dateSwitch = dateGroup.locator(".rule-chip input");
+  const dateTrigger = dateGroup.locator(".rule-group-trigger");
   assert.ok(await dateSwitch.isChecked(), "date rule defaults to on for existing users");
   await page.getByRole("button", { name: "+ 空白" }).click();
   const editor = page.locator('[data-testid="redact-source-textarea"]');
@@ -191,17 +199,38 @@ try {
     "补充协议\n—— 2025年重点项目审计材料\n\n本协议于2026年12月14日签订，覆盖2020年至2021年9月，服务期为2027年1月1日至2027年12月31日。\n首付款应于3月15日前支付，尾款于2027-06-30结清。\n归档编号：合同_20261214，签署日期：二〇二六年十二月十四日。\n会议时间 14:20 不受影响。";
   await editor.fill(sample);
   const surface = page.locator(".preview-surface");
-  await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("〔日"));
+  await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("〔年"));
   const text = await surface.innerText();
   assert.ok(!/2025年|2020年|2021年9月|12月14日|3月15日|06-30|20261214|十二月/.test(text), text);
   assert.ok(text.includes("会议时间 14:20 不受影响"));
+  await dateTrigger.click();
+  await page.waitForSelector('[data-testid="date-menu-preview"]');
   await shot("01-date-redaction.png");
+
+  // Uncheck standalone year (2/3): `2025年` stays, full dates stay redacted
+  await page.locator('[data-testid="rule-dateYear"] input').uncheck();
+  await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("2025年"));
+  const noYearText = await surface.innerText();
+  assert.ok(noYearText.includes("2025年重点项目审计材料") && !noYearText.includes("2026年12月14日"), noYearText);
+
+  // Keep only year (1/3): `2026年12月14日` becomes `〔年..〕12月14日`, `2021年9月` becomes `〔年..〕9月`
+  await page.locator('[data-testid="rule-dateYear"] input').check();
+  await page.locator('[data-testid="rule-dateYearMonth"] input').uncheck();
+  await page.locator('[data-testid="rule-dateFull"] input').uncheck();
+  await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("12月14日"));
+  const yearOnlyText = await surface.innerText();
+  assert.ok(!yearOnlyText.includes("2025年") && !yearOnlyText.includes("2026年") && yearOnlyText.includes("12月14日"), yearOnlyText);
+  await shot("01b-date-year-only.png");
+
+  // Restore all, then uncheck master and verify persistence across reload
+  await dateSwitch.click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="rule-group-date"] .rule-group-trigger').textContent.includes("3/3"));
   await dateSwitch.uncheck();
   await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("2026年12月14日"));
   await page.reload();
   assert.ok(!(await dateSwitch.isChecked()), "switch state is remembered");
   await dateSwitch.check();
-  pass("date rule redacts, toggles and persists");
+  pass("date rule redacts, granularities switch, toggles and persists");
 
   await page.getByRole("button", { name: "+ 空白" }).click();
   await editor.fill(longDoc);

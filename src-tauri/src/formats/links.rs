@@ -219,7 +219,14 @@ pub(crate) fn collect_link_texts(xml: &str) -> Result<Vec<String>, String> {
 /// Lines to add below the document text for links that hold a phone number, email or similar the
 /// text itself does not show, so the user sees them and they get a marker like everything else.
 pub(crate) fn hidden_link_lines(links: &[String], visible: &str) -> Vec<String> {
-    let rules = RuleConfig { amount: false, doc_no: false, date: false, ..RuleConfig::default() };
+    let rules = RuleConfig {
+        amount: false,
+        doc_no: false,
+        date_year: false,
+        date_year_month: false,
+        date_full: false,
+        ..RuleConfig::default()
+    };
     let none = HashSet::new();
     let mut known: HashSet<String> =
         find_regex_spans(visible, &rules, &none).into_iter().map(|s| s.text).collect();
