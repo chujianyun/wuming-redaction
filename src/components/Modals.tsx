@@ -131,6 +131,8 @@ interface SettingsSheetProps {
   onResetExportDir: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onOpenModelsDir: () => void;
+  onOpenOfflineModelsPage: () => void;
+  onCopyOfflineModelsUrl: () => void;
   onExportDepartmentToml: () => void;
 }
 
@@ -183,6 +185,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onResetExportDir,
   onChangeThemeMode,
   onOpenModelsDir,
+  onOpenOfflineModelsPage,
+  onCopyOfflineModelsUrl,
   onExportDepartmentToml,
 }) => {
   const [tab, setTab] = useState<"models" | "rules" | "security">(initialTab);
@@ -385,12 +389,50 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
+                {strictOfflineMode && (
+                  <div className="strict-offline-guide" data-testid="strict-offline-model-guide">
+                    <div className="strict-offline-guide-title">离线模型包获取地址（跨机下载）</div>
+                    <div className="setting-desc" style={{ marginBottom: 8 }}>
+                      严格纯离线模式下应用内禁止联网。可在其他联网电脑打开下方页面下载离线包（提供阿里云 OSS 完整 ZIP 包与 HF-Mirror 仓库双源），拷回后点击「手动导入」即可。
+                    </div>
+                    <div className="strict-offline-guide-row">
+                      <code className="strict-offline-url" data-testid="offline-models-page-url">
+                        https://redaction.wumingai.xyz/docs/models/
+                      </code>
+                      <button
+                        className="btn btn-sm"
+                        data-testid="open-offline-models-page-btn"
+                        title="在系统浏览器中打开离线模型下载页"
+                        onClick={onOpenOfflineModelsPage}
+                      >
+                        打开下载页
+                      </button>
+                      <button
+                        className="btn btn-sm"
+                        data-testid="copy-offline-models-url-btn"
+                        title="复制链接到剪贴板，方便在其他电脑打开"
+                        onClick={onCopyOfflineModelsUrl}
+                      >
+                        复制链接
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {!strictOfflineMode && sourcePanelOpen && (
                   <div className="source-config-panel" data-testid="source-config-panel">
                     <div className="source-config-title">自定义模型下载源（内网 / 镜像源）</div>
                     <div className="setting-desc" style={{ marginBottom: 8 }}>
                       填写基础目录 URL：优先读取 <code>&lt;URL&gt;/manifest.json</code>，若无则按{" "}
-                      <code>&lt;URL&gt;/&lt;model_id&gt;/&lt;文件名&gt;</code> 自动拉取。
+                      <code>&lt;URL&gt;/&lt;model_id&gt;/&lt;文件名&gt;</code> 自动拉取；也可直接{" "}
+                      <button
+                        type="button"
+                        className="btn-link-inline"
+                        onClick={onOpenOfflineModelsPage}
+                      >
+                        打开官网离线模型下载页 ↗
+                      </button>
+                      。
                     </div>
                     <div className="source-config-row">
                       <input
@@ -531,7 +573,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             </button>
                           ) : !m.installed ? (
                             <>
-                              {!strictOfflineMode && (
+                              {!strictOfflineMode ? (
                                 <button
                                   className="btn btn-sm btn-primary"
                                   data-testid={`model-download-btn-${m.id}`}
@@ -545,6 +587,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                                 >
                                   下载
                                 </button>
+                              ) : (
+                                m.downloadAvailable && (
+                                  <button
+                                    className="btn btn-sm"
+                                    data-testid={`model-offline-page-btn-${m.id}`}
+                                    title="打开官网离线模型下载页（OSS 完整包 / HF-Mirror 双源）"
+                                    onClick={onOpenOfflineModelsPage}
+                                  >
+                                    获取离线包
+                                  </button>
+                                )
                               )}
                               <button
                                 className="btn btn-sm"

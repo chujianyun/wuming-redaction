@@ -737,11 +737,9 @@ pub fn cmd_open_redacted_dir() -> Result<String, String> {
 }
 
 const WEBSITE_URL: &str = "https://redaction.wumingai.xyz/";
+const OFFLINE_MODELS_PAGE_URL: &str = "https://redaction.wumingai.xyz/docs/models/";
 
-/// Opens the product website in the system browser. Takes no address, so the page cannot use it
-/// to open anything else.
-#[tauri::command]
-pub fn cmd_open_website() -> Result<(), String> {
+fn open_url_in_system_browser(url: &str, err_prefix: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(target_os = "windows")]
@@ -752,8 +750,25 @@ pub fn cmd_open_website() -> Result<(), String> {
     };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let mut command = std::process::Command::new("xdg-open");
-    command.arg(WEBSITE_URL).spawn().map_err(|e| format!("打开官网失败: {e}"))?;
+    command
+        .arg(url)
+        .spawn()
+        .map_err(|e| format!("{err_prefix}: {e}"))?;
     Ok(())
+}
+
+/// Opens the product website in the system browser. Takes no address, so the page cannot use it
+/// to open anything else.
+#[tauri::command]
+pub fn cmd_open_website() -> Result<(), String> {
+    open_url_in_system_browser(WEBSITE_URL, "打开官网失败")
+}
+
+/// Opens the offline model download guide page (OSS ZIP + HF-Mirror dual sources) in the system
+/// browser. Uses a hardcoded address and performs zero in-app network requests.
+#[tauri::command]
+pub fn cmd_open_offline_models_page() -> Result<(), String> {
+    open_url_in_system_browser(OFFLINE_MODELS_PAGE_URL, "打开离线模型下载页失败")
 }
 
 #[tauri::command]

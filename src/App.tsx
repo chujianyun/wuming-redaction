@@ -41,8 +41,10 @@ import {
   loadDictionaryProfileApi,
   loadFilesByPathsApi,
   mergeImportedDepartmentConfig,
+  OFFLINE_MODELS_PAGE_URL,
   openExportDirApi,
   openModelsDirApi,
+  openOfflineModelsPageApi,
   openWebsiteApi,
   openRedactedDirApi,
   pickAndLoadDocuments,
@@ -2844,6 +2846,21 @@ export const App: React.FC = () => {
         onOpenModelsDir={async () => {
           const dir = await openModelsDirApi();
           showToast(`已打开模型目录：${dir}`);
+        }}
+        onOpenOfflineModelsPage={async () => {
+          try {
+            await openOfflineModelsPageApi();
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onCopyOfflineModelsUrl={async () => {
+          try {
+            await writeClipboardTextApi(OFFLINE_MODELS_PAGE_URL);
+            showToast("已复制离线模型下载页链接");
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
         }}
         onExportDepartmentToml={async () => {
           const path = await exportDepartmentTomlApi({
