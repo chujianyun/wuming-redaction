@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findDateRanges } from "./utils/dateRules";
@@ -22,6 +22,7 @@ import {
   BatchRedactionOutput,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
+  CleanupOldBatchesResult,
   ComputePreference,
   CustomTag,
   DictGroup,
@@ -33,6 +34,7 @@ import {
   EntityCategory,
   ExecutionProviderKind,
   ExportDirInfo,
+  ExportStorageStats,
   HardwareAccelerationInfo,
   WmapCandidate,
   HiddenMetadataItem,
@@ -1091,12 +1093,32 @@ export async function exportDepartmentTomlApi(params: {
   dictRaw: string;
   autoDictTerms: string[];
   filename?: string;
+  defaultDir?: string;
   autoOpenFolder: boolean;
-}): Promise<string> {
+}): Promise<string | null> {
+  const filename = params.filename ?? "处室共享词库.toml";
   if (isTauriRuntime()) {
-    return invoke<string>("cmd_export_department_toml", params);
+    const baseDir =
+      params.defaultDir?.trim() ||
+      (await getExportDirInfoApi().then((info) => info.sharedDir).catch(() => ""));
+    const sep = baseDir.includes("\\") ? "\\" : "/";
+    const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
+    const chosen = await save({
+      title: "导出共用词库 (.toml)",
+      defaultPath,
+      filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
+    });
+    if (!chosen) return null;
+    return invoke<string>("cmd_export_department_toml", {
+      whitelist: params.whitelist,
+      dictRaw: params.dictRaw,
+      autoDictTerms: params.autoDictTerms,
+      filename,
+      targetPath: chosen,
+      autoOpenFolder: params.autoOpenFolder,
+    });
   }
-  return `${resolveBrowserExportRootDir()}/映射与词库/${params.filename ?? "处室共享词库.toml"}`;
+  return `${resolveBrowserExportRootDir()}/共用词库与配置/${filename}`;
 }
 
 const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
@@ -1715,10 +1737,70 @@ export async function getExportDirInfoApi(): Promise<ExportDirInfo> {
     return invoke<ExportDirInfo>("cmd_get_export_dir_info");
   }
   const custom = loadBrowserSettings().customExportDir?.trim() || null;
+  const effectiveDir = custom ?? DEFAULT_BROWSER_EXPORT_DIR;
   return {
     defaultDir: DEFAULT_BROWSER_EXPORT_DIR,
-    effectiveDir: custom ?? DEFAULT_BROWSER_EXPORT_DIR,
+    effectiveDir,
+    sharedDir: `${effectiveDir}/共用词库与配置`,
     isCustom: Boolean(custom),
+  };
+}
+
+const BROWSER_MOCK_STORAGE_STATS_KEY = "wuming_redaction_mock_storage_stats_v1";
+
+export async function getExportStorageStatsApi(olderThanDays = 30): Promise<ExportStorageStats> {
+  if (isTauriRuntime()) {
+    return invoke<ExportStorageStats>("cmd_get_export_storage_stats", { olderThanDays });
+  }
+  try {
+    const raw = window.localStorage.getItem(BROWSER_MOCK_STORAGE_STATS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ExportStorageStats>;
+      return {
+        batchCount: parsed.batchCount ?? 0,
+        totalBytes: parsed.totalBytes ?? 0,
+        oldBatchCount: parsed.oldBatchCount ?? 0,
+        oldBatchBytes: parsed.oldBatchBytes ?? 0,
+        olderThanDays,
+      };
+    }
+  } catch {
+    // Ignore malformed mock storage.
+  }
+  return {
+    batchCount: 0,
+    totalBytes: 0,
+    oldBatchCount: 0,
+    oldBatchBytes: 0,
+    olderThanDays,
+  };
+}
+
+export async function cleanupOldTaskBatchesApi(
+  olderThanDays = 30
+): Promise<CleanupOldBatchesResult> {
+  if (isTauriRuntime()) {
+    return invoke<CleanupOldBatchesResult>("cmd_cleanup_old_task_batches", { olderThanDays });
+  }
+  const current = await getExportStorageStatsApi(olderThanDays);
+  const next: ExportStorageStats = {
+    batchCount: Math.max(0, current.batchCount - current.oldBatchCount),
+    totalBytes: Math.max(0, current.totalBytes - current.oldBatchBytes),
+    oldBatchCount: 0,
+    oldBatchBytes: 0,
+    olderThanDays,
+  };
+  try {
+    window.localStorage.setItem(BROWSER_MOCK_STORAGE_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors.
+  }
+  return {
+    movedCount: current.oldBatchCount,
+    freedBytes: current.oldBatchBytes,
+    failedCount: 0,
+    remainingBatchCount: next.batchCount,
+    remainingBytes: next.totalBytes,
   };
 }
 
@@ -2526,10 +2608,28 @@ export async function switchProfileApi(profileId: string): Promise<RedactionProf
 
 export async function exportProfileJsonApi(
   profileId: string,
-  autoOpenFolder = true
-): Promise<string> {
+  autoOpenFolder = true,
+  profileName?: string
+): Promise<string | null> {
   if (isTauriRuntime()) {
-    return invoke<string>("cmd_export_profile_json", { profileId, autoOpenFolder });
+    const safeName = (profileName || "词库包").replace(/[/\\:*?"<>|]/g, "_").trim() || "词库包";
+    const filename = `词库包_${safeName}.json`;
+    const baseDir = await getExportDirInfoApi()
+      .then((info) => info.sharedDir)
+      .catch(() => "");
+    const sep = baseDir.includes("\\") ? "\\" : "/";
+    const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
+    const chosen = await save({
+      title: "导出共用词库包 (.json)",
+      defaultPath,
+      filters: [{ name: "词库包 JSON", extensions: ["json"] }],
+    });
+    if (!chosen) return null;
+    return invoke<string>("cmd_export_profile_json", {
+      profileId,
+      targetPath: chosen,
+      autoOpenFolder,
+    });
   }
   const profile = await getProfileApi(profileId);
   const payload = JSON.stringify(profile, null, 2);

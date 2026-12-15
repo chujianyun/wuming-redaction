@@ -11,6 +11,7 @@ import {
   deleteProfileApi,
   downloadModelApi,
   exitAppApi,
+  cleanupOldTaskBatchesApi,
   exportDepartmentTomlApi,
   exportProfileJsonApi,
   exportRedactedApi,
@@ -19,6 +20,7 @@ import {
   findMatchingWmapsApi,
   getAppVersionApi,
   getExportDirInfoApi,
+  getExportStorageStatsApi,
   getHardwareInfoApi,
   getProfileApi,
   getSecurityStatusApi,
@@ -102,6 +104,7 @@ import {
   EntityCategory,
   DocumentMetadataSummary,
   ExportDirInfo,
+  ExportStorageStats,
   HardwareAccelerationInfo,
   isOfficeExt,
   MappingEntry,
@@ -302,8 +305,11 @@ export const App: React.FC = () => {
   const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
     defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
     effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
+    sharedDir: "~/Documents/悟鸣文档脱敏专家/导出/共用词库与配置",
     isCustom: false,
   });
+  const [exportStorageStats, setExportStorageStats] = useState<ExportStorageStats | null>(null);
+  const [cleaningOldBatches, setCleaningOldBatches] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(
     DEFAULT_APP_SETTINGS.autoCheckUpdates
@@ -413,6 +419,13 @@ export const App: React.FC = () => {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    void getExportStorageStatsApi(30)
+      .then(setExportStorageStats)
+      .catch(() => undefined);
+  }, [settingsOpen]);
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
@@ -632,10 +645,12 @@ export const App: React.FC = () => {
   const handleExportProfileJson = useCallback(
     async (profileId: string) => {
       await dictSaveQueueRef.current.catch(() => undefined);
-      const path = await exportProfileJsonApi(profileId, autoOpenFolder);
-      showToast(`已导出词库包：${path}`);
+      const targetProfile = profiles.find((p) => p.id === profileId);
+      const path = await exportProfileJsonApi(profileId, autoOpenFolder, targetProfile?.name);
+      if (!path) return;
+      showToast(`已导出共用词库包（发给同事后可随时删除，不影响本机词库）：${path}`);
     },
-    [autoOpenFolder, showToast]
+    [autoOpenFolder, profiles, showToast]
   );
 
   const handleImportProfileJson = useCallback(async () => {
@@ -841,6 +856,7 @@ export const App: React.FC = () => {
         (): ExportDirInfo => ({
           defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
           effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
+          sharedDir: "~/Documents/悟鸣文档脱敏专家/导出/共用词库与配置",
           isCustom: false,
         })
       ),
@@ -2005,7 +2021,17 @@ export const App: React.FC = () => {
         setGlobalMappings(loaded.mappings);
         setActiveLoadedWmapPath(loaded.path);
         const parentDir = loaded.path.replace(/[\\/][^\\/]+$/, "");
-        setActiveRestoreBatchDir(parentDir || null);
+        const parentBase = parentDir.split(/[\\/]/).pop() ?? "";
+        const isReservedSharedDir = [
+          "共用词库与配置",
+          "映射与词库",
+          "映射",
+          "keys",
+          "已脱敏",
+          "脱敏稿",
+          "已还原",
+        ].includes(parentBase);
+        setActiveRestoreBatchDir(!parentDir || isReservedSharedDir ? null : parentDir);
         sessionPassphraseRef.current = passphrase;
         showToast(`已导入 ${loaded.mappings.length} 条还原映射`);
       } else {
@@ -2774,9 +2800,11 @@ export const App: React.FC = () => {
               dictRaw,
               autoDictTerms: Array.from(autoDictTerms),
               filename: "处室共享词库.toml",
+              defaultDir: exportDirInfo.sharedDir,
               autoOpenFolder,
             });
-            showToast(`已导出处室共享配置：${path}`);
+            if (!path) return;
+            showToast(`已导出共用词库（副本发完可随时删除，不影响本机词库）：${path}`);
           }}
           onImportToml={async () => {
             try {
@@ -2903,6 +2931,8 @@ export const App: React.FC = () => {
         appendGuardPrompt={appendGuardPrompt}
         autoOpenFolder={autoOpenFolder}
         exportDirInfo={exportDirInfo}
+        exportStorageStats={exportStorageStats}
+        cleaningOldBatches={cleaningOldBatches}
         themeMode={themeMode}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
@@ -3130,6 +3160,7 @@ export const App: React.FC = () => {
             await persistSettings({ customExportDir: picked });
             const info = await getExportDirInfoApi();
             setExportDirInfo(info);
+            void getExportStorageStatsApi(30).then(setExportStorageStats).catch(() => undefined);
             showToast(`已更新默认导出目录：${info.effectiveDir}`);
           } catch (e) {
             showToast(e instanceof Error ? e.message : String(e));
@@ -3141,9 +3172,35 @@ export const App: React.FC = () => {
             await persistSettings({ customExportDir: null });
             const info = await getExportDirInfoApi();
             setExportDirInfo(info);
+            void getExportStorageStatsApi(30).then(setExportStorageStats).catch(() => undefined);
             showToast(`已恢复默认导出目录：${info.effectiveDir}`);
           } catch (e) {
             showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onCleanupOldBatches={async () => {
+          setCleaningOldBatches(true);
+          try {
+            const res = await cleanupOldTaskBatchesApi(30);
+            const nextStats = await getExportStorageStatsApi(30).catch(() => null);
+            if (nextStats) setExportStorageStats(nextStats);
+            if (res.movedCount > 0) {
+              const sizeLabel =
+                res.freedBytes >= 1024 * 1024
+                  ? `${(res.freedBytes / (1024 * 1024)).toFixed(1)} MB`
+                  : `${Math.max(1, Math.round(res.freedBytes / 1024))} KB`;
+              showToast(
+                `已将 ${res.movedCount} 个旧任务文件夹移入回收站（释放 ${sizeLabel}），共用词库未受影响`
+              );
+            } else if (res.failedCount > 0) {
+              showToast(`有 ${res.failedCount} 个旧任务文件夹移入回收站失败，请检查文件是否正被占用`);
+            } else {
+              showToast("当前没有超过 30 天的旧任务文件夹");
+            }
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          } finally {
+            setCleaningOldBatches(false);
           }
         }}
         onChangeThemeMode={(mode) => {
@@ -3174,10 +3231,12 @@ export const App: React.FC = () => {
             whitelist,
             dictRaw,
             autoDictTerms: Array.from(autoDictTerms),
-            filename: "悟鸣文档脱敏专家_处室配置.toml",
+            filename: "处室共享词库.toml",
+            defaultDir: exportDirInfo.sharedDir,
             autoOpenFolder,
           });
-          showToast(`已导出配置包：${path}`);
+          if (!path) return;
+          showToast(`已导出共用词库（副本发完可随时删除，不影响本机词库）：${path}`);
         }}
       />
 
@@ -3285,8 +3344,12 @@ export const App: React.FC = () => {
           restoreDocsCount: restoreDocs.length,
         }}
         onClose={() => setFeedbackOpen(false)}
-        onSubmitted={(id) =>
-          showToast(id ? `感谢反馈！已收到（编号 #${id}）` : "感谢反馈，我们已收到！")
+        onSubmitted={(id, savedContact) =>
+          showToast(
+            `${id ? `感谢反馈！已收到（编号 #${id}）` : "感谢反馈，我们已收到！"}${
+              savedContact ? "，联系方式已记住，下次无需重复填写" : ""
+            }`
+          )
         }
       />
 

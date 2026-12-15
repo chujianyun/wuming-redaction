@@ -655,10 +655,18 @@ async function run() {
       await page.locator('[data-testid="dict-tab-btn"]').click();
       await page.waitForSelector(".dict-grid");
 
-      // Verify 导入配置 & 恢复默认示例 buttons exist
+      // Verify 导入共用词库, 导出共用词库, 已自动保存 & 恢复默认示例 exist
       assert.ok(
-        await page.locator(".dict-grid button", { hasText: "导入配置" }).isVisible(),
-        "导入配置 button must be visible"
+        await page.locator('[data-testid="dict-autosave-badge"]').isVisible(),
+        "dict autosave badge must be visible"
+      );
+      assert.ok(
+        await page.locator(".dict-grid button", { hasText: "导入共用词库" }).isVisible(),
+        "导入共用词库 button must be visible"
+      );
+      assert.ok(
+        await page.locator('[data-testid="dict-export-toml-btn"]').isVisible(),
+        "导出共用词库 button must be visible"
       );
       assert.ok(
         await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
@@ -1881,6 +1889,64 @@ async function run() {
         document.documentElement.dataset.theme = "light";
       });
       await tourPage.waitForTimeout(100);
+      await tourPage.locator('[data-testid="contact-backdrop"]').click({ position: { x: 10, y: 10 } });
+      await sheet.waitFor({ state: "detached" });
+    });
+
+    await checkTour("E2E-38", "词库自动保存标识、共用词库导出与旧任务清理入口", "38-shared-dict-and-cleanup.png", async () => {
+      // Seed mock storage stats with 5 task batches, 2 older than 30 days
+      await tourPage.evaluate(() => {
+        window.localStorage.setItem(
+          "wuming_redaction_mock_storage_stats_v1",
+          JSON.stringify({
+            batchCount: 5,
+            totalBytes: 4 * 1024 * 1024,
+            oldBatchCount: 2,
+            oldBatchBytes: 1.5 * 1024 * 1024,
+            olderThanDays: 30,
+          })
+        );
+      });
+
+      // Verify DictView auto-save badge & shared export toast
+      await tourPage.locator('[data-testid="dict-tab-btn"]').click();
+      await tourPage.waitForSelector('[data-testid="dict-autosave-badge"]');
+      assert.ok(
+        (await tourPage.locator('[data-testid="dict-autosave-badge"]').innerText()).includes("已自动保存"),
+        "expected 已自动保存 badge"
+      );
+      await tourPage.locator('[data-testid="dict-export-toml-btn"]').click();
+      const toastText = await tourPage.locator(".toast").innerText();
+      assert.ok(
+        toastText.includes("共用词库") && toastText.includes("不影响本机词库"),
+        `expected reassuring export toast, got: ${toastText}`
+      );
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "38a-dict-autosave.png") });
+
+      // Open Settings -> 安全与数据 tab and verify two-bucket explanation + cleanup button
+      await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
+      await tourPage.waitForSelector(".settings-sheet");
+      await tourPage.locator(".settings-nav button", { hasText: "安全与数据" }).click();
+      const subdirsText = await tourPage.locator(".export-dir-subdirs").innerText();
+      assert.ok(
+        subdirsText.includes("独立任务文件夹") && subdirsText.includes("共用词库与配置"),
+        `expected two-bucket dir explanation, got: ${subdirsText}`
+      );
+      const storageRow = tourPage.locator('[data-testid="export-storage-row"]');
+      await storageRow.waitFor({ state: "visible" });
+      assert.ok(
+        (await storageRow.innerText()).includes("5 个任务文件夹"),
+        "expected seeded 5 task batch folders in storage stats"
+      );
+
+      // Click cleanup button and verify old batches are moved & stats update to 3 remaining
+      await tourPage.locator('[data-testid="cleanup-old-batches-btn"]').click();
+      await tourPage.waitForTimeout(150);
+      const afterText = await storageRow.innerText();
+      assert.ok(
+        afterText.includes("3 个任务文件夹") && afterText.includes("暂无 30 天前旧任务"),
+        `expected updated storage stats after cleanup, got: ${afterText}`
+      );
     });
 
     await tourContext.close();

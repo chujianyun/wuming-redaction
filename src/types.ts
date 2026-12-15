@@ -369,7 +369,24 @@ export interface RedactionProfileSummary {
 export interface ExportDirInfo {
   defaultDir: string;
   effectiveDir: string;
+  sharedDir: string;
   isCustom: boolean;
+}
+
+export interface ExportStorageStats {
+  batchCount: number;
+  totalBytes: number;
+  oldBatchCount: number;
+  oldBatchBytes: number;
+  olderThanDays: number;
+}
+
+export interface CleanupOldBatchesResult {
+  movedCount: number;
+  freedBytes: number;
+  failedCount: number;
+  remainingBatchCount: number;
+  remainingBytes: number;
 }
 
 export type UpdateStatus =

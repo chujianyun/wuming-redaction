@@ -37,8 +37,8 @@ use crate::updater::{
     APP_UPDATE_STATUS_EVENT,
 };
 use crate::wmap_discovery::{
-    build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps, unique_dir_path,
-    WmapCandidate,
+    build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps,
+    is_reserved_export_subdir, unique_dir_path, WmapCandidate,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -87,6 +87,7 @@ pub fn sync_global_shortcut(app: &tauri::AppHandle, enabled: bool, shortcut_str:
 
 pub const EXPORT_SUBDIR_REDACTED: &str = "脱敏稿";
 pub const EXPORT_SUBDIR_RESTORED: &str = "已还原";
+pub const EXPORT_SUBDIR_SHARED: &str = "共用词库与配置";
 pub const EXPORT_SUBDIR_METADATA: &str = "映射与词库";
 pub const WMAP_BATCH_FILENAME: &str = "【勿发AI】还原钥匙";
 
@@ -95,7 +96,28 @@ pub const WMAP_BATCH_FILENAME: &str = "【勿发AI】还原钥匙";
 pub struct ExportDirInfo {
     pub default_dir: String,
     pub effective_dir: String,
+    pub shared_dir: String,
     pub is_custom: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportStorageStats {
+    pub batch_count: usize,
+    pub total_bytes: u64,
+    pub old_batch_count: usize,
+    pub old_batch_bytes: u64,
+    pub older_than_days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupOldBatchesResult {
+    pub moved_count: usize,
+    pub freed_bytes: u64,
+    pub failed_count: usize,
+    pub remaining_batch_count: usize,
+    pub remaining_bytes: u64,
 }
 
 fn default_export_dir() -> PathBuf {
@@ -476,11 +498,14 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .filter(|p| p.is_dir())
+        .filter(|p| p.is_dir() && !is_reserved_export_subdir(p))
         .or_else(|| {
-            req.items
-                .iter()
-                .find_map(|item| item.source_path.as_deref().and_then(|p| detect_batch_dir_for_restore(Path::new(p))))
+            req.items.iter().find_map(|item| {
+                item.source_path
+                    .as_deref()
+                    .and_then(|p| detect_batch_dir_for_restore(Path::new(p)))
+                    .filter(|p| !is_reserved_export_subdir(p))
+            })
         });
 
     let out_dir = if let Some(ref batch_dir) = resolved_batch_dir {
@@ -552,8 +577,8 @@ pub fn cmd_export_wmap(
         (dir, WMAP_BATCH_FILENAME.to_string())
     } else {
         (
-            resolve_export_subdir(EXPORT_SUBDIR_METADATA),
-            format!("批量任务_{}条", mappings.len()),
+            resolve_export_subdir(EXPORT_SUBDIR_SHARED),
+            format!("共用映射_{}条", mappings.len()),
         )
     };
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
@@ -592,6 +617,7 @@ pub fn cmd_export_department_toml(
     dict_raw: String,
     auto_dict_terms: Vec<String>,
     filename: Option<String>,
+    target_path: Option<String>,
     auto_open_folder: bool,
 ) -> Result<String, String> {
     let auto_set: HashSet<String> = auto_dict_terms.into_iter().collect();
@@ -602,21 +628,15 @@ pub fn cmd_export_department_toml(
         dictionary: groups,
     };
     let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    let raw_name = filename.unwrap_or_else(|| "处室共享词库.toml".into());
-    let name_path = Path::new(&raw_name);
-    let stem = name_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("处室共享词库");
-    let ext = name_path
-        .extension()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("toml");
-    let path = unique_output_path(&out_dir, stem, ext);
+    let path = resolve_shared_export_target_path(
+        target_path.as_deref(),
+        filename.as_deref().unwrap_or("处室共享词库.toml"),
+        "处室共享词库",
+        "toml",
+    )?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    }
     fs::write(&path, toml_str.as_bytes()).map_err(|e| format!("保存配置失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
@@ -745,11 +765,243 @@ pub fn cmd_get_export_dir_info() -> ExportDirInfo {
     let settings = load_settings().unwrap_or_default();
     let default_dir = default_export_dir();
     let (effective_dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
+    let shared_dir = effective_dir.join(EXPORT_SUBDIR_SHARED);
     ExportDirInfo {
         default_dir: default_dir.to_string_lossy().to_string(),
         effective_dir: effective_dir.to_string_lossy().to_string(),
+        shared_dir: shared_dir.to_string_lossy().to_string(),
         is_custom,
     }
+}
+
+fn resolve_shared_export_target_path(
+    target_path: Option<&str>,
+    raw_name: &str,
+    default_stem: &str,
+    default_ext: &str,
+) -> Result<PathBuf, String> {
+    if let Some(explicit) = target_path.map(str::trim).filter(|s| !s.is_empty()) {
+        return Ok(PathBuf::from(explicit));
+    }
+    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_SHARED);
+    let name_path = Path::new(raw_name);
+    let stem = name_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_stem);
+    let ext = name_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_ext);
+    Ok(out_dir.join(format!("{stem}.{ext}")))
+}
+
+fn dir_size_bytes(path: &Path) -> u64 {
+    let mut total = 0u64;
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if let Ok(meta) = entry.metadata() {
+            if meta.is_file() {
+                total = total.saturating_add(meta.len());
+            } else if meta.is_dir() {
+                total = total.saturating_add(dir_size_bytes(&p));
+            }
+        }
+    }
+    total
+}
+
+fn dir_latest_modified(path: &Path) -> Option<std::time::SystemTime> {
+    let mut latest = fs::metadata(path).ok().and_then(|m| m.modified().ok());
+    let Ok(entries) = fs::read_dir(path) else {
+        return latest;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let candidate = if p.is_dir() {
+            dir_latest_modified(&p)
+        } else {
+            entry.metadata().ok().and_then(|m| m.modified().ok())
+        };
+        if let Some(ts) = candidate {
+            latest = Some(match latest {
+                Some(cur) if cur >= ts => cur,
+                _ => ts,
+            });
+        }
+    }
+    latest
+}
+
+fn list_task_batch_dirs(export_root: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
+    let Ok(entries) = fs::read_dir(export_root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_dir() || is_reserved_export_subdir(&path) {
+            continue;
+        }
+        let bytes = dir_size_bytes(&path);
+        let modified = dir_latest_modified(&path);
+        out.push((path, bytes, modified));
+    }
+    out
+}
+
+fn is_older_than_days(
+    modified: Option<std::time::SystemTime>,
+    now: std::time::SystemTime,
+    older_than_days: u32,
+) -> bool {
+    let Some(ts) = modified else {
+        return false;
+    };
+    let threshold = std::time::Duration::from_secs(u64::from(older_than_days) * 86_400);
+    now.duration_since(ts)
+        .map(|age| age >= threshold)
+        .unwrap_or(false)
+}
+
+pub fn collect_export_storage_stats_at(
+    export_root: &Path,
+    older_than_days: u32,
+    now: std::time::SystemTime,
+) -> ExportStorageStats {
+    let batches = list_task_batch_dirs(export_root);
+    let mut total_bytes = 0u64;
+    let mut old_batch_count = 0usize;
+    let mut old_batch_bytes = 0u64;
+    for (_, bytes, modified) in &batches {
+        total_bytes = total_bytes.saturating_add(*bytes);
+        if is_older_than_days(*modified, now, older_than_days) {
+            old_batch_count += 1;
+            old_batch_bytes = old_batch_bytes.saturating_add(*bytes);
+        }
+    }
+    ExportStorageStats {
+        batch_count: batches.len(),
+        total_bytes,
+        old_batch_count,
+        old_batch_bytes,
+        older_than_days,
+    }
+}
+
+fn move_dir_to_system_trash(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "tell application \"Finder\" to delete POSIX file (item 1 of argv)",
+                "-e",
+                "end run",
+                "--",
+            ])
+            .arg(path)
+            .status()
+            .map_err(|e| format!("调用系统废纸篓失败: {e}"))?;
+        if status.success() && !path.exists() {
+            return Ok(());
+        }
+        return Err(format!("移入废纸篓失败（退出码 {:?}）", status.code()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let escaped = path.to_string_lossy().replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName Microsoft.VisualBasic; \
+             [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(\
+             '{escaped}', \
+             [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, \
+             [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)"
+        );
+        let status = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map_err(|e| format!("调用回收站失败: {e}"))?;
+        if status.success() && !path.exists() {
+            return Ok(());
+        }
+        return Err(format!("移入回收站失败（退出码 {:?}）", status.code()));
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let status = std::process::Command::new("gio")
+            .arg("trash")
+            .arg(path)
+            .status()
+            .map_err(|e| format!("调用系统回收站失败: {e}"))?;
+        if status.success() && !path.exists() {
+            return Ok(());
+        }
+        Err(format!("移入回收站失败（退出码 {:?}）", status.code()))
+    }
+}
+
+#[tauri::command]
+pub fn cmd_get_export_storage_stats(older_than_days: Option<u32>) -> ExportStorageStats {
+    let days = older_than_days.unwrap_or(30).max(1);
+    let export_root = resolve_export_root_dir();
+    collect_export_storage_stats_at(&export_root, days, std::time::SystemTime::now())
+}
+
+#[tauri::command]
+pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<CleanupOldBatchesResult, String> {
+    let days = older_than_days.unwrap_or(30).max(1);
+    let export_root = resolve_export_root_dir();
+    let now = std::time::SystemTime::now();
+    let batches = list_task_batch_dirs(&export_root);
+
+    let mut moved_count = 0usize;
+    let mut freed_bytes = 0u64;
+    let mut failed_count = 0usize;
+    let mut remaining_batch_count = 0usize;
+    let mut remaining_bytes = 0u64;
+
+    for (path, bytes, modified) in batches {
+        if is_older_than_days(modified, now, days) {
+            match move_dir_to_system_trash(&path) {
+                Ok(()) => {
+                    moved_count += 1;
+                    freed_bytes = freed_bytes.saturating_add(bytes);
+                }
+                Err(_) => {
+                    failed_count += 1;
+                    remaining_batch_count += 1;
+                    remaining_bytes = remaining_bytes.saturating_add(bytes);
+                }
+            }
+        } else {
+            remaining_batch_count += 1;
+            remaining_bytes = remaining_bytes.saturating_add(bytes);
+        }
+    }
+
+    Ok(CleanupOldBatchesResult {
+        moved_count,
+        freed_bytes,
+        failed_count,
+        remaining_batch_count,
+        remaining_bytes,
+    })
 }
 
 #[tauri::command]
@@ -898,12 +1150,11 @@ pub fn cmd_switch_profile(profile_id: String) -> Result<RedactionProfile, String
 #[tauri::command]
 pub fn cmd_export_profile_json(
     profile_id: String,
+    target_path: Option<String>,
     auto_open_folder: bool,
 ) -> Result<String, String> {
     let profile = get_profile(&profile_id)?;
     let payload = serialize_profile_for_export(&profile)?;
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_METADATA);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
     let safe_stem: String = profile
         .name
         .chars()
@@ -917,7 +1168,12 @@ pub fn cmd_export_profile_json(
     } else {
         format!("词库包_{}", safe_stem.trim())
     };
-    let path = unique_output_path(&out_dir, &stem, "json");
+    let default_name = format!("{stem}.json");
+    let path =
+        resolve_shared_export_target_path(target_path.as_deref(), &default_name, &stem, "json")?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    }
     fs::write(&path, payload.as_bytes()).map_err(|e| format!("导出词库包失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
@@ -990,5 +1246,67 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(legacy_json).expect("parse legacy settings");
         assert!(parsed.auto_open_folder);
         assert_eq!(parsed.custom_export_dir, None);
+    }
+
+    #[test]
+    fn shared_export_path_uses_explicit_target_or_overwrites_in_shared_dir() {
+        let explicit = resolve_shared_export_target_path(
+            Some("/tmp/custom/我的词库.toml"),
+            "处室共享词库.toml",
+            "处室共享词库",
+            "toml",
+        )
+        .expect("resolve explicit path");
+        assert_eq!(explicit, PathBuf::from("/tmp/custom/我的词库.toml"));
+
+        let fallback = resolve_shared_export_target_path(
+            None,
+            "处室共享词库.toml",
+            "处室共享词库",
+            "toml",
+        )
+        .expect("resolve fallback path");
+        assert!(fallback.ends_with(PathBuf::from(EXPORT_SUBDIR_SHARED).join("处室共享词库.toml")));
+    }
+
+    #[test]
+    fn storage_stats_count_only_task_batches_and_ignore_shared_dirs() {
+        let root = make_temp_dir("storage_stats");
+        let shared = root.join(EXPORT_SUBDIR_SHARED);
+        let legacy = root.join(EXPORT_SUBDIR_METADATA);
+        let hidden = root.join(".hidden_cache");
+        let batch_a = root.join("20261215_1000_合同A");
+        let batch_b = root.join("20261101_0900_旧合同B");
+
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(&legacy).unwrap();
+        fs::create_dir_all(&hidden).unwrap();
+        fs::create_dir_all(&batch_a).unwrap();
+        fs::create_dir_all(&batch_b).unwrap();
+
+        fs::write(shared.join("处室共享词库.toml"), vec![b'a'; 500]).unwrap();
+        fs::write(legacy.join("legacy.wmap"), vec![b'b'; 500]).unwrap();
+        fs::write(hidden.join("tmp"), vec![b'c'; 500]).unwrap();
+        fs::write(batch_a.join("a.docx"), vec![b'd'; 1024]).unwrap();
+        fs::write(batch_b.join("b.docx"), vec![b'e'; 2048]).unwrap();
+
+        let now = std::time::SystemTime::now();
+        let stats_fresh = collect_export_storage_stats_at(&root, 30, now);
+        assert_eq!(stats_fresh.batch_count, 2);
+        assert_eq!(stats_fresh.total_bytes, 3072);
+        assert_eq!(stats_fresh.old_batch_count, 0);
+        assert_eq!(stats_fresh.old_batch_bytes, 0);
+
+        let future_now = now + std::time::Duration::from_secs(31 * 86_400);
+        let stats_old = collect_export_storage_stats_at(&root, 30, future_now);
+        assert_eq!(stats_old.batch_count, 2);
+        assert_eq!(stats_old.old_batch_count, 2);
+        assert_eq!(stats_old.old_batch_bytes, 3072);
+
+        assert!(is_reserved_export_subdir(&shared));
+        assert!(is_reserved_export_subdir(&legacy));
+        assert!(!is_reserved_export_subdir(&batch_a));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

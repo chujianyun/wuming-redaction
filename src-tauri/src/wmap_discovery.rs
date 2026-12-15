@@ -8,8 +8,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_SCAN_FILES: usize = 200;
 const MAX_WMAP_FILE_BYTES: u64 = 10 * 1024 * 1024;
-const LEGACY_METADATA_DIRS: &[&str] = &["映射与词库", "映射", "keys"];
-const RESERVED_EXPORT_SUBDIRS: &[&str] = &["已脱敏", "已还原", "映射与词库"];
+const LEGACY_METADATA_DIRS: &[&str] = &["共用词库与配置", "映射与词库", "映射", "keys"];
+const RESERVED_EXPORT_SUBDIRS: &[&str] = &[
+    "已脱敏",
+    "脱敏稿",
+    "已还原",
+    "映射与词库",
+    "共用词库与配置",
+    "映射",
+    "keys",
+];
+
+/// Returns true if the given directory's basename is a reserved shared/system export subdirectory
+/// rather than a per-task batch directory.
+pub fn is_reserved_export_subdir(dir: &Path) -> bool {
+    let Some(name) = dir.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    name.starts_with('.') || RESERVED_EXPORT_SUBDIRS.contains(&name)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -380,15 +397,17 @@ pub fn find_matching_wmaps(
             }
         }
 
-        let legacy_meta_dir = export_root.join("映射与词库");
-        if legacy_meta_dir.is_dir() {
-            collect_wmaps_in_dir(
-                &legacy_meta_dir,
-                WmapMatchRelation::ExportRootLegacy,
-                None,
-                &mut seen,
-                &mut scanned,
-            );
+        for shared_name in ["共用词库与配置", "映射与词库"] {
+            let shared_dir = export_root.join(shared_name);
+            if shared_dir.is_dir() {
+                collect_wmaps_in_dir(
+                    &shared_dir,
+                    WmapMatchRelation::ExportRootLegacy,
+                    None,
+                    &mut seen,
+                    &mut scanned,
+                );
+            }
         }
     }
 

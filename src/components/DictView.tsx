@@ -203,7 +203,21 @@ export const DictView: React.FC<DictViewProps> = ({
       <div className="dict-grid">
         <section className="pane">
           <div className="pane-header">
-            <span className="pane-title">本单位必脱词库（最高优先级 · 全队列实时生效）</span>
+            <div className="pane-title-group">
+              <span
+                className="pane-title"
+                title="最高优先级，修改后对全队列实时生效"
+              >
+                本单位必脱词库
+              </span>
+              <span
+                className="dict-autosave-badge"
+                data-testid="dict-autosave-badge"
+                title="词库与白名单修改已实时保存在本机，无需手动导出"
+              >
+                ✓ 已自动保存
+              </span>
+            </div>
             <div style={{ display: "flex", gap: 6 }}>
               {mode === "visual" && (
                 <button
@@ -220,10 +234,15 @@ export const DictView: React.FC<DictViewProps> = ({
                 {mode === "visual" ? "文本模式" : "返回列表模式"}
               </button>
               <button className="btn btn-sm" onClick={onImportToml}>
-                导入配置
+                导入共用词库
               </button>
-              <button className="btn btn-sm" onClick={onExportToml}>
-                导出配置
+              <button
+                className="btn btn-sm"
+                onClick={onExportToml}
+                data-testid="dict-export-toml-btn"
+                title="仅用于备份或分享给同事；日常修改已自动保存至本机"
+              >
+                导出共用词库
               </button>
               <button
                 className="btn btn-sm btn-danger-ghost"

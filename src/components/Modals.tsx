@@ -11,6 +11,7 @@ import {
   EntityCategory,
   ExecutionProviderKind,
   ExportDirInfo,
+  ExportStorageStats,
   HardwareAccelerationInfo,
   MAX_CUSTOM_TAGS,
   ModelDownloadProgress,
@@ -104,6 +105,8 @@ interface SettingsSheetProps {
   appendGuardPrompt: boolean;
   autoOpenFolder: boolean;
   exportDirInfo: ExportDirInfo;
+  exportStorageStats: ExportStorageStats | null;
+  cleaningOldBatches: boolean;
   themeMode: ThemeMode;
   appVersion: string;
   autoCheckUpdates: boolean;
@@ -135,6 +138,7 @@ interface SettingsSheetProps {
   onOpenExportDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
+  onCleanupOldBatches: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
   onOpenModelsDir: () => void;
   onOpenOfflineModelsPage: () => void;
@@ -160,6 +164,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   appendGuardPrompt,
   autoOpenFolder,
   exportDirInfo,
+  exportStorageStats,
+  cleaningOldBatches,
   themeMode,
   appVersion,
   autoCheckUpdates,
@@ -191,6 +197,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onOpenExportDir,
   onChangeExportDir,
   onResetExportDir,
+  onCleanupOldBatches,
   onChangeThemeMode,
   onOpenModelsDir,
   onOpenOfflineModelsPage,
@@ -1199,21 +1206,54 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       {exportDirInfo.effectiveDir}
                     </div>
                     <div className="export-dir-subdirs">
-                      自动按用途分目录保存：<code>已脱敏</code> / <code>已还原</code> /{" "}
-                      <code>映射与词库</code>（同名文件自动编号，不覆盖旧稿）
+                      每次脱敏生成独立任务文件夹（含 <code>脱敏稿</code>、<code>已还原</code>、
+                      <code>还原钥匙.wmap</code>），用完可直接整包删除；共用词库与配置单独保存在{" "}
+                      <code>共用词库与配置</code>（软件内词库修改已自动保存）。
+                    </div>
+                    <div className="export-storage-row" data-testid="export-storage-row">
+                      <span className="export-storage-meta">
+                        {exportStorageStats
+                          ? `当前共 ${exportStorageStats.batchCount} 个任务文件夹（${
+                              exportStorageStats.totalBytes >= 1024 * 1024
+                                ? `${(exportStorageStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                                : `${Math.max(1, Math.round(exportStorageStats.totalBytes / 1024))} KB`
+                            }）`
+                          : "任务文件夹可随时整包删除，不影响本机词库"}
+                        {exportStorageStats && exportStorageStats.oldBatchCount > 0
+                          ? ` · 其中 ${exportStorageStats.oldBatchCount} 个超过 ${exportStorageStats.olderThanDays} 天`
+                          : ""}
+                      </span>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={
+                          cleaningOldBatches ||
+                          !exportStorageStats ||
+                          exportStorageStats.oldBatchCount === 0
+                        }
+                        onClick={onCleanupOldBatches}
+                        data-testid="cleanup-old-batches-btn"
+                        title="将超过 30 天的旧任务文件夹移入系统回收站，绝不影响共用词库与配置"
+                      >
+                        {cleaningOldBatches
+                          ? "清理中…"
+                          : exportStorageStats && exportStorageStats.oldBatchCount > 0
+                            ? `清理 ${exportStorageStats.olderThanDays} 天前任务（移入回收站）`
+                            : "暂无 30 天前旧任务"}
+                      </button>
                     </div>
                   </div>
                 </div>
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">导出处室共享配置包 (.toml)</div>
+                    <div className="setting-title">导出共用词库 (.toml)</div>
                     <div className="setting-desc">
-                      包含当前白名单与本单位必脱词库，不含任何业务文档或映射明细。
+                      包含当前白名单与本单位必脱词库，用于发给同事或异机备份；日常修改已自动保存，无需每次导出。
                     </div>
                   </div>
                   <button className="btn btn-sm" onClick={onExportDepartmentToml}>
-                    导出配置包 (.toml)
+                    导出共用词库 (.toml)
                   </button>
                 </div>
               </>
