@@ -136,6 +136,7 @@ interface SettingsSheetProps {
   globalShortcut: string;
   onToggleGlobalShortcut: (enabled: boolean) => void;
   onOpenExportDir: () => void;
+  onOpenSharedDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
   onCleanupOldBatches: () => void;
@@ -195,6 +196,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   globalShortcut,
   onToggleGlobalShortcut,
   onOpenExportDir,
+  onOpenSharedDir,
   onChangeExportDir,
   onResetExportDir,
   onCleanupOldBatches,
@@ -1206,9 +1208,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       {exportDirInfo.effectiveDir}
                     </div>
                     <div className="export-dir-subdirs">
-                      每次脱敏生成独立任务文件夹（含 <code>脱敏稿</code>、<code>已还原</code>、
-                      <code>还原钥匙.wmap</code>），用完可直接整包删除；共用词库与配置单独保存在{" "}
-                      <code>共用词库与配置</code>（软件内词库修改已自动保存）。
+                      本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
+                      <code>已还原</code>、<code>还原钥匙.wmap</code>
+                      ），可放心全选清空或整包删除；共用词库与配置独立保存在平级的{" "}
+                      <code>共用词库与配置</code> 目录（软件内词库修改已自动保存）。
                     </div>
                     <div className="export-storage-row" data-testid="export-storage-row">
                       <span className="export-storage-meta">
@@ -1247,14 +1250,25 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">导出共用词库 (.toml)</div>
+                    <div className="setting-title">共用词库与配置目录</div>
                     <div className="setting-desc">
-                      包含当前白名单与本单位必脱词库，用于发给同事或异机备份；日常修改已自动保存，无需每次导出。
+                      独立存放于默认导出目录平级的 <code>{exportDirInfo.sharedDir}</code>
+                      ，用于保存手动导出的共用词库 (.toml)、词库包与共用映射；清理或删除导出目录不会影响这里。
                     </div>
                   </div>
-                  <button className="btn btn-sm" onClick={onExportDepartmentToml}>
-                    导出共用词库 (.toml)
-                  </button>
+                  <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      onClick={onOpenSharedDir}
+                      data-testid="open-shared-dir-btn"
+                    >
+                      打开目录
+                    </button>
+                    <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
+                      导出共用词库 (.toml)
+                    </button>
+                  </div>
                 </div>
               </>
             )}

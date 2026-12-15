@@ -834,6 +834,7 @@ export async function pickAndLoadFolders(): Promise<Array<{ ok?: LoadedFile; err
 }
 
 const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
+const DEFAULT_BROWSER_SHARED_DIR = "~/Documents/悟鸣文档脱敏专家/共用词库与配置";
 
 function resolveBrowserExportRootDir(): string {
   const custom = loadBrowserSettings().customExportDir?.trim();
@@ -966,10 +967,10 @@ export async function exportWmapApi(
     });
   }
   const targetDir = options?.targetDir?.trim() || null;
-  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `批量任务_${mappings.length}条.wmap`;
+  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `共用映射_${mappings.length}条.wmap`;
   const path = targetDir
     ? `${targetDir}/${fileName}`
-    : `${resolveBrowserExportRootDir()}/映射与词库/${fileName}`;
+    : `${DEFAULT_BROWSER_SHARED_DIR}/${fileName}`;
   const tokens = Array.from(
     new Set(mappings.map((m) => stripTokenBrackets(m.token)).filter(Boolean))
   );
@@ -1118,7 +1119,7 @@ export async function exportDepartmentTomlApi(params: {
       autoOpenFolder: params.autoOpenFolder,
     });
   }
-  return `${resolveBrowserExportRootDir()}/共用词库与配置/${filename}`;
+  return `${DEFAULT_BROWSER_SHARED_DIR}/${filename}`;
 }
 
 const SETTINGS_STORAGE_KEY = "wuming_redaction_settings_v1";
@@ -1741,7 +1742,7 @@ export async function getExportDirInfoApi(): Promise<ExportDirInfo> {
   return {
     defaultDir: DEFAULT_BROWSER_EXPORT_DIR,
     effectiveDir,
-    sharedDir: `${effectiveDir}/共用词库与配置`,
+    sharedDir: DEFAULT_BROWSER_SHARED_DIR,
     isCustom: Boolean(custom),
   };
 }
@@ -1809,6 +1810,13 @@ export async function openExportDirApi(): Promise<string> {
     return invoke<string>("cmd_open_export_dir");
   }
   return resolveBrowserExportRootDir();
+}
+
+export async function openSharedDirApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_open_shared_dir");
+  }
+  return DEFAULT_BROWSER_SHARED_DIR;
 }
 
 export async function openRedactedDirApi(): Promise<string> {

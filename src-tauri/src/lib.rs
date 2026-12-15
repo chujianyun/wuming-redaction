@@ -130,6 +130,7 @@ pub fn run() {
             commands::cmd_get_export_storage_stats,
             commands::cmd_cleanup_old_task_batches,
             commands::cmd_open_export_dir,
+            commands::cmd_open_shared_dir,
             commands::cmd_open_redacted_dir,
             commands::cmd_open_website,
             commands::cmd_open_offline_models_page,

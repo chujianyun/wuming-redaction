@@ -37,7 +37,7 @@ use crate::updater::{
     APP_UPDATE_STATUS_EVENT,
 };
 use crate::wmap_discovery::{
-    build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps,
+    build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps_with_shared_dir,
     is_reserved_export_subdir, unique_dir_path, WmapCandidate,
 };
 use serde::{Deserialize, Serialize};
@@ -120,12 +120,19 @@ pub struct CleanupOldBatchesResult {
     pub remaining_bytes: u64,
 }
 
-fn default_export_dir() -> PathBuf {
+fn default_app_docs_root() -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
         .join("悟鸣文档脱敏专家")
-        .join("导出")
+}
+
+fn default_export_dir() -> PathBuf {
+    default_app_docs_root().join("导出")
+}
+
+fn default_shared_dir() -> PathBuf {
+    default_app_docs_root().join(EXPORT_SUBDIR_SHARED)
 }
 
 fn normalize_custom_export_dir(raw: Option<&str>) -> Option<PathBuf> {
@@ -577,7 +584,7 @@ pub fn cmd_export_wmap(
         (dir, WMAP_BATCH_FILENAME.to_string())
     } else {
         (
-            resolve_export_subdir(EXPORT_SUBDIR_SHARED),
+            default_shared_dir(),
             format!("共用映射_{}条", mappings.len()),
         )
     };
@@ -603,11 +610,13 @@ pub fn cmd_find_matching_wmaps(
     ai_text: String,
 ) -> Vec<WmapCandidate> {
     let export_root = resolve_export_root_dir();
-    find_matching_wmaps(
+    let shared_dir = default_shared_dir();
+    find_matching_wmaps_with_shared_dir(
         source_path.as_deref().map(Path::new),
         &doc_name,
         &ai_text,
         &export_root,
+        Some(&shared_dir),
     )
 }
 
@@ -765,7 +774,7 @@ pub fn cmd_get_export_dir_info() -> ExportDirInfo {
     let settings = load_settings().unwrap_or_default();
     let default_dir = default_export_dir();
     let (effective_dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
-    let shared_dir = effective_dir.join(EXPORT_SUBDIR_SHARED);
+    let shared_dir = default_shared_dir();
     ExportDirInfo {
         default_dir: default_dir.to_string_lossy().to_string(),
         effective_dir: effective_dir.to_string_lossy().to_string(),
@@ -783,7 +792,7 @@ fn resolve_shared_export_target_path(
     if let Some(explicit) = target_path.map(str::trim).filter(|s| !s.is_empty()) {
         return Ok(PathBuf::from(explicit));
     }
-    let out_dir = resolve_export_subdir(EXPORT_SUBDIR_SHARED);
+    let out_dir = default_shared_dir();
     let name_path = Path::new(raw_name);
     let stem = name_path
         .file_stem()
@@ -1008,6 +1017,14 @@ pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<Clea
 pub fn cmd_open_export_dir() -> Result<String, String> {
     let dir = resolve_export_root_dir();
     fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+    open_directory_in_file_manager(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_open_shared_dir() -> Result<String, String> {
+    let dir = default_shared_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("创建共用词库与配置目录失败: {e}"))?;
     open_directory_in_file_manager(&dir)?;
     Ok(dir.to_string_lossy().to_string())
 }
@@ -1267,6 +1284,8 @@ mod tests {
         )
         .expect("resolve fallback path");
         assert!(fallback.ends_with(PathBuf::from(EXPORT_SUBDIR_SHARED).join("处室共享词库.toml")));
+        assert!(!fallback.starts_with(default_export_dir()));
+        assert_eq!(default_shared_dir().parent(), default_export_dir().parent());
     }
 
     #[test]

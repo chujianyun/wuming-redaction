@@ -308,12 +308,23 @@ fn collect_wmaps_in_dir(
 /// 2. Parent directory (e.g. document is inside `<batch>/脱敏稿/` or `<batch>/AI返回稿/`)
 /// 3. Sibling metadata directories (`../映射与词库/`, etc.)
 /// 4. Export root batch subdirectories (`<export_root>/<batch>/*.wmap`)
-/// 5. Legacy export root metadata folder (`<export_root>/映射与词库/*.wmap`)
+/// 5. Shared config directory (sibling `<export_root>/../共用词库与配置/*.wmap` or explicit `shared_dir`)
+///    and legacy export root metadata folders (`<export_root>/共用词库与配置/*.wmap`, `<export_root>/映射与词库/*.wmap`)
 pub fn find_matching_wmaps(
     source_path: Option<&Path>,
     doc_name: &str,
     ai_text: &str,
     export_root: &Path,
+) -> Vec<WmapCandidate> {
+    find_matching_wmaps_with_shared_dir(source_path, doc_name, ai_text, export_root, None)
+}
+
+pub fn find_matching_wmaps_with_shared_dir(
+    source_path: Option<&Path>,
+    doc_name: &str,
+    ai_text: &str,
+    export_root: &Path,
+    extra_shared_dir: Option<&Path>,
 ) -> Vec<WmapCandidate> {
     let doc_tokens: HashSet<String> = extract_normalized_tokens(ai_text).into_iter().collect();
     let total_doc_tokens = doc_tokens.len();
@@ -408,6 +419,31 @@ pub fn find_matching_wmaps(
                     &mut scanned,
                 );
             }
+        }
+    }
+
+    if let Some(parent_dir) = export_root.parent() {
+        let sibling_shared = parent_dir.join("共用词库与配置");
+        if sibling_shared.is_dir() {
+            collect_wmaps_in_dir(
+                &sibling_shared,
+                WmapMatchRelation::ExportRootLegacy,
+                None,
+                &mut seen,
+                &mut scanned,
+            );
+        }
+    }
+
+    if let Some(shared_dir) = extra_shared_dir {
+        if shared_dir.is_dir() {
+            collect_wmaps_in_dir(
+                shared_dir,
+                WmapMatchRelation::ExportRootLegacy,
+                None,
+                &mut seen,
+                &mut scanned,
+            );
         }
     }
 
@@ -769,5 +805,31 @@ mod tests {
 
         let decrypted = crate::crypto::decrypt_wmap(&v1_raw, "legacy-pass").unwrap();
         assert_eq!(decrypted[0].orig, "老公司");
+    }
+
+    #[test]
+    fn discovers_wmap_in_sibling_shared_dir_parallel_to_export_root() {
+        let tmp = TempDir::new().unwrap();
+        let app_root = tmp.path().join("悟鸣文档脱敏专家");
+        let export_root = app_root.join("导出");
+        let shared_dir = app_root.join("共用词库与配置");
+        fs::create_dir_all(&export_root).unwrap();
+        fs::create_dir_all(&shared_dir).unwrap();
+
+        let mappings = sample_mappings(&[("〔企01〕", "华星科技"), ("〔人01〕", "王建国")]);
+        let wmap_raw = encrypt_wmap_with_meta(&mappings, "pass", &[], None).unwrap();
+        let wmap_path = shared_dir.join("共用映射_2条.wmap");
+        fs::write(&wmap_path, &wmap_raw).unwrap();
+
+        let found = find_matching_wmaps_with_shared_dir(
+            None,
+            "AI回复.txt",
+            "〔企01〕的负责人〔人01〕已确认。",
+            &export_root,
+            Some(&shared_dir),
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].path, wmap_path.to_string_lossy().to_string());
+        assert_eq!(found[0].matched_tokens, 2);
     }
 }

@@ -45,6 +45,7 @@ import {
   mergeImportedDepartmentConfig,
   OFFLINE_MODELS_PAGE_URL,
   openExportDirApi,
+  openSharedDirApi,
   openModelsDirApi,
   openOfflineModelsPageApi,
   openWebsiteApi,
@@ -305,7 +306,7 @@ export const App: React.FC = () => {
   const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
     defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
     effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
-    sharedDir: "~/Documents/悟鸣文档脱敏专家/导出/共用词库与配置",
+    sharedDir: "~/Documents/悟鸣文档脱敏专家/共用词库与配置",
     isCustom: false,
   });
   const [exportStorageStats, setExportStorageStats] = useState<ExportStorageStats | null>(null);
@@ -856,7 +857,7 @@ export const App: React.FC = () => {
         (): ExportDirInfo => ({
           defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
           effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
-          sharedDir: "~/Documents/悟鸣文档脱敏专家/导出/共用词库与配置",
+          sharedDir: "~/Documents/悟鸣文档脱敏专家/共用词库与配置",
           isCustom: false,
         })
       ),
@@ -3148,6 +3149,14 @@ export const App: React.FC = () => {
           try {
             const dir = await openExportDirApi();
             showToast(`已打开导出目录：${dir}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onOpenSharedDir={async () => {
+          try {
+            const dir = await openSharedDirApi();
+            showToast(`已打开共用词库与配置目录：${dir}`);
           } catch (e) {
             showToast(e instanceof Error ? e.message : String(e));
           }
