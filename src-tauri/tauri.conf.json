@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "悟鸣文档脱敏专家",
-  "version": "0.3.17",
+  "version": "0.3.18",
   "identifier": "com.wuming.redaction",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -28,7 +28,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; connect-src 'self' https://admin.wumingai.xyz; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
     }
   },
   "bundle": {

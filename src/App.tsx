@@ -62,6 +62,7 @@ import {
   writeClipboardTextApi,
 } from "./api";
 import { DictView } from "./components/DictView";
+import { FeedbackModal, captureCurrentScreen } from "./components/FeedbackModal";
 import { ProfileModal } from "./components/ProfileSwitcher";
 import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
 import { WalkthroughModal } from "./components/WalkthroughModal";
@@ -416,6 +417,21 @@ export const App: React.FC = () => {
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackShots, setFeedbackShots] = useState<string[]>([]);
+  const [capturingFeedback, setCapturingFeedback] = useState(false);
+
+  const handleOpenFeedback = useCallback(async () => {
+    if (capturingFeedback) return;
+    setCapturingFeedback(true);
+    try {
+      const shot = await captureCurrentScreen();
+      setFeedbackShots(shot ? [shot] : []);
+    } finally {
+      setCapturingFeedback(false);
+      setFeedbackOpen(true);
+    }
+  }, [capturingFeedback]);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
@@ -2117,6 +2133,7 @@ export const App: React.FC = () => {
     passphraseMode !== null ||
     quickClipOpen ||
     contactOpen ||
+    feedbackOpen ||
     onboardingOpen;
 
   // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C)
@@ -2369,6 +2386,31 @@ export const App: React.FC = () => {
             onClick={() => setContactOpen(true)}
           >
             用户群
+          </button>
+          <button
+            className="btn btn-ghost titlebar-icon-btn"
+            data-testid="feedback-btn"
+            aria-label="问题反馈"
+            title="问题反馈（自动截取当前界面）"
+            disabled={capturingFeedback}
+            onClick={() => void handleOpenFeedback()}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.85"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <circle cx="12" cy="15" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+            <span className="sr-only">问题反馈</span>
           </button>
           <button
             className="btn btn-ghost titlebar-icon-btn"
@@ -3230,6 +3272,22 @@ export const App: React.FC = () => {
         open={contactOpen}
         onOpenWebsite={() => openWebsiteApi().catch((e) => showToast(String(e)))}
         onClose={() => setContactOpen(false)}
+      />
+
+      <FeedbackModal
+        open={feedbackOpen}
+        siteId="redaction"
+        appVersion={appVersion}
+        initialScreenshots={feedbackShots}
+        meta={{
+          tab,
+          docsCount: docs.length,
+          restoreDocsCount: restoreDocs.length,
+        }}
+        onClose={() => setFeedbackOpen(false)}
+        onSubmitted={(id) =>
+          showToast(id ? `感谢反馈！已收到（编号 #${id}）` : "感谢反馈，我们已收到！")
+        }
       />
 
       <OnboardingTour
