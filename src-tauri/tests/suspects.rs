@@ -34,7 +34,7 @@ fn run(text: &str, whitelist: &[String], rules: &RuleConfig, model: bool) -> Doc
 }
 
 fn group(term: &str, category: EntityCategory) -> DictGroup {
-    DictGroup { primary: term.into(), aliases: vec![], category, auto_added: false }
+    DictGroup { primary: term.into(), aliases: vec![], category, custom_code: None, auto_added: false }
 }
 
 fn run_session(text: &str, term: DictGroup, rules: &RuleConfig) -> (DocRedactionResult, String) {

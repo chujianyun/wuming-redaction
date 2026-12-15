@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
+  CODE_TO_CATEGORY,
   ComputePreference,
+  CustomTag,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
@@ -10,6 +12,7 @@ import {
   ExecutionProviderKind,
   ExportDirInfo,
   HardwareAccelerationInfo,
+  MAX_CUSTOM_TAGS,
   ModelDownloadProgress,
   OfflineModelInfo,
   PlaceholderStyle,
@@ -18,6 +21,7 @@ import {
   UpdateStatus,
   exportExt,
   isOfficeExt,
+  isValidCustomTagCode,
 } from "../types";
 import { countSuspects } from "../utils/review";
 
@@ -95,6 +99,7 @@ interface SettingsSheetProps {
   activeInferenceBackends: ActiveModelBackendInfo[];
   downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
+  customTags: CustomTag[];
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
   autoOpenFolder: boolean;
@@ -120,6 +125,7 @@ interface SettingsSheetProps {
   onInstallModelOffline: (id: string) => void;
   onUninstallModel: (id: string) => void;
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
+  onChangeCustomTags: (next: CustomTag[]) => void;
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
   onToggleAppendGuard: (enabled: boolean) => void;
   onToggleAutoOpenFolder: (enabled: boolean) => void;
@@ -147,6 +153,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   activeInferenceBackends,
   downloadProgressMap,
   placeholderStyle,
+  customTags,
   autoAddModelTerms,
   appendGuardPrompt,
   autoOpenFolder,
@@ -172,6 +179,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onInstallModelOffline,
   onUninstallModel,
   onChangePlaceholderStyle,
+  onChangeCustomTags,
   onToggleAutoAddModelTerms,
   onToggleAppendGuard,
   onToggleAutoOpenFolder,
@@ -190,6 +198,43 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [sourceDraft, setSourceDraft] = useState(customModelSourceUrl ?? "");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+  const [newTagCode, setNewTagCode] = useState("");
+  const [newTagLabel, setNewTagLabel] = useState("");
+  const [customTagError, setCustomTagError] = useState<string | null>(null);
+
+  const handleAddCustomTag = () => {
+    const code = newTagCode.trim();
+    const label = newTagLabel.trim();
+    if (!isValidCustomTagCode(code)) {
+      setCustomTagError("代号需为单个中文汉字（如：合、客、标）");
+      return;
+    }
+    if (CODE_TO_CATEGORY[code]) {
+      setCustomTagError(`「${code}」已是内置标签代号，请换一个汉字`);
+      return;
+    }
+    if (customTags.some((t) => t.code === code)) {
+      setCustomTagError(`「${code}」已存在，请勿重复添加`);
+      return;
+    }
+    if (!label) {
+      setCustomTagError("请填写标签名称（如：合同号、客户代号）");
+      return;
+    }
+    if (customTags.length >= MAX_CUSTOM_TAGS) {
+      setCustomTagError(`最多支持 ${MAX_CUSTOM_TAGS} 个自定义标签`);
+      return;
+    }
+    onChangeCustomTags([...customTags, { code, label: label.slice(0, 10) }]);
+    setNewTagCode("");
+    setNewTagLabel("");
+    setCustomTagError(null);
+  };
+
+  const handleRemoveCustomTag = (code: string) => {
+    onChangeCustomTags(customTags.filter((t) => t.code !== code));
+    setCustomTagError(null);
+  };
 
   useEffect(() => {
     setTab(initialTab);
@@ -684,6 +729,82 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <option value="hex">〔企01〕（推荐）</option>
                     <option value="lenticular">【企01】</option>
                   </select>
+                </div>
+
+                <div className="setting-row setting-row-stack" data-testid="custom-tags-section">
+                  <div>
+                    <div className="setting-title">自定义脱敏标签</div>
+                    <div className="setting-desc">
+                      新增单个中文汉字代号（如「合 · 合同号」），脱敏时生成{" "}
+                      <code>{placeholderStyle === "lenticular" ? "【合01】" : "〔合01〕"}</code>
+                      ，并同步显示在划词浮层「更多」与词库分类中。删除标签不会影响已入库词条与历史还原。
+                    </div>
+                  </div>
+                  <div className="custom-tags-form">
+                    <input
+                      className="input custom-tag-code-input"
+                      data-testid="custom-tag-code-input"
+                      placeholder="单字"
+                      maxLength={2}
+                      value={newTagCode}
+                      onChange={(e) => {
+                        setNewTagCode(e.target.value);
+                        if (customTagError) setCustomTagError(null);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
+                    />
+                    <input
+                      className="input custom-tag-label-input"
+                      data-testid="custom-tag-label-input"
+                      placeholder="标签名称（如：合同号）"
+                      maxLength={10}
+                      value={newTagLabel}
+                      onChange={(e) => {
+                        setNewTagLabel(e.target.value);
+                        if (customTagError) setCustomTagError(null);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="custom-tag-add-btn"
+                      onClick={handleAddCustomTag}
+                    >
+                      添加
+                    </button>
+                  </div>
+                  {customTagError && (
+                    <div className="custom-tag-error" data-testid="custom-tag-error">
+                      {customTagError}
+                    </div>
+                  )}
+                  {customTags.length > 0 && (
+                    <div className="custom-tags-list" data-testid="custom-tags-list">
+                      {customTags.map((t) => (
+                        <span
+                          key={t.code}
+                          className="custom-tag-chip"
+                          data-testid={`custom-tag-chip-${t.code}`}
+                        >
+                          <span className="custom-tag-chip-code">{t.code}</span>
+                          <span className="custom-tag-chip-label">{t.label}</span>
+                          <span className="custom-tag-chip-preview">
+                            {placeholderStyle === "lenticular" ? `【${t.code}01】` : `〔${t.code}01〕`}
+                          </span>
+                          <button
+                            type="button"
+                            className="custom-tag-chip-remove"
+                            data-testid={`custom-tag-remove-${t.code}`}
+                            aria-label={`删除自定义标签 ${t.label}`}
+                            onClick={() => handleRemoveCustomTag(t.code)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="setting-row">

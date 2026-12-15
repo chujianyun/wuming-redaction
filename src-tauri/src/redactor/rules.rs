@@ -208,6 +208,7 @@ fn push_capture_spans(
                 end: m.end(),
                 text: val.to_string(),
                 category,
+                custom_code: None,
                 source: MatchSource::Regex,
                 confidence: None,
             });
@@ -262,6 +263,7 @@ fn push_amount_spans(
             end: target_match.end(),
             text: target_val.to_string(),
             category: EntityCategory::Amount,
+            custom_code: None,
             source: MatchSource::Regex,
             confidence: None,
         });
@@ -306,6 +308,7 @@ pub fn find_regex_spans(
                         end: m.end(),
                         text: val.to_string(),
                         category: EntityCategory::BankCard,
+                        custom_code: None,
                         source: MatchSource::Regex,
                         confidence: None,
                     });
@@ -319,6 +322,7 @@ pub fn find_regex_spans(
                         end: m.end(),
                         text: val.to_string(),
                         category: EntityCategory::BankCard,
+                        custom_code: None,
                         source: MatchSource::Regex,
                         confidence: Some(BAD_CHECK_DIGIT_CONFIDENCE),
                     });

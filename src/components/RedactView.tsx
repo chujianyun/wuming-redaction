@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActiveModelBackendInfo,
   CATEGORY_CODE,
+  CustomTag,
   DiscoveredTerm,
   DocRedactionResult,
   EntityCategory,
@@ -81,6 +82,8 @@ interface RedactViewProps {
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onQuickSessionRedactTerm: (term: string, category?: EntityCategory) => void;
+  customTags: CustomTag[];
+  onOpenCustomTagSettings: () => void;
   reviewedTerms: ReadonlySet<string>;
   /** Changes when something outside this view asks to start reviewing the active document. */
   reviewSignal: number;
@@ -104,6 +107,7 @@ const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
   { code: "人", label: "人名", title: "人名" },
   { code: "项", label: "项目", title: "项目 / 产品" },
   { code: "词", label: "专词", title: "专有词 / 代号" },
+  { code: "敏", label: "敏感词", title: "自定义敏感词" },
 ];
 
 const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
@@ -173,6 +177,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
+  customTags,
+  onOpenCustomTagSettings,
   reviewedTerms,
   reviewSignal,
   onMarkReviewed,
@@ -991,6 +997,37 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           <span className="selection-more-name">{c.label}</span>
                         </button>
                       ))}
+                      {customTags.length > 0 && (
+                        <>
+                          <div className="selection-more-divider" aria-hidden="true" />
+                          {customTags.map((t) => (
+                            <button
+                              key={t.code}
+                              type="button"
+                              className="selection-more-item"
+                              data-testid={`selection-cat-${t.code}`}
+                              onClick={() => handlePickSelectionCategory(t.code)}
+                            >
+                              <span className="selection-more-code">{t.code}</span>
+                              <span className="selection-more-name">{t.label}</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      <div className="selection-more-divider" aria-hidden="true" />
+                      <button
+                        type="button"
+                        className="selection-more-manage"
+                        data-testid="selection-manage-custom-tags"
+                        onClick={() => {
+                          setSelectionPopover(null);
+                          setMoreMenuOpen(false);
+                          window.getSelection()?.removeAllRanges();
+                          onOpenCustomTagSettings();
+                        }}
+                      >
+                        + 在设置中管理自定义标签
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1109,6 +1146,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       {MORE_DICT_CATS.map((c) => (
                         <option key={c.code} value={c.code}>
                           {c.label}（{c.code}）
+                        </option>
+                      ))}
+                      {customTags.map((t) => (
+                        <option key={t.code} value={t.code}>
+                          {t.label}（{t.code}）
                         </option>
                       ))}
                     </select>

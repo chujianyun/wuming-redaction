@@ -100,7 +100,7 @@ fn push_unredacted(
 
 #[derive(Default)]
 struct TokenAllocator {
-    counters: HashMap<EntityCategory, usize>,
+    counters: HashMap<String, usize>,
     orig_to_entry: HashMap<String, MappingEntry>,
     ordered: Vec<MappingEntry>,
 }
@@ -110,9 +110,10 @@ impl TokenAllocator {
         if let Some(existing) = self.orig_to_entry.get(&span.text) {
             return existing.clone();
         }
-        let counter = self.counters.entry(span.category).or_insert(0);
+        let code = span.effective_code();
+        let counter = self.counters.entry(code.to_string()).or_insert(0);
         *counter += 1;
-        let token = config.placeholder_style.format_token(span.category, *counter);
+        let token = config.placeholder_style.format_token_with_code(code, *counter);
         let entry = MappingEntry {
             token,
             orig: span.text.clone(),
@@ -510,6 +511,7 @@ pub fn apply_mappings_safely(
                 end: span.end,
                 text: span.text,
                 category: entry.category,
+                custom_code: None,
                 source: entry.source,
                 confidence: entry.confidence,
             });
@@ -561,6 +563,7 @@ pub fn apply_mappings_safely(
                     end: m.end(),
                     text: entry.orig.clone(),
                     category: entry.category,
+                    custom_code: None,
                     source: entry.source,
                     confidence: entry.confidence,
                 });

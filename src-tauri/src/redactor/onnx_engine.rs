@@ -576,6 +576,7 @@ fn deduplicate_candidates(mut candidates: Vec<CandidateSpan>) -> Vec<Span> {
                 end: c.end,
                 text: c.text,
                 category: c.category,
+                custom_code: None,
                 source: MatchSource::Model,
                 confidence: Some(score),
             }

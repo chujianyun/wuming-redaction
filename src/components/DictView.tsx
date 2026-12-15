@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
 import {
-  CATEGORY_CODE,
-  EntityCategory,
+  CODE_TO_CATEGORY,
+  CustomTag,
   PlaceholderStyle,
   RedactionProfileSummary,
+  effectiveDictGroupCode,
 } from "../types";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 
@@ -13,6 +14,7 @@ interface DictViewProps {
   autoDictTerms: Set<string>;
   whitelist: string[];
   placeholderStyle: PlaceholderStyle;
+  customTags: CustomTag[];
   profiles: RedactionProfileSummary[];
   activeProfileId: string;
   onSelectProfile: (profileId: string) => void;
@@ -27,11 +29,12 @@ interface DictViewProps {
   onRemoveWhitelist: (term: string) => void;
 }
 
-const CAT_OPTIONS: Array<{ value: EntityCategory; label: string; code: string }> = [
-  { value: "org", label: "单位", code: "企" },
-  { value: "person", label: "人员", code: "人" },
-  { value: "project", label: "项目", code: "项" },
-  { value: "term", label: "其他", code: "词" },
+const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
+  { code: "企", label: "单位" },
+  { code: "人", label: "人员" },
+  { code: "项", label: "项目" },
+  { code: "词", label: "其他" },
+  { code: "敏", label: "敏感词" },
 ];
 
 export const DictView: React.FC<DictViewProps> = ({
@@ -39,6 +42,7 @@ export const DictView: React.FC<DictViewProps> = ({
   autoDictTerms,
   whitelist,
   placeholderStyle,
+  customTags,
   profiles,
   activeProfileId,
   onSelectProfile,
@@ -53,25 +57,41 @@ export const DictView: React.FC<DictViewProps> = ({
   onRemoveWhitelist,
 }) => {
   const [mode, setMode] = useState<"visual" | "text">("visual");
-  const [filterCat, setFilterCat] = useState<"all" | EntityCategory>("all");
+  const [filterCode, setFilterCode] = useState<string>("all");
   const [search, setSearch] = useState("");
-  const [newCat, setNewCat] = useState<EntityCategory>("org");
+  const [newCode, setNewCode] = useState<string>("企");
   const [newPrimary, setNewPrimary] = useState("");
   const [newAliases, setNewAliases] = useState("");
   const [showBatchPaste, setShowBatchPaste] = useState(false);
   const [batchPasteText, setBatchPasteText] = useState("");
-  const [batchPasteCat, setBatchPasteCat] = useState<EntityCategory>("org");
+  const [batchPasteCode, setBatchPasteCode] = useState<string>("企");
   const [addingAliasIdx, setAddingAliasIdx] = useState<number | null>(null);
   const [inlineAliasVal, setInlineAliasVal] = useState("");
   const [wlInput, setWlInput] = useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
+  const catOptions = [
+    ...BUILTIN_CAT_OPTIONS,
+    ...customTags.map((t) => ({ code: t.code, label: t.label })),
+  ];
+
+  const buildGroupForCode = (primary: string, aliases: string[], code: string) => {
+    const builtin = CODE_TO_CATEGORY[code];
+    return {
+      primary,
+      aliases,
+      category: builtin ?? ("term" as const),
+      ...(builtin ? {} : { customCode: code }),
+      autoAdded: false,
+    };
+  };
+
   const groups = parseDictDsl(dictRaw, autoDictTerms);
   const [lb, rb] = bracketsForStyle(placeholderStyle);
 
   const filtered = groups
-    .map((g, idx) => ({ ...g, idx }))
-    .filter((g) => (filterCat === "all" ? true : g.category === filterCat))
+    .map((g, idx) => ({ ...g, idx, code: effectiveDictGroupCode(g) }))
+    .filter((g) => (filterCode === "all" ? true : g.code === filterCode))
     .filter((g) => {
       if (!search.trim()) return true;
       const q = search.trim().toLowerCase();
@@ -88,7 +108,7 @@ export const DictView: React.FC<DictViewProps> = ({
       .split(/[,，|、]/)
       .map((s) => s.trim())
       .filter((s) => s && s !== primary);
-    const nextGroups = [{ primary, aliases, category: newCat, autoAdded: false }, ...groups];
+    const nextGroups = [buildGroupForCode(primary, aliases, newCode), ...groups];
     onChangeDictRaw(serializeDictDsl(nextGroups));
     setNewPrimary("");
     setNewAliases("");
@@ -107,7 +127,7 @@ export const DictView: React.FC<DictViewProps> = ({
           .map((s) => s.trim())
           .filter(Boolean);
         return cols.length > 0
-          ? { primary: cols[0], aliases: cols.slice(1), category: batchPasteCat, autoAdded: false }
+          ? buildGroupForCode(cols[0], cols.slice(1), batchPasteCode)
           : null;
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -217,12 +237,12 @@ export const DictView: React.FC<DictViewProps> = ({
               <div className="dict-add-row">
                 <select
                   className="select"
-                  value={newCat}
-                  onChange={(e) => setNewCat(e.target.value as EntityCategory)}
+                  value={newCode}
+                  onChange={(e) => setNewCode(e.target.value)}
                 >
-                  {CAT_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
+                  {catOptions.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}（{c.code}）
                     </option>
                   ))}
                 </select>
@@ -255,12 +275,12 @@ export const DictView: React.FC<DictViewProps> = ({
                     </span>
                     <select
                       className="select"
-                      value={batchPasteCat}
-                      onChange={(e) => setBatchPasteCat(e.target.value as EntityCategory)}
+                      value={batchPasteCode}
+                      onChange={(e) => setBatchPasteCode(e.target.value)}
                     >
-                      {CAT_OPTIONS.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          导入为：{c.label}
+                      {catOptions.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          导入为：{c.label}（{c.code}）
                         </option>
                       ))}
                     </select>
@@ -286,18 +306,18 @@ export const DictView: React.FC<DictViewProps> = ({
               <div className="dict-toolbar">
                 <div className="filter-pills">
                   <button
-                    className={`filter-pill ${filterCat === "all" ? "active" : ""}`}
-                    onClick={() => setFilterCat("all")}
+                    className={`filter-pill ${filterCode === "all" ? "active" : ""}`}
+                    onClick={() => setFilterCode("all")}
                   >
                     全部 ({groups.length})
                   </button>
-                  {CAT_OPTIONS.map((c) => {
-                    const count = groups.filter((g) => g.category === c.value).length;
+                  {catOptions.map((c) => {
+                    const count = groups.filter((g) => effectiveDictGroupCode(g) === c.code).length;
                     return (
                       <button
-                        key={c.value}
-                        className={`filter-pill ${filterCat === c.value ? "active" : ""}`}
-                        onClick={() => setFilterCat(c.value)}
+                        key={c.code}
+                        className={`filter-pill ${filterCode === c.code ? "active" : ""}`}
+                        onClick={() => setFilterCode(c.code)}
                       >
                         {c.label} ({count})
                       </button>
@@ -325,8 +345,8 @@ export const DictView: React.FC<DictViewProps> = ({
                   {filtered.map((g) => (
                     <div key={g.idx} className="dict-row">
                       <div className="dict-row-left">
-                        <span className={`cat-tag cat-${g.category}`}>
-                          {CATEGORY_CODE[g.category]}
+                        <span className={`cat-tag ${g.customCode ? "cat-custom" : `cat-${g.category}`}`}>
+                          {g.code}
                         </span>
                         <strong style={{ fontSize: 14 }}>{g.primary}</strong>
                         {g.autoAdded && <span className="auto-tag">模型自动</span>}
@@ -371,7 +391,7 @@ export const DictView: React.FC<DictViewProps> = ({
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span className="pane-meta" style={{ fontFamily: "var(--font-mono)" }}>
                           → {lb}
-                          {CATEGORY_CODE[g.category]}
+                          {g.code}
                           {rb}
                         </span>
                         <button

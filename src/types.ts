@@ -14,7 +14,8 @@ export type EntityCategory =
   | "date"
   | "secret"
   | "ip"
-  | "domain";
+  | "domain"
+  | "sensitive";
 
 export const CATEGORY_CODE: Record<EntityCategory, string> = {
   org: "企",
@@ -33,6 +34,7 @@ export const CATEGORY_CODE: Record<EntityCategory, string> = {
   secret: "密",
   ip: "网",
   domain: "域",
+  sensitive: "敏",
 };
 
 export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
@@ -52,7 +54,29 @@ export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
   密: "secret",
   网: "ip",
   域: "domain",
+  敏: "sensitive",
 };
+
+export interface CustomTag {
+  code: string;
+  label: string;
+}
+
+export const MAX_CUSTOM_TAGS = 12;
+
+export function isValidCustomTagCode(code: string): boolean {
+  return /^[\u4e00-\u9fa5]$/.test(code.trim());
+}
+
+export function effectiveDictGroupCode(
+  group: Pick<DictGroup, "category" | "customCode">
+): string {
+  const custom = group.customCode?.trim();
+  if (custom && isValidCustomTagCode(custom)) {
+    return custom;
+  }
+  return CATEGORY_CODE[group.category] ?? "词";
+}
 
 export type MatchSource = "dict" | "regex" | "model";
 export type PlaceholderStyle = "hex" | "lenticular";
@@ -85,6 +109,7 @@ export interface DictGroup {
   primary: string;
   aliases: string[];
   category: EntityCategory;
+  customCode?: string;
   autoAdded: boolean;
 }
 
@@ -301,6 +326,7 @@ export interface AppSettings {
   globalShortcutEnabled: boolean;
   globalShortcut: string;
   activeProfileId: string;
+  customTags: CustomTag[];
 }
 
 export interface OutboundRequestRecord {

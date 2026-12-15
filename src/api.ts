@@ -23,6 +23,7 @@ import {
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   ComputePreference,
+  CustomTag,
   DictGroup,
   DictionaryProfile,
   DiscoveredTerm,
@@ -40,6 +41,7 @@ import {
   LoadedFile,
   MappingEntry,
   MatchSource,
+  MAX_CUSTOM_TAGS,
   ModelDownloadProgress,
   OfflineModelInfo,
   OutboundRequestRecord,
@@ -52,7 +54,9 @@ import {
   SecurityStatus,
   ThemeMode,
   UpdateStatus,
+  effectiveDictGroupCode,
   isOfficeExt,
+  isValidCustomTagCode,
 } from "./types";
 
 export const APP_FALLBACK_VERSION = appVersion;
@@ -73,7 +77,10 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
     const arrowIdx = trimmed.indexOf("=>");
     const left = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
     const right = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
-    const category: EntityCategory = CODE_TO_CATEGORY[right] ?? "term";
+    const builtin = CODE_TO_CATEGORY[right];
+    const category: EntityCategory = builtin ?? "term";
+    const customCode =
+      !builtin && isValidCustomTagCode(right) ? right : undefined;
     const parts = left
       .split("|")
       .map((s) => s.trim())
@@ -83,6 +90,7 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
         primary: parts[0],
         aliases: parts.slice(1),
         category,
+        ...(customCode ? { customCode } : {}),
         autoAdded: autoTerms.has(parts[0]),
       });
     }
@@ -92,7 +100,7 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
 
 export function serializeDictDsl(groups: DictGroup[]): string {
   return groups
-    .map((g) => `${[g.primary, ...g.aliases].join(" | ")} => ${CATEGORY_CODE[g.category]}`)
+    .map((g) => `${[g.primary, ...g.aliases].join(" | ")} => ${effectiveDictGroupCode(g)}`)
     .join("\n");
 }
 
@@ -116,20 +124,24 @@ function browserFallbackRedactBatch(
       return key === null || rules[key];
     }),
   ];
-  const dictEntries: Array<{ term: string; category: EntityCategory }> = [];
+  const dictEntries: Array<{ term: string; category: EntityCategory; customCode?: string }> = [];
   const dictTermSet = new Set<string>();
   for (const g of groups) {
     for (const term of [g.primary, ...g.aliases]) {
       if (term && !wl.has(term) && !dictTermSet.has(term)) {
         dictTermSet.add(term);
-        dictEntries.push({ term, category: g.category });
+        dictEntries.push({
+          term,
+          category: g.category,
+          ...(g.customCode ? { customCode: g.customCode } : {}),
+        });
       }
     }
   }
   dictEntries.sort((a, b) => b.term.length - a.term.length);
 
   const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
-  const sharedCounters = new Map<EntityCategory, number>();
+  const sharedCounters = new Map<string, number>();
   const sharedOrigMap = new Map<string, MappingEntry>();
   const sharedOrdered: MappingEntry[] = [];
   const globalDiscovered: DiscoveredTerm[] = [];
@@ -140,15 +152,20 @@ function browserFallbackRedactBatch(
     category: EntityCategory,
     source: MatchSource,
     confidence: number | undefined,
-    counters: Map<EntityCategory, number>,
+    counters: Map<string, number>,
     origMap: Map<string, MappingEntry>,
-    ordered: MappingEntry[]
+    ordered: MappingEntry[],
+    customCode?: string
   ): MappingEntry => {
     const existing = origMap.get(text);
     if (existing) return existing;
-    const next = (counters.get(category) ?? 0) + 1;
-    counters.set(category, next);
-    const token = `${lb}${CATEGORY_CODE[category]}${String(next).padStart(2, "0")}${rb}`;
+    const code =
+      customCode && isValidCustomTagCode(customCode)
+        ? customCode.trim()
+        : CATEGORY_CODE[category];
+    const next = (counters.get(code) ?? 0) + 1;
+    counters.set(code, next);
+    const token = `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
     const entry: MappingEntry = {
       token,
       orig: text,
@@ -167,6 +184,7 @@ function browserFallbackRedactBatch(
       end: number;
       text: string;
       category: EntityCategory;
+      customCode?: string;
       source: MatchSource;
       confidence?: number;
     };
@@ -174,11 +192,18 @@ function browserFallbackRedactBatch(
 
     const suspects = findSuspectRanges(doc.content, rules, wl);
 
-    for (const { term, category } of dictEntries) {
+    for (const { term, category, customCode } of dictEntries) {
       let pos = 0;
       while ((pos = doc.content.indexOf(term, pos)) !== -1) {
         if (!splitsNumber(doc.content, pos, pos + term.length, category)) {
-          cands.push({ start: pos, end: pos + term.length, text: term, category, source: "dict" });
+          cands.push({
+            start: pos,
+            end: pos + term.length,
+            text: term,
+            category,
+            ...(customCode ? { customCode } : {}),
+            source: "dict",
+          });
         }
         pos += term.length;
       }
@@ -421,7 +446,7 @@ function browserFallbackRedactBatch(
       if (at < to) segments.push({ kind: "plain", text: doc.content.slice(at, to) });
     };
 
-    const localCounters = new Map<EntityCategory, number>();
+    const localCounters = new Map<string, number>();
     const localOrigMap = new Map<string, MappingEntry>();
     const localOrdered: MappingEntry[] = [];
     const counters = rules.sharedMapping ? sharedCounters : localCounters;
@@ -449,7 +474,8 @@ function browserFallbackRedactBatch(
         span.confidence,
         counters,
         origMap,
-        ordered
+        ordered,
+        span.customCode
       );
       const segConf = span.confidence ?? entry.confidence;
       if (entry.source === "dict") layerStats.dictCount += 1;
@@ -1393,6 +1419,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   globalShortcutEnabled: true,
   globalShortcut: "Alt+Shift+R",
   activeProfileId: "default",
+  customTags: [],
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -1410,6 +1437,23 @@ function emitBrowserDownloadProgress(progress: ModelDownloadProgress) {
 
 function normalizeThemeMode(raw?: unknown): ThemeMode {
   return raw === "light" || raw === "dark" ? raw : "system";
+}
+
+export function normalizeCustomTags(raw?: unknown): CustomTag[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>(Object.keys(CODE_TO_CATEGORY));
+  const out: CustomTag[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { code?: unknown; label?: unknown };
+    const code = typeof rec.code === "string" ? rec.code.trim() : "";
+    const label = typeof rec.label === "string" ? rec.label.trim() : "";
+    if (!isValidCustomTagCode(code) || !label || seen.has(code)) continue;
+    seen.add(code);
+    out.push({ code, label: label.slice(0, 10) });
+    if (out.length >= MAX_CUSTOM_TAGS) break;
+  }
+  return out;
 }
 
 function loadBrowserSettings(): AppSettings {
@@ -1458,6 +1502,7 @@ function loadBrowserSettings(): AppSettings {
         typeof parsed.activeProfileId === "string" && parsed.activeProfileId.trim()
           ? parsed.activeProfileId.trim()
           : "default",
+      customTags: normalizeCustomTags(parsed.customTags),
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };

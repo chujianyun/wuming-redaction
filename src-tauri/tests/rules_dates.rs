@@ -91,6 +91,7 @@ fn dictionary_dates_are_exported_literally() {
         primary: "厂庆日".into(),
         aliases: vec![],
         category: EntityCategory::Date,
+        custom_code: None,
         auto_added: false,
     }];
     let out = redact_batch(&doc("厂庆日放假"), &[], &dict, &cfg, false);

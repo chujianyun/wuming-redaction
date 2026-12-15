@@ -19,6 +19,13 @@ pub enum EntityCategory {
     Secret,
     Ip,
     Domain,
+    Sensitive,
+}
+
+pub fn is_valid_custom_tag_code(code: &str) -> bool {
+    let mut chars = code.trim().chars();
+    matches!(chars.next(), Some(c) if ('\u{4E00}'..='\u{9FA5}').contains(&c))
+        && chars.next().is_none()
 }
 
 impl EntityCategory {
@@ -40,6 +47,7 @@ impl EntityCategory {
             Self::Secret => "密",
             Self::Ip => "网",
             Self::Domain => "域",
+            Self::Sensitive => "敏",
         }
     }
 
@@ -61,6 +69,7 @@ impl EntityCategory {
             "密" => Some(Self::Secret),
             "网" => Some(Self::Ip),
             "域" => Some(Self::Domain),
+            "敏" => Some(Self::Sensitive),
             _ => None,
         }
     }
@@ -97,8 +106,12 @@ impl PlaceholderStyle {
     }
 
     pub fn format_token(self, category: EntityCategory, index: usize) -> String {
+        self.format_token_with_code(category.code(), index)
+    }
+
+    pub fn format_token_with_code(self, code: &str, index: usize) -> String {
         let (lb, rb) = self.brackets();
-        format!("{lb}{}{index:02}{rb}", category.code())
+        format!("{lb}{code}{index:02}{rb}")
     }
 }
 
@@ -141,7 +154,10 @@ impl RuleConfig {
             EntityCategory::Secret => self.secret,
             EntityCategory::Ip => self.ip,
             EntityCategory::Domain => self.domain,
-            EntityCategory::Project | EntityCategory::Term | EntityCategory::Address => true,
+            EntityCategory::Project
+            | EntityCategory::Term
+            | EntityCategory::Address
+            | EntityCategory::Sensitive => true,
         }
     }
 
@@ -241,8 +257,19 @@ pub struct DictGroup {
     #[serde(default)]
     pub aliases: Vec<String>,
     pub category: EntityCategory,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_code: Option<String>,
     #[serde(default)]
     pub auto_added: bool,
+}
+
+impl DictGroup {
+    pub fn effective_code(&self) -> &str {
+        self.custom_code
+            .as_deref()
+            .filter(|c| is_valid_custom_tag_code(c))
+            .unwrap_or_else(|| self.category.code())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,9 +279,20 @@ pub struct Span {
     pub end: usize,
     pub text: String,
     pub category: EntityCategory,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_code: Option<String>,
     pub source: MatchSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f32>,
+}
+
+impl Span {
+    pub fn effective_code(&self) -> &str {
+        self.custom_code
+            .as_deref()
+            .filter(|c| is_valid_custom_tag_code(c))
+            .unwrap_or_else(|| self.category.code())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -518,6 +556,13 @@ pub enum ThemeMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CustomTag {
+    pub code: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     #[serde(default = "default_settings_version")]
     pub version: u32,
@@ -561,6 +606,8 @@ pub struct AppSettings {
     pub global_shortcut: String,
     #[serde(default = "default_active_profile_id")]
     pub active_profile_id: String,
+    #[serde(default)]
+    pub custom_tags: Vec<CustomTag>,
 }
 
 impl Default for AppSettings {
@@ -587,6 +634,7 @@ impl Default for AppSettings {
             global_shortcut_enabled: true,
             global_shortcut: default_global_shortcut(),
             active_profile_id: default_active_profile_id(),
+            custom_tags: Vec::new(),
         }
     }
 }

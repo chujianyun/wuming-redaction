@@ -550,6 +550,7 @@ fn terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file() {
         primary: term.into(),
         aliases: vec![],
         category,
+        custom_code: None,
         auto_added: false,
     })
     .collect();

@@ -90,6 +90,7 @@ import {
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   ComputePreference,
+  CustomTag,
   DictGroup,
   DiscoveredTerm,
   DocRedactionResult,
@@ -226,6 +227,9 @@ export const App: React.FC = () => {
   const [autoAddModelTerms, setAutoAddModelTerms] = useState(
     DEFAULT_APP_SETTINGS.autoAddModelTerms
   );
+  const [customTags, setCustomTags] = useState<CustomTag[]>(
+    DEFAULT_APP_SETTINGS.customTags
+  );
 
   const [strictOfflineMode, setStrictOfflineMode] = useState(
     DEFAULT_APP_SETTINGS.strictOfflineMode
@@ -345,6 +349,7 @@ export const App: React.FC = () => {
       globalShortcutEnabled,
       globalShortcut,
       activeProfileId,
+      customTags,
     };
   }, [
     strictOfflineMode,
@@ -367,6 +372,7 @@ export const App: React.FC = () => {
     globalShortcutEnabled,
     globalShortcut,
     activeProfileId,
+    customTags,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -817,6 +823,7 @@ export const App: React.FC = () => {
         setScrubOfficeMetadata(loadedSettings.scrubOfficeMetadata ?? true);
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
+        setCustomTags(Array.isArray(loadedSettings.customTags) ? loadedSettings.customTags : []);
         if (exportDirRes.status === "fulfilled") {
           setExportDirInfo(exportDirRes.value);
         }
@@ -2356,6 +2363,11 @@ export const App: React.FC = () => {
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
+          customTags={customTags}
+          onOpenCustomTagSettings={() => {
+            setSettingsTab("rules");
+            setSettingsOpen(true);
+          }}
           reviewedTerms={reviewedTerms}
           reviewSignal={reviewSignal}
           onMarkReviewed={handleMarkReviewed}
@@ -2446,6 +2458,7 @@ export const App: React.FC = () => {
           autoDictTerms={autoDictTerms}
           whitelist={whitelist}
           placeholderStyle={rules.placeholderStyle}
+          customTags={customTags}
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}
@@ -2594,6 +2607,7 @@ export const App: React.FC = () => {
         activeInferenceBackends={activeInferenceBackends}
         downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
+        customTags={customTags}
         autoAddModelTerms={autoAddModelTerms}
         appendGuardPrompt={appendGuardPrompt}
         autoOpenFolder={autoOpenFolder}
@@ -2785,6 +2799,10 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
+        }}
+        onChangeCustomTags={(next) => {
+          setCustomTags(next);
+          void persistSettings({ customTags: next });
         }}
         onToggleAutoAddModelTerms={(enabled) => {
           setAutoAddModelTerms(enabled);

@@ -505,6 +505,7 @@ fn detect_table_column_persons(
                                 end,
                                 text: trimmed.to_string(),
                                 category: EntityCategory::Person,
+                                custom_code: None,
                                 source: MatchSource::Model,
                                 confidence: None,
                             });
@@ -556,6 +557,7 @@ impl ModelDetector for BaselineLocalDetector {
                         end: m.end(),
                         text: name.to_string(),
                         category: EntityCategory::Person,
+                        custom_code: None,
                         source: MatchSource::Model,
                         confidence: None,
                     });
@@ -573,6 +575,7 @@ impl ModelDetector for BaselineLocalDetector {
                         end: m.end(),
                         text: name.to_string(),
                         category: EntityCategory::Person,
+                        custom_code: None,
                         source: MatchSource::Model,
                         // `向总监汇报`, `任部长`: could be a verb or a surname, so ask for review.
                         confidence: name.starts_with(['任', '向', '于']).then_some(0.6),
@@ -591,6 +594,7 @@ impl ModelDetector for BaselineLocalDetector {
                         end,
                         text: name.clone(),
                         category: EntityCategory::Person,
+                        custom_code: None,
                         source: MatchSource::Model,
                         confidence: None,
                     });

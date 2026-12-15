@@ -166,6 +166,7 @@ pub fn find_date_spans(text: &str, whitelist: &HashSet<String>) -> Vec<Span> {
                 end,
                 text: m.as_str().to_string(),
                 category: EntityCategory::Date,
+                custom_code: None,
                 source: MatchSource::Regex,
                 confidence: None,
             });

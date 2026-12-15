@@ -1,4 +1,6 @@
-use crate::domain::{DictGroup, EntityCategory, MatchSource, Span};
+use crate::domain::{
+    is_valid_custom_tag_code, DictGroup, EntityCategory, MatchSource, Span,
+};
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -61,10 +63,15 @@ pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, Stri
                 .map(|a| a.trim().to_string())
                 .filter(|a| !a.is_empty() && a != &primary)
                 .collect();
+            let custom_code = g
+                .custom_code
+                .map(|c| c.trim().to_string())
+                .filter(|c| is_valid_custom_tag_code(c) && EntityCategory::from_code(c).is_none());
             Some(DictGroup {
                 primary,
                 aliases,
                 category: g.category,
+                custom_code,
                 auto_added: g.auto_added,
             })
         })
@@ -90,9 +97,18 @@ pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup>
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let (left, cat) = match trimmed.split_once("=>") {
-            Some((l, r)) => (l.trim(), EntityCategory::from_code(r).unwrap_or(EntityCategory::Term)),
-            None => (trimmed, EntityCategory::Term),
+        let (left, cat, custom_code) = match trimmed.split_once("=>") {
+            Some((l, r)) => {
+                let code = r.trim();
+                if let Some(builtin) = EntityCategory::from_code(code) {
+                    (l.trim(), builtin, None)
+                } else if is_valid_custom_tag_code(code) {
+                    (l.trim(), EntityCategory::Term, Some(code.to_string()))
+                } else {
+                    (l.trim(), EntityCategory::Term, None)
+                }
+            }
+            None => (trimmed, EntityCategory::Term, None),
         };
         let parts: Vec<String> = left
             .split('|')
@@ -104,6 +120,7 @@ pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup>
                 primary: primary.clone(),
                 aliases: rest.to_vec(),
                 category: cat,
+                custom_code,
                 auto_added: auto_terms.contains(primary),
             });
         }
@@ -117,7 +134,7 @@ pub fn serialize_dict_dsl(groups: &[DictGroup]) -> String {
         .map(|g| {
             let mut terms = vec![g.primary.as_str()];
             terms.extend(g.aliases.iter().map(String::as_str));
-            format!("{} => {}", terms.join(" | "), g.category.code())
+            format!("{} => {}", terms.join(" | "), g.effective_code())
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -144,15 +161,21 @@ pub(crate) fn splits_number(text: &str, start: usize, end: usize, category: Enti
 
 pub struct DictionaryMatcher {
     automaton: Option<AhoCorasick>,
-    patterns: Vec<(String, EntityCategory)>,
+    patterns: Vec<(String, EntityCategory, Option<String>)>,
 }
 
 impl DictionaryMatcher {
     pub fn new(groups: &[DictGroup], whitelist: &HashSet<String>) -> Self {
         let mut seen = HashSet::new();
-        let mut patterns: Vec<(String, EntityCategory)> = Vec::new();
+        let mut patterns: Vec<(String, EntityCategory, Option<String>)> = Vec::new();
 
         for group in groups {
+            let custom_code = group
+                .custom_code
+                .as_deref()
+                .map(str::trim)
+                .filter(|c| is_valid_custom_tag_code(c) && EntityCategory::from_code(c).is_none())
+                .map(str::to_string);
             let all_terms = std::iter::once(&group.primary).chain(group.aliases.iter());
             for term in all_terms {
                 let t = term.trim();
@@ -160,7 +183,7 @@ impl DictionaryMatcher {
                     continue;
                 }
                 if seen.insert(t.to_string()) {
-                    patterns.push((t.to_string(), group.category));
+                    patterns.push((t.to_string(), group.category, custom_code.clone()));
                 }
             }
         }
@@ -172,7 +195,7 @@ impl DictionaryMatcher {
             };
         }
 
-        let needles: Vec<&str> = patterns.iter().map(|(p, _)| p.as_str()).collect();
+        let needles: Vec<&str> = patterns.iter().map(|(p, _, _)| p.as_str()).collect();
         let automaton = AhoCorasickBuilder::new()
             .match_kind(MatchKind::LeftmostLongest)
             .build(&needles)
@@ -190,20 +213,58 @@ impl DictionaryMatcher {
         };
         ac.find_iter(text)
             .filter(|m| {
-                let (_, category) = &self.patterns[m.pattern().as_usize()];
+                let (_, category, _) = &self.patterns[m.pattern().as_usize()];
                 !splits_number(text, m.start(), m.end(), *category)
             })
             .map(|m| {
-                let (pattern, category) = &self.patterns[m.pattern().as_usize()];
+                let (pattern, category, custom_code) = &self.patterns[m.pattern().as_usize()];
                 Span {
                     start: m.start(),
                     end: m.end(),
                     text: pattern.clone(),
                     category: *category,
+                    custom_code: custom_code.clone(),
                     source: MatchSource::Dict,
                     confidence: None,
                 }
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{DocInput, RuleConfig};
+    use crate::redactor::engine::redact_batch;
+    use crate::restore::restore_document;
+
+    #[test]
+    fn parses_sensitive_and_custom_single_char_tags_and_round_trips() {
+        let raw = "绝密代号X => 敏\n核心合同号 => 合\n普通术语 => 词";
+        let groups = parse_dict_dsl(raw, &HashSet::new());
+        assert_eq!(groups.len(), 3);
+        assert_eq!(groups[0].category, EntityCategory::Sensitive);
+        assert_eq!(groups[0].custom_code, None);
+        assert_eq!(groups[1].category, EntityCategory::Term);
+        assert_eq!(groups[1].custom_code.as_deref(), Some("合"));
+        assert_eq!(groups[2].category, EntityCategory::Term);
+        assert_eq!(groups[2].custom_code, None);
+
+        assert_eq!(serialize_dict_dsl(&groups), raw);
+
+        let doc = DocInput {
+            id: "d1".to_string(),
+            name: "test.txt".to_string(),
+            content: "本次涉及绝密代号X、核心合同号与普通术语。".to_string(),
+        };
+        let out = redact_batch(&[doc], &[], &groups, &RuleConfig::default(), false);
+        let res = &out.results[0];
+        assert_eq!(res.redacted_text, "本次涉及〔敏01〕、〔合01〕与〔词01〕。");
+
+        let restored = restore_document("d1", &res.redacted_text, &res.mappings, false);
+        assert_eq!(restored.restored_text, "本次涉及绝密代号X、核心合同号与普通术语。");
+        assert_eq!(restored.exact_count, 3);
+        assert_eq!(restored.fuzzy_count, 0);
     }
 }
