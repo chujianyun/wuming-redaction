@@ -216,7 +216,7 @@
       primaryLabel.textContent = `下载 ${recommended.label}`;
       if (primaryMeta) primaryMeta.textContent = `${versionLabel} · ${recommended.sizeText}`;
       if (envHint) {
-        envHint.innerHTML = `${versionLabel} · ${recommended.sizeText} · 完全离线运行 · <a href="#downloads">其他系统版本</a>`;
+        envHint.innerHTML = `${versionLabel} · ${recommended.sizeText} · 文档在本机处理 · <a href="#downloads">其他系统版本</a>`;
       }
     }
 

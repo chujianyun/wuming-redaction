@@ -6,14 +6,14 @@
     <title>悟鸣文档脱敏专家 — 本地离线文档脱敏与无损还原</title>
     <meta
       name="description"
-      content="把敏感信息留在本地，文档放心交给 AI 与外部协作。支持 macOS（Apple 芯片）与 Windows（x64 / ARM64），完全离线运行，AES-256-GCM 本地加密映射一键无损还原。"
+      content="把敏感信息留在本地，文档放心交给 AI 与外部协作。支持 macOS（Apple 芯片）与 Windows（x64 / ARM64），文档全程在本机处理，AES-256-GCM 本地加密映射一键无损还原。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="悟鸣文档脱敏专家 — 本地离线文档脱敏与无损还原" />
     <meta
       property="og:description"
-      content="把敏感信息留在本地，文档放心交给 AI 与外部协作。本地离线运行，AES-256-GCM 加密映射一键无损还原。"
+      content="把敏感信息留在本地，文档放心交给 AI 与外部协作。文档全程在本机处理，AES-256-GCM 加密映射一键无损还原。"
     />
     <meta property="og:image" content="https://redaction.wumingai.xyz/app-preview.png" />
     <script type="application/ld+json">
@@ -50,7 +50,7 @@
                 "name": "文档内容会上传云端吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "不会。词库匹配、正则规则、本地 ONNX 推理、.wmap 加密与文档还原全部在本机离线完成，开启严格纯离线模式后零外网请求。"
+                  "text": "不会。词库匹配、正则规则、本地 ONNX 推理、.wmap 加密与文档还原全部在本机完成。只有你主动提交「问题反馈」时，才会把你填写的内容和附带的截图发给开发者；截图会自动截取当前界面，提交前请检查，不想发送可以移除。"
                 }
               }
             ]
@@ -223,7 +223,7 @@
             </button>
           </div>
           <p class="meta" id="detected-env-hint">
-            支持 macOS（Apple 芯片）与 Windows（x64 / ARM64）· 完全离线运行 ·
+            支持 macOS（Apple 芯片）与 Windows（x64 / ARM64）· 文档在本机处理 ·
             <a href="#downloads">查看全部版本</a>
           </p>
         </div>
@@ -275,7 +275,7 @@
       </header>
 
       <div class="formats-strip" aria-label="支持的文档格式与本地引擎">
-        <p>本地原生处理 · 零数据上传</p>
+        <p>本地原生处理 · 文档不上传</p>
         <div class="chips">
           <span class="chip"><b>Word</b> <i>.docx / .doc</i></span>
           <span class="chip"><b>Excel</b> <i>.xlsx / .xls / .csv</i></span>
@@ -446,7 +446,8 @@
             <summary>文档内容真的不会上传到云端吗？</summary>
             <p>
               不会。词库匹配（Aho-Corasick）、16 类确定性正则、本地 ONNX NER 模型推理、<code>.wmap</code>
-              加密映射与文档还原全部在本机离线执行。在「设置 → 安全与数据」开启严格纯离线模式后，连模型在线下载与软件更新检查也会被硬阻断，做到零外网请求。
+              加密映射与文档还原全部在本机离线执行。在「设置 → 安全与数据」开启严格纯离线模式后，模型在线下载与软件更新检查也会被阻断。
+              只有你主动提交「问题反馈」时，才会把你填写的内容和附带的截图发给开发者；截图会自动截取当前界面，提交前请检查，不想发送可以移除。严格纯离线模式目前不会拦截这项提交。
             </p>
           </details>
           <details class="faq-item">
@@ -719,11 +720,11 @@
         </div>
         <div class="legal">
           <span>悟鸣文档脱敏专家</span>
-          <span>本地离线运行，零数据上传</span>
+          <span>文档只在本机处理，不上传</span>
         </div>
       </div>
     </footer>
 
-    <script src="./app.js?v=20261215-1" defer></script>
+    <script src="./app.js?v=20261215-2" defer></script>
   </body>
 </html>
