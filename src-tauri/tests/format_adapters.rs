@@ -591,8 +591,10 @@ fn xlsx_redacts_numbers_stored_as_numbers_and_formula_results() {
     assert_eq!(
         content.lines().collect::<Vec<_>>(),
         [
-            "手机", "110101199003070011", "13800000001", "110101199003070025", "13800000002",
-            "110101199003070000", "13800000001", "电话13800000002", "13800000003",
+            "手机\t110101199003070011",
+            "13800000001\t110101199003070025",
+            "13800000002\t110101199003070000",
+            "13800000001\t电话13800000002\t\t13800000003",
         ]
     );
 
@@ -615,6 +617,120 @@ fn xlsx_redacts_numbers_stored_as_numbers_and_formula_results() {
     assert!(sheet.contains(r#"<c r="A4" t="str"><f>A2</f><v>〔号01〕</v></c>"#), "{sheet}");
     assert!(sheet.contains(r#"<c r="C2"><v>4850.5</v></c><c r="D2" s="1"><v>46086</v></c>"#), "{sheet}");
     assert!(sheet.contains("<f>SUM(C1:C2)</f><v>4850.5</v>") && sheet.contains(r#"t="b"><v>1</v>"#), "{sheet}");
+
+    let restore = |s: &str| {
+        res.global_mappings.iter().fold(s.to_string(), |t, m| t.replace(&m.token, &m.orig))
+    };
+    transform_xlsx_file(&out, &back, &restore).unwrap();
+    assert_eq!(read_xlsx_text(&back).unwrap(), content);
+}
+
+#[test]
+fn xlsx_redacts_person_name_column_with_baijiaxing_and_excel_rounded_bank_cards() {
+    let dir = tempdir().unwrap();
+    let (src, out, back) = (
+        dir.path().join("roster.xlsx"),
+        dir.path().join("roster_out.xlsx"),
+        dir.path().join("roster_back.xlsx"),
+    );
+
+    let shared = [
+        "号", "姓名", "联系电话", "身份证", "邮箱", "银行卡", "部门", "备注",
+        "张三", "zhangsan@example.com", "技术部", "正常",
+        "李四", "lisi@test.org", "市场部", "测试",
+        "欧阳修", "ouyang@test.cn", "财务部", "复姓",
+        "戚继光", "qi@test.cn", "研发部", "百家姓",
+        "窦娥", "dou@test.cn", "法务部", "百家姓",
+        "测试A", "invalid_email", "临时", "故意错误格式",
+        "测试B", "11010119900101123X", "test@example", "部分格式异常",
+    ];
+    let sst = format!(
+        "<sst>{}</sst>",
+        shared.iter().map(|s| format!("<si><t>{s}</t></si>")).collect::<String>()
+    );
+    let sheet = r#"<worksheet><sheetData>
+      <row r="1">
+        <c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c>
+        <c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c>
+        <c r="G1" t="s"><v>6</v></c><c r="H1" t="s"><v>7</v></c>
+      </row>
+      <row r="2">
+        <c r="A2"><v>1001</v></c><c r="B2" t="s"><v>8</v></c><c r="C2"><v>13812345678</v></c>
+        <c r="D2"><v>110101199001011000</v></c><c r="E2" t="s"><v>9</v></c>
+        <c r="F2"><v>6222021234567890</v></c><c r="G2" t="s"><v>10</v></c><c r="H2" t="s"><v>11</v></c>
+      </row>
+      <row r="3">
+        <c r="A3"><v>1002</v></c><c r="B3" t="s"><v>12</v></c><c r="C3"><v>13987654321</v></c>
+        <c r="D3"><v>320105198505102000</v></c><c r="E3" t="s"><v>13</v></c>
+        <c r="F3"><v>6212269876543210</v></c><c r="G3" t="s"><v>14</v></c><c r="H3" t="s"><v>15</v></c>
+      </row>
+      <row r="4">
+        <c r="A4"><v>1003</v></c><c r="B4" t="s"><v>16</v></c><c r="C4"><v>15011112222</v></c>
+        <c r="D4"><v>440301199912319000</v></c><c r="E4" t="s"><v>17</v></c>
+        <c r="F4"><v>6228480012345670</v></c><c r="G4" t="s"><v>18</v></c><c r="H4" t="s"><v>19</v></c>
+      </row>
+      <row r="5">
+        <c r="A5"><v>1004</v></c><c r="B5" t="s"><v>20</v></c><c r="C5"><v>17733334444</v></c>
+        <c r="D5"><v>510108200001012000</v></c><c r="E5" t="s"><v>21</v></c>
+        <c r="F5"><v>6229081122334450</v></c><c r="G5" t="s"><v>22</v></c><c r="H5" t="s"><v>23</v></c>
+      </row>
+      <row r="6">
+        <c r="A6"><v>1005</v></c><c r="B6" t="s"><v>24</v></c><c r="C6"><v>18855556666</v></c>
+        <c r="D6"><v>210203199803213000</v></c><c r="E6" t="s"><v>25</v></c>
+        <c r="F6"><v>6217003456789010</v></c><c r="G6" t="s"><v>26</v></c><c r="H6" t="s"><v>27</v></c>
+      </row>
+      <row r="7">
+        <c r="A7"><v>1009</v></c><c r="B7" t="s"><v>28</v></c><c r="C7"><v>12345678901</v></c>
+        <c r="D7"><v>123456789012345000</v></c><c r="E7" t="s"><v>29</v></c>
+        <c r="F7"><v>1234567890</v></c><c r="G7" t="s"><v>30</v></c><c r="H7" t="s"><v>31</v></c>
+      </row>
+      <row r="8">
+        <c r="A8"><v>1010</v></c><c r="B8" t="s"><v>32</v></c><c r="C8"><v>13800138000</v></c>
+        <c r="D8" t="s"><v>33</v></c><c r="E8" t="s"><v>34</v></c>
+        <c r="F8"><v>6222001234567</v></c><c r="G8" t="s"><v>15</v></c><c r="H8" t="s"><v>35</v></c>
+      </row>
+    </sheetData></worksheet>"#;
+
+    write_zip(
+        &src,
+        &[
+            ("xl/sharedStrings.xml", &sst),
+            ("xl/worksheets/sheet1.xml", sheet),
+        ],
+    );
+
+    let content = read_xlsx_text(&src).unwrap();
+    let rules = RuleConfig::default();
+    let docs = [DocInput { id: "d".into(), name: "roster.xlsx".into(), content: content.clone() }];
+    let res = redact_batch(&docs, &[], &[], &rules, true);
+    let redacted = &res.results[0].redacted_text;
+
+    // All Baijiaxing names (single + compound) in the 姓名 column are redacted.
+    for name in ["张三", "李四", "欧阳修", "戚继光", "窦娥"] {
+        assert!(!redacted.contains(name), "expected {name} to be redacted in:\n{redacted}");
+    }
+    // Deliberately non-name test placeholders stay untouched.
+    assert!(redacted.contains("测试A") && redacted.contains("测试B"));
+
+    // All Excel-rounded 16-digit 62-prefixed bank cards are redacted and marked for review.
+    for card in [
+        "6222021234567890",
+        "6212269876543210",
+        "6228480012345670",
+        "6229081122334450",
+        "6217003456789010",
+    ] {
+        assert!(!redacted.contains(card), "expected {card} to be redacted in:\n{redacted}");
+        let entry = res.global_mappings.iter().find(|m| m.orig == card).expect("card mapping");
+        assert!(entry.confidence.is_some_and(|c| c < 0.85));
+    }
+    // Short / invalid-length numbers are not redacted.
+    assert!(redacted.contains("6222001234567"));
+
+    // Exported XLSX matches preview and restores losslessly.
+    let redact = |s: &str| apply_mappings_safely(s, &res.global_mappings, &rules, &Default::default());
+    transform_xlsx_file(&src, &out, &redact).unwrap();
+    assert_eq!(read_xlsx_text(&out).unwrap(), *redacted);
 
     let restore = |s: &str| {
         res.global_mappings.iter().fold(s.to_string(), |t, m| t.replace(&m.token, &m.orig))

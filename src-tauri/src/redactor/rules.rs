@@ -107,6 +107,26 @@ pub fn is_valid_luhn(digits: &str) -> bool {
     sum % 10 == 0
 }
 
+/// UnionPay (62), Visa (4), or Mastercard (51-55) 16-19 digit card prefix.
+pub fn looks_like_bank_card_prefix(digits: &str) -> bool {
+    if !(16..=19).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let bytes = digits.as_bytes();
+    digits.starts_with("62")
+        || bytes[0] == b'4'
+        || (bytes[0] == b'5' && matches!(bytes[1], b'1'..=b'5'))
+}
+
+fn has_clean_card_boundary(text: &str, start: usize, end: usize) -> bool {
+    let joins = |c: char| c.is_ascii_alphanumeric() || "_/=-#&?".contains(c);
+    let prev = text[..start].chars().next_back();
+    let mut after = text[end..].chars();
+    let next = after.next();
+    let decimal_next = next == Some('.') && after.next().is_some_and(|c| c.is_ascii_alphanumeric());
+    !prev.is_some_and(|c| joins(c) || c == '.') && !next.is_some_and(joins) && !decimal_next
+}
+
 pub fn is_valid_uscc(code: &str) -> bool {
     const CHARSET: &[u8] = b"0123456789ABCDEFGHJKLMNPQRTUWXY";
     const WEIGHTS: [u32; 17] = [
@@ -247,16 +267,48 @@ pub fn find_regex_spans(
     }
     let codes = spans.len();
     if config.bank_card {
-        push_capture_spans(&r.bank_card, text, 1, EntityCategory::BankCard, whitelist, is_valid_luhn, &mut spans);
+        let mut pos = 0;
+        while let Some(caps) = r.bank_card.captures_at(text, pos) {
+            pos = caps.get(1).or_else(|| caps.get(0)).map_or(text.len(), |m| m.end());
+            if let Some(m) = caps.get(1) {
+                let val = m.as_str();
+                if whitelist.contains(val) {
+                    continue;
+                }
+                if is_valid_luhn(val) {
+                    spans.push(Span {
+                        start: m.start(),
+                        end: m.end(),
+                        text: val.to_string(),
+                        category: EntityCategory::BankCard,
+                        source: MatchSource::Regex,
+                        confidence: None,
+                    });
+                } else if looks_like_bank_card_prefix(val)
+                    && has_clean_card_boundary(text, m.start(), m.end())
+                {
+                    // Common card prefix (62/4/51-55) with a bad check digit is often Excel float
+                    // rounding (trailing 0) or sample data: redact it and ask the user to review.
+                    spans.push(Span {
+                        start: m.start(),
+                        end: m.end(),
+                        text: val.to_string(),
+                        category: EntityCategory::BankCard,
+                        source: MatchSource::Regex,
+                        confidence: Some(BAD_CHECK_DIGIT_CONFIDENCE),
+                    });
+                }
+            }
+        }
     }
     if config.credit_code {
         push_capture_spans(&r.uscc, text, 1, EntityCategory::CreditCode, whitelist, is_valid_uscc, &mut spans);
     }
     if !config.id_card && spans.len() > codes {
-        // Some ID numbers, or their first 17 digits, also pass another checksum. They are still ID
-        // numbers, which the user chose to keep.
+        // Some ID numbers (including Excel-rounded ones starting with 4 or 5) also match card
+        // prefixes or checksums. They are still ID numbers, which the user chose to keep.
         let mut ids = Vec::new();
-        push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, &HashSet::new(), is_valid_cn_id_card, &mut ids);
+        push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, &HashSet::new(), |_| true, &mut ids);
         let mut codes = spans.split_off(codes);
         codes.retain(|s| !ids.iter().any(|id| s.start < id.end && id.start < s.end));
         spans.append(&mut codes);
