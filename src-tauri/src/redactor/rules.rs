@@ -11,10 +11,15 @@ struct CompiledRules {
     uscc: Regex,
     email: Regex,
     amount_prefix_symbol: Regex,
+    amount_prefix_symbol_bracketed: Regex,
     amount_prefix_code: Regex,
+    amount_prefix_code_bracketed: Regex,
     amount_suffix: Regex,
+    amount_suffix_bracketed: Regex,
     amount_cn_upper_with_unit: Regex,
+    amount_cn_upper_bracketed_with_unit: Regex,
     amount_cn_upper_with_prefix: Regex,
+    amount_cn_upper_bracketed_with_prefix: Regex,
     doc_no: Regex,
     api_key: Regex,
     private_ip: Regex,
@@ -34,20 +39,40 @@ fn rules() -> &'static CompiledRules {
             r"((?:¥|￥|\$|€|£)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
+        amount_prefix_symbol_bracketed: Regex::new(
+            r"((?:¥|￥|\$|€|£)[ \t]*[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+        )
+        .unwrap(),
         amount_prefix_code: Regex::new(
             r"(?:^|[^A-Za-z])((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+        )
+        .unwrap(),
+        amount_prefix_code_bracketed: Regex::new(
+            r"(?:^|[^A-Za-z])((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
         amount_suffix: Regex::new(
             r"(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
         )
         .unwrap(),
+        amount_suffix_bracketed: Regex::new(
+            r"[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*[\]】）)〕][ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
+        )
+        .unwrap(),
         amount_cn_upper_with_unit: Regex::new(
             r"(?:人民币[ \t]*)?([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*[壹贰叁肆伍陆柒捌玖][壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*(?:元|圆)(?:[零壹贰叁肆伍陆柒捌玖角分]*[整正]?)?)",
         )
         .unwrap(),
+        amount_cn_upper_bracketed_with_unit: Regex::new(
+            r"(?:人民币[ \t]*)?[\[【（(〔][ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*[壹贰叁肆伍陆柒捌玖][壹贰叁肆伍陆柒捌玖零拾佰仟万亿]*)[ \t]*[\]】）)〕][ \t]*(?:元|圆)(?:[零壹贰叁肆伍陆柒捌玖角分]*[整正]?)?",
+        )
+        .unwrap(),
         amount_cn_upper_with_prefix: Regex::new(
             r"人民币[ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)",
+        )
+        .unwrap(),
+        amount_cn_upper_bracketed_with_prefix: Regex::new(
+            r"人民币[ \t]*[\[【（(〔][ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)[ \t]*[\]】）)〕]",
         )
         .unwrap(),
         doc_no: Regex::new(
@@ -331,7 +356,27 @@ pub fn find_regex_spans(
             &mut spans,
         );
         push_amount_spans(
+            &r.amount_prefix_symbol_bracketed,
+            text,
+            1,
+            prefix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
             &r.amount_prefix_code,
+            text,
+            1,
+            prefix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
+            &r.amount_prefix_code_bracketed,
             text,
             1,
             prefix_target,
@@ -352,6 +397,16 @@ pub fn find_regex_spans(
             &mut claimed_amount_ranges,
             &mut spans,
         );
+        push_amount_spans(
+            &r.amount_suffix_bracketed,
+            text,
+            0,
+            suffix_target,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
 
         push_amount_spans(
             &r.amount_cn_upper_with_unit,
@@ -364,7 +419,27 @@ pub fn find_regex_spans(
             &mut spans,
         );
         push_amount_spans(
+            &r.amount_cn_upper_bracketed_with_unit,
+            text,
+            0,
+            1,
+            whitelist,
+            |_| true,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
             &r.amount_cn_upper_with_prefix,
+            text,
+            0,
+            1,
+            whitelist,
+            contains_cn_upper_digit,
+            &mut claimed_amount_ranges,
+            &mut spans,
+        );
+        push_amount_spans(
+            &r.amount_cn_upper_bracketed_with_prefix,
             text,
             0,
             1,
@@ -394,4 +469,62 @@ pub fn find_regex_spans(
     }
 
     spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn amount_texts(text: &str, keep_amount_unit: bool) -> Vec<String> {
+        let mut cfg = RuleConfig {
+            amount: true,
+            keep_amount_unit,
+            phone: false,
+            id_card: false,
+            bank_card: false,
+            credit_code: false,
+            email: false,
+            doc_no: false,
+            date: false,
+            secret: false,
+            ip: false,
+            domain: false,
+            ..RuleConfig::default()
+        };
+        cfg.amount = true;
+        let mut spans = find_regex_spans(text, &cfg, &HashSet::new());
+        spans.sort_by_key(|s| s.start);
+        spans
+            .into_iter()
+            .filter(|s| s.category == EntityCategory::Amount)
+            .map(|s| s.text)
+            .collect()
+    }
+
+    #[test]
+    fn recognizes_bracketed_contract_amounts_preserving_units() {
+        let contract = "本合同价款为含税价¥[25000】(大写:人民币[贰万伍仟]元整，以下简称“合同价款”)，其中不含税金额为\n¥[22123.89]，税额为¥[2876.11】，增值税税率为[13] %。";
+        assert_eq!(
+            amount_texts(contract, true),
+            vec!["25000", "贰万伍仟", "22123.89", "2876.11"]
+        );
+    }
+
+    #[test]
+    fn recognizes_bracketed_currency_code_suffix_and_upper_variants() {
+        let text = "预付款RMB[12,345.67]，尾款[8800]元，大写人民币[捌仟捌佰]，条款[壹]不适用。";
+        assert_eq!(
+            amount_texts(text, true),
+            vec!["12,345.67", "8800", "捌仟捌佰"]
+        );
+    }
+
+    #[test]
+    fn outer_parentheses_not_consumed_when_not_keeping_units() {
+        let text = "（金额¥25000），另含¥[22123.89]。";
+        assert_eq!(
+            amount_texts(text, false),
+            vec!["¥25000", "¥[22123.89]"]
+        );
+    }
 }
