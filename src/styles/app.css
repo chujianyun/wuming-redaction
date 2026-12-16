@@ -1534,7 +1534,8 @@ textarea {
   position: absolute;
   right: 14px;
   bottom: 54px;
-  width: 316px;
+  width: 332px;
+  max-width: calc(100% - 24px);
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -1543,11 +1544,22 @@ textarea {
   z-index: 20;
 }
 
+.token-inspector.anchored {
+  right: auto;
+  bottom: auto;
+}
+
 .inspector-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.inspector-source-meta {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .inspector-orig {
@@ -1567,6 +1579,38 @@ textarea {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.inspector-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.inspector-cat-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.inspector-save-btn {
+  flex-shrink: 0;
+}
+
+.inspector-secondary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.inspector-secondary-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 /* Dictionary & Whitelist View */

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
   CATEGORY_CODE,
@@ -210,6 +210,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
   const [reviewing, setReviewing] = useState(false);
   const [activeSuspect, setActiveSuspect] = useState<SuspectItem | null>(null);
+  const [inspectorAnchorSegIdx, setInspectorAnchorSegIdx] = useState<number | null>(null);
+  const [inspectorPos, setInspectorPos] = useState<{
+    left: number;
+    top: number;
+    placement: "below" | "above";
+  } | null>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+  const inspectorRafRef = useRef<number | null>(null);
   const decidedKeyRef = useRef<string | null>(null);
   const handledSignalRef = useRef(reviewSignal);
 
@@ -243,6 +251,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
     setReviewCursor(-1);
     setReviewing(false);
     setActiveSuspect(null);
+    setInspectorAnchorSegIdx(null);
+    setInspectorPos(null);
     decidedKeyRef.current = null;
   }, [activeDocId, closeSelectionPopover]);
 
@@ -251,8 +261,114 @@ export const RedactView: React.FC<RedactViewProps> = ({
       closeSelectionPopover();
       setActiveSuspect(null);
       setInspectorCatCode(defaultDictCodeForCategory(selectedMapping.category));
+    } else if (!activeSuspect) {
+      setInspectorAnchorSegIdx(null);
+      setInspectorPos(null);
     }
-  }, [selectedMapping, closeSelectionPopover]);
+  }, [selectedMapping, activeSuspect, closeSelectionPopover]);
+
+  const repositionInspector = useCallback(() => {
+    const pane = previewPaneRef.current;
+    const surface = previewSurfaceRef.current;
+    const scroller = previewScrollerRef.current;
+    const card = inspectorRef.current;
+    if (!pane || !surface || !scroller || !card || (!selectedMapping && !activeSuspect)) {
+      return;
+    }
+
+    let anchorEl: Element | null = null;
+    if (inspectorAnchorSegIdx !== null) {
+      anchorEl = surface.querySelector(`[data-seg-idx="${inspectorAnchorSegIdx}"]`);
+    }
+    if (!anchorEl) {
+      anchorEl = selectedMapping
+        ? surface.querySelector(".tok.selected")
+        : surface.querySelector(".suspect.selected");
+    }
+    if (!anchorEl) {
+      setInspectorPos(null);
+      return;
+    }
+
+    const paneRect = pane.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const anchorRect = anchorEl.getBoundingClientRect();
+    if (paneRect.width === 0 || paneRect.height === 0) return;
+
+    const cardWidth = card.offsetWidth || 332;
+    const cardHeight = card.offsetHeight || 176;
+    const discoverBar = pane.querySelector(".model-discover-bar") as HTMLElement | null;
+    const bottomReserve = discoverBar ? discoverBar.offsetHeight + 10 : 12;
+    const margin = 12;
+    const gap = 8;
+    const topMin = Math.max(8, scrollerRect.top - paneRect.top + 4);
+    const maxBottom = paneRect.height - bottomReserve;
+
+    const rawLeft = anchorRect.left - paneRect.left;
+    const clampedLeft = Math.round(
+      Math.max(margin, Math.min(paneRect.width - cardWidth - margin, rawLeft))
+    );
+
+    const belowTop = anchorRect.bottom - paneRect.top + gap;
+    const aboveTop = anchorRect.top - paneRect.top - cardHeight - gap;
+
+    let placement: "below" | "above" = "below";
+    let top = belowTop;
+    if (belowTop + cardHeight <= maxBottom) {
+      placement = "below";
+      top = Math.max(topMin, belowTop);
+    } else if (aboveTop >= topMin) {
+      placement = "above";
+      top = aboveTop;
+    } else {
+      // Both sides tight: pick the side with more room and clamp within visible bounds
+      const spaceBelow = maxBottom - (anchorRect.bottom - paneRect.top);
+      const spaceAbove = anchorRect.top - paneRect.top - topMin;
+      placement = spaceBelow >= spaceAbove ? "below" : "above";
+      const targetTop = placement === "below" ? belowTop : aboveTop;
+      top = Math.max(topMin, Math.min(maxBottom - cardHeight, targetTop));
+    }
+
+    const nextTop = Math.round(top);
+    setInspectorPos((prev) =>
+      prev && prev.left === clampedLeft && prev.top === nextTop && prev.placement === placement
+        ? prev
+        : { left: clampedLeft, top: nextTop, placement }
+    );
+  }, [selectedMapping, activeSuspect, inspectorAnchorSegIdx]);
+
+  const scheduleRepositionInspector = useCallback(() => {
+    if (inspectorRafRef.current !== null) {
+      cancelAnimationFrame(inspectorRafRef.current);
+    }
+    inspectorRafRef.current = requestAnimationFrame(() => {
+      inspectorRafRef.current = null;
+      repositionInspector();
+    });
+  }, [repositionInspector]);
+
+  useLayoutEffect(() => {
+    if (!selectedMapping && !activeSuspect) return;
+    repositionInspector();
+  }, [
+    selectedMapping,
+    activeSuspect,
+    inspectorAnchorSegIdx,
+    discoveredTerms.length,
+    repositionInspector,
+  ]);
+
+  useEffect(() => {
+    if (!selectedMapping && !activeSuspect) return;
+    window.addEventListener("resize", scheduleRepositionInspector);
+    return () => {
+      window.removeEventListener("resize", scheduleRepositionInspector);
+      if (inspectorRafRef.current !== null) {
+        cancelAnimationFrame(inspectorRafRef.current);
+        inspectorRafRef.current = null;
+      }
+    };
+  }, [selectedMapping, activeSuspect, scheduleRepositionInspector]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -300,13 +416,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
       const item = pendingItems[index];
       if (!item) return;
       setReviewCursor(index);
+      setInspectorAnchorSegIdx(item.segIdx);
       setActiveSuspect(item.kind === "suspect" ? item.suspect : null);
       onSelectToken(item.kind === "token" ? item.entry : null);
       previewSurfaceRef.current
         ?.querySelector(`[data-seg-idx="${item.segIdx}"]`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      scheduleRepositionInspector();
     },
-    [pendingItems, onSelectToken]
+    [pendingItems, onSelectToken, scheduleRepositionInspector]
   );
 
   const jumpToPending = useCallback(
@@ -925,7 +1043,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 closeSelectionPopover();
               }
             }}
-            onScroll={closeSelectionPopover}
+            onScroll={() => {
+              closeSelectionPopover();
+              scheduleRepositionInspector();
+            }}
           >
             <div
               className="preview-surface"
@@ -955,6 +1076,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           e.stopPropagation();
                           onSelectToken(null);
                           setReviewing(false);
+                          setInspectorAnchorSegIdx(idx);
                           setActiveSuspect({
                             text: seg.text,
                             category: seg.category,
@@ -983,6 +1105,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
+                        setInspectorAnchorSegIdx(idx);
                         onSelectToken({
                           token: seg.token,
                           orig: seg.orig,
@@ -1106,8 +1229,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           {activeSuspect && !selectedMapping && (
             <div
-              className="token-inspector"
+              ref={inspectorRef}
+              className={`token-inspector${inspectorPos ? ` anchored placement-${inspectorPos.placement}` : ""}`}
               data-testid="suspect-inspector"
+              style={
+                inspectorPos
+                  ? { left: `${inspectorPos.left}px`, top: `${inspectorPos.top}px` }
+                  : undefined
+              }
               onClick={(e) => e.stopPropagation()}
             >
               <div className="inspector-head">
@@ -1162,12 +1291,21 @@ export const RedactView: React.FC<RedactViewProps> = ({
           )}
 
           {selectedMapping && (
-            <div className="token-inspector" onClick={(e) => e.stopPropagation()}>
+            <div
+              ref={inspectorRef}
+              className={`token-inspector${inspectorPos ? ` anchored placement-${inspectorPos.placement}` : ""}`}
+              style={
+                inspectorPos
+                  ? { left: `${inspectorPos.left}px`, top: `${inspectorPos.top}px` }
+                  : undefined
+              }
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="inspector-head">
                 <span className={`tok source-${selectedMapping.source}`}>
                   {selectedMapping.token}
                 </span>
-                <span className="pane-meta">
+                <span className="pane-meta inspector-source-meta">
                   {SOURCE_LABEL[selectedMapping.source]}
                   {typeof selectedMapping.confidence === "number"
                     ? ` · 置信度 ${Math.round(selectedMapping.confidence * 100)}%`
@@ -1178,7 +1316,41 @@ export const RedactView: React.FC<RedactViewProps> = ({
               <div className="inspector-meta">
                 作用域：{rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}
               </div>
-              <div className="inspector-actions">
+              {selectedMapping.source === "model" && (
+                <div className="inspector-primary-row">
+                  <select
+                    className="select select-sm inspector-cat-select"
+                    aria-label="词库分类"
+                    data-testid="inspector-cat-select"
+                    value={inspectorCatCode}
+                    onChange={(e) => setInspectorCatCode(e.target.value)}
+                  >
+                    {QUICK_DICT_CATS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}（{c.code}）
+                      </option>
+                    ))}
+                    {MORE_DICT_CATS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}（{c.code}）
+                      </option>
+                    ))}
+                    {customTags.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.label}（{t.code}）
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn btn-sm btn-primary inspector-save-btn"
+                    data-testid="inspector-save-dict-btn"
+                    onClick={() => onSaveModelTermToDict(selectedMapping.orig, inspectorCatCode)}
+                  >
+                    存为词库
+                  </button>
+                </div>
+              )}
+              <div className="inspector-secondary-row">
                 {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
                   <button
                     className="btn btn-sm"
@@ -1192,52 +1364,20 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     确认无误
                   </button>
                 )}
-                <button
-                  className="btn btn-sm"
-                  onClick={() => onAddToWhitelist(selectedMapping.orig)}
-                >
-                  加入白名单
-                </button>
-                {selectedMapping.source === "model" && (
-                  <>
-                    <select
-                      className="select select-sm"
-                      aria-label="词库分类"
-                      data-testid="inspector-cat-select"
-                      value={inspectorCatCode}
-                      onChange={(e) => setInspectorCatCode(e.target.value)}
-                    >
-                      {QUICK_DICT_CATS.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}（{c.code}）
-                        </option>
-                      ))}
-                      {MORE_DICT_CATS.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}（{c.code}）
-                        </option>
-                      ))}
-                      {customTags.map((t) => (
-                        <option key={t.code} value={t.code}>
-                          {t.label}（{t.code}）
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className="btn btn-sm btn-primary"
-                      data-testid="inspector-save-dict-btn"
-                      onClick={() => onSaveModelTermToDict(selectedMapping.orig, inspectorCatCode)}
-                    >
-                      存为词库
-                    </button>
-                  </>
-                )}
-                <button
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => onSelectToken(null)}
-                >
-                  关闭
-                </button>
+                <div className="inspector-secondary-right">
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => onSelectToken(null)}
+                  >
+                    关闭
+                  </button>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => onAddToWhitelist(selectedMapping.orig)}
+                  >
+                    加入白名单
+                  </button>
+                </div>
               </div>
             </div>
           )}
