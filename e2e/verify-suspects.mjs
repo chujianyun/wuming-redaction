@@ -142,6 +142,10 @@ try {
   });
 
   await step("永不脱敏写入白名单", async () => {
+    if (await panel.isVisible()) {
+      await panel.locator('button[aria-label="关闭"]').click();
+      await settle();
+    }
     await hints.filter({ hasText: "高级经理" }).click();
     assert.match(await panel.innerText(), /可能只是职位/);
     await page.locator('[data-testid="suspect-whitelist-btn"]').click();
