@@ -3,9 +3,12 @@ use crate::domain::{
 };
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
 
 fn default_department_version() -> u32 {
     1
@@ -159,12 +162,73 @@ pub(crate) fn splits_number(text: &str, start: usize, end: usize, category: Enti
             && (digit(Some(end)) || (joiner(Some(end)) && digit(Some(end + 1)))))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MatcherCacheKey {
+    hash: u64,
+    group_count: usize,
+    whitelist_count: usize,
+    total_bytes: usize,
+}
+
+static DICT_MATCHER_CACHE: OnceLock<Mutex<Option<(MatcherCacheKey, Arc<DictionaryMatcher>)>>> =
+    OnceLock::new();
+
+fn compute_matcher_cache_key(groups: &[DictGroup], whitelist: &HashSet<String>) -> MatcherCacheKey {
+    let mut hasher = DefaultHasher::new();
+    let mut total_bytes = 0usize;
+    groups.len().hash(&mut hasher);
+    for g in groups {
+        g.primary.hash(&mut hasher);
+        total_bytes += g.primary.len();
+        g.aliases.len().hash(&mut hasher);
+        for a in &g.aliases {
+            a.hash(&mut hasher);
+            total_bytes += a.len();
+        }
+        std::mem::discriminant(&g.category).hash(&mut hasher);
+        g.custom_code.hash(&mut hasher);
+        if let Some(code) = &g.custom_code {
+            total_bytes += code.len();
+        }
+    }
+    let mut sorted_wl: Vec<&str> = whitelist.iter().map(|s| s.as_str()).collect();
+    sorted_wl.sort_unstable();
+    sorted_wl.len().hash(&mut hasher);
+    for w in sorted_wl {
+        w.hash(&mut hasher);
+        total_bytes += w.len();
+    }
+    MatcherCacheKey {
+        hash: hasher.finish(),
+        group_count: groups.len(),
+        whitelist_count: whitelist.len(),
+        total_bytes,
+    }
+}
+
 pub struct DictionaryMatcher {
     automaton: Option<AhoCorasick>,
     patterns: Vec<(String, EntityCategory, Option<String>)>,
 }
 
 impl DictionaryMatcher {
+    pub fn get_or_build(groups: &[DictGroup], whitelist: &HashSet<String>) -> Arc<Self> {
+        let key = compute_matcher_cache_key(groups, whitelist);
+        let cache = DICT_MATCHER_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(guard) = cache.lock() {
+            if let Some((cached_key, matcher)) = guard.as_ref() {
+                if *cached_key == key {
+                    return Arc::clone(matcher);
+                }
+            }
+        }
+        let built = Arc::new(Self::new(groups, whitelist));
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some((key, Arc::clone(&built)));
+        }
+        built
+    }
+
     pub fn new(groups: &[DictGroup], whitelist: &HashSet<String>) -> Self {
         let mut seen = HashSet::new();
         let mut patterns: Vec<(String, EntityCategory, Option<String>)> = Vec::new();
@@ -266,5 +330,32 @@ mod tests {
         assert_eq!(restored.restored_text, "本次涉及绝密代号X、核心合同号与普通术语。");
         assert_eq!(restored.exact_count, 3);
         assert_eq!(restored.fuzzy_count, 0);
+    }
+
+    #[test]
+    fn caches_dictionary_matcher_for_identical_large_inputs() {
+        let groups: Vec<DictGroup> = (0..5_000)
+            .map(|i| DictGroup {
+                primary: format!("临沂市兰山区测试村{:05}", i),
+                aliases: vec![],
+                category: EntityCategory::Address,
+                custom_code: None,
+                auto_added: false,
+            })
+            .collect();
+        let wl = HashSet::new();
+        let m1 = DictionaryMatcher::get_or_build(&groups, &wl);
+        let m2 = DictionaryMatcher::get_or_build(&groups, &wl);
+        assert!(Arc::ptr_eq(&m1, &m2));
+
+        let spans = m2.find_spans("地址位于临沂市兰山区测试村04321附近。");
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].text, "临沂市兰山区测试村04321");
+
+        let mut wl2 = HashSet::new();
+        wl2.insert("临沂市兰山区测试村04321".to_string());
+        let m3 = DictionaryMatcher::get_or_build(&groups, &wl2);
+        assert!(!Arc::ptr_eq(&m1, &m3));
+        assert!(m3.find_spans("地址位于临沂市兰山区测试村04321附近。").is_empty());
     }
 }

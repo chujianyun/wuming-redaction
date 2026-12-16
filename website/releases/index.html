@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.20</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.21</span>
         </a>
 
         <button
@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.21 -->
+        <article class="release-entry is-latest" id="v0.3.21">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.21">v0.3.21</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-16">2026-12-16</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.21"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">修复大词库下词库页无响应卡死问题，新增分页渲染与批量清理</h2>
+            <p class="release-summary">
+              针对批量粘贴数万条行政区划等大词库后进入词库页卡死无响应的问题，全面优化词库解析、分页渲染、文本模式保护与后端匹配缓存。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>词库列表分页渲染与解析缓存</strong>：词库列表改为每页 100 条分页展示（白名单同步分页），并对词库解析与分类统计做缓存、搜索做延迟响应，导入数万条省市县乡村等大词库后点击词库页可毫秒级秒开，不再卡死。</li>
+                <li><strong>批量粘贴去重与非受控输入</strong>：批量粘贴导入自动去重并提示新增与跳过条数，粘贴超大文本时不再触发输入框卡顿；支持按当前筛选或分类一键批量删除，方便快速清理误导入词条。</li>
+                <li><strong>大词库文本模式保护</strong>：词库超过 2,000 条时切入「文本模式」默认给出保护提示，避免超大文本框阻塞页面，同时仍支持按需强制展开或导出共用词库编辑。</li>
+                <li><strong>后端 Aho-Corasick 自动机缓存</strong>：Rust 脱敏引擎按词库与白名单指纹缓存已编译匹配器，大词库下重复预览与批量脱敏显著提速。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_macos-arm64.dmg"
+                download="wuming-redaction_0.3.21_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.21_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.21_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.20 -->
-        <article class="release-entry is-latest" id="v0.3.20">
+        <article class="release-entry" id="v0.3.20">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.20">v0.3.20</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-16">2026-12-16</time>
             <a
@@ -196,28 +258,28 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.20_macos-arm64.dmg"
-                download="wuming-redaction_0.3.20_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_macos-arm64.dmg"
+                download="wuming-redaction_0.3.21_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.20_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.20_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.21_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.20_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.20_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.21_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

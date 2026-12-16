@@ -261,7 +261,7 @@ fn redact_batch_internal(
     // Filtered up front so that a switched-off name cannot hide another term inside it.
     let active_groups: Vec<DictGroup> =
         dict_groups.iter().filter(|g| config.allows_dict_term(g.category)).cloned().collect();
-    let dict_matcher = DictionaryMatcher::new(&active_groups, &whitelist_set);
+    let dict_matcher = DictionaryMatcher::get_or_build(&active_groups, &whitelist_set);
     // Terms confirmed one by one in this session apply whatever the rule switches say.
     let session_matcher = DictionaryMatcher::new(session_terms, &whitelist_set);
     let model_detector = BaselineLocalDetector;

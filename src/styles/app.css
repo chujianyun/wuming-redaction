@@ -1622,6 +1622,64 @@ textarea {
   gap: 6px;
 }
 
+.dict-large-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.dict-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  flex-wrap: wrap;
+}
+
+.dict-pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dict-page-indicator {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+
+.dict-empty-hint {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.dict-text-guard {
+  margin: 18px 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle);
+}
+
+.dict-text-guard-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 6px;
+}
+
 .dict-row {
   display: flex;
   align-items: center;

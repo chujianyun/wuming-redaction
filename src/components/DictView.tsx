@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
 import {
   CODE_TO_CATEGORY,
@@ -39,6 +39,11 @@ const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
   { code: "词", label: "专词/其他" },
 ];
 
+const DICT_PAGE_SIZE = 100;
+const WHITELIST_PAGE_SIZE = 200;
+const TEXT_MODE_GUARD_THRESHOLD = 2000;
+const LARGE_DICT_HINT_THRESHOLD = 2000;
+
 export const DictView: React.FC<DictViewProps> = ({
   dictRaw,
   autoDictTerms,
@@ -59,23 +64,32 @@ export const DictView: React.FC<DictViewProps> = ({
   onRemoveWhitelist,
 }) => {
   const [mode, setMode] = useState<"visual" | "text">("visual");
+  const [forceTextMode, setForceTextMode] = useState(false);
   const [filterCode, setFilterCode] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [page, setPage] = useState(1);
+  const [wlPage, setWlPage] = useState(1);
   const [newCode, setNewCode] = useState<string>("企");
   const [newPrimary, setNewPrimary] = useState("");
   const [newAliases, setNewAliases] = useState("");
   const [showBatchPaste, setShowBatchPaste] = useState(false);
-  const [batchPasteText, setBatchPasteText] = useState("");
+  const batchPasteRef = useRef<HTMLTextAreaElement | null>(null);
   const [batchPasteCode, setBatchPasteCode] = useState<string>("企");
+  const [batchPasteNotice, setBatchPasteNotice] = useState<string | null>(null);
   const [addingAliasIdx, setAddingAliasIdx] = useState<number | null>(null);
   const [inlineAliasVal, setInlineAliasVal] = useState("");
   const [wlInput, setWlInput] = useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [batchDeleteConfirmOpen, setBatchDeleteConfirmOpen] = useState(false);
 
-  const catOptions = [
-    ...BUILTIN_CAT_OPTIONS,
-    ...customTags.map((t) => ({ code: t.code, label: t.label })),
-  ];
+  const catOptions = useMemo(
+    () => [
+      ...BUILTIN_CAT_OPTIONS,
+      ...customTags.map((t) => ({ code: t.code, label: t.label })),
+    ],
+    [customTags]
+  );
 
   const buildGroupForCode = (primary: string, aliases: string[], code: string) => {
     const builtin = CODE_TO_CATEGORY[code];
@@ -88,20 +102,79 @@ export const DictView: React.FC<DictViewProps> = ({
     };
   };
 
-  const groups = parseDictDsl(dictRaw, autoDictTerms);
+  const groups = useMemo(
+    () => parseDictDsl(dictRaw, autoDictTerms),
+    [dictRaw, autoDictTerms]
+  );
+
+  const indexedGroups = useMemo(
+    () =>
+      groups.map((g, idx) => ({
+        ...g,
+        idx,
+        code: effectiveDictGroupCode(g),
+        primaryLower: g.primary.toLowerCase(),
+        aliasesLower: g.aliases.map((a) => a.toLowerCase()),
+      })),
+    [groups]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of indexedGroups) {
+      counts.set(g.code, (counts.get(g.code) ?? 0) + 1);
+    }
+    return counts;
+  }, [indexedGroups]);
+
   const [lb, rb] = bracketsForStyle(placeholderStyle);
 
-  const filtered = groups
-    .map((g, idx) => ({ ...g, idx, code: effectiveDictGroupCode(g) }))
-    .filter((g) => (filterCode === "all" ? true : g.code === filterCode))
-    .filter((g) => {
-      if (!search.trim()) return true;
-      const q = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return indexedGroups.filter((g) => {
+      if (filterCode !== "all" && g.code !== filterCode) return false;
+      if (!q) return true;
       return (
-        g.primary.toLowerCase().includes(q) ||
-        g.aliases.some((a) => a.toLowerCase().includes(q))
+        g.primaryLower.includes(q) ||
+        g.aliasesLower.some((a) => a.includes(q))
       );
     });
+  }, [indexedGroups, filterCode, deferredSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / DICT_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * DICT_PAGE_SIZE;
+  const visibleGroups = useMemo(
+    () => filtered.slice(pageStart, pageStart + DICT_PAGE_SIZE),
+    [filtered, pageStart]
+  );
+
+  const wlTotalPages = Math.max(1, Math.ceil(whitelist.length / WHITELIST_PAGE_SIZE));
+  const safeWlPage = Math.min(wlPage, wlTotalPages);
+  const visibleWhitelist = useMemo(() => {
+    const start = (safeWlPage - 1) * WHITELIST_PAGE_SIZE;
+    return whitelist.slice(start, start + WHITELIST_PAGE_SIZE);
+  }, [whitelist, safeWlPage]);
+
+  useEffect(() => {
+    setPage(1);
+    setAddingAliasIdx(null);
+    setInlineAliasVal("");
+  }, [filterCode, deferredSearch, activeProfileId]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  useEffect(() => {
+    if (wlPage > wlTotalPages) setWlPage(wlTotalPages);
+  }, [wlPage, wlTotalPages]);
+
+  useEffect(() => {
+    if (mode === "visual") {
+      setForceTextMode(false);
+    }
+  }, [mode]);
 
   const handleQuickAdd = () => {
     const primary = newPrimary.trim();
@@ -114,29 +187,66 @@ export const DictView: React.FC<DictViewProps> = ({
     onChangeDictRaw(serializeDictDsl(nextGroups));
     setNewPrimary("");
     setNewAliases("");
+    setPage(1);
   };
 
   const handleBatchPaste = () => {
-    const lines = batchPasteText
+    const rawText = batchPasteRef.current?.value ?? "";
+    const lines = rawText
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length === 0) return;
-    const additions = lines
-      .map((line) => {
-        const cols = line
-          .split(/[\t,，|]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-        return cols.length > 0
-          ? buildGroupForCode(cols[0], cols.slice(1), batchPasteCode)
-          : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-    onChangeDictRaw(serializeDictDsl([...additions, ...groups]));
-    setBatchPasteText("");
+    const existingPrimaries = new Set(groups.map((g) => g.primary));
+    const additions: ReturnType<typeof buildGroupForCode>[] = [];
+    let skipped = 0;
+    for (const line of lines) {
+      const cols = line
+        .split(/[\t,，|]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (cols.length === 0) continue;
+      const primary = cols[0];
+      if (existingPrimaries.has(primary)) {
+        skipped += 1;
+        continue;
+      }
+      existingPrimaries.add(primary);
+      const uniqueAliases = Array.from(
+        new Set(cols.slice(1).filter((a) => a && a !== primary))
+      );
+      additions.push(buildGroupForCode(primary, uniqueAliases, batchPasteCode));
+    }
+    if (additions.length > 0) {
+      onChangeDictRaw(serializeDictDsl([...additions, ...groups]));
+      setPage(1);
+    }
+    setBatchPasteNotice(
+      additions.length > 0
+        ? skipped > 0
+          ? `已批量导入 ${additions.length} 条词条（自动跳过 ${skipped} 条重复项）`
+          : `已批量导入 ${additions.length} 条词条`
+        : `粘贴的 ${skipped} 条词条均已存在，未重复导入`
+    );
+    if (batchPasteRef.current) batchPasteRef.current.value = "";
     setShowBatchPaste(false);
   };
+
+  const handleBatchDeleteFiltered = () => {
+    if (filtered.length === 0) return;
+    const deleteIdxSet = new Set(filtered.map((g) => g.idx));
+    const remaining = groups.filter((_, i) => !deleteIdxSet.has(i));
+    onChangeDictRaw(serializeDictDsl(remaining));
+    setBatchDeleteConfirmOpen(false);
+    setAddingAliasIdx(null);
+    setInlineAliasVal("");
+    setPage(1);
+    setBatchPasteNotice(`已批量删除 ${deleteIdxSet.size} 条词条`);
+  };
+
+  const canBatchDelete =
+    filtered.length > 0 &&
+    (filterCode !== "all" || deferredSearch.trim().length > 0 || groups.length >= 50);
 
   const handleAddInlineAlias = (groupIdx: number) => {
     const alias = inlineAliasVal.trim();
@@ -307,11 +417,10 @@ export const DictView: React.FC<DictViewProps> = ({
                     </select>
                   </div>
                   <textarea
+                    ref={batchPasteRef}
                     className="input"
                     rows={4}
                     placeholder={"示例：\n华南电网建设公司\t华南电网\n李四\t李总"}
-                    value={batchPasteText}
-                    onChange={(e) => setBatchPasteText(e.target.value)}
                   />
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                     <button className="btn btn-sm" onClick={() => setShowBatchPaste(false)}>
@@ -333,7 +442,7 @@ export const DictView: React.FC<DictViewProps> = ({
                     全部 ({groups.length})
                   </button>
                   {catOptions.map((c) => {
-                    const count = groups.filter((g) => effectiveDictGroupCode(g) === c.code).length;
+                    const count = categoryCounts.get(c.code) ?? 0;
                     return (
                       <button
                         key={c.code}
@@ -345,10 +454,22 @@ export const DictView: React.FC<DictViewProps> = ({
                     );
                   })}
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   {autoDictTerms.size > 0 && (
                     <button className="btn btn-sm btn-danger-ghost" onClick={onClearAutoDictTerms}>
                       清理自动词条 ({autoDictTerms.size})
+                    </button>
+                  )}
+                  {canBatchDelete && (
+                    <button
+                      className="btn btn-sm btn-danger-ghost"
+                      data-testid="dict-batch-delete-btn"
+                      onClick={() => setBatchDeleteConfirmOpen(true)}
+                      title="删除当前筛选条件下的全部词条"
+                    >
+                      {filterCode === "all" && !deferredSearch.trim()
+                        ? `清空词库 (${filtered.length})`
+                        : `删除当前筛选 (${filtered.length})`}
                     </button>
                   )}
                   <input
@@ -361,9 +482,27 @@ export const DictView: React.FC<DictViewProps> = ({
                 </div>
               </div>
 
+              {(batchPasteNotice || groups.length >= LARGE_DICT_HINT_THRESHOLD) && (
+                <div className="dict-large-notice" data-testid="dict-large-notice">
+                  <span>
+                    {batchPasteNotice ??
+                      `当前词库共 ${groups.length.toLocaleString()} 条，已自动开启分页渲染以保持流畅；大批量通用地名/行政区划建议建独立词库包按需切换。`}
+                  </span>
+                  {batchPasteNotice && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setBatchPasteNotice(null)}
+                    >
+                      知道了
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="pane-body">
                 <div className="dict-list">
-                  {filtered.map((g) => (
+                  {visibleGroups.map((g) => (
                     <div key={g.idx} className="dict-row">
                       <div className="dict-row-left">
                         <span className={`cat-tag ${g.customCode ? "cat-custom" : `cat-${g.category}`}`}>
@@ -424,9 +563,94 @@ export const DictView: React.FC<DictViewProps> = ({
                       </div>
                     </div>
                   ))}
+                  {filtered.length === 0 && (
+                    <div className="dict-empty-hint">
+                      {groups.length === 0 ? "当前词库为空，可在上方添加或批量粘贴导入词条" : "没有匹配的词条"}
+                    </div>
+                  )}
                 </div>
               </div>
+              {filtered.length > DICT_PAGE_SIZE && (
+                <div className="dict-pagination" data-testid="dict-pagination">
+                  <span className="pane-meta">
+                    显示第 {pageStart + 1}–{Math.min(pageStart + DICT_PAGE_SIZE, filtered.length)} 条，共{" "}
+                    {filtered.length.toLocaleString()} 条
+                  </span>
+                  <div className="dict-pagination-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(1)}
+                    >
+                      首页
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      上一页
+                    </button>
+                    <span className="dict-page-indicator">
+                      {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      下一页
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage(totalPages)}
+                    >
+                      末页
+                    </button>
+                  </div>
+                </div>
+              )}
             </>
+          ) : groups.length > TEXT_MODE_GUARD_THRESHOLD && !forceTextMode ? (
+            <div className="pane-body">
+              <div className="dict-text-guard" data-testid="dict-text-guard">
+                <div className="dict-text-guard-title">
+                  当前词库共有 {groups.length.toLocaleString()} 条词条
+                </div>
+                <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
+                  在纯文本编辑框中一次性加载超大词库可能导致页面输入卡顿。建议留在「列表模式」按分类筛选、搜索或批量删除，或点击「导出共用词库」后用外部编辑器批量编辑再导回。
+                </p>
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setMode("visual")}
+                  >
+                    返回列表模式
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onExportToml}
+                  >
+                    导出共用词库
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    data-testid="dict-force-text-btn"
+                    onClick={() => setForceTextMode(true)}
+                  >
+                    仍要展开文本编辑
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="pane-body">
               <textarea
@@ -472,7 +696,7 @@ export const DictView: React.FC<DictViewProps> = ({
           </div>
           <div className="pane-body">
             <div className="whitelist-tags">
-              {whitelist.map((term) => (
+              {visibleWhitelist.map((term) => (
                 <span key={term} className="wl-tag">
                   <span>{term}</span>
                   <button onClick={() => onRemoveWhitelist(term)}>×</button>
@@ -480,8 +704,75 @@ export const DictView: React.FC<DictViewProps> = ({
               ))}
             </div>
           </div>
+          {whitelist.length > WHITELIST_PAGE_SIZE && (
+            <div className="dict-pagination">
+              <span className="pane-meta">
+                第 {safeWlPage} / {wlTotalPages} 页（共 {whitelist.length.toLocaleString()} 条）
+              </span>
+              <div className="dict-pagination-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={safeWlPage <= 1}
+                  onClick={() => setWlPage((p) => Math.max(1, p - 1))}
+                >
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={safeWlPage >= wlTotalPages}
+                  onClick={() => setWlPage((p) => Math.min(wlTotalPages, p + 1))}
+                >
+                  下一页
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
+
+      {batchDeleteConfirmOpen && (
+        <div
+          className="sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="批量删除词条确认"
+          onClick={() => setBatchDeleteConfirmOpen(false)}
+        >
+          <div className="sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <span className="sheet-title">
+                确认删除 {filtered.length.toLocaleString()} 条词条？
+              </span>
+              <button
+                className="btn btn-sm btn-ghost"
+                onClick={() => setBatchDeleteConfirmOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="sheet-body">
+              <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
+                将从当前词库包中永久移除当前筛选结果对应的 {filtered.length.toLocaleString()}{" "}
+                条词条，并立即保存到本机。如需留底，建议先点击「导出共用词库」备份。
+              </p>
+            </div>
+            <div className="sheet-footer">
+              <button className="btn" onClick={() => setBatchDeleteConfirmOpen(false)}>
+                取消
+              </button>
+              <button
+                className="btn btn-danger"
+                data-testid="dict-batch-delete-confirm-btn"
+                onClick={handleBatchDeleteFiltered}
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {resetConfirmOpen && (
         <div
