@@ -1371,4 +1371,65 @@ mod tests {
 
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn batch_wmap_exports_into_batch_root_and_matches_redacted_file() {
+        use crate::domain::{EntityCategory, MatchSource};
+
+        let root = make_temp_dir("batch_wmap");
+        let batch_dir = root.join("20261216_1500_测试合同");
+        let redacted_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
+        fs::create_dir_all(&redacted_dir).unwrap();
+        let redacted_file = redacted_dir.join("测试合同_已脱敏.txt");
+        fs::write(&redacted_file, "甲方：〔机构1〕，联系人：〔人名1〕").unwrap();
+
+        let mappings = vec![
+            MappingEntry {
+                token: "〔机构1〕".to_string(),
+                orig: "悟鸣科技有限公司".to_string(),
+                category: EntityCategory::Org,
+                source: MatchSource::Dict,
+                confidence: None,
+            },
+            MappingEntry {
+                token: "〔人名1〕".to_string(),
+                orig: "张三".to_string(),
+                category: EntityCategory::Person,
+                source: MatchSource::Dict,
+                confidence: None,
+            },
+        ];
+
+        let wmap_path = cmd_export_wmap(
+            mappings.clone(),
+            "test-pass-123".to_string(),
+            false,
+            Some(batch_dir.to_string_lossy().to_string()),
+            None,
+            Some(vec!["测试合同".to_string()]),
+        )
+        .expect("export batch wmap");
+
+        let expected_wmap = batch_dir.join(format!("{WMAP_BATCH_FILENAME}.wmap"));
+        assert_eq!(PathBuf::from(&wmap_path), expected_wmap);
+        assert!(expected_wmap.is_file());
+
+        let decrypted = cmd_import_wmap(wmap_path.clone(), "test-pass-123".to_string())
+            .expect("decrypt batch wmap");
+        assert_eq!(decrypted.len(), 2);
+        assert_eq!(decrypted[0].orig, "悟鸣科技有限公司");
+        assert_eq!(decrypted[1].orig, "张三");
+
+        let candidates = find_matching_wmaps_with_shared_dir(
+            Some(redacted_file.as_path()),
+            "测试合同_已脱敏.txt",
+            "甲方：〔机构1〕，联系人：〔人名1〕",
+            &root,
+            None,
+        );
+        assert!(!candidates.is_empty());
+        assert_eq!(PathBuf::from(&candidates[0].path), expected_wmap);
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

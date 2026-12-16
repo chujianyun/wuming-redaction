@@ -1407,7 +1407,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             <span>同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)</span>
           </label>
           <div className="metadata-honest-note" style={{ marginBottom: alsoWmap ? 8 : 0 }}>
-            每次导出将创建独立批次子文件夹，脱敏稿放入「脱敏稿/」，还原钥匙同目录归档，后续还原时可自动匹配。
+            每次导出将创建独立批次文件夹：脱敏稿放入「脱敏稿/」，还原钥匙（【勿发AI】还原钥匙.wmap）保存在同批次根目录，导出后自动打开该批次文件夹，后续还原时可自动匹配。
           </div>
           {alsoWmap && (
             <input

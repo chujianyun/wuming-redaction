@@ -1939,6 +1939,7 @@ export const App: React.FC = () => {
   const handleConfirmBatchExport = async (alsoWmap: boolean, passphrase: string) => {
     const selected = docs.filter((d) => d.selected);
     const docStems = selected.map((d) => d.name.replace(/\.[^.]+$/, ""));
+    const shouldAlsoExportWmap = alsoWmap && passphrase.length > 0;
     try {
       const summary = await exportRedactedApi({
         items: selected.map((d) => ({
@@ -1948,7 +1949,7 @@ export const App: React.FC = () => {
           redactedText: resultsMap[d.id]?.redactedText ?? d.content,
         })),
         mappings: globalMappings,
-        autoOpenFolder,
+        autoOpenFolder: autoOpenFolder && !shouldAlsoExportWmap,
         rules,
         whitelist,
         scrubOfficeMetadata,
@@ -1956,8 +1957,8 @@ export const App: React.FC = () => {
       if (globalMappings.length > 0) {
         void recordMappingHistoryApi(globalMappings, "文档脱敏").catch(() => undefined);
       }
-      if (alsoWmap && passphrase) {
-        await exportWmapApi(globalMappings, passphrase, false, {
+      if (shouldAlsoExportWmap) {
+        await exportWmapApi(globalMappings, passphrase, autoOpenFolder, {
           targetDir: summary.batchDir,
           docStems,
         });
@@ -1966,7 +1967,7 @@ export const App: React.FC = () => {
       setExportOpen(false);
       const displayDir = summary.batchDir ?? summary.outputDir;
       showToast(
-        alsoWmap && passphrase
+        shouldAlsoExportWmap
           ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}`
           : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}`,
         {
