@@ -437,6 +437,24 @@ export const App: React.FC = () => {
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [helpMenuOpen, setHelpMenuOpen] = useState(false);
+  const helpMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!helpMenuOpen) return;
+    const onPointerDown = (e: Event) => {
+      if (!helpMenuRef.current?.contains(e.target as Node)) setHelpMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHelpMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [helpMenuOpen]);
 
   const handleOpenFeedback = useCallback(() => {
     setFeedbackOpen(true);
@@ -2447,61 +2465,79 @@ export const App: React.FC = () => {
             词库
           </button>
           <span className="titlebar-sep" aria-hidden="true" />
-          <button
-            className="btn btn-ghost"
-            data-testid="contact-us-btn"
-            title="扫码加入脱敏用户交流群、添加个人微信或关注公众号"
-            onClick={() => setContactOpen(true)}
-          >
-            用户群
-          </button>
-          <button
-            className="btn btn-ghost titlebar-icon-btn"
-            data-testid="feedback-btn"
-            aria-label="问题反馈"
-            title="问题反馈"
-            onClick={handleOpenFeedback}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.85"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          <div className="dropdown-wrap" ref={helpMenuRef}>
+            <button
+              type="button"
+              className={`btn btn-ghost titlebar-icon-btn${helpMenuOpen ? " btn-active" : ""}`}
+              data-testid="help-menu-btn"
+              aria-label="帮助与反馈"
+              aria-expanded={helpMenuOpen}
+              aria-haspopup="menu"
+              title="问题反馈、用户群与新手引导"
+              onClick={() => setHelpMenuOpen((v) => !v)}
             >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <circle cx="12" cy="15" r="0.6" fill="currentColor" stroke="none" />
-            </svg>
-            <span className="sr-only">问题反馈</span>
-          </button>
-          <button
-            className="btn btn-ghost titlebar-icon-btn"
-            data-testid="onboarding-replay-btn"
-            aria-label="新手引导"
-            title="重看 5 步新手引导"
-            onClick={startOnboardingTour}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9.5" />
-              <path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.8" />
-              <circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none" />
-            </svg>
-          </button>
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.8" />
+                <circle cx="12" cy="17.2" r="0.6" fill="currentColor" stroke="none" />
+              </svg>
+              <span className="sr-only">帮助与反馈</span>
+            </button>
+            {helpMenuOpen && (
+              <div className="dropdown-menu dropdown-menu-wide" role="menu" aria-label="帮助与反馈">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="feedback-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    handleOpenFeedback();
+                  }}
+                >
+                  <span>问题反馈</span>
+                  <span className="dropdown-item-hint">提交 Bug 或建议</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="contact-us-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    setContactOpen(true);
+                  }}
+                >
+                  <span>用户交流群</span>
+                  <span className="dropdown-item-hint">加群 / 联系作者</span>
+                </button>
+                <div className="dropdown-divider" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="onboarding-replay-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    startOnboardingTour();
+                  }}
+                >
+                  <span>新手引导</span>
+                  <span className="dropdown-item-hint">重看 5 步教程</span>
+                </button>
+              </div>
+            )}
+          </div>
           <button
             className="btn btn-ghost titlebar-icon-btn"
             data-testid="settings-btn"
@@ -2895,18 +2931,6 @@ export const App: React.FC = () => {
         />
       )}
 
-      <div className="disclaimer-bar">
-        <div className="disclaimer-left">
-          <span className="disclaimer-badge">免责声明</span>
-          <span>
-            本工具仅作本地辅助脱敏，无法保证 100% 识别；外发或提交外部 AI 前请务必人工复核；涉密及禁出网资料不推荐使用本工具。
-          </span>
-        </div>
-        <button className="btn btn-sm btn-ghost" onClick={() => setDisclaimerOpen(true)}>
-          查看完整声明
-        </button>
-      </div>
-
       <footer className="statusbar">
         <div className="status-left">
           <button
@@ -2932,13 +2956,22 @@ export const App: React.FC = () => {
                 : "文档处理纯本机离线 · 仅按需联网"}
             </span>
           </button>
-          <span>批量跨文档一致 · 单遍无损替换</span>
-        </div>
-
-        <div className="status-right">
+          <span className="status-sep" aria-hidden="true">·</span>
           <span>
             {rules.sharedMapping ? "共享映射" : "独立映射"}：{globalMappings.length} 条
           </span>
+        </div>
+
+        <div className="status-right">
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost status-disclaimer-btn"
+            data-testid="disclaimer-trigger-btn"
+            title="本工具仅作本地辅助脱敏，无法保证 100% 识别；外发或提交外部 AI 前请务必人工复核；涉密及禁出网资料不推荐使用本工具。"
+            onClick={() => setDisclaimerOpen(true)}
+          >
+            免责声明
+          </button>
           <button className="btn btn-sm btn-danger-ghost" onClick={handleBurn}>
             阅后即焚
           </button>

@@ -170,6 +170,7 @@ async function run() {
 
     // Test replay from another tab + walkthrough keyboard navigation
     await page.locator('[data-testid="dict-tab-btn"]').click();
+    await page.locator('[data-testid="help-menu-btn"]').click();
     await page.locator('[data-testid="onboarding-replay-btn"]').click();
     await assertStepLayout(page, "1 / 5", [".wps/.et"]);
 
@@ -193,6 +194,7 @@ async function run() {
       localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true, themeMode: "dark" }));
     });
     await darkPage.goto(appUrl, { waitUntil: "networkidle" });
+    await darkPage.locator('[data-testid="help-menu-btn"]').click();
     await darkPage.locator('[data-testid="onboarding-replay-btn"]').click();
     for (let i = 0; i < 4; i++) await darkPage.keyboard.press("ArrowRight");
     await assertStepLayout(darkPage, "5 / 5", ["剪贴板速脱"]);

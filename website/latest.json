@@ -1,19 +1,19 @@
 {
-  "version": "0.3.21",
-  "notes": "修复批量粘贴大量行政区划词条后点击词库无响应卡死的问题：新增词库/白名单分页渲染、批量导入去重、按筛选批量清理、大词库文本模式保护以及后端 Aho-Corasick 自动机缓存。",
-  "pub_date": "2026-12-16T14:10:36Z",
+  "version": "0.3.22",
+  "notes": "主界面全面视觉减负：突出顶部「批量脱敏 / 批量还原」主导航、底部合并为单行极简状态栏、右上角辅助入口收敛至帮助菜单、精简模型状态胶囊，并分层收纳词库页工具栏。",
+  "pub_date": "2026-12-16T14:27:29Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGtEV0F6VzBUakJCRkU1ME9ZVFdvSk02aXJBTFdEajFyU09yeXBhWXdXcjdJL3BvK0d4Zi9IWVhwc1E1UWdHL2trSEVZL0xtM3B2TlBMUlJaWm5PWUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMwMjgxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjEKY0MvZElXeVJ5ZlVqcjZLWkYwdkdNN3VQb1dtb2Fadll3VDg3M21NRGYwS3dvbTRxODgvaXZNWS9va2V4M0xnMEI4WnZpQ1paWUNaSjVjd2JmS0w4QVE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGp1VFZHeGMzNTU5WUNVSUtmRFozN1ZFSWkxbnhZU0lPQXhXMlAyT1E5UWx4ZUtQblZKUFhSbERkb1ZIMzg1Mm9taWd2SlAxUWlNZ3NNbHpWa3Z0SHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMxMjk2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjIKbWlTTGxLaHFhaTRzclF6UUhxMDVHVHJ1YmFLK2w5RnU5TlVnc0swSGhoMTZtbk5YWFN1YkZnWVFNVjYwSGk2WThyTG5LcmlvNG5YcnFxZmVHYmE3QWc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.22_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5ubW9iM2t0NmdmWFEzQVk5b3psL0szS2VTRE1FTnRyVFR2bWthdjhSTjZjQnpHTjV0bDRJN3QwL3BVbkY2MHEzQStadHpRS0hIbUJXSzZCNldLaGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMwMzIzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjIxCnlKaVZ3aThnMW53NWpHUlh3ZGQvakpTZUtjRTMzNFVXQUVEMVI4a2VrdVl0Q3VqQndIWndzcjJQSytrSWZ3elBJNkNraWZwT3ZpWk80UnBFY0RadUJ3PT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHBHRTArVGNrSEdHcEFOVG05cjVpSU5GTm05dHd4MHhqQVFVQU9LV2hOT3JMUFc3ZHUyNzZpdUlaK2Q5TFc2MWswZkpncTlNOUFPM002YTRDUmRSa3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMxMzM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjIyCjJibmpvZ0puNk41U1ZPZWZuVmFlMTFqL2dHdUw1RkN4NDQ5c1B5aUt1TFY2WGVMaUVIVlo1YTJaR2xMR0lMT3VvTlBCcjJWeXgwRUVmMmxPUEQvNkNBPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.22_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG9rVmxQeE5neW1RRXp4NVhPV2lnbVgraU1hMjZqV0IrTm5ScGsyNGcwdDU1cUkwMDlNOFFGcE4zNER0RkZnNVh6MXcwcnBkbmNvYit1UkZMTUFFR3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMwMzY0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yMV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjEKRmNzMDBEYTFqUGhRQ1UxZGZrQnVaN2c2Nnl2dm1uamtsNW5TVGs4ajlvYjFkQVY4elB3bTIwMDg2eU5ubnZrUE1ubFdEVXIwWUx4V0kyVy9XQzJzREE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.21_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGp6R0ovcHpHZlQ4RVNpQkhHRWY5aFVmVnFXVVU2OHJoS0d4VW1vL0JvaG9VbWJ4VkNSRVVVWHMvZVE0MEcxVElYdzgxQ0hEU3J5QkdHQUdGZCs0YmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDMxMzc3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yMl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjIKSmJlVDZtYjJCNVFpSzlna0YrdVI3MGdUelAwUlFFMzR0dURLR1N1QkgvNXV3bFVqUmpZcHRtYkc5RFdVM3lQREJvQStyY1BXamdsQlcySDFHeWViRFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.22_windows-arm64-setup.exe"
     }
   }
 }

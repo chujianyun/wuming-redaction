@@ -161,6 +161,7 @@ try {
 
   await step("联系弹窗在最小窗口也能看到官网链接", async () => {
     await page.setViewportSize({ width: 1060, height: 652 });
+    await page.locator('[data-testid="help-menu-btn"]').click();
     await page.locator('[data-testid="contact-us-btn"]').click();
     const link = page.locator('[data-testid="contact-website-btn"]');
     const inView = await link.evaluate((el) => {

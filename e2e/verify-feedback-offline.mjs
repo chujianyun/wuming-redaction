@@ -55,6 +55,7 @@ try {
   // 1. 开启纯离线：只有说明，没有输入框、截图和提交按钮，也没有请求
   {
     const { context, page, external } = await openApp({ strictOfflineMode: true });
+    await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
     await dialog.getByTestId("feedback-offline-notice").waitFor();
@@ -72,6 +73,7 @@ try {
     assert.equal(external.length, 0, "纯离线模式下不应有任何外部请求");
     await toggle.uncheck();
     await page.keyboard.press("Escape");
+    await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     await dialog.locator("textarea").waitFor();
     console.log("PASS 纯离线模式拦截，关闭后恢复");
@@ -81,6 +83,7 @@ try {
   // 3. 标准模式：默认不自动截屏、展示隐私提示，支持手动截取当前窗口并移除后提交，计入安全白盒
   {
     const { context, page, external } = await openApp({});
+    await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
     const privacyHint = dialog.getByTestId("feedback-privacy-hint");
@@ -116,6 +119,7 @@ try {
   // 4. 窗口已打开、提交前模式才生效：发送那一刻仍会拦住
   {
     const { context, page, external } = await openApp({});
+    await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
     await dialog.locator("textarea").fill("不应发出");
@@ -134,6 +138,7 @@ try {
   for (const strictOfflineMode of [true, false]) {
     const viewport = { width: 1060, height: 680 };
     const { context, page } = await openApp({ strictOfflineMode }, { viewport, colorScheme: "dark" });
+    await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
     await dialog.waitFor();

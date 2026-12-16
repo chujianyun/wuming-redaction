@@ -82,6 +82,24 @@ export const DictView: React.FC<DictViewProps> = ({
   const [wlInput, setWlInput] = useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [batchDeleteConfirmOpen, setBatchDeleteConfirmOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: Event) => {
+      if (!moreMenuRef.current?.contains(e.target as Node)) setMoreMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [moreMenuOpen]);
 
   const catOptions = useMemo(
     () => [
@@ -328,7 +346,7 @@ export const DictView: React.FC<DictViewProps> = ({
                 ✓ 已自动保存
               </span>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               {mode === "visual" && (
                 <button
                   className="btn btn-sm"
@@ -343,23 +361,58 @@ export const DictView: React.FC<DictViewProps> = ({
               >
                 {mode === "visual" ? "文本模式" : "返回列表模式"}
               </button>
-              <button className="btn btn-sm" onClick={onImportToml}>
-                导入共用词库
-              </button>
-              <button
-                className="btn btn-sm"
-                onClick={onExportToml}
-                data-testid="dict-export-toml-btn"
-                title="仅用于备份或分享给同事；日常修改已自动保存至本机"
-              >
-                导出共用词库
-              </button>
-              <button
-                className="btn btn-sm btn-danger-ghost"
-                onClick={() => setResetConfirmOpen(true)}
-              >
-                恢复默认示例
-              </button>
+              <div className="dropdown-wrap" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="dict-more-menu-btn"
+                  aria-expanded={moreMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                >
+                  更多 ▾
+                </button>
+                {moreMenuOpen && (
+                  <div className="dropdown-menu" role="menu" aria-label="词库更多操作">
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onImportToml();
+                      }}
+                    >
+                      导入共用词库
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      role="menuitem"
+                      data-testid="dict-export-toml-btn"
+                      title="仅用于备份或分享给同事；日常修改已自动保存至本机"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onExportToml();
+                      }}
+                    >
+                      导出共用词库
+                    </button>
+                    <div className="dropdown-divider" />
+                    <button
+                      type="button"
+                      className="dropdown-item dropdown-item-danger"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setResetConfirmOpen(true);
+                      }}
+                    >
+                      恢复默认示例
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

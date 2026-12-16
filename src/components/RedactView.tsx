@@ -487,12 +487,24 @@ export const RedactView: React.FC<RedactViewProps> = ({
   })();
 
   const modelPillText = !offlineModelEnabled
-    ? "离线模型：已关闭（仅词库+正则）"
+    ? "离线模型：已关闭"
     : enabledModels.length > 1
-    ? `本地模型：已融合 ${enabledModels.length} 个模型`
+    ? `本地模型 · ${enabledModels.length} 个`
     : enabledModels.length === 1
-    ? `本地模型：${enabledModels[0].name} (${enabledModels[0].size})`
-    : "离线模型：未启用模型";
+    ? "本地模型 · 就绪"
+    : "本地模型 · 未启用";
+
+  const modelPillTooltip = !offlineModelEnabled
+    ? "离线模型已关闭（当前仅词库 + 正则），点击管理本地模型"
+    : enabledModels.length > 1
+    ? `已融合 ${enabledModels.length} 个本地模型：${enabledModels
+        .map((m) => `${m.name} (${m.size})`)
+        .join("、")}，点击管理`
+    : enabledModels.length === 1
+    ? `当前本地模型：${enabledModels[0].name} (${enabledModels[0].size})${
+        neuralBackendSummary ? ` · ${neuralBackendSummary.text}` : ""
+      }，点击管理`
+    : "尚未启用本地模型，点击前往设置启用或下载";
 
   const showSecretBanner =
     activeDoc &&
@@ -514,7 +526,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
             onOpenManage={onOpenManageProfile}
             testIdPrefix="profile"
           />
-          <button className="model-pill" onClick={onOpenModelSettings} title="管理本地离线模型">
+          <button
+            className="model-pill"
+            data-testid="model-status-pill"
+            onClick={onOpenModelSettings}
+            title={modelPillTooltip}
+          >
             <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
             <span>{modelPillText}</span>
           </button>
