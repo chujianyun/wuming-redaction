@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.26</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.27</span>
         </a>
 
         <button
@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.27 -->
+        <article class="release-entry is-latest" id="v0.3.27">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.27">v0.3.27</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-17">2026-12-17</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.27"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">导出词库自动附加日期时间、修复批量还原导入找不到文件问题</h2>
+            <p class="release-summary">
+              响应用户反馈：词库包与单独备份钥匙导出默认文件名自动追加本地日期时间防覆盖；全面优化批量还原的「导入文件」「导入文件夹」与拖拽体验，支持直接同选 AI 返回稿与 <code>.wmap</code> 还原钥匙。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>导出词库与钥匙自动附带导出时间</strong>：导出共用词库包（<code>.json</code>）、共用词库（<code>.toml</code>）与单独备份还原钥匙（<code>.wmap</code>）时，默认文件名自动追加本地时间戳 <code>_YYYYMMDD_HHMMSS</code>（如 <code>词库包_通用_20261217_202656.json</code>），避免重复导出覆盖旧备份；批量脱敏随批次生成的 <code>【勿发AI】还原钥匙.wmap</code> 保持原名不变。</li>
+                <li><strong>修复批量还原「导入文件夹」标题错误与 Windows 引导</strong>：修正弹窗标题误显示「选择要批量脱敏的文件夹」的问题，改为在标题栏直白提示「选择包含 AI 返回稿的文件夹（列表不显示文件属正常，直接点『选择文件夹』）」，并自动定位至最近脱敏批次目录。</li>
+                <li><strong>批量还原支持文档与 <code>.wmap</code> 钥匙一并导入</strong>：「导入文件」默认过滤器同时展示办公文档与 <code>.wmap</code>（并提供「所有文件」选项）；通过「导入文件」多选或拖拽同时带入 AI 返回稿与 <code>.wmap</code> 时自动分流——文档进入队列、钥匙直接弹出解锁口令框。</li>
+                <li><strong>修复文件夹导入崩溃与误扫问题</strong>：修复目录内含损坏/无法读取文件时前端按原始路径索引导致的崩溃问题，合并展示失败文件名与原因；批量还原扫描批次根目录时自动跳过嵌套的 <code>已还原/</code> 子目录。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.dmg"
+                download="wuming-redaction_0.3.27_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.26 -->
-        <article class="release-entry is-latest" id="v0.3.26">
+        <article class="release-entry" id="v0.3.26">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.26">v0.3.26</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-17">2026-12-17</time>
             <a
@@ -196,10 +258,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_macos-arm64.dmg"
                 download="wuming-redaction_0.3.26_macos-arm64.dmg"
               >
@@ -207,7 +268,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.26_windows-x64-setup.exe"
               >
@@ -215,7 +275,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.26_windows-arm64-setup.exe"
               >
@@ -329,24 +388,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_macos-arm64.dmg"
-                download="wuming-redaction_0.3.26_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.dmg"
+                download="wuming-redaction_0.3.27_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>
@@ -438,24 +497,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_macos-arm64.dmg"
-                download="wuming-redaction_0.3.26_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.dmg"
+                download="wuming-redaction_0.3.27_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>
@@ -500,24 +559,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_macos-arm64.dmg"
-                download="wuming-redaction_0.3.26_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.dmg"
+                download="wuming-redaction_0.3.27_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.26_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.27_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

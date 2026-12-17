@@ -1,19 +1,19 @@
 {
-  "version": "0.3.26",
-  "notes": "词库防误触清空、删除弹窗消歧与导入目录统一：「清空当前词库」收进「更多 ▾」菜单并支持撤销与弹窗内备份，重写易误解的「立即保存到本机」文案，统一共用词库（.toml）与词库包（.json）的导入/导出默认目录记忆。",
-  "pub_date": "2026-12-17T12:34:28Z",
+  "version": "0.3.27",
+  "notes": "v0.3.27：导出共用词库包/词库/单独备份钥匙自动附加本地日期时间防覆盖；修复批量还原「导入文件夹」标题错误与文件夹展开崩溃问题，支持文档与 .wmap 还原钥匙一并导入及自动定位最近脱敏批次目录。",
+  "pub_date": "2026-12-17T13:03:36Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHBFNWIyQXZ5NGcrMHhoZEltSzV6dHVsaXBZWC9FdlZzRUZCdmpNbWp5azJtRnZaK2VYYW10TldSa2h2U0EwK3A4aTFXVTBZclU3QzRmTGRMM3RWZmdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEwOTExCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjYKZ2o3c2tuTTFKeGlsZGhlZmh1b1BROVpLeUhRTlJGNzRDSE5FRnJjemNqTVl6ZDVIQ3c3alBGME8yY3k1dnZ2MkFUditFZFBhMUNpSW1mUHpyN2lkQ0E9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG1Na1dSZTFNMG02YWxUUHU4L2tHazd5TjZXUHZ6K1FGSUszeXlxMHZoeEFSc2lpOElqMVZ5K2xYR2ZlUENYTUFxYklITmZEYnJnd2Jza2w2bGpkY2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNjYwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjcKZmt2NHVaTkdIRFllRGw2M1o5N2RwUjVlRzFJRkUwam9iQTBUOUxOdmJxYnJjbzJQNVArV1ZoaERHRk94VjdjVFJReFNjNGN5Njc3UkJMd0l4Q3VIQWc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpqOTk0WWxmbmlrV0x4NTVyWGlUN1VXc1R3VkxTa1ZiZXg1SjJ2Z0lyNmgvbUd5bzVoTC9XR1ZTQ0VHNldyaWVkcUhIMnBYUXhMelorSU9TditGZ2dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEwOTUwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yNl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI2CjR4eDFtdFBwUTlRZ1ZsUVV1UmUxSnlBRU1uZzhiQ0JMaXE0MHhmcFRqR1JaUk13VFMxV09EYjZmTXVXQ2Q4WWlwdUVCQUd5OU42b3VBMXNTb1hsV0N3PT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZZM3BuRU5rbmVPcVB1QWVteGNBd044ODlveVllUVlVODdZd3VkYnpHL1NPSGtic3d1OWFCRmpVWE9WUUhKV2QrTFBLeFd0d0FBVisveXFoMWZVTVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNzAxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI3CkIrdlpEQ29uTERUZ3JxcEFVbkJnMko4VjNJV21iTXozZ1RNZExnNzBBcEF2QW5STlI0VmRQQ2dlR3VWcDRvLzRaajlyTUUzeDNHakEvOGJtZ2d6MUNBPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHM1REQwbXNrUStvc1haOGpaZTZDTG9KN3dqaGxTbzUreUlFMEljZ05vTjlIcjBiSVc5M2dTcEpsN1Q4VGFZNzg5TldlSG1xV0x6VHVVRUdUOHpGTEE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEwOTg2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yNl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjYKeXdKY1pYM0FyUzhHeENwRDBKdVJadUpPZ0JrbDcxckNJQTR6RzRWdnkwUkRLd0xFYnZDTCtBbHMvVEJXd3BNSzdkeTBVVkFSRngzRVkwbnhoZGYyRHc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.26_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHEzeEVVRVpOZFF4STJNNTM4eUd4QVpLSG91NlBDenAyUW5QaURid2RrQzBwTHNmZlA0elpnc3BTYUc5L3crREZQcjFiQVB4ZTNXOVM0SXdBNk9rU1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNzM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yN19hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjcKUmxaOXN1TzJDSzh2U3pUWFBJQkVLakpYdm83QUNJQTVaVmpjcHBVbEFvZFExbVV6V2hVWlFlTFRGMEtUQiszbXliVWxuOUNrem8rY3VjdEdRMjR1RFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
     }
   }
 }
