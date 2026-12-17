@@ -436,6 +436,9 @@ export const App: React.FC = () => {
     void getExportStorageStatsApi(30)
       .then(setExportStorageStats)
       .catch(() => undefined);
+    void getHardwareInfoApi(settingsRef.current.computePreference)
+      .then(setHardwareInfo)
+      .catch(() => undefined);
   }, [settingsOpen]);
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
@@ -3206,7 +3209,11 @@ export const App: React.FC = () => {
         }}
         onRescanModels={async () => {
           await settingsSaveQueueRef.current;
-          const list = await rescanModelsApi();
+          const [list, hw] = await Promise.all([
+            rescanModelsApi(),
+            getHardwareInfoApi(settingsRef.current.computePreference).catch(() => null),
+          ]);
+          if (hw) setHardwareInfo(hw);
           if (list && list.length > 0) {
             setModels(
               mergeModelsWithEnabled(

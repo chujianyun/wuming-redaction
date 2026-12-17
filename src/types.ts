@@ -257,6 +257,18 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type ExecutionProviderKind = "coreml" | "metal" | "directml" | "cuda" | "cpu";
 
+export type ModelFitLevel =
+  | "recommended"
+  | "compatible"
+  | "not_recommended"
+  | "insufficient_disk";
+
+export interface ModelFitAssessment {
+  level: ModelFitLevel;
+  label: string;
+  reason: string;
+}
+
 export interface HardwareAccelerationInfo {
   os: string;
   arch: string;
@@ -266,6 +278,10 @@ export interface HardwareAccelerationInfo {
   onnxProviderChain: ExecutionProviderKind[];
   ggufProviderChain: ExecutionProviderKind[];
   activeSummary: string;
+  totalRamMb?: number | null;
+  availableRamMb?: number | null;
+  cpuCores?: number | null;
+  availableDiskMb?: number | null;
 }
 
 export type DownloadStage =
