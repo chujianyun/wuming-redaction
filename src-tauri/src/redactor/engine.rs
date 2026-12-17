@@ -318,6 +318,15 @@ pub fn redact_batch_with_models(
     )
 }
 
+/// Returns the filename stem before the last `.ext`, or the trimmed filename if none exists.
+pub fn split_filename_stem(name: &str) -> &str {
+    let trimmed = name.trim();
+    match trimmed.rfind('.') {
+        Some(dot) if dot > 0 && dot < trimmed.len() - 1 => &trimmed[..dot],
+        _ => trimmed,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn redact_batch_internal(
     docs: &[DocInput],
@@ -488,9 +497,64 @@ fn redact_batch_internal(
             push_unredacted(&mut segments, &doc.content, cursor, doc.content.len(), &suspects);
         }
 
+        let orig_stem = split_filename_stem(&doc.name);
+        let redacted_name_stem = if orig_stem.is_empty() {
+            String::new()
+        } else {
+            let mut stem_candidates = session_matcher.find_spans(orig_stem);
+            stem_candidates.extend(dict_matcher.find_spans(orig_stem));
+            if offline_model_enabled && config.uses_model() {
+                let mut found: Vec<Span> = Vec::new();
+                let mut baseline_ran = false;
+                if use_baseline {
+                    found.extend(model_detector.detect(orig_stem, &whitelist_set));
+                    baseline_ran = true;
+                }
+                for (model_info, classifier) in loaded_onnx {
+                    match detect_with_review_cached(&model_info.id, classifier, orig_stem, &whitelist_set) {
+                        Ok((spans, _unsure)) => {
+                            found.extend(spans);
+                        }
+                        Err(_) => {
+                            if !baseline_ran {
+                                found.extend(model_detector.detect(orig_stem, &whitelist_set));
+                                baseline_ran = true;
+                            }
+                        }
+                    }
+                }
+                stem_candidates.extend(found.into_iter().filter(|s| config.allows(s.category)));
+            }
+            stem_candidates.extend(find_regex_spans(orig_stem, config, &whitelist_set));
+
+            let stem_accepted = resolve_overlaps(stem_candidates);
+            if stem_accepted.is_empty() {
+                orig_stem.to_string()
+            } else {
+                let mut stem_out = String::with_capacity(orig_stem.len());
+                let mut stem_cursor = 0usize;
+                for span in &stem_accepted {
+                    if span.start > stem_cursor {
+                        stem_out.push_str(&orig_stem[stem_cursor..span.start]);
+                    }
+                    let entry = allocator.allocate(span, config);
+                    stem_out.push_str(&entry.token);
+                    if doc_mapping_tokens.insert(entry.token.clone()) {
+                        doc_mappings.push(entry.clone());
+                    }
+                    stem_cursor = span.end;
+                }
+                if stem_cursor < orig_stem.len() {
+                    stem_out.push_str(&orig_stem[stem_cursor..]);
+                }
+                stem_out
+            }
+        };
+
         results.push(DocRedactionResult {
             doc_id: doc.id.clone(),
             redacted_text,
+            redacted_name_stem,
             segments,
             mappings: doc_mappings,
             secret_hits,

@@ -117,6 +117,7 @@ import {
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
+  exportExt,
   isOfficeExt,
   MappingEntry,
   ModelDownloadProgress,
@@ -131,6 +132,7 @@ import {
   UpdateStatus,
   WmapCandidate,
 } from "./types";
+import { computeEffectiveExportStem } from "./utils/exportFilename";
 
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
 
@@ -291,6 +293,9 @@ export const App: React.FC = () => {
   const [scrubOfficeMetadata, setScrubOfficeMetadata] = useState<boolean>(
     DEFAULT_APP_SETTINGS.scrubOfficeMetadata
   );
+  const [redactExportFilename, setRedactExportFilename] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.redactExportFilename
+  );
   const [globalShortcutEnabled, setGlobalShortcutEnabled] = useState<boolean>(
     DEFAULT_APP_SETTINGS.globalShortcutEnabled
   );
@@ -378,6 +383,7 @@ export const App: React.FC = () => {
       themeMode,
       customExportDir,
       scrubOfficeMetadata,
+      redactExportFilename,
       globalShortcutEnabled,
       globalShortcut,
       activeProfileId,
@@ -401,6 +407,7 @@ export const App: React.FC = () => {
     themeMode,
     customExportDir,
     scrubOfficeMetadata,
+    redactExportFilename,
     globalShortcutEnabled,
     globalShortcut,
     activeProfileId,
@@ -928,6 +935,7 @@ export const App: React.FC = () => {
         setThemeMode(loadedSettings.themeMode ?? "system");
         setCustomExportDir(loadedSettings.customExportDir);
         setScrubOfficeMetadata(loadedSettings.scrubOfficeMetadata ?? true);
+        setRedactExportFilename(loadedSettings.redactExportFilename ?? true);
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
         setCustomTags(Array.isArray(loadedSettings.customTags) ? loadedSettings.customTags : []);
@@ -1298,9 +1306,14 @@ export const App: React.FC = () => {
     const built: RestoreDoc[] = selectedDocs.map((d, idx) => {
       const base = resultsMap[d.id]?.redactedText ?? d.content;
       const aiText = idx === 0 ? base.replace(firstTokenRe, "[$1]") : base;
+      const demoStem = computeEffectiveExportStem(
+        d.name,
+        resultsMap[d.id]?.redactedNameStem,
+        redactExportFilename
+      );
       return {
         id: `r_${d.id}`,
-        name: d.name.replace(/(\.[^.]+)$/, "_AI润色$1"),
+        name: `${demoStem}_已脱敏.${exportExt(d.ext)}`,
         ext: d.ext,
         sourcePath: d.sourcePath,
         aiText,
@@ -1309,7 +1322,7 @@ export const App: React.FC = () => {
     });
     setRestoreDocs(built);
     setActiveRestoreId(built[0]?.id ?? null);
-  }, [docs, resultsMap, rules.placeholderStyle]);
+  }, [docs, resultsMap, rules.placeholderStyle, redactExportFilename]);
 
   const handleSwitchTab = (next: AppTab) => {
     setTab(next);
@@ -2112,9 +2125,20 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  const handleConfirmBatchExport = async (alsoWmap: boolean, passphrase: string) => {
+  const handleConfirmBatchExport = async (
+    alsoWmap: boolean,
+    passphrase: string,
+    customStems: Record<string, string> = {}
+  ) => {
     const selected = docs.filter((d) => d.selected);
-    const docStems = selected.map((d) => d.name.replace(/\.[^.]+$/, ""));
+    const docStems = selected.map((d) =>
+      computeEffectiveExportStem(
+        d.name,
+        resultsMap[d.id]?.redactedNameStem,
+        redactExportFilename,
+        customStems[d.id]
+      )
+    );
     const shouldAlsoExportWmap = alsoWmap && passphrase.length > 0;
     try {
       const summary = await exportRedactedApi({
@@ -2123,12 +2147,14 @@ export const App: React.FC = () => {
           ext: d.ext,
           sourcePath: d.sourcePath,
           redactedText: resultsMap[d.id]?.redactedText ?? d.content,
+          customOutputStem: customStems[d.id]?.trim() || undefined,
         })),
         mappings: globalMappings,
         autoOpenFolder: autoOpenFolder && !shouldAlsoExportWmap,
         rules,
         whitelist,
         scrubOfficeMetadata,
+        redactExportFilename,
       });
       if (globalMappings.length > 0) {
         void recordMappingHistoryApi(globalMappings, "文档脱敏").catch(() => undefined);
@@ -2953,6 +2979,7 @@ export const App: React.FC = () => {
           restoreDocs={restoreDocs}
           activeRestoreId={activeRestoreId}
           restoreResultsMap={restoreResultsMap}
+          mappings={effectiveRestoreMappings}
           globalMappingCount={effectiveRestoreMappings.length}
           highlightRestored={highlightRestored}
           isDraggingFile={isDraggingFile}
@@ -3502,10 +3529,15 @@ export const App: React.FC = () => {
           setReviewSignal((n) => n + 1);
         }}
         scrubOfficeMetadata={scrubOfficeMetadata}
+        redactExportFilename={redactExportFilename}
         metadataSummaries={metadataSummaries}
         onToggleScrubOfficeMetadata={(checked) => {
           setScrubOfficeMetadata(checked);
           void persistSettings({ scrubOfficeMetadata: checked });
+        }}
+        onToggleRedactExportFilename={(checked) => {
+          setRedactExportFilename(checked);
+          void persistSettings({ redactExportFilename: checked });
         }}
         onClose={() => setExportOpen(false)}
         onConfirmExport={handleConfirmBatchExport}

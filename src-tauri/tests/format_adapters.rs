@@ -1021,3 +1021,148 @@ fn pptx_and_dps_load_warning_redact_export_and_restore() {
         assert!(after_restore.contains("liminghua@huadong-energy.cn"));
     }
 }
+
+#[test]
+fn docx_nested_textbox_extraction_preserves_outer_and_inner_paragraphs() {
+    use tempfile::TempDir;
+    use wuming_redaction_lib::formats::load_document;
+
+    let dir = TempDir::new().unwrap();
+    let docx_path = dir.path().join("textbox_nested.docx");
+    let xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:r><w:t>外层前文：星辰科技</w:t></w:r>
+      <w:r>
+        <w:drawing>
+          <w:txbxContent>
+            <w:p><w:r><w:t>文本框内容：李明华</w:t></w:r></w:p>
+          </w:txbxContent>
+        </w:drawing>
+      </w:r>
+      <w:r><w:t>外层后文：13812345678</w:t></w:r>
+    </w:p>
+  </w:body>
+</w:document>"#;
+    write_zip(&docx_path, &[("word/document.xml", xml)]);
+
+    let loaded = load_document(&docx_path).unwrap();
+    assert!(loaded.warning.is_none(), "text-only docx should not emit image warning");
+    assert!(loaded.content.contains("外层前文：星辰科技"), "missing prefix: {}", loaded.content);
+    assert!(loaded.content.contains("文本框内容：李明华"), "missing textbox: {}", loaded.content);
+    assert!(loaded.content.contains("外层后文：13812345678"), "missing suffix after nested textbox: {}", loaded.content);
+}
+
+#[test]
+fn docx_scrubs_authors_custom_props_people_thumbnail_and_reports_images() {
+    use tempfile::TempDir;
+    use wuming_redaction_lib::formats::{
+        export_document_with_options, inspect_document_metadata, load_document,
+    };
+
+    let dir = TempDir::new().unwrap();
+    let src_path = dir.path().join("full_scope.docx");
+    let out_scrub = dir.path().join("full_scope_scrub.docx");
+    let out_keep = dir.path().join("full_scope_keep.docx");
+
+    let doc_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:r><w:t>甲方：星辰科技</w:t></w:r>
+      <w:ins w:id="1" w:author="张审稿" w:date="2026-12-17T08:00:00Z"><w:r><w:t>补充：李明华</w:t></w:r></w:ins>
+      <w:del w:id="2" w:author="王法务" w:date="2026-12-17T08:01:00Z"><w:r><w:delText>旧联系人：陈总</w:delText></w:r></w:del>
+    </w:p>
+  </w:body>
+</w:document>"#;
+    let comments_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:comment w:id="0" w:author="赵总监" w:initials="ZZJ" w:date="2026-12-17T08:02:00Z">
+    <w:p><w:r><w:t>请星辰科技核对条款</w:t></w:r></w:p>
+  </w:comment>
+</w:comments>"#;
+    let people_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w15:people xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml">
+  <w15:person w15:author="赵总监"><w15:presenceInfo w15:providerId="AD" w15:userId="zhaozj@corp.cn"/></w15:person>
+</w15:people>"#;
+    let custom_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+  <property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="客户名称"><vt:lpwstr>星辰科技</vt:lpwstr></property>
+</Properties>"#;
+    let rels_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/>
+</Relationships>"#;
+
+    write_zip(
+        &src_path,
+        &[
+            ("_rels/.rels", rels_xml),
+            ("word/document.xml", doc_xml),
+            ("word/comments.xml", comments_xml),
+            ("word/people.xml", people_xml),
+            ("docProps/custom.xml", custom_xml),
+            ("docProps/thumbnail.jpeg", "fake-jpeg-bytes"),
+            ("word/media/image1.png", "png-1"),
+            ("word/media/image2.jpg", "jpg-2"),
+        ],
+    );
+
+    let loaded = load_document(&src_path).unwrap();
+    let warn = loaded.warning.expect("docx with images should emit honest notice");
+    assert!(warn.contains("含 2 张图片"), "unexpected warning: {warn}");
+
+    let meta = inspect_document_metadata(&src_path);
+    assert_eq!(meta.image_count, 2);
+    let details: Vec<&str> = meta.items.iter().map(|i| i.detail.as_str()).collect();
+    assert!(details.iter().any(|d| d.contains("修订 2 处")), "missing revisions: {details:?}");
+    assert!(details.iter().any(|d| d.contains("自定义属性「客户名称」")), "missing custom_prop: {details:?}");
+    assert!(details.iter().any(|d| d.contains("批注/修订作者「赵总监」")), "missing comment author: {details:?}");
+    assert!(details.iter().any(|d| d.contains("批注/修订作者「张审稿」")), "missing ins author: {details:?}");
+    assert!(details.iter().any(|d| d.contains("批注/修订作者「王法务」")), "missing del author: {details:?}");
+    assert!(details.iter().any(|d| d.contains("文档缩略图")), "missing thumbnail: {details:?}");
+
+    let redact_fn = |s: &str| {
+        s.replace("星辰科技", "〔企01〕")
+            .replace("李明华", "〔人01〕")
+            .replace("陈总", "〔人02〕")
+    };
+    export_document_with_options(Some(&src_path), "docx", "", &redact_fn, &out_scrub, true).unwrap();
+    export_document_with_options(Some(&src_path), "docx", "", &redact_fn, &out_keep, false).unwrap();
+
+    // Verify scrubbed package
+    let scrub_file = std::fs::File::open(&out_scrub).unwrap();
+    let mut scrub_zip = zip::ZipArchive::new(scrub_file).unwrap();
+    assert!(scrub_zip.by_name("docProps/thumbnail.jpeg").is_err(), "thumbnail must be removed");
+
+    let read_entry = |zip: &mut zip::ZipArchive<std::fs::File>, name: &str| -> String {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let s_doc = read_entry(&mut scrub_zip, "word/document.xml");
+    assert!(s_doc.contains("〔企01〕") && s_doc.contains("〔人01〕") && s_doc.contains("〔人02〕"));
+    assert!(!s_doc.contains("张审稿") && !s_doc.contains("王法务"), "revision authors must be cleared: {s_doc}");
+
+    let s_comments = read_entry(&mut scrub_zip, "word/comments.xml");
+    assert!(s_comments.contains("〔企01〕"));
+    assert!(!s_comments.contains("赵总监") && !s_comments.contains("ZZJ"), "comment author/initials must be cleared: {s_comments}");
+
+    let s_people = read_entry(&mut scrub_zip, "word/people.xml");
+    assert!(!s_people.contains("赵总监") && !s_people.contains("zhaozj@corp.cn"), "people.xml must be cleared: {s_people}");
+
+    let s_custom = read_entry(&mut scrub_zip, "docProps/custom.xml");
+    assert!(!s_custom.contains("客户名称") && !s_custom.contains("星辰科技"), "custom.xml must be cleared: {s_custom}");
+
+    let s_rels = read_entry(&mut scrub_zip, "_rels/.rels");
+    assert!(!s_rels.contains("thumbnail"), "thumbnail relationship must be stripped: {s_rels}");
+
+    // Verify non-scrubbed package preserves metadata & thumbnail
+    let keep_file = std::fs::File::open(&out_keep).unwrap();
+    let mut keep_zip = zip::ZipArchive::new(keep_file).unwrap();
+    assert!(keep_zip.by_name("docProps/thumbnail.jpeg").is_ok());
+    let k_doc = read_entry(&mut keep_zip, "word/document.xml");
+    assert!(k_doc.contains("张审稿"));
+}

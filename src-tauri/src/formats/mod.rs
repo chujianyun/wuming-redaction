@@ -113,7 +113,20 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
     let (content, warning) = match ext.as_str() {
         "doc" | "wps" => {
             let file = convert_legacy(path, LegacyKind::Doc)?;
-            (docx::read_docx_text(&file.path)?, file.converter.warning(LegacyKind::Doc, &ext))
+            let base_warn = file.converter.warning(LegacyKind::Doc, &ext);
+            let img_count = docx::count_docx_images(&file.path);
+            let warn = if img_count > 0 {
+                let img_warn = format!(
+                    "文档含 {img_count} 张图片，图片/截图内的文字暂不做脱敏处理；导出时按原 XML 结构安全替换。"
+                );
+                match base_warn {
+                    Some(w) => Some(format!("{img_warn} {w}")),
+                    None => Some(img_warn),
+                }
+            } else {
+                base_warn
+            };
+            (docx::read_docx_text(&file.path)?, warn)
         }
         "xls" | "et" => {
             let file = convert_legacy(path, LegacyKind::Xls)?;
@@ -129,7 +142,17 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             (pptx::read_pptx_text(&file.path)?, Some(warn))
         }
         "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None),
-        "docx" => (docx::read_docx_text(path)?, None),
+        "docx" => {
+            let img_count = docx::count_docx_images(path);
+            let warn = if img_count > 0 {
+                Some(format!(
+                    "文档含 {img_count} 张图片，图片/截图内的文字暂不做脱敏处理；导出时按原 XML 结构安全替换。"
+                ))
+            } else {
+                None
+            };
+            (docx::read_docx_text(path)?, warn)
+        }
         "xlsx" => (xlsx::read_xlsx_text(path)?, None),
         "pptx" => (
             pptx::read_pptx_text(path)?,
@@ -165,14 +188,17 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
         .unwrap_or("")
         .to_lowercase();
 
-    let items = match ext.as_str() {
-        "docx" if path.exists() => docx::inspect_docx_metadata(path).unwrap_or_default(),
-        "xlsx" if path.exists() => xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
-        "pptx" if path.exists() => pptx::inspect_pptx_metadata(path).unwrap_or_default(),
+    let (items, image_count) = match ext.as_str() {
+        "docx" if path.exists() => (
+            docx::inspect_docx_metadata(path).unwrap_or_default(),
+            docx::count_docx_images(path),
+        ),
+        "xlsx" if path.exists() => (xlsx::inspect_xlsx_metadata(path).unwrap_or_default(), 0),
+        "pptx" if path.exists() => (pptx::inspect_pptx_metadata(path).unwrap_or_default(), 0),
         "doc" | "xls" | "ppt" | "wps" | "et" | "dps" if path.exists() => {
             inspect_legacy_metadata(path, &ext).unwrap_or_default()
         }
-        _ => Vec::new(),
+        _ => (Vec::new(), 0),
     };
     let total_count = items.len();
     DocumentMetadataSummary {
@@ -180,16 +206,23 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
         doc_name,
         items,
         total_count,
+        image_count,
     }
 }
 
-fn inspect_legacy_metadata(path: &Path, ext: &str) -> Result<Vec<HiddenMetadataItem>, String> {
+fn inspect_legacy_metadata(
+    path: &Path,
+    ext: &str,
+) -> Result<(Vec<HiddenMetadataItem>, usize), String> {
     let kind = LegacyKind::from_ext(ext).ok_or("不支持的旧版格式")?;
     let file = convert_legacy(path, kind)?;
     match kind {
-        LegacyKind::Doc => docx::inspect_docx_metadata(&file.path),
-        LegacyKind::Xls => xlsx::inspect_xlsx_metadata(&file.path),
-        LegacyKind::Ppt => pptx::inspect_pptx_metadata(&file.path),
+        LegacyKind::Doc => Ok((
+            docx::inspect_docx_metadata(&file.path)?,
+            docx::count_docx_images(&file.path),
+        )),
+        LegacyKind::Xls => Ok((xlsx::inspect_xlsx_metadata(&file.path)?, 0)),
+        LegacyKind::Ppt => Ok((pptx::inspect_pptx_metadata(&file.path)?, 0)),
     }
 }
 

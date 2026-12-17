@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
-import { DocRestoreResult, RestoreDoc, WmapCandidate } from "../types";
+import { DocRestoreResult, MappingEntry, RestoreDoc, WmapCandidate } from "../types";
+import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
 
 interface RestoreViewProps {
   restoreDocs: RestoreDoc[];
   activeRestoreId: string | null;
   restoreResultsMap: Record<string, DocRestoreResult>;
+  mappings?: MappingEntry[];
   globalMappingCount: number;
   highlightRestored: boolean;
   isDraggingFile?: boolean;
@@ -35,6 +37,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   restoreDocs,
   activeRestoreId,
   restoreResultsMap,
+  mappings = [],
   globalMappingCount,
   highlightRestored,
   isDraggingFile = false,
@@ -332,6 +335,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
+                const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
                 return (
                   <div
                     key={doc.id}
@@ -342,6 +346,15 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       <div className="queue-item-name" title={doc.name}>
                         {doc.name}
                       </div>
+                      {namePreview.restored && (
+                        <div
+                          className="queue-item-restore-name"
+                          data-testid={`restore-filename-preview-${doc.id}`}
+                          title={`导出将还原为：${namePreview.outputName}`}
+                        >
+                          还原为：{namePreview.outputName}
+                        </div>
+                      )}
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
                         <span>还原 {res?.exactCount ?? 0} 处</span>

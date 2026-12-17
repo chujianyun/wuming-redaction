@@ -33,11 +33,12 @@ fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), Strin
     let mut reader = Reader::from_str(xml);
     let mut paragraphs = Vec::new();
     let mut deleted = Vec::new();
-    let mut in_p = false;
+    // Use a stack so nested `<w:p>` inside text boxes (`<w:txbxContent>`) do not clobber or
+    // prematurely terminate the enclosing paragraph.
+    let mut p_stack: Vec<String> = Vec::new();
     let mut in_t = false;
-    let mut in_del = false;
+    let mut del_depth = 0usize;
     let mut in_del_text = false;
-    let mut current_p = String::new();
     let mut current_del = String::new();
 
     let flush_del = |current_del: &mut String, deleted: &mut Vec<String>| {
@@ -54,32 +55,38 @@ fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), Strin
                 let name = e.name();
                 let ln = local_name(name.as_ref());
                 if ln == b"p" {
-                    in_p = true;
-                    current_p.clear();
+                    p_stack.push(String::new());
                 } else if ln == b"del" {
-                    in_del = true;
-                    current_del.clear();
-                } else if in_p && ln == b"t" {
+                    if del_depth == 0 {
+                        current_del.clear();
+                    }
+                    del_depth += 1;
+                } else if !p_stack.is_empty() && ln == b"t" {
                     in_t = true;
-                } else if in_p && ln == b"delText" {
+                } else if !p_stack.is_empty() && ln == b"delText" {
                     in_del_text = true;
                 }
             }
             Ok(Event::Empty(e)) => {
                 let name = e.name();
                 let ln = local_name(name.as_ref());
-                if in_del && matches!(ln, b"br" | b"cr" | b"tab") {
+                if del_depth > 0 && matches!(ln, b"br" | b"cr" | b"tab") {
                     flush_del(&mut current_del, &mut deleted);
-                } else if in_p && (ln == b"br" || ln == b"cr") {
-                    current_p.push('\n');
-                } else if in_p && ln == b"tab" {
-                    current_p.push('\t');
+                } else if let Some(current_p) = p_stack.last_mut() {
+                    if ln == b"br" || ln == b"cr" {
+                        current_p.push('\n');
+                    } else if ln == b"tab" {
+                        current_p.push('\t');
+                    }
                 }
             }
             Ok(Event::Text(e)) => {
                 if in_t {
-                    let unescaped = e.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
-                    current_p.push_str(&unescaped);
+                    if let Some(current_p) = p_stack.last_mut() {
+                        let unescaped =
+                            e.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
+                        current_p.push_str(&unescaped);
+                    }
                 } else if in_del_text {
                     let unescaped = e.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
                     current_del.push_str(&unescaped);
@@ -93,12 +100,19 @@ fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), Strin
                 } else if ln == b"delText" {
                     in_del_text = false;
                 } else if ln == b"del" {
-                    in_del = false;
-                    flush_del(&mut current_del, &mut deleted);
-                } else if ln == b"p" && in_p {
-                    in_p = false;
-                    paragraphs.push(current_p.clone());
-                    flush_del(&mut current_del, &mut deleted);
+                    if del_depth > 0 {
+                        del_depth -= 1;
+                        if del_depth == 0 {
+                            flush_del(&mut current_del, &mut deleted);
+                        }
+                    }
+                } else if ln == b"p" {
+                    if let Some(completed_p) = p_stack.pop() {
+                        paragraphs.push(completed_p);
+                        if del_depth == 0 {
+                            flush_del(&mut current_del, &mut deleted);
+                        }
+                    }
                 }
             }
             Ok(Event::Eof) => break,
@@ -106,6 +120,11 @@ fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), Strin
             _ => {}
         }
     }
+
+    while let Some(remaining_p) = p_stack.pop() {
+        paragraphs.push(remaining_p);
+    }
+    flush_del(&mut current_del, &mut deleted);
 
     Ok((paragraphs, deleted))
 }
@@ -235,10 +254,62 @@ pub(crate) fn compute_run_preserving_replacements(
     Some(out)
 }
 
+fn scrub_author_attr_values(s: &BytesStart<'_>, targets: &[&[u8]]) -> Option<BytesStart<'static>> {
+    let mut needs_scrub = false;
+    for attr in s.attributes().flatten() {
+        if targets.contains(&local_name(attr.key.as_ref())) {
+            needs_scrub = true;
+            break;
+        }
+    }
+    if !needs_scrub {
+        return None;
+    }
+
+    let tag_name = String::from_utf8_lossy(s.name().as_ref()).into_owned();
+    let mut rebuilt = BytesStart::new(tag_name);
+    for attr in s.attributes().flatten() {
+        let key_str = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
+        if targets.contains(&local_name(attr.key.as_ref())) {
+            rebuilt.push_attribute((key_str.as_str(), ""));
+        } else {
+            let val = attr
+                .unescape_value()
+                .map(|v| v.into_owned())
+                .unwrap_or_else(|_| String::from_utf8_lossy(attr.value.as_ref()).into_owned());
+            rebuilt.push_attribute((key_str.as_str(), val.as_str()));
+        }
+    }
+    Some(rebuilt)
+}
+
+fn scrub_word_author_event(ev: Event<'static>) -> Event<'static> {
+    const TARGETS: &[&[u8]] = &[b"author", b"initials"];
+    match ev {
+        Event::Start(s) => match scrub_author_attr_values(&s, TARGETS) {
+            Some(rebuilt) => Event::Start(rebuilt),
+            None => Event::Start(s),
+        },
+        Event::Empty(s) => match scrub_author_attr_values(&s, TARGETS) {
+            Some(rebuilt) => Event::Empty(rebuilt),
+            None => Event::Empty(s),
+        },
+        other => other,
+    }
+}
+
 /// Transforms all `<w:p>` paragraphs in a Word XML part by merging cross-`<w:t>` runs per inline
 /// segment (preserving `<w:br/>`, `<w:tab/>`, nested text-box `<w:p>`, and untouched run styles)
 /// before applying `transform_fn`. Unchanged paragraphs keep their exact original XML untouched.
 pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> Result<String, String> {
+    transform_word_xml_with_options(xml, transform_fn, false)
+}
+
+pub fn transform_word_xml_with_options(
+    xml: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+    scrub_author_attrs: bool,
+) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
     let mut p_stack: Vec<Vec<ParagraphItem>> = Vec::new();
@@ -246,7 +317,14 @@ pub fn transform_word_xml(xml: &str, transform_fn: &dyn Fn(&str) -> String) -> R
     loop {
         let ev = match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(e) => links::transform_link_event(e.into_owned(), transform_fn),
+            Ok(e) => {
+                let ev = links::transform_link_event(e.into_owned(), transform_fn);
+                if scrub_author_attrs {
+                    scrub_word_author_event(ev)
+                } else {
+                    ev
+                }
+            }
             Err(e) => return Err(format!("解析 DOCX XML 失败: {e}")),
         };
 
@@ -474,6 +552,150 @@ fn is_app_props_part(name: &str) -> bool {
     name == "docProps/app.xml"
 }
 
+fn is_custom_props_part(name: &str) -> bool {
+    name == "docProps/custom.xml"
+}
+
+fn is_people_part(name: &str) -> bool {
+    name == "word/people.xml"
+}
+
+fn is_thumbnail_part(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("docprops/thumbnail.")
+}
+
+fn is_media_part(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("word/media/") && !lower.ends_with('/')
+}
+
+/// Counts embedded media entries (`word/media/*`) by scanning ZIP directory names only (no decompression).
+pub fn count_docx_images(path: &Path) -> usize {
+    let Ok(file) = File::open(path) else {
+        return 0;
+    };
+    let Ok(archive) = ZipArchive::new(file) else {
+        return 0;
+    };
+    (0..archive.len())
+        .filter_map(|i| archive.name_for_index(i))
+        .filter(|name| is_media_part(name))
+        .count()
+}
+
+/// Clears author and account identifiers inside `word/people.xml` while keeping valid XML.
+pub fn scrub_people_xml(xml: &str) -> Result<String, String> {
+    const TARGETS: &[&[u8]] = &[b"author", b"userId", b"providerId"];
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 word/people.xml 失败: {e}")),
+        };
+        let next = match ev {
+            Event::Start(s) => match scrub_author_attr_values(&s, TARGETS) {
+                Some(rebuilt) => Event::Start(rebuilt),
+                None => Event::Start(s),
+            },
+            Event::Empty(s) => match scrub_author_attr_values(&s, TARGETS) {
+                Some(rebuilt) => Event::Empty(rebuilt),
+                None => Event::Empty(s),
+            },
+            other => other,
+        };
+        writer.write_event(next).map_err(|e| e.to_string())?;
+    }
+
+    let out = writer.into_inner().into_inner();
+    String::from_utf8(out).map_err(|e| format!("people.xml UTF-8 编码失败: {e}"))
+}
+
+/// Removes all custom `<property>` entries inside `docProps/custom.xml` while keeping a valid `<Properties>` root.
+pub fn scrub_custom_properties_xml(xml: &str) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut skip_depth = 0usize;
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 docProps/custom.xml 失败: {e}")),
+        };
+        match &ev {
+            Event::Start(s) if local_name(s.name().as_ref()) == b"property" => {
+                skip_depth += 1;
+            }
+            Event::Empty(s) if local_name(s.name().as_ref()) == b"property" => {
+                // Drop self-closing custom property entry.
+            }
+            Event::End(e) if local_name(e.name().as_ref()) == b"property" => {
+                skip_depth = skip_depth.saturating_sub(1);
+            }
+            _ if skip_depth > 0 => {}
+            _ => {
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    let out = writer.into_inner().into_inner();
+    String::from_utf8(out).map_err(|e| format!("custom.xml UTF-8 编码失败: {e}"))
+}
+
+fn is_thumbnail_rel_element(s: &BytesStart<'_>) -> bool {
+    if local_name(s.name().as_ref()) != b"Relationship" {
+        return false;
+    }
+    for attr in s.attributes().flatten() {
+        let ln = local_name(attr.key.as_ref());
+        if let Ok(val) = attr.unescape_value() {
+            let lower = val.to_ascii_lowercase();
+            if ln == b"Type" && lower.ends_with("/metadata/thumbnail") {
+                return true;
+            }
+            if ln == b"Target" && lower.trim_start_matches('/').starts_with("docprops/thumbnail.") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Drops thumbnail `<Relationship>` entries from `_rels/.rels` so removing `docProps/thumbnail.*` leaves a valid package.
+pub fn strip_thumbnail_relationship(xml: &str) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut skip_depth = 0usize;
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 _rels/.rels 失败: {e}")),
+        };
+        match &ev {
+            Event::Empty(s) if is_thumbnail_rel_element(s) => {}
+            Event::Start(s) if is_thumbnail_rel_element(s) => {
+                skip_depth += 1;
+            }
+            Event::End(e) if skip_depth > 0 && local_name(e.name().as_ref()) == b"Relationship" => {
+                skip_depth -= 1;
+            }
+            _ if skip_depth > 0 => {}
+            _ => {
+                writer.write_event(ev).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    let out = writer.into_inner().into_inner();
+    String::from_utf8(out).map_err(|e| format!("_rels/.rels UTF-8 编码失败: {e}"))
+}
+
 fn is_annotation_xml_part(name: &str) -> bool {
     name == "word/comments.xml" || name == "word/footnotes.xml" || name == "word/endnotes.xml"
 }
@@ -608,10 +830,61 @@ fn count_xml_elements(xml: &str, target_tag: &[u8], skip_builtin_note_ids: bool)
     count
 }
 
+fn collect_xml_author_attrs(xml: &str, out: &mut Vec<String>) {
+    let mut reader = Reader::from_str(xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s) | Event::Empty(s)) => {
+                for attr in s.attributes().flatten() {
+                    if local_name(attr.key.as_ref()) == b"author" {
+                        if let Ok(val) = attr.unescape_value() {
+                            let trimmed = val.trim();
+                            if !trimmed.is_empty() && !out.iter().any(|x| x == trimmed) {
+                                out.push(trimmed.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+}
+
+fn extract_custom_property_names(xml: &str) -> Vec<String> {
+    let mut reader = Reader::from_str(xml);
+    let mut names = Vec::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s) | Event::Empty(s)) => {
+                if local_name(s.name().as_ref()) == b"property" {
+                    for attr in s.attributes().flatten() {
+                        if local_name(attr.key.as_ref()) == b"name" {
+                            if let Ok(val) = attr.unescape_value() {
+                                let trimmed = val.trim();
+                                if !trimmed.is_empty() && !names.iter().any(|x| x == trimmed) {
+                                    names.push(trimmed.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    names
+}
+
 pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, String> {
     let file = File::open(path).map_err(|e| format!("打开 DOCX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 DOCX 失败: {e}"))?;
     let mut items = Vec::new();
+    let mut annotation_authors: Vec<String> = Vec::new();
+    let mut revision_count = 0usize;
+    let mut has_thumbnail = false;
 
     if let Ok(mut entry) = archive.by_name("docProps/core.xml") {
         let mut xml = String::new();
@@ -639,6 +912,19 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
         }
     }
 
+    if let Ok(mut entry) = archive.by_name("docProps/custom.xml") {
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            for prop_name in extract_custom_property_names(&xml) {
+                items.push(HiddenMetadataItem {
+                    kind: "custom_prop".into(),
+                    label: "自定义属性".into(),
+                    detail: format!("自定义属性「{prop_name}」"),
+                });
+            }
+        }
+    }
+
     if let Ok(mut entry) = archive.by_name("word/comments.xml") {
         let mut xml = String::new();
         if entry.read_to_string(&mut xml).is_ok() {
@@ -650,7 +936,54 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
                     detail: format!("批注 {n} 条"),
                 });
             }
+            collect_xml_author_attrs(&xml, &mut annotation_authors);
         }
+    }
+
+    for i in 0..archive.len() {
+        let Some(name) = archive.name_for_index(i).map(|s| s.to_string()) else {
+            continue;
+        };
+        if is_thumbnail_part(&name) {
+            has_thumbnail = true;
+            continue;
+        }
+        let is_rev_part = name == "word/document.xml"
+            || (name.starts_with("word/header") && name.ends_with(".xml"))
+            || (name.starts_with("word/footer") && name.ends_with(".xml"));
+        if is_rev_part {
+            if let Ok(mut entry) = archive.by_index(i) {
+                let mut xml = String::new();
+                if entry.read_to_string(&mut xml).is_ok() {
+                    revision_count += count_xml_elements(&xml, b"ins", false);
+                    revision_count += count_xml_elements(&xml, b"del", false);
+                    collect_xml_author_attrs(&xml, &mut annotation_authors);
+                }
+            }
+        } else if is_people_part(&name) {
+            if let Ok(mut entry) = archive.by_index(i) {
+                let mut xml = String::new();
+                if entry.read_to_string(&mut xml).is_ok() {
+                    collect_xml_author_attrs(&xml, &mut annotation_authors);
+                }
+            }
+        }
+    }
+
+    if revision_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "revisions".into(),
+            label: "修订".into(),
+            detail: format!("修订 {revision_count} 处"),
+        });
+    }
+
+    for author in annotation_authors {
+        items.push(HiddenMetadataItem {
+            kind: "annotation_author".into(),
+            label: "批注/修订作者".into(),
+            detail: format!("批注/修订作者「{author}」"),
+        });
     }
 
     if let Ok(mut entry) = archive.by_name("word/footnotes.xml") {
@@ -679,6 +1012,14 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
                 });
             }
         }
+    }
+
+    if has_thumbnail {
+        items.push(HiddenMetadataItem {
+            kind: "thumbnail".into(),
+            label: "缩略图".into(),
+            detail: "文档缩略图".into(),
+        });
     }
 
     Ok(items)
@@ -759,6 +1100,10 @@ pub fn transform_docx_file_with_options(
             continue;
         }
 
+        if scrub_metadata && is_thumbnail_part(&name) {
+            continue;
+        }
+
         zip_writer
             .start_file(&name, options)
             .map_err(|e| e.to_string())?;
@@ -771,7 +1116,7 @@ pub fn transform_docx_file_with_options(
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-            let transformed = transform_word_xml(&xml, transform_fn)?;
+            let transformed = transform_word_xml_with_options(&xml, transform_fn, scrub_metadata)?;
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
@@ -781,8 +1126,13 @@ pub fn transform_docx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = links::transform_rels_xml(&xml, transform_fn)?;
+            let final_rels = if scrub_metadata && name == "_rels/.rels" {
+                strip_thumbnail_relationship(&transformed)?
+            } else {
+                transformed
+            };
             zip_writer
-                .write_all(transformed.as_bytes())
+                .write_all(final_rels.as_bytes())
                 .map_err(|e| e.to_string())?;
         } else if scrub_metadata && is_core_props_part(&name) {
             let mut xml = String::new();
@@ -799,6 +1149,24 @@ pub fn transform_docx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_app_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if scrub_metadata && is_custom_props_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_custom_properties_xml(&xml)?;
+            zip_writer
+                .write_all(scrubbed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if scrub_metadata && is_people_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_people_xml(&xml)?;
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;

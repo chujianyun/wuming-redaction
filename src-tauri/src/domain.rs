@@ -343,6 +343,8 @@ pub struct DocumentMetadataSummary {
     pub doc_name: String,
     pub items: Vec<HiddenMetadataItem>,
     pub total_count: usize,
+    #[serde(default)]
+    pub image_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -387,6 +389,8 @@ pub enum RedactedSegment {
 pub struct DocRedactionResult {
     pub doc_id: String,
     pub redacted_text: String,
+    #[serde(default)]
+    pub redacted_name_stem: String,
     pub segments: Vec<RedactedSegment>,
     pub mappings: Vec<MappingEntry>,
     pub secret_hits: Vec<String>,
@@ -643,6 +647,8 @@ pub struct AppSettings {
     #[serde(default = "default_true")]
     pub scrub_office_metadata: bool,
     #[serde(default = "default_true")]
+    pub redact_export_filename: bool,
+    #[serde(default = "default_true")]
     pub global_shortcut_enabled: bool,
     #[serde(default = "default_global_shortcut")]
     pub global_shortcut: String,
@@ -673,6 +679,7 @@ impl Default for AppSettings {
             theme_mode: ThemeMode::System,
             custom_export_dir: None,
             scrub_office_metadata: true,
+            redact_export_filename: true,
             global_shortcut_enabled: true,
             global_shortcut: default_global_shortcut(),
             active_profile_id: default_active_profile_id(),

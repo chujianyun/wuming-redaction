@@ -460,6 +460,8 @@ pub struct ExportRedactedItem {
     pub ext: String,
     pub source_path: Option<String>,
     pub redacted_text: String,
+    #[serde(default)]
+    pub custom_output_stem: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -474,6 +476,75 @@ pub struct ExportRedactedRequest {
     pub whitelist: Option<Vec<String>>,
     #[serde(default)]
     pub scrub_office_metadata: Option<bool>,
+    #[serde(default)]
+    pub redact_export_filename: Option<bool>,
+}
+
+fn is_windows_reserved_stem(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    matches!(lower.as_str(), "con" | "prn" | "aux" | "nul")
+        || (lower.len() == 4
+            && (lower.starts_with("com") || lower.starts_with("lpt"))
+            && matches!(lower.as_bytes()[3], b'1'..=b'9'))
+}
+
+pub(crate) fn sanitize_export_filename_stem(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '.' || c == ' ');
+    if trimmed.is_empty() {
+        return "文档".to_string();
+    }
+    let truncated: String = trimmed.chars().take(120).collect();
+    let final_stem = truncated.trim_end_matches(|c| c == '.' || c == ' ');
+    if final_stem.is_empty() {
+        return "文档".to_string();
+    }
+    if is_windows_reserved_stem(final_stem) {
+        format!("_{final_stem}")
+    } else {
+        final_stem.to_string()
+    }
+}
+
+pub(crate) fn resolve_redacted_output_stem(
+    item_name: &str,
+    custom_output_stem: Option<&str>,
+    redact_filename: bool,
+    replacer: &dyn Fn(&str) -> String,
+) -> String {
+    if let Some(custom) = custom_output_stem.map(str::trim).filter(|s| !s.is_empty()) {
+        return sanitize_export_filename_stem(custom);
+    }
+    let orig_stem = Path::new(item_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("文档");
+    if redact_filename {
+        sanitize_export_filename_stem(&replacer(orig_stem))
+    } else {
+        sanitize_export_filename_stem(orig_stem)
+    }
+}
+
+pub(crate) fn resolve_restored_output_stem(
+    item_name: &str,
+    restore_fn: &dyn Fn(&str) -> String,
+) -> String {
+    let orig_stem = Path::new(item_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("文档");
+    let stripped = orig_stem.strip_suffix("_已脱敏").unwrap_or(orig_stem);
+    let restored = restore_fn(stripped);
+    sanitize_export_filename_stem(&restored)
 }
 
 #[derive(Debug, Serialize)]
@@ -490,26 +561,14 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let export_root = resolve_export_root_dir();
     fs::create_dir_all(&export_root).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
-    let doc_stems: Vec<String> = req
-        .items
-        .iter()
-        .map(|item| {
-            Path::new(&item.name)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("文档")
-                .to_string()
-        })
-        .collect();
-    let batch_name = build_batch_dir_name(&doc_stems);
-    let batch_dir = unique_dir_path(&export_root, &batch_name);
-    let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
-
+    let saved_settings = load_settings().unwrap_or_default();
     let active_rules = req.rules.unwrap_or_default();
     let scrub_metadata = req
         .scrub_office_metadata
-        .unwrap_or_else(|| load_settings().unwrap_or_default().scrub_office_metadata);
+        .unwrap_or(saved_settings.scrub_office_metadata);
+    let redact_filename = req
+        .redact_export_filename
+        .unwrap_or(saved_settings.redact_export_filename);
     let whitelist_set: HashSet<String> = req
         .whitelist
         .unwrap_or_default()
@@ -524,14 +583,27 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         apply_mappings_safely(text, &req.mappings, &active_rules, &whitelist_set)
     };
 
+    let effective_stems: Vec<String> = req
+        .items
+        .iter()
+        .map(|item| {
+            resolve_redacted_output_stem(
+                &item.name,
+                item.custom_output_stem.as_deref(),
+                redact_filename,
+                &replacer,
+            )
+        })
+        .collect();
+    let batch_name = build_batch_dir_name(&effective_stems);
+    let batch_dir = unique_dir_path(&export_root, &batch_name);
+    let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
+    fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
+
     let mut exported_paths = Vec::new();
-    for item in &req.items {
-        let stem = Path::new(&item.name)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("文档");
+    for (item, effective_stem) in req.items.iter().zip(effective_stems.iter()) {
         let target_ext = export_ext(&item.ext);
-        let out_path = unique_output_path(&out_dir, &format!("{stem}_已脱敏"), target_ext);
+        let out_path = unique_output_path(&out_dir, &format!("{effective_stem}_已脱敏"), target_ext);
         export_document_with_options(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
@@ -621,17 +693,14 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
 
     let mut exported_paths = Vec::new();
     for (item, res) in req.items.iter().zip(results.iter()) {
-        let stem = Path::new(&item.name)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("文档");
         let target_ext = export_ext(&item.ext);
-        let out_path = unique_output_path(&out_dir, &format!("{stem}_已还原"), target_ext);
         let mappings_ref = &req.mappings;
         let confirmed = item.fuzzy_confirmed;
         let restore_fn = |chunk: &str| -> String {
             restore_document(&item.doc_id, chunk, mappings_ref, confirmed).restored_text
         };
+        let restored_stem = resolve_restored_output_stem(&item.name, &restore_fn);
+        let out_path = unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext);
         export_document(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
@@ -1622,5 +1691,48 @@ mod tests {
         assert_eq!(ts, "19700101_080000");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn filename_only_entity_redacts_and_restores_roundtrip() {
+        use crate::redactor::engine::redact_batch;
+
+        let groups = parse_dict_dsl("星辰科技有限公司 | 星辰科技 => 企\n远航资本 => 企", &HashSet::new());
+        let docs = vec![DocInput {
+            id: "d1".into(),
+            name: "远航资本_保密协议.docx".into(),
+            content: "甲方与乙方就合作事宜达成一致。".into(),
+        }];
+        let out = redact_batch(&docs, &[], &groups, &RuleConfig::default(), false);
+        assert_eq!(out.results.len(), 1);
+        assert_eq!(out.results[0].redacted_name_stem, "〔企01〕_保密协议");
+        assert_eq!(out.global_mappings.len(), 1);
+        assert_eq!(out.global_mappings[0].orig, "远航资本");
+
+        let replacer = |s: &str| apply_mappings_safely(s, &out.global_mappings, &RuleConfig::default(), &HashSet::new());
+        assert_eq!(
+            resolve_redacted_output_stem("远航资本_保密协议.docx", None, true, &replacer),
+            "〔企01〕_保密协议"
+        );
+        assert_eq!(
+            resolve_redacted_output_stem("远航资本_保密协议.docx", None, false, &replacer),
+            "远航资本_保密协议"
+        );
+        assert_eq!(
+            resolve_redacted_output_stem("远航资本_保密协议.docx", Some("项目A/自定义:名"), true, &replacer),
+            "项目A_自定义_名"
+        );
+
+        let restore_fn = |chunk: &str| {
+            restore_document("d1", chunk, &out.global_mappings, false).restored_text
+        };
+        assert_eq!(
+            resolve_restored_output_stem("〔企01〕_保密协议_已脱敏.docx", &restore_fn),
+            "远航资本_保密协议"
+        );
+        assert_eq!(
+            resolve_restored_output_stem("普通纪要_已脱敏.docx", &restore_fn),
+            "普通纪要"
+        );
     }
 }

@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word 脱敏范围与文件名脱敏 · 交互原型（悟鸣文档脱敏专家）</title>
+  <style>
+    /* 严格复用 wuming-redaction/src/styles/app.css 的设计 Token */
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-sidebar: #f4f5f8;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f3c2c0;
+      --red-ink: #b42318;
+
+      --anno-ring: #d9480f;
+      --anno-bg: #fff4e6;
+      --anno-ink: #b43403;
+
+      --radius-control: 6px;
+      --radius-pill: 5px;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-sidebar: #151519;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.14);
+      --accent-border: rgba(91, 142, 245, 0.36);
+
+      --amber-bg: rgba(240, 180, 90, 0.13);
+      --amber-border: rgba(240, 180, 90, 0.34);
+      --amber-ink: #f0b45a;
+
+      --green-bg: rgba(94, 196, 134, 0.13);
+      --green-border: rgba(94, 196, 134, 0.34);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.34);
+      --red-ink: #f87171;
+
+      --anno-ring: #ff8743;
+      --anno-bg: rgba(255, 135, 67, 0.16);
+      --anno-ink: #ffa970;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      background: var(--bg-window);
+      color: var(--ink-primary);
+      font-size: 13.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 顶部原型导航栏 */
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 54px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      gap: 16px;
+    }
+
+    .proto-brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .proto-brand strong {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .proto-brand span {
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .proto-tabs {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 3px;
+    }
+
+    .proto-tab {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 5px;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .proto-tab:hover { color: var(--ink-primary); background: var(--bg-hover); }
+    .proto-tab.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .proto-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      background: var(--bg-surface);
+      user-select: none;
+    }
+
+    .toggle-pill input { margin: 0; accent-color: var(--anno-ring); }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* 两段式标题 */
+    .sec-head {
+      margin-bottom: 20px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .sec-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .sec-title .muted {
+      color: var(--ink-muted);
+      font-weight: 400;
+    }
+
+    .sec-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* 通用按钮与表单（对齐 app.css） */
+    .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-hover); }
+    .btn:disabled { opacity: 0.45; }
+    .btn-sm { font-size: 12px; padding: 3px 9px; }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--ink-secondary); }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--ink-primary); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-link {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 0;
+      font-weight: 500;
+    }
+    .btn-link:hover { text-decoration: underline; }
+
+    .input {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      outline: none;
+    }
+    .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      user-select: none;
+    }
+    .checkbox-row input { margin-top: 3px; accent-color: var(--accent); }
+
+    /* 发丝线分组与栅格 */
+    .hair-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .hair-cell {
+      padding: 16px 18px;
+      border-right: 1px solid var(--border-hairline);
+    }
+    .hair-cell:last-child { border-right: none; }
+    .hair-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      letter-spacing: 0.02em;
+      margin-bottom: 6px;
+    }
+    .hair-cell p { margin: 0; font-size: 13px; color: var(--ink-primary); }
+    .hair-cell ul { margin: 0; padding-left: 16px; font-size: 12.5px; color: var(--ink-secondary); }
+    .hair-cell li { margin-bottom: 3px; }
+
+    /* 审计表格 */
+    .audit-wrap {
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+    table.audit {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.audit th, table.audit td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+    table.audit th {
+      background: var(--bg-subtle);
+      font-weight: 600;
+      color: var(--ink-secondary);
+      font-size: 12px;
+    }
+    table.audit tr:last-child td { border-bottom: none; }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .tag-ok { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+    .tag-warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-ink); }
+    .tag-miss { background: var(--red-bg); border-color: var(--red-border); color: var(--red-ink); }
+    .tag-neutral { background: var(--bg-subtle); border-color: var(--border-hairline); color: var(--ink-secondary); }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: var(--bg-subtle);
+      padding: 1px 4px;
+      border-radius: 3px;
+      color: var(--ink-primary);
+    }
+
+    /* 改动标注系统 */
+    .anno-target { position: relative; transition: box-shadow 0.15s; }
+    body.show-anno .anno-target {
+      outline: 1.5px dashed var(--anno-ring);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    .anno-badge {
+      display: none;
+      position: absolute;
+      top: -10px;
+      right: 8px;
+      z-index: 10;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 0 6px;
+      height: 19px;
+      line-height: 19px;
+      border-radius: 4px;
+      background: var(--anno-ring);
+      color: #fff;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .anno-badge.left { right: auto; left: 8px; }
+    body.show-anno .anno-badge { display: inline-block; }
+
+    .anno-list {
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      padding: 14px 16px;
+    }
+    .anno-list-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .anno-item {
+      display: flex;
+      gap: 10px;
+      padding: 8px 0;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+    }
+    .anno-item:first-of-type { border-top: none; padding-top: 2px; }
+    .anno-num {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 0 6px;
+      height: 20px;
+      line-height: 20px;
+      border-radius: 4px;
+      background: var(--anno-bg);
+      color: var(--anno-ink);
+      border: 1px solid var(--anno-ring);
+    }
+    .anno-item strong { display: block; color: var(--ink-primary); margin-bottom: 2px; font-weight: 600; }
+    .anno-item p { margin: 0; color: var(--ink-secondary); line-height: 1.5; }
+    .anno-item .unchanged {
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      border-color: var(--border-hairline);
+    }
+
+    /* 左右分栏演示（原型 + 改动说明） */
+    .stage-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .scenario-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .scenario-btn {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+    }
+    .scenario-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+    .scenario-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* 模拟应用 Sheet（严格对齐 Modals.tsx & app.css） */
+    .sheet-frame {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+    }
+    .sheet {
+      width: 550px;
+      max-width: 100%;
+      background: var(--bg-surface);
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.10);
+      overflow: visible;
+    }
+    .sheet-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 12px 12px 0 0;
+    }
+    .sheet-body {
+      padding: 16px 18px;
+      font-size: 13.5px;
+    }
+    .sheet-footer {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      border-radius: 0 0 12px 12px;
+    }
+
+    .dict-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-control);
+      background: var(--bg-surface);
+    }
+    .dict-row:hover { border-color: var(--border-strong); }
+
+    .file-main { min-width: 0; flex: 1; }
+    .file-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      word-break: break-all;
+    }
+    .file-tok {
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+    .file-orig-line {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      word-break: break-all;
+    }
+    .file-orig-line del { text-decoration: line-through; }
+
+    .pane-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .rename-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+    .rename-inline input {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 8px;
+      font-size: 12.5px;
+    }
+
+    .filename-opt-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+    }
+
+    .warn-inline {
+      font-size: 12px;
+      color: var(--amber-ink);
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      border-radius: 5px;
+      padding: 5px 8px;
+      margin-top: 4px;
+    }
+
+    .metadata-scrub-box {
+      padding: 10px 12px;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .metadata-summary-line {
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      line-height: 1.5;
+    }
+    .metadata-honest-note {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+    .metadata-detail-panel {
+      margin-top: 4px;
+      padding: 8px 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 5px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meta-group-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--ink-secondary);
+    }
+    .meta-group-row strong { color: var(--ink-primary); font-weight: 500; }
+
+    .unhandled-image-bar {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-control);
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+
+    /* 模拟主工作区 Pane */
+    .pane {
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      overflow: visible;
+    }
+    .pane-header {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-surface);
+      border-radius: 8px 8px 0 0;
+    }
+    .pane-title { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
+    .office-readonly-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .office-readonly-bar.is-ppt-notice {
+      background: var(--amber-bg);
+      border-bottom-color: var(--amber-border);
+      color: var(--amber-ink);
+      font-weight: 500;
+    }
+    .pane-doc-body {
+      padding: 16px 18px;
+      font-size: 13.5px;
+      line-height: 1.85;
+      color: var(--ink-primary);
+    }
+    .pane-footer {
+      padding: 8px 14px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-subtle);
+      border-radius: 0 0 8px 8px;
+    }
+
+    .compare-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin: 0 0 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hl-orig {
+      background: var(--accent-soft);
+      border-bottom: 1.5px solid var(--accent);
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    .batch-dir-preview {
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 5px;
+      padding: 7px 10px;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 900px) {
+      .hair-grid-3, .stage-split { grid-template-columns: 1fr; }
+      .hair-cell { border-right: none; border-bottom: 1px solid var(--border-hairline); }
+      .hair-cell:last-child { border-bottom: none; }
+      .proto-brand span { display: none; }
+    }
+  </style>
+</head>
+<body class="show-anno">
+
+  <header class="proto-bar">
+    <div class="proto-brand">
+      <strong>悟鸣文档脱敏专家</strong>
+      <span>原型 · Word 脱敏范围与文件名脱敏</span>
+    </div>
+    <nav class="proto-tabs" role="tablist">
+      <button class="proto-tab active" data-tab="export">1. 批量导出弹框（核心）</button>
+      <button class="proto-tab" data-tab="workspace">2. 主工作区顶栏</button>
+      <button class="proto-tab" data-tab="restore">3. 还原回环</button>
+      <button class="proto-tab" data-tab="audit">4. 10 项审计与取舍</button>
+    </nav>
+    <div class="proto-controls">
+      <label class="toggle-pill">
+        <input type="checkbox" id="toggleAnno" checked />
+        显示改动标注
+      </label>
+      <button class="btn btn-sm" id="toggleTheme">深色</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 视图 1：批量导出弹框 -->
+    <section class="view active" id="view-export">
+      <div class="sec-head">
+        <div>
+          <h1 class="sec-title">批量导出弹框 <span class="muted">把决定放在发给 AI 前的最后一刻</span></h1>
+          <p class="sec-sub">左侧队列保持真实原名方便辨认；导出时仅新增 1 个文件名开关，支持点击文件名就地修改，不加 10 个复选框。</p>
+        </div>
+      </div>
+
+      <div class="scenario-bar" id="exportScenarios">
+        <span class="pane-meta" style="margin-right:4px;">切换场景：</span>
+        <button class="scenario-btn active" data-scene="rich">含敏感文件名 + 3 张图片 + 修订批注</button>
+        <button class="scenario-btn" data-scene="filenameOnly">仅文件名含敏感词（正文未出现）</button>
+        <button class="scenario-btn" data-scene="clean">普通文件名 + 纯文字（零噪音）</button>
+      </div>
+
+      <div class="stage-split">
+        <div class="sheet-frame">
+          <div class="sheet" id="exportSheetMock">
+            <!-- JS 渲染 -->
+          </div>
+        </div>
+
+        <aside class="anno-list">
+          <div class="anno-list-title">
+            <span>本页改动标注清单</span>
+            <span class="pane-meta">src/components/Modals.tsx</span>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 1</span>
+            <div>
+              <strong>新增「同步脱敏导出文件名」开关</strong>
+              <p>默认开启，存入 <code>AppSettings.redactExportFilename</code>。仅替换命中的敏感片段；若文件名本身无敏感词则原样保留。关闭时若检测到敏感词，紧邻开关给出 1 行琥珀色提示。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 2</span>
+            <div>
+              <strong>导出列表展示原名对照 + 就地重命名</strong>
+              <p>文件名发生变化时在下方弱灰展示 <code>原名：…</code>；点击「重命名」可直接在行内修改（Enter 确认、Esc 取消、可恢复自动脱敏名），兜底未命中规则的项目代号。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 3</span>
+            <div>
+              <strong>复用现有复选框，补齐底层清理与文案</strong>
+              <p>不拆成 8 个复选框。勾选仍沿用 <code>scrubOfficeMetadata</code>，底层新增清空批注/修订作者属性、<code>word/people.xml</code>、<code>docProps/custom.xml</code> 与缩略图；摘要新增可折叠「展开明细」。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 4</span>
+            <div>
+              <strong>图片「零耗时诚实提示」（有图才出现）</strong>
+              <p>仅扫描 ZIP 目录 <code>word/media/*</code> 数量（不解压、不做 OCR）。当图片数 &gt; 0 时才渲染此行；纯文字文档完全不占空间。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 5</span>
+            <div>
+              <strong>批次目录名同步跟随首份脱敏名</strong>
+              <p>当开启文件名脱敏时，<code>build_batch_dir_name</code> 使用脱敏后的首份文件名，避免截图或路径暴露原项目名（展开目录预览可查看）。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num unchanged">未改</span>
+            <div>
+              <strong>.wmap 加密与口令区 / 底部按钮</strong>
+              <p>完全复用现有结构与协议，不改 <code>.wmap</code> 文件格式版本。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 视图 2：主工作区顶栏 -->
+    <section class="view" id="view-workspace">
+      <div class="sec-head">
+        <div>
+          <h1 class="sec-title">主工作区原文顶栏 <span class="muted">仅在文档真有图片时提示</span></h1>
+          <p class="sec-sub">复用 <code>pptx</code> 已有的 <code>.office-readonly-bar.is-ppt-notice</code> 样式，不新增顶部规则开关，也不改动左侧队列真实文件名。</p>
+        </div>
+      </div>
+
+      <div class="stage-split">
+        <div style="display:flex; flex-direction:column; gap:20px;">
+          <div>
+            <div class="compare-label">现状（Before）<span class="tag tag-miss">含 3 张图片却静默无提示</span></div>
+            <section class="pane">
+              <div class="pane-header">
+                <span class="pane-title">原文 · 星辰科技_李明_并购协议.docx</span>
+                <span class="pane-meta">4,280 字</span>
+              </div>
+              <div class="office-readonly-bar">
+                <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+                <button class="btn btn-sm">转为纯文本副本编辑</button>
+              </div>
+              <div class="pane-doc-body">
+                甲方（收购方）：<span class="hl-orig">星辰科技有限公司</span><br/>
+                项目负责人：<span class="hl-orig">李明</span>（联系电话：<span class="hl-orig">138-0013-8000</span>）<br/>
+                <span style="color:var(--ink-muted);">[文中附带：营业执照扫描件、签字页截图、股权结构图共 3 张图片]</span>
+              </div>
+            </section>
+          </div>
+
+          <div>
+            <div class="compare-label">改后（After · 有图时）<span class="tag tag-ok">复用 PPT 琥珀色提示条</span></div>
+            <section class="pane">
+              <div class="pane-header">
+                <span class="pane-title">原文 · 星辰科技_李明_并购协议.docx</span>
+                <span class="pane-meta">4,280 字</span>
+              </div>
+              <div class="office-readonly-bar is-ppt-notice anno-target">
+                <span class="anno-badge left">改 6 · 复用 .is-ppt-notice</span>
+                <span>文档含 3 张图片，图片/截图内的文字暂不做脱敏处理；导出时按原 XML 结构安全替换。</span>
+                <button class="btn btn-sm">转为纯文本副本编辑</button>
+              </div>
+              <div class="pane-doc-body">
+                甲方（收购方）：<span class="hl-orig">星辰科技有限公司</span><br/>
+                项目负责人：<span class="hl-orig">李明</span>（联系电话：<span class="hl-orig">138-0013-8000</span>）<br/>
+                <span style="color:var(--ink-muted);">（若文本框嵌套在段落内，改后文本框及其后方正文均完整提取，不再截断。）</span>
+              </div>
+              <div class="pane-footer anno-target">
+                <span class="anno-badge">改 7 · 文案对齐</span>
+                <span class="pane-meta">导出按原文件 XML 安全替换（含页眉页脚、文本框、批注修订，并清理作者与文档属性）</span>
+                <button class="btn btn-sm">复制原文</button>
+              </div>
+            </section>
+          </div>
+
+          <div>
+            <div class="compare-label">改后（After · 无图时）<span class="tag tag-neutral">与现状完全一致，零新增噪音</span></div>
+            <section class="pane">
+              <div class="office-readonly-bar" style="border-radius:8px; border-bottom:none;">
+                <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+                <button class="btn btn-sm">转为纯文本副本编辑</button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <aside class="anno-list">
+          <div class="anno-list-title">
+            <span>本页改动标注清单</span>
+            <span class="pane-meta">RedactView.tsx / formats/mod.rs</span>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 6</span>
+            <div>
+              <strong>Word 含图时注入 <code>warning</code></strong>
+              <p>在 <code>load_document</code> 读取 <code>docx/doc/wps</code> 时统计 <code>word/media/*</code>。数量 &gt; 0 时返回 <code>warning</code>，前端仅把琥珀色判断从 <code>isPresentationExt</code> 扩展到「含图片警告」。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 7</span>
+            <div>
+              <strong>底部说明与实际能力对齐</strong>
+              <p>旧文案写「保留公式、批注、样式并清理作者元数据」，未提页眉页脚、文本框与修订；微调一行文字，让用户预期与真实行为一致。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num unchanged">未改</span>
+            <div>
+              <strong>左侧队列文件名 / 顶部规则栏 / 预览区</strong>
+              <p>左侧队列继续显示真实文件名（编辑核对阶段需要一眼区分哪份文件）；顶部 <code>RuleSwitches</code> 不加任何新开关。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 视图 3：还原回环 -->
+    <section class="view" id="view-restore">
+      <div class="sec-head">
+        <div>
+          <h1 class="sec-title">批量还原回环 <span class="muted">复用现有映射表，零新协议</span></h1>
+          <p class="sec-sub">文件名使用的占位符（如 <code>〔公司01〕</code>）与正文完全一致且在 macOS / Windows 均合法；还原时自动跑一遍 <code>restore_fn</code> 即可复原。</p>
+        </div>
+      </div>
+
+      <div class="stage-split">
+        <section class="pane">
+          <div class="pane-header">
+            <span class="pane-title">待还原队列 (3)</span>
+            <span class="pane-meta">已载入 【勿发AI】还原钥匙.wmap</span>
+          </div>
+          <div style="padding:14px 16px; display:flex; flex-direction:column; gap:8px;">
+            <div class="dict-row anno-target">
+              <span class="anno-badge">改 8 · 自动还原文件名预览</span>
+              <div class="file-main">
+                <div class="file-name-line">
+                  <span class="file-tok">〔公司01〕</span>_<span class="file-tok">〔人名01〕</span>_并购协议_已脱敏.docx
+                </div>
+                <div class="file-orig-line" style="color:var(--green-ink);">
+                  导出还原为：星辰科技_李明_并购协议_已还原.docx
+                </div>
+              </div>
+              <span class="tag tag-ok">文件名可复原</span>
+            </div>
+
+            <div class="dict-row">
+              <div class="file-main">
+                <div class="file-name-line">
+                  <span class="file-tok">〔公司02〕</span>_保密协议_已脱敏.docx
+                </div>
+                <div class="file-orig-line" style="color:var(--green-ink);">
+                  导出还原为：远航资本_保密协议_已还原.docx
+                </div>
+              </div>
+              <span class="tag tag-ok">仅文件名命中</span>
+            </div>
+
+            <div class="dict-row">
+              <div class="file-main">
+                <div class="file-name-line">项目A_会议纪要_已脱敏.docx</div>
+                <div class="file-orig-line">导出还原为：项目A_会议纪要_已还原.docx（不含脱敏标记）</div>
+              </div>
+              <span class="tag tag-neutral">保持现名</span>
+            </div>
+          </div>
+          <div class="pane-footer">
+            <span class="pane-meta">注：导出时手动改写的非标记名称、清空的文档属性及批注/修订作者不会自动回填。</span>
+            <button class="btn btn-primary btn-sm">批量导出还原终稿 (3 份)</button>
+          </div>
+        </section>
+
+        <aside class="anno-list">
+          <div class="anno-list-title">
+            <span>本页改动标注清单</span>
+            <span class="pane-meta">commands.rs / RestoreView.tsx</span>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num">改 8</span>
+            <div>
+              <strong>还原导出对 <code>stem</code> 复用 <code>restore_fn</code></strong>
+              <p>先去掉末尾 <code>_已脱敏</code>（若存在），再用同一份 <code>restore_fn</code> 还原文件名中的标记，最后追加 <code>_已还原</code>。只有文件名含标记时才展示绿色预览行。</p>
+            </div>
+          </div>
+          <div class="anno-item">
+            <span class="anno-num unchanged">未改</span>
+            <div>
+              <strong><code>.wmap</code> 自动发现与零残留门禁</strong>
+              <p><code>wmap_discovery.rs</code> 主要按同级/父级目录与正文 token 匹配，文件名脱敏不会破坏自动匹配逻辑。</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 视图 4：10 项审计与取舍 -->
+    <section class="view" id="view-audit">
+      <div class="sec-head">
+        <div>
+          <h1 class="sec-title">10 项 Word 范围审计 <span class="muted">先看代码已有多少，再做减法</span></h1>
+          <p class="sec-sub">核对 <code>src-tauri/src/formats/docx.rs</code> 现状后，绝大多数能力其实已经做了，真正缺的只有 3 个显性缝隙和 1 个提取 Bug。</p>
+        </div>
+      </div>
+
+      <div class="hair-grid-3">
+        <div class="hair-cell">
+          <div class="hair-label">高频毛刺瞬间</div>
+          <p>正文脱得干干净净，拖进 AI 聊天框的一瞬间，文件名 <code>星辰科技_李明_并购协议_已脱敏.docx</code> 直接暴露客户名；或者发出去才想起批注作者还写着真名、文里还插了 3 张没打码的截图。</p>
+        </div>
+        <div class="hair-cell">
+          <div class="hair-label">谁不需要这批改动</div>
+          <p>只用「剪贴板速脱」贴纯文本给 AI 的用户；以及需要全自动 OCR 给几十页扫描件/PDF 涂黑的机构用户（那是另一套重引擎）。</p>
+        </div>
+        <div class="hair-cell">
+          <div class="hair-label">本期坚决不做</div>
+          <ul>
+            <li>图片 / 截图 OCR 识别与涂黑（卡顿、体积暴涨）</li>
+            <li>10 个细粒度部位复选框（正文/页眉/页脚/…）</li>
+            <li>一键「接受/拒绝」Word 修订（改写原稿语义）</li>
+            <li>修改 <code>.wmap</code> 格式专门存手动重命名映射</li>
+            <li>SmartArt / 嵌入式图表 / 嵌入 OLE 对象深层解析</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="audit-wrap">
+        <table class="audit">
+          <thead>
+            <tr>
+              <th style="width:92px;">检查项</th>
+              <th style="width:110px;">代码现状</th>
+              <th>实测细节 / 隐患</th>
+              <th style="width:115px;">本期决策</th>
+              <th>对 UI 的影响</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 正文</strong></td>
+              <td><span class="tag tag-ok">已支持</span></td>
+              <td><code>word/document.xml</code> 跨 run 替换，保留样式与超链接。</td>
+              <td><span class="tag tag-neutral">保持</span></td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><strong>2. 页眉</strong></td>
+              <td><span class="tag tag-ok">已支持</span></td>
+              <td><code>word/header*.xml</code> 已纳入提取与替换。</td>
+              <td><span class="tag tag-neutral">保持</span></td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><strong>3. 页脚</strong></td>
+              <td><span class="tag tag-ok">已支持</span></td>
+              <td><code>word/footer*.xml</code> 已纳入提取与替换。</td>
+              <td><span class="tag tag-neutral">保持</span></td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><strong>4. 文本框</strong></td>
+              <td><span class="tag tag-warn">提取有 Bug</span></td>
+              <td>导出 <code>transform_word_xml</code> 用栈处理正常；但预览提取 <code>extract_xml_paragraphs</code> 用布尔 <code>in_p</code>，嵌套 <code>&lt;w:p&gt;</code> 会截断外层段落后续文本。</td>
+              <td><span class="tag tag-ok">必修（底层）</span></td>
+              <td>无新控件（静默修复）</td>
+            </tr>
+            <tr>
+              <td><strong>5. 批注</strong></td>
+              <td><span class="tag tag-warn">缺作者清理</span></td>
+              <td><code>word/comments.xml</code> 文本已脱敏；但 <code>w:author</code> / <code>w:initials</code> 与 <code>word/people.xml</code> 未清理。</td>
+              <td><span class="tag tag-ok">必补（底层）</span></td>
+              <td>并入现有复选框</td>
+            </tr>
+            <tr>
+              <td><strong>6. 修订</strong></td>
+              <td><span class="tag tag-warn">缺作者与体检</span></td>
+              <td><code>&lt;w:ins&gt;</code> 与 <code>&lt;w:delText&gt;</code> 文本已脱敏；但作者属性未清，导出体检未显示修订条数。</td>
+              <td><span class="tag tag-ok">必补（底层）</span></td>
+              <td>并入现有复选框与摘要</td>
+            </tr>
+            <tr>
+              <td><strong>7. 脚注/尾注</strong></td>
+              <td><span class="tag tag-ok">已支持</span></td>
+              <td><code>footnotes.xml</code> / <code>endnotes.xml</code> 已脱敏并统计条数，仅导出文案漏写了「尾注」。</td>
+              <td><span class="tag tag-neutral">仅改文案</span></td>
+              <td>补两字</td>
+            </tr>
+            <tr>
+              <td><strong>8. 文档属性</strong></td>
+              <td><span class="tag tag-warn">差自定义属性</span></td>
+              <td><code>core.xml</code>、<code>app.xml</code> 已清；<code>docProps/custom.xml</code> 与 <code>docProps/thumbnail.*</code> 未清。</td>
+              <td><span class="tag tag-ok">必补（底层）</span></td>
+              <td>并入现有复选框与明细</td>
+            </tr>
+            <tr>
+              <td><strong>9. 图片</strong></td>
+              <td><span class="tag tag-miss">未处理无提示</span></td>
+              <td>不做 OCR 是对的，但目前 <code>docx</code> 不像 <code>pptx</code> 那样提示用户「有图未处理」。</td>
+              <td><span class="tag tag-warn">只做诚实提示</span></td>
+              <td>仅当有图时显示 1 行提示</td>
+            </tr>
+            <tr>
+              <td><strong>10. 文件名</strong></td>
+              <td><span class="tag tag-miss">完全未脱敏</span></td>
+              <td>固定输出 <code>{stem}_已脱敏</code>；且 <code>cmd_redact_batch</code> 不扫文件名，仅在文件名出现的敏感词会漏脱。</td>
+              <td><span class="tag tag-ok">核心新增</span></td>
+              <td>导出弹框 1 个开关 + 行内重命名</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const SCENES = {
+      rich: {
+        files: [
+          {
+            id: "f1",
+            origStem: "星辰科技_李明_并购协议",
+            autoStem: "〔公司01〕_〔人名01〕_并购协议",
+            ext: "docx",
+            hits: 14,
+            changed: true,
+          },
+          {
+            id: "f2",
+            origStem: "2026财务尽调清单",
+            autoStem: "2026财务尽调清单",
+            ext: "docx",
+            hits: 6,
+            changed: false,
+          },
+        ],
+        imageCount: 3,
+        metaCount: 6,
+        metaPreview: "作者「张三」、批注 2 条、修订 4 处、自定义属性「客户」等",
+        metaGroups: [
+          { label: "文档属性", value: "作者「张三」、公司「星辰科技」、自定义属性 1 项" },
+          { label: "批注与修订", value: "批注 2 条、修订 4 处（含作者「张三」「王五」）" },
+          { label: "脚注 / 尾注", value: "脚注 1 条、尾注 0 条" },
+          { label: "缩略图", value: "docProps/thumbnail.jpeg（导出时移除）" },
+        ],
+      },
+      filenameOnly: {
+        files: [
+          {
+            id: "f3",
+            origStem: "远航资本_保密协议",
+            autoStem: "〔公司02〕_保密协议",
+            ext: "docx",
+            hits: 2,
+            changed: true,
+            note: "正文仅称「甲方」，「远航资本」来自文件名独立扫描并已写入同一映射表",
+          },
+        ],
+        imageCount: 0,
+        metaCount: 0,
+        metaPreview: "",
+        metaGroups: [],
+      },
+      clean: {
+        files: [
+          {
+            id: "f4",
+            origStem: "季度工作总结",
+            autoStem: "季度工作总结",
+            ext: "docx",
+            hits: 3,
+            changed: false,
+          },
+        ],
+        imageCount: 0,
+        metaCount: 0,
+        metaPreview: "",
+        metaGroups: [],
+      },
+    };
+
+    const state = {
+      sceneKey: "rich",
+      redactFilename: true,
+      scrubMetadata: true,
+      showMetaDetail: false,
+      alsoWmap: true,
+      editingId: null,
+      customStems: {},
+    };
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function highlightTokens(str) {
+      return escapeHtml(str).replace(/(〔[^〕]+〕|【[^】]+】)/g, '<span class="file-tok">$1</span>');
+    }
+
+    function getEffectiveStem(file) {
+      if (state.customStems[file.id] !== undefined) return state.customStems[file.id];
+      return state.redactFilename ? file.autoStem : file.origStem;
+    }
+
+    function renderExportSheet() {
+      const scene = SCENES[state.sceneKey];
+      const sensitiveUnredactedCount = !state.redactFilename
+        ? scene.files.filter((f) => f.changed && state.customStems[f.id] === undefined).length
+        : 0;
+
+      const firstEffective = getEffectiveStem(scene.files[0]);
+      const batchDirName =
+        scene.files.length > 1
+          ? `20261217_2230_${firstEffective}等${scene.files.length}份`
+          : `20261217_2230_${firstEffective}`;
+
+      const rowsHtml = scene.files
+        .map((file, idx) => {
+          const eff = getEffectiveStem(file);
+          const isCustom = state.customStems[file.id] !== undefined;
+          const isDiff = eff !== file.origStem;
+          const isEditing = state.editingId === file.id;
+
+          if (isEditing) {
+            return `
+              <div class="dict-row">
+                <div class="rename-inline">
+                  <input class="input" id="renameInput" value="${escapeHtml(eff)}" aria-label="自定义导出文件名" />
+                  <span class="pane-meta">_已脱敏.${file.ext}</span>
+                  <button class="btn btn-sm btn-primary" data-action="saveRename" data-id="${file.id}">确定</button>
+                  <button class="btn btn-sm" data-action="cancelRename">取消</button>
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="dict-row">
+              <div class="file-main">
+                <div class="file-name-line">
+                  <span>${highlightTokens(eff)}_已脱敏.${file.ext}</span>
+                  ${isCustom ? '<span class="tag tag-neutral">已手动改名</span>' : ""}
+                </div>
+                ${
+                  isDiff
+                    ? `<div class="file-orig-line">原名：<del>${escapeHtml(file.origStem)}</del>.${file.ext}</div>`
+                    : ""
+                }
+                ${
+                  file.note && state.redactFilename && !isCustom
+                    ? `<div class="file-orig-line" style="color:var(--accent);">${escapeHtml(file.note)}</div>`
+                    : ""
+                }
+              </div>
+              <div class="row-actions">
+                <span class="pane-meta">${file.hits} 处脱敏</span>
+                ${
+                  isCustom
+                    ? `<button class="btn-link" data-action="resetRename" data-id="${file.id}">恢复</button>`
+                    : `<button class="btn-link" data-action="startRename" data-id="${file.id}">重命名</button>`
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const metaSummaryText =
+        scene.metaCount > 0
+          ? `已发现 ${scene.metaCount} 项隐形内容：${scene.metaPreview}，导出时${
+              state.scrubMetadata ? "自动清理/脱敏" : "已保留（未清理）"
+            }`
+          : "未检出作者、批注、修订等隐形属性，导出时将自动保护文档结构。";
+
+      const metaDetailHtml =
+        state.showMetaDetail && scene.metaGroups.length > 0
+          ? `
+            <div class="metadata-detail-panel">
+              ${scene.metaGroups
+                .map(
+                  (g) => `
+                  <div class="meta-group-row">
+                    <strong>${escapeHtml(g.label)}</strong>
+                    <span>${escapeHtml(g.value)}</span>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          `
+          : "";
+
+      const imageBarHtml =
+        scene.imageCount > 0
+          ? `
+            <div class="unhandled-image-bar anno-target">
+              <span class="anno-badge">改 4 · 有图才显示</span>
+              <span>未处理项：共含 <strong>${scene.imageCount}</strong> 张嵌入图片（暂不支持图片 OCR 打码），发给外部 AI 前请自行确认。</span>
+            </div>
+          `
+          : "";
+
+      const hasManualRename = Object.keys(state.customStems).length > 0;
+
+      document.getElementById("exportSheetMock").innerHTML = `
+        <div class="sheet-header">
+          <span>批量脱敏导出 (${scene.files.length} 份)</span>
+          <button class="btn btn-sm btn-ghost" title="关闭">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="filename-opt-bar anno-target">
+            <span class="anno-badge">改 1 · 新增唯一开关</span>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkRedactFilename" ${state.redactFilename ? "checked" : ""} />
+              <span><strong>同步脱敏导出文件名</strong>（按同一规则替换敏感词，无敏感词则保留原名）</span>
+            </label>
+            ${
+              sensitiveUnredactedCount > 0
+                ? `<div class="warn-inline">已保留原文件名：其中 ${sensitiveUnredactedCount} 个文件名含敏感词，发送外部 AI 前请留意。</div>`
+                : ""
+            }
+          </div>
+
+          <div class="anno-target" style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;">
+            <span class="anno-badge">改 2 · 原名对照 + 就地重命名</span>
+            ${rowsHtml}
+          </div>
+
+          ${
+            hasManualRename
+              ? `<div class="metadata-honest-note" style="margin:-8px 0 12px;">注：手动改写的非标记文件名在还原阶段不会自动恢复为原名。</div>`
+              : ""
+          }
+
+          <div class="metadata-scrub-box anno-target">
+            <span class="anno-badge">改 3 · 复用开关 + 可展开明细</span>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkScrubMeta" ${state.scrubMetadata ? "checked" : ""} />
+              <span>同步脱敏批注、修订与脚注尾注，并清空作者及文档属性</span>
+            </label>
+            <div class="metadata-summary-line">
+              ${metaSummaryText}
+              ${
+                scene.metaGroups.length > 0
+                  ? ` <button class="btn-link" data-action="toggleMetaDetail">${
+                      state.showMetaDetail ? "收起明细" : "展开明细"
+                    }</button>`
+                  : ""
+              }
+            </div>
+            ${metaDetailHtml}
+            <div class="metadata-honest-note">
+              注：清空的文档属性、批注/修订作者及缩略图在还原阶段不会回填；修订记录本身保留结构，仅脱敏文字并清空作者。
+            </div>
+          </div>
+
+          ${imageBarHtml}
+
+          <label class="checkbox-row" style="margin-bottom:6px;">
+            <input type="checkbox" id="chkAlsoWmap" ${state.alsoWmap ? "checked" : ""} />
+            <span>同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)</span>
+          </label>
+          <div class="metadata-honest-note">
+            每次导出将创建独立批次文件夹：脱敏稿放入「脱敏稿/」，还原钥匙保存在同批次根目录，后续还原可自动匹配。
+          </div>
+
+          <div class="batch-dir-preview anno-target">
+            <span class="anno-badge">改 5 · 目录名同步</span>
+            ${escapeHtml(batchDirName)}/<br/>
+            ├─ 脱敏稿/${escapeHtml(firstEffective)}_已脱敏.${scene.files[0].ext}${scene.files.length > 1 ? " …" : ""}<br/>
+            ${state.alsoWmap ? "└─ 【勿发AI】还原钥匙.wmap" : ""}
+          </div>
+
+          ${
+            state.alsoWmap
+              ? `<input class="input" type="password" style="width:100%; margin-top:10px;" placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）" value="••••••••" />`
+              : ""
+          }
+        </div>
+        <div class="sheet-footer">
+          <button class="btn">去批量还原演示</button>
+          <button class="btn btn-primary" onclick="alert('原型演示：已按当前配置导出 ' + ${scene.files.length} + ' 份脱敏文档。')">立即导出</button>
+        </div>
+      `;
+
+      // 绑定事件
+      const chkFn = document.getElementById("chkRedactFilename");
+      if (chkFn) chkFn.onchange = (e) => { state.redactFilename = e.target.checked; renderExportSheet(); };
+
+      const chkMeta = document.getElementById("chkScrubMeta");
+      if (chkMeta) chkMeta.onchange = (e) => { state.scrubMetadata = e.target.checked; renderExportSheet(); };
+
+      const chkWmap = document.getElementById("chkAlsoWmap");
+      if (chkWmap) chkWmap.onchange = (e) => { state.alsoWmap = e.target.checked; renderExportSheet(); };
+
+      const renameInput = document.getElementById("renameInput");
+      if (renameInput) {
+        renameInput.focus();
+        renameInput.select();
+        renameInput.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            const val = renameInput.value.trim();
+            if (val) state.customStems[state.editingId] = val;
+            state.editingId = null;
+            renderExportSheet();
+          } else if (e.key === "Escape") {
+            state.editingId = null;
+            renderExportSheet();
+          }
+        };
+      }
+
+      document.querySelectorAll("#exportSheetMock [data-action]").forEach((btn) => {
+        btn.onclick = () => {
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+          if (action === "startRename") {
+            state.editingId = id;
+          } else if (action === "saveRename") {
+            const val = document.getElementById("renameInput")?.value.trim();
+            if (val) state.customStems[id] = val;
+            state.editingId = null;
+          } else if (action === "cancelRename") {
+            state.editingId = null;
+          } else if (action === "resetRename") {
+            delete state.customStems[id];
+          } else if (action === "toggleMetaDetail") {
+            state.showMetaDetail = !state.showMetaDetail;
+          }
+          renderExportSheet();
+        };
+      });
+    }
+
+    // Tab 切换
+    document.querySelectorAll(".proto-tab").forEach((tab) => {
+      tab.onclick = () => {
+        document.querySelectorAll(".proto-tab").forEach((t) => t.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        tab.classList.add("active");
+        document.getElementById("view-" + tab.dataset.tab).classList.add("active");
+      };
+    });
+
+    // 场景切换
+    document.querySelectorAll("#exportScenarios .scenario-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#exportScenarios .scenario-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.sceneKey = btn.dataset.scene;
+        state.editingId = null;
+        state.showMetaDetail = false;
+        renderExportSheet();
+      };
+    });
+
+    // 标注开关
+    document.getElementById("toggleAnno").onchange = (e) => {
+      document.body.classList.toggle("show-anno", e.target.checked);
+    };
+
+    // 深浅色切换
+    const themeBtn = document.getElementById("toggleTheme");
+    themeBtn.onclick = () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      themeBtn.textContent = isDark ? "深色" : "浅色";
+    };
+
+    renderExportSheet();
+  </script>
+</body>
+</html>

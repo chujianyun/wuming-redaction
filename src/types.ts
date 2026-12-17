@@ -158,6 +158,7 @@ export interface DocumentMetadataSummary {
   docName: string;
   items: HiddenMetadataItem[];
   totalCount: number;
+  imageCount?: number;
 }
 
 export interface DiscoveredTerm {
@@ -181,6 +182,7 @@ export type RedactedSegment =
 export interface DocRedactionResult {
   docId: string;
   redactedText: string;
+  redactedNameStem?: string;
   segments: RedactedSegment[];
   mappings: MappingEntry[];
   secretHits: string[];
@@ -343,6 +345,7 @@ export interface AppSettings {
   themeMode: ThemeMode;
   customExportDir: string | null;
   scrubOfficeMetadata: boolean;
+  redactExportFilename: boolean;
   globalShortcutEnabled: boolean;
   globalShortcut: string;
   activeProfileId: string;
