@@ -131,6 +131,47 @@ pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup>
     groups
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ParsedDictCacheKey {
+    raw_hash: u64,
+    raw_len: usize,
+    auto_hash: u64,
+    auto_count: usize,
+}
+
+static PARSED_DICT_CACHE: OnceLock<Mutex<Option<(ParsedDictCacheKey, Arc<Vec<DictGroup>>)>>> =
+    OnceLock::new();
+
+pub fn parse_dict_dsl_cached(raw: &str, auto_terms: &HashSet<String>) -> Arc<Vec<DictGroup>> {
+    let mut raw_hasher = DefaultHasher::new();
+    raw.hash(&mut raw_hasher);
+    let mut sorted_auto: Vec<&str> = auto_terms.iter().map(|s| s.as_str()).collect();
+    sorted_auto.sort_unstable();
+    let mut auto_hasher = DefaultHasher::new();
+    for term in sorted_auto {
+        term.hash(&mut auto_hasher);
+    }
+    let key = ParsedDictCacheKey {
+        raw_hash: raw_hasher.finish(),
+        raw_len: raw.len(),
+        auto_hash: auto_hasher.finish(),
+        auto_count: auto_terms.len(),
+    };
+    let cache = PARSED_DICT_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((cached_key, groups)) = guard.as_ref() {
+            if *cached_key == key {
+                return Arc::clone(groups);
+            }
+        }
+    }
+    let parsed = Arc::new(parse_dict_dsl(raw, auto_terms));
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((key, Arc::clone(&parsed)));
+    }
+    parsed
+}
+
 pub fn serialize_dict_dsl(groups: &[DictGroup]) -> String {
     groups
         .iter()
@@ -144,8 +185,13 @@ pub fn serialize_dict_dsl(groups: &[DictGroup]) -> String {
 }
 
 /// True when `start..end` would cut a number in half, e.g. `3200` inside `13200`. Amounts also refuse
-/// `3200` inside `3200.5` or `1,3200`. Preview and Office export share this so both replace the same text.
+/// `3200` inside `3200.5` or `1,3200`. Explicit `Sensitive` ("敏感词（敏）") terms are exempt so users
+/// can redact embedded region/unit code prefixes such as `0571` in `[2026]05710001`.
+/// Preview and Office export share this so both replace the same text.
 pub(crate) fn splits_number(text: &str, start: usize, end: usize, category: EntityCategory) -> bool {
+    if category == EntityCategory::Sensitive {
+        return false;
+    }
     let bytes = text.as_bytes();
     if start >= end {
         return false;
@@ -357,5 +403,29 @@ mod tests {
         let m3 = DictionaryMatcher::get_or_build(&groups, &wl2);
         assert!(!Arc::ptr_eq(&m1, &m3));
         assert!(m3.find_spans("地址位于临沂市兰山区测试村04321附近。").is_empty());
+    }
+
+    #[test]
+    fn sensitive_dict_term_matches_embedded_digit_code() {
+        let doc = DocInput {
+            id: "d1".to_string(),
+            name: "doc.txt".to_string(),
+            content: "文号[2026]05710001，数量13200件。".to_string(),
+        };
+        let sensitive_groups = parse_dict_dsl("0571 => 敏\n3200 => 词", &HashSet::new());
+        let out = redact_batch(&[doc], &[], &sensitive_groups, &RuleConfig::default(), false);
+        assert_eq!(out.results[0].redacted_text, "文号[2026]〔敏01〕0001，数量13200件。");
+    }
+
+    #[test]
+    fn caches_parsed_dict_dsl_for_identical_inputs() {
+        let raw = "0571 => 敏\n测试单位 => 企";
+        let auto = HashSet::new();
+        let g1 = parse_dict_dsl_cached(raw, &auto);
+        let g2 = parse_dict_dsl_cached(raw, &auto);
+        assert!(Arc::ptr_eq(&g1, &g2));
+
+        let g3 = parse_dict_dsl_cached("0571 => 敏\n另一单位 => 企", &auto);
+        assert!(!Arc::ptr_eq(&g1, &g3));
     }
 }

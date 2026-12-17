@@ -1,19 +1,19 @@
 {
-  "version": "0.3.23",
-  "notes": "悟鸣文档脱敏专家 v0.3.23 发布，包含功能更新与体验优化。",
-  "pub_date": "2026-12-16T15:21:06Z",
+  "version": "0.3.24",
+  "notes": "悟鸣文档脱敏专家 v0.3.24：1. 词库列表支持点击左侧类别徽章或右侧占位预览直接修改分类（保留简称并支持撤销）；2. 敏感词（敏）支持匹配长数字内部片段（如 [2026]05710001 中的 0571），其他分类仍保留防切分保护；3. 待确认项新增楼宇/小区门牌地址识别（如大厦室号、小区号楼单元）；4. 批量脱敏改为后台异步并增加词库解析/硬件探测/模型推理缓存与防抖，缓解大文档大词库划词及点击待确认项卡顿。",
+  "pub_date": "2026-12-17T10:08:38Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFqdDJwODNheHduV2hhRktOK21QZUFLYmYzNmxML1lFYnhKRGRLZVNiMjd0TnB6RkxUUVpJM3pONnlYb3VpWFBYSG5rTHdTaFlDT2tKVjlQTkFCZ2dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDM0NTEyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjMKbXpRL3Zxa2lwQmdhRmtSdkJ2M1dheGRFU2drclBVdWdueE53c0NxL0dTM1dUclJaS0plakN1eUxoQ3RpMi8yR0JjN3Rtb2N1VlRwZDlFWUhYQ0dnQUE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.23_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGk3cEVscGhSMTRLaHYxVVNJZmdrdjdBWCtoZm40OGhTZXhLKzVJaEZTaWlnc09vb1dkV1B5YUZmSG5zTmUxcW9LRHJXUGI2bVZycXg4c3J6aDc1UndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTAxOTUwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjQKaXhmbE5IdDQ1YUJ5TkRPRFk1TVowazlkZ2huSVExdGlZZTc4NUlhNXVTZ2k5UU9QNUpMdGhrSHpWWmpWclBDWlZRSHJXc1BpQlNEYU84V0VuQUFsQ3c9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.24_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG4vQnlkZUQ4V2t6S0pJS1dTVk1lUUtnd25zZDJJb0hFcFJBajBwckRUN2l2THFwc3BpQWtTc1VXSm43MzlkNGIyczhZT3VRbUorZXZBYmpCbVQzTmd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDM0NTUxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yM194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjIzCjlEVWdyc0RSOUFBSGQ1OHRFdEc2eS9mYzlXTGtJMDdsT0NTRzBiOEZURmk4ZG1hbllVVlp4Yys3cXZHMzdJSEdSN2dPWHVGVXk1cDdOTWc3dDAxNkJBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.23_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHJEOTRpNWZIQ1B1Q1I5T01pMWg1QlAzRVEyR3labllrUCtNb0RDcHZRUzNzdGhrMVhFWExnU1JOcTFabzN3VWZLRFBodm0xV1RzR2prZTRNRG4ySEE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTAxOTg5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI0CkNRR2JSc2dHYXBybURnOEZGcTFVVjhjNGJKMGJqU2tkcWpCcEJJYllxYnB0eURiZHdKeG13eWk4SS85Uk9IZzhjaGhCLzJ0U09HVmtLT0VzRjVVQ0JRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.24_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGxRWGs2ZXpWZnlJQzdnQmpSK0NmcVMyRlg0RTlGZkJYMWMvbGRzREFSUDU2NGNaZ2lXaDBzZm42cHdkSCtYZ3hPWkd4Rnk4S09CK3B2SVdOUlYwSGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDM0NTg3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yM19hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjMKODNMZVczckt4SlBVZ08yY3VUUEU1WSsvSlhaK1ZmcG5mT1JHUHFMbERmd1ZFNWdGZjF1V3hSR09MdG5JR3BxN3l4V0ZFektrSGpHd0ZBUjFQS2t6QUE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.23_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHU4Z2N2RUtmeUVJOW9WYVNFVUx4eWJwUXp5M3c5WkRvQkZ1elJHR1NZaUs3cjVvWnlKK0VzYWRWUTVSem16TnR6Mm0ycjY5eTlrRndOZVRIWVV4SlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTAyMDI2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yNF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjQKd1UvRlYyNXhzNzF1QVR0bUdMTUFDdm5pa2FqT0crVE5FS3NxMFNDK1dCcjZRL0tCd1BWcmZLL09kcmxoa1lZbWI2dzg3WmtwKzlNSmdmUzRia3dCREE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.24_windows-arm64-setup.exe"
     }
   }
 }

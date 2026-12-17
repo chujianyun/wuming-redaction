@@ -1764,11 +1764,125 @@ textarea {
   min-width: 0;
 }
 
+.dict-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .cat-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
   padding: 1px 7px;
   border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.cat-tag-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 2px 6px 2px 8px;
+  transition: filter 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.cat-tag-btn:hover,
+.cat-tag-btn.is-open {
+  border-color: currentColor;
+  filter: brightness(0.96);
+}
+
+.cat-tag-btn:focus-visible,
+.dict-preview-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cat-tag-caret {
+  font-size: 10px;
+  opacity: 0.65;
+  line-height: 1;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.cat-tag-btn:hover .cat-tag-caret,
+.cat-tag-btn.is-open .cat-tag-caret {
+  opacity: 1;
+}
+
+.cat-tag-btn.is-open .cat-tag-caret {
+  transform: rotate(180deg);
+}
+
+.dict-preview-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.dict-row:hover .dict-preview-btn {
+  color: var(--ink-secondary);
+}
+
+.dict-preview-btn:hover,
+.dict-preview-btn.is-open {
+  background: var(--bg-subtle);
+  border-color: var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.dict-delete-btn {
+  color: var(--ink-muted);
+}
+
+.dict-delete-btn:hover:not(:disabled) {
+  color: var(--red-ink);
+  background: var(--red-bg);
+}
+
+.dropdown-menu.dict-cat-menu {
+  position: fixed;
+  right: auto;
+  width: 176px;
+  min-width: 176px;
+  max-height: min(320px, calc(100vh - 24px));
+  overflow-y: auto;
+  z-index: 120;
+}
+
+.dropdown-item.dict-cat-menu-item {
+  padding: 5px 8px;
+}
+
+.dropdown-item.dict-cat-menu-item.is-active {
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+
+.dict-cat-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dict-cat-menu-check {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .cat-org {

@@ -54,6 +54,15 @@ const ADDRESS = new RegExp(
   `[${H}]{1,20}(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)(?:[ ]?[0-9A-Za-z${H}]{1,6}?(?:号楼|栋|幢|座|单元|层|楼|室)){0,4}`,
   "g"
 );
+const BUILDING_HEADS = [
+  "大厦", "大楼", "小区", "社区", "花园", "家园", "公寓", "广场", "中心", "园区",
+  "写字楼", "新村", "山庄", "苑", "府", "城", "里",
+];
+const BUILDING_UNIT_CUES = ["号楼", "号院", "栋", "幢", "座", "单元", "层", "楼", "室", "F", "f"];
+const ADDRESS_BUILDING = new RegExp(
+  `[${H}]{1,20}(?:${BUILDING_HEADS.join("|")})(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,5}`,
+  "g"
+);
 const ORG_SUFFIX =
   /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院/g;
 const PERSON_TITLE = new RegExp(`([${SURNAMES}][${H}]{0,2})(先生|女士|小姐|老师|同志|总)`, "g");
@@ -203,6 +212,7 @@ export function splitsNumber(
   end: number,
   category: EntityCategory
 ): boolean {
+  if (category === "sensitive") return false;
   const digit = (i: number) => /^[0-9]$/.test(text.charAt(i));
   const joiner = (i: number) => category === "amount" && /^[.,]$/.test(text.charAt(i));
   return (
@@ -280,6 +290,24 @@ export function findSuspectRanges(
         4
       );
       if (roadEnd - start >= 2) push(start, e, "address", "像地址");
+    });
+    each(ADDRESS_BUILDING, (v, s, e) => {
+      const unitRel = v.search(/[0-9A-Za-z]/);
+      if (unitRel < 0) return;
+      const suffix = v.slice(unitRel);
+      if (!BUILDING_UNIT_CUES.some((cue) => suffix.includes(cue))) return;
+      const headEnd = s + unitRel;
+      const start = trimLead(
+        text, s, headEnd,
+        ["地址", "位于", "坐落于", "住址", "住", "在", "是", "的"],
+        ["于", "至", "到", "寄", "送", "从", "为", "和", "与", "及"],
+        4
+      );
+      const head = text.slice(start, headEnd).trim();
+      const isBareHead = BUILDING_HEADS.some(
+        (h) => head === h || ((head[0] === "该" || head[0] === "本" || head[0] === "某") && head.slice(1) === h)
+      );
+      if (head.length >= 2 && !isBareHead) push(start, e, "address", "像地址");
     });
   }
 

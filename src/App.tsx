@@ -1182,7 +1182,8 @@ export const App: React.FC = () => {
       return;
     }
     let cancelled = false;
-    redactBatchApi({
+    const timer = window.setTimeout(() => {
+      redactBatchApi({
       docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
       whitelist: effectiveWhitelist,
       dictRaw: effectiveDictRaw,
@@ -1223,9 +1224,11 @@ export const App: React.FC = () => {
           : linesToAdd.join("\n");
         applyDictRawChange(nextRaw);
       }
-    });
+      });
+    }, 60);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [
     docs,

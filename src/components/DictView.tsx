@@ -84,6 +84,20 @@ export const DictView: React.FC<DictViewProps> = ({
   const [batchDeleteConfirmOpen, setBatchDeleteConfirmOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const [catMenu, setCatMenu] = useState<{
+    groupIdx: number;
+    left: number;
+    top: number;
+    alignRight: boolean;
+    openUp: boolean;
+  } | null>(null);
+  const catMenuRef = useRef<HTMLDivElement | null>(null);
+  const [lastCategoryChange, setLastCategoryChange] = useState<{
+    groupIdx: number;
+    primary: string;
+    fromCode: string;
+    toCode: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -101,6 +115,34 @@ export const DictView: React.FC<DictViewProps> = ({
     };
   }, [moreMenuOpen]);
 
+  useEffect(() => {
+    if (!catMenu) return;
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (catMenuRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-cat-menu-trigger]")) return;
+      setCatMenu(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCatMenu(null);
+    };
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && catMenuRef.current?.contains(e.target)) return;
+      setCatMenu(null);
+    };
+    const onResize = () => setCatMenu(null);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [catMenu]);
+
   const catOptions = useMemo(
     () => [
       ...BUILTIN_CAT_OPTIONS,
@@ -108,6 +150,16 @@ export const DictView: React.FC<DictViewProps> = ({
     ],
     [customTags]
   );
+
+  const catLabelMap = useMemo(
+    () => new Map(catOptions.map((c) => [c.code, c.label])),
+    [catOptions]
+  );
+
+  const catTagClassForCode = (code: string) => {
+    const builtin = CODE_TO_CATEGORY[code];
+    return builtin ? `cat-${builtin}` : "cat-custom";
+  };
 
   const buildGroupForCode = (primary: string, aliases: string[], code: string) => {
     const builtin = CODE_TO_CATEGORY[code];
@@ -178,7 +230,16 @@ export const DictView: React.FC<DictViewProps> = ({
     setPage(1);
     setAddingAliasIdx(null);
     setInlineAliasVal("");
+    setCatMenu(null);
   }, [filterCode, deferredSearch, activeProfileId]);
+
+  useEffect(() => {
+    setLastCategoryChange(null);
+  }, [activeProfileId]);
+
+  useEffect(() => {
+    setCatMenu(null);
+  }, [safePage, mode]);
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
@@ -239,6 +300,7 @@ export const DictView: React.FC<DictViewProps> = ({
       onChangeDictRaw(serializeDictDsl([...additions, ...groups]));
       setPage(1);
     }
+    setLastCategoryChange(null);
     setBatchPasteNotice(
       additions.length > 0
         ? skipped > 0
@@ -259,6 +321,7 @@ export const DictView: React.FC<DictViewProps> = ({
     setAddingAliasIdx(null);
     setInlineAliasVal("");
     setPage(1);
+    setLastCategoryChange(null);
     setBatchPasteNotice(`已批量删除 ${deleteIdxSet.size} 条词条`);
   };
 
@@ -288,8 +351,83 @@ export const DictView: React.FC<DictViewProps> = ({
   };
 
   const handleDeleteGroup = (groupIdx: number) => {
+    setCatMenu((prev) => (prev?.groupIdx === groupIdx ? null : prev));
     onChangeDictRaw(serializeDictDsl(groups.filter((_, i) => i !== groupIdx)));
   };
+
+  const openCatMenu = (
+    groupIdx: number,
+    anchorEl: HTMLElement,
+    alignRight: boolean
+  ) => {
+    setCatMenu((prev) => {
+      if (prev && prev.groupIdx === groupIdx && prev.alignRight === alignRight) {
+        return null;
+      }
+      const rect = anchorEl.getBoundingClientRect();
+      const menuWidth = 176;
+      const estimatedHeight = Math.min(320, catOptions.length * 34 + 12);
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+      let left = alignRight ? rect.right - menuWidth : rect.left;
+      left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
+      const top = openUp ? rect.top - 6 : rect.bottom + 6;
+      return { groupIdx, left, top, alignRight, openUp };
+    });
+  };
+
+  const handleChangeGroupCategory = (
+    groupIdx: number,
+    nextCode: string,
+    isUndo = false
+  ) => {
+    const target = groups[groupIdx];
+    setCatMenu(null);
+    if (!target) return;
+    const prevCode = effectiveDictGroupCode(target);
+    if (prevCode === nextCode) return;
+    const next = groups.map((g, i) =>
+      i === groupIdx
+        ? {
+            ...buildGroupForCode(g.primary, g.aliases, nextCode),
+            autoAdded: g.autoAdded,
+          }
+        : g
+    );
+    onChangeDictRaw(serializeDictDsl(next));
+    if (isUndo) {
+      setLastCategoryChange(null);
+      setBatchPasteNotice(null);
+      return;
+    }
+    const nextLabel = catLabelMap.get(nextCode) ?? nextCode;
+    setLastCategoryChange({
+      groupIdx,
+      primary: target.primary,
+      fromCode: prevCode,
+      toCode: nextCode,
+    });
+    setBatchPasteNotice(
+      `已将「${target.primary}」移至「${nextLabel}（${nextCode}）」`
+    );
+  };
+
+  const handleUndoCategoryChange = () => {
+    if (!lastCategoryChange) return;
+    const { groupIdx, primary, fromCode } = lastCategoryChange;
+    const idx =
+      groups[groupIdx]?.primary === primary
+        ? groupIdx
+        : groups.findIndex((g) => g.primary === primary);
+    if (idx >= 0) {
+      handleChangeGroupCategory(idx, fromCode, true);
+    } else {
+      setLastCategoryChange(null);
+      setBatchPasteNotice(null);
+    }
+  };
+
+  const activeCatMenuGroup = catMenu ? indexedGroups[catMenu.groupIdx] ?? null : null;
 
   const activeProfile =
     profiles.find((p) => p.id === activeProfileId) ??
@@ -542,13 +680,28 @@ export const DictView: React.FC<DictViewProps> = ({
                       `当前词库共 ${groups.length.toLocaleString()} 条，已自动开启分页渲染以保持流畅；大批量通用地名/行政区划建议建独立词库包按需切换。`}
                   </span>
                   {batchPasteNotice && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => setBatchPasteNotice(null)}
-                    >
-                      知道了
-                    </button>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      {lastCategoryChange && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          data-testid="dict-undo-category-btn"
+                          onClick={handleUndoCategoryChange}
+                        >
+                          撤销
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => {
+                          setBatchPasteNotice(null);
+                          setLastCategoryChange(null);
+                        }}
+                      >
+                        知道了
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -558,9 +711,22 @@ export const DictView: React.FC<DictViewProps> = ({
                   {visibleGroups.map((g) => (
                     <div key={g.idx} className="dict-row">
                       <div className="dict-row-left">
-                        <span className={`cat-tag ${g.customCode ? "cat-custom" : `cat-${g.category}`}`}>
-                          {g.code}
-                        </span>
+                        <button
+                          type="button"
+                          className={`cat-tag cat-tag-btn ${catTagClassForCode(g.code)}${
+                            catMenu?.groupIdx === g.idx && !catMenu.alignRight ? " is-open" : ""
+                          }`}
+                          data-cat-menu-trigger="true"
+                          data-testid="dict-cat-badge-btn"
+                          aria-haspopup="menu"
+                          aria-expanded={catMenu?.groupIdx === g.idx && !catMenu.alignRight}
+                          aria-label={`修改「${g.primary}」的类别，当前为${catLabelMap.get(g.code) ?? g.code}`}
+                          title="点击修改类别"
+                          onClick={(e) => openCatMenu(g.idx, e.currentTarget, false)}
+                        >
+                          <span>{g.code}</span>
+                          <span className="cat-tag-caret" aria-hidden="true">▾</span>
+                        </button>
                         <strong style={{ fontSize: 14 }}>{g.primary}</strong>
                         {g.autoAdded && <span className="auto-tag">模型自动</span>}
                         {g.aliases.map((a) => (
@@ -601,14 +767,29 @@ export const DictView: React.FC<DictViewProps> = ({
                           </button>
                         )}
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span className="pane-meta" style={{ fontFamily: "var(--font-mono)" }}>
+                      <div className="dict-row-right">
+                        <button
+                          type="button"
+                          className={`dict-preview-btn${
+                            catMenu?.groupIdx === g.idx && catMenu.alignRight ? " is-open" : ""
+                          }`}
+                          data-cat-menu-trigger="true"
+                          data-testid="dict-cat-preview-btn"
+                          aria-haspopup="menu"
+                          aria-expanded={catMenu?.groupIdx === g.idx && catMenu.alignRight}
+                          aria-label={`修改「${g.primary}」的脱敏类别`}
+                          title="点击修改类别"
+                          onClick={(e) => openCatMenu(g.idx, e.currentTarget, true)}
+                        >
                           → {lb}
                           {g.code}
                           {rb}
-                        </span>
+                        </button>
                         <button
-                          className="btn btn-sm btn-ghost"
+                          type="button"
+                          className="btn btn-sm btn-ghost dict-delete-btn"
+                          title="删除词条"
+                          aria-label={`删除词条「${g.primary}」`}
                           onClick={() => handleDeleteGroup(g.idx)}
                         >
                           ×
@@ -784,6 +965,46 @@ export const DictView: React.FC<DictViewProps> = ({
           )}
         </section>
       </div>
+
+      {catMenu && activeCatMenuGroup && (
+        <div
+          ref={catMenuRef}
+          className="dropdown-menu dict-cat-menu"
+          role="menu"
+          aria-label={`选择「${activeCatMenuGroup.primary}」的类别`}
+          data-testid="dict-cat-menu"
+          style={{
+            left: catMenu.left,
+            top: catMenu.top,
+            transform: catMenu.openUp ? "translateY(-100%)" : undefined,
+          }}
+        >
+          {catOptions.map((c) => {
+            const isCurrent = c.code === activeCatMenuGroup.code;
+            return (
+              <button
+                key={c.code}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isCurrent}
+                className={`dropdown-item dict-cat-menu-item${isCurrent ? " is-active" : ""}`}
+                data-testid={`dict-cat-option-${c.code}`}
+                onClick={() => handleChangeGroupCategory(activeCatMenuGroup.idx, c.code)}
+              >
+                <span className="dict-cat-menu-label">
+                  <span className={`cat-tag ${catTagClassForCode(c.code)}`}>{c.code}</span>
+                  <span>{c.label}</span>
+                </span>
+                {isCurrent && (
+                  <span className="dict-cat-menu-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {batchDeleteConfirmOpen && (
         <div

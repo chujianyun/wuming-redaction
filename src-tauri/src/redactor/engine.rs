@@ -13,9 +13,92 @@ use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use aho_corasick::{AhoCorasickBuilder, MatchKind};
-use std::collections::{HashMap, HashSet};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+
+const ONNX_CACHE_MAX_ENTRIES: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct OnnxDocCacheKey {
+    model_id: String,
+    text_hash: u64,
+    text_len: usize,
+}
+
+type OnnxCachedResult = Arc<(Vec<Span>, Vec<Span>)>;
+
+#[derive(Default)]
+struct OnnxDocCache {
+    order: VecDeque<OnnxDocCacheKey>,
+    entries: HashMap<OnnxDocCacheKey, OnnxCachedResult>,
+}
+
+static ONNX_DOC_CACHE: OnceLock<Mutex<OnnxDocCache>> = OnceLock::new();
+
+fn hash_text(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn detect_with_review_cached(
+    model_id: &str,
+    classifier: &OnnxTokenClassifier,
+    text: &str,
+    whitelist: &HashSet<String>,
+) -> Result<(Vec<Span>, Vec<Span>), crate::redactor::onnx_engine::OnnxEngineError> {
+    let key = OnnxDocCacheKey {
+        model_id: model_id.to_string(),
+        text_hash: hash_text(text),
+        text_len: text.len(),
+    };
+    let cache = ONNX_DOC_CACHE.get_or_init(|| Mutex::new(OnnxDocCache::default()));
+    let cached = cache.lock().ok().and_then(|mut guard| {
+        let hit = guard.entries.get(&key).cloned()?;
+        if let Some(pos) = guard.order.iter().position(|k| k == &key) {
+            guard.order.remove(pos);
+        }
+        guard.order.push_back(key.clone());
+        Some(hit)
+    });
+    let raw = match cached {
+        Some(hit) => hit,
+        None => {
+            static EMPTY_WL: OnceLock<HashSet<String>> = OnceLock::new();
+            let result = Arc::new(
+                classifier.detect_with_review(text, EMPTY_WL.get_or_init(HashSet::new))?,
+            );
+            if let Ok(mut guard) = cache.lock() {
+                if !guard.entries.contains_key(&key) {
+                    guard.order.push_back(key.clone());
+                }
+                guard.entries.insert(key, Arc::clone(&result));
+                while guard.order.len() > ONNX_CACHE_MAX_ENTRIES {
+                    if let Some(evict) = guard.order.pop_front() {
+                        guard.entries.remove(&evict);
+                    }
+                }
+            }
+            result
+        }
+    };
+    let spans = raw
+        .0
+        .iter()
+        .filter(|s| !whitelist.contains(s.text.trim()))
+        .cloned()
+        .collect();
+    let unsure = raw
+        .1
+        .iter()
+        .filter(|s| !whitelist.contains(s.text.trim()))
+        .cloned()
+        .collect();
+    Ok((spans, unsure))
+}
 
 fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
     candidates.sort_by(|a, b| {
@@ -286,7 +369,7 @@ fn redact_batch_internal(
             }
 
             for (model_info, classifier) in loaded_onnx {
-                match classifier.detect_with_review(&doc.content, &whitelist_set) {
+                match detect_with_review_cached(&model_info.id, classifier, &doc.content, &whitelist_set) {
                     Ok((spans, unsure)) => {
                         found.extend(spans);
                         suspects.extend(unsure.into_iter().map(|s| SuspectSpan {

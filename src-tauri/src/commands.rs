@@ -18,7 +18,8 @@ use crate::profiles::{
     rename_profile, save_profile, serialize_profile_for_export, DEFAULT_PROFILE_ID,
 };
 use crate::redactor::dictionary::{
-    load_department_toml_from_path, parse_dict_dsl, DepartmentConfig, ImportedDepartmentConfig,
+    load_department_toml_from_path, parse_dict_dsl, parse_dict_dsl_cached, DepartmentConfig,
+    ImportedDepartmentConfig,
 };
 use crate::redactor::engine::{apply_mappings_safely, redact_batch_with_models};
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
@@ -213,10 +214,16 @@ pub struct RedactBatchRequest {
 }
 
 #[tauri::command]
-pub fn cmd_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
+pub async fn cmd_redact_batch(req: RedactBatchRequest) -> Result<BatchRedactionOutput, String> {
+    tauri::async_runtime::spawn_blocking(move || run_redact_batch(req))
+        .await
+        .map_err(|e| format!("脱敏任务执行异常：{e}"))
+}
+
+fn run_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
     let started = Instant::now();
     let auto_set: HashSet<String> = req.auto_dict_terms.into_iter().collect();
-    let groups = parse_dict_dsl(&req.dict_raw, &auto_set);
+    let groups = parse_dict_dsl_cached(&req.dict_raw, &auto_set);
     let saved_settings = load_settings().unwrap_or_default();
     let enabled_model_ids = req
         .enabled_model_ids

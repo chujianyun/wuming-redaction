@@ -155,6 +155,7 @@ pub fn resolve_hardware_acceleration(
 }
 
 pub fn detect_hardware_acceleration(preference: ComputePreference) -> HardwareAccelerationInfo {
-    let probe = detect_host_hardware_probe();
-    resolve_hardware_acceleration(preference, &probe)
+    static PROBE_CACHE: std::sync::OnceLock<HardwareProbe> = std::sync::OnceLock::new();
+    let probe = PROBE_CACHE.get_or_init(detect_host_hardware_probe);
+    resolve_hardware_acceleration(preference, probe)
 }

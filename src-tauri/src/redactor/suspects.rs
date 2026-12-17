@@ -36,6 +36,14 @@ const GENERIC_ORGS: &[&str] = &[
     "知名", "国内", "国外", "海外", "老年", "高等", "职业", "二级", "所在", "相关", "互联网", "全资",
 ];
 
+const BUILDING_HEADS: &[&str] = &[
+    "大厦", "大楼", "小区", "社区", "花园", "家园", "公寓", "广场", "中心", "园区",
+    "写字楼", "新村", "山庄", "苑", "府", "城", "里",
+];
+const BUILDING_UNIT_CUES: &[&str] = &[
+    "号楼", "号院", "栋", "幢", "座", "单元", "层", "楼", "室", "F", "f",
+];
+
 struct Patterns {
     url: Regex,
     digits: Regex,
@@ -46,6 +54,7 @@ struct Patterns {
     labelled: Regex,
     plate: Regex,
     address: Regex,
+    address_building: Regex,
     org_suffix: Regex,
     person_title: Regex,
     person_verb: Regex,
@@ -68,6 +77,7 @@ fn patterns() -> &'static Patterns {
             labelled: re(r"(合同编号|合同号|项目编号|工程编号|订单编号|订单号|运单号|单号|银行账号|银行账户|开户账号|账号|帐号|账户|工号|员工编号|学号|护照号码|护照号|护照|证件号码|证件号|身份证号码|身份证号|身份证|银行卡号|卡号|税号|微信号|微信|QQ号|QQ|发票号码|发票号|传真|联系电话|电话|手机号码|手机号|手机)[ \t]*[：:][ \t]*([A-Za-z0-9][A-Za-z0-9_/-]{4,29})"),
             plate: re(r"[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][·• ]?[A-HJ-NP-Z0-9]{5,6}"),
             address: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)(?:[ ]?[0-9A-Za-z\u{4e00}-\u{9fa5}]{1,6}?(?:号楼|栋|幢|座|单元|层|楼|室)){0,4}"),
+            address_building: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:大厦|大楼|小区|社区|花园|家园|公寓|广场|中心|园区|写字楼|新村|山庄|苑|府|城|里)(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,5}"),
             org_suffix: re(r"(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院"),
             person_title: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{0,2}})(先生|女士|小姐|老师|同志|总)")),
             person_verb: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{1,2}})(?:表示|认为|指出|介绍|强调|汇报|提出|签字|签名)")),
@@ -305,6 +315,32 @@ pub fn find_suspect_spans(
                 4,
             );
             if text[start..road_end].chars().count() >= 2 {
+                push(start, m.end(), EntityCategory::Address, "像地址");
+            }
+        }
+        for m in p.address_building.find_iter(text) {
+            let matched = m.as_str();
+            let Some(unit_rel) = matched.find(|c: char| c.is_ascii_alphanumeric()) else {
+                continue;
+            };
+            let suffix = &matched[unit_rel..];
+            if !BUILDING_UNIT_CUES.iter().any(|cue| suffix.contains(cue)) {
+                continue;
+            }
+            let head_end = m.start() + unit_rel;
+            let start = trim_lead(
+                text,
+                m.start(),
+                head_end,
+                &["地址", "位于", "坐落于", "住址", "住", "在", "是", "的"],
+                &["于", "至", "到", "寄", "送", "从", "为", "和", "与", "及"],
+                4,
+            );
+            let head = text[start..head_end].trim();
+            let is_bare_head = BUILDING_HEADS
+                .iter()
+                .any(|h| head == *h || head.strip_prefix(['该', '本', '某']) == Some(*h));
+            if head.chars().count() >= 2 && !is_bare_head {
                 push(start, m.end(), EntityCategory::Address, "像地址");
             }
         }
