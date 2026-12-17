@@ -64,6 +64,7 @@ import {
   ThemeMode,
   UpdateStatus,
   effectiveDictGroupCode,
+  exportExt,
   isOfficeExt,
   isValidCustomTagCode,
 } from "./types";
@@ -533,9 +534,131 @@ function browserFallbackRedactBatch(
       new Set(doc.content.match(/(绝密|机密|秘密|内部资料|工作秘密)/g) ?? [])
     );
 
+    const trimmedName = doc.name.trim();
+    const dotIdx = trimmedName.lastIndexOf(".");
+    const origStem = dotIdx > 0 && dotIdx < trimmedName.length - 1 ? trimmedName.slice(0, dotIdx) : trimmedName;
+    let redactedNameStem = origStem;
+    if (origStem) {
+      const stemCands: Cand[] = [];
+      for (const { term, category, customCode } of dictEntries) {
+        let pos = 0;
+        while ((pos = origStem.indexOf(term, pos)) !== -1) {
+          if (!splitsNumber(origStem, pos, pos + term.length, category)) {
+            stemCands.push({
+              start: pos,
+              end: pos + term.length,
+              text: term,
+              category,
+              ...(customCode ? { customCode } : {}),
+              source: "dict",
+            });
+          }
+          pos += term.length;
+        }
+      }
+      const addStemRegex = (
+        re: RegExp,
+        category: EntityCategory,
+        group = 0,
+        valid: (val: string) => boolean = () => true
+      ) => {
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(origStem)) !== null) {
+          const val = m[group];
+          if (!val || wl.has(val) || !valid(val)) continue;
+          const start = group === 0 ? m.index : m.index + m[0].indexOf(val);
+          stemCands.push({ start, end: start + val.length, text: val, category, source: "regex" });
+        }
+      };
+      if (rules.phone) {
+        addStemRegex(/(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
+      }
+      if (rules.idCard) {
+        addStemRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1);
+      }
+      if (rules.email) {
+        addStemRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
+      }
+      if (rules.creditCode) {
+        addStemRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
+      }
+      if (rules.dateYear || rules.dateYearMonth || rules.dateFull) {
+        for (const d of findDateRanges(origStem, wl, {
+          year: rules.dateYear,
+          yearMonth: rules.dateYearMonth,
+          full: rules.dateFull,
+        })) {
+          stemCands.push({ start: d.start, end: d.end, text: d.text, category: "date", source: "regex" });
+        }
+      }
+      if (rules.person && offlineModelEnabled) {
+        const reTitle =
+          /((?:(?:欧阳|司马|诸葛|上官|皇甫|慕容|端木|东方|独孤|南宫|夏侯|公孙|宇文|长孙|司徒|司空|令狐|轩辕)|[王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤])[\u4e00-\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))/g;
+        let m: RegExpExecArray | null;
+        while ((m = reTitle.exec(origStem)) !== null) {
+          const val = m[1];
+          if (!wl.has(val) && !isGenericTitle(val)) {
+            stemCands.push({ start: m.index, end: m.index + val.length, text: val, category: "person", source: "model", confidence: 0.78 });
+          }
+        }
+      }
+      // Also reuse already-allocated body mappings (e.g. model-detected person names) inside filename stem
+      for (const [origVal, entry] of origMap.entries()) {
+        if (!origVal || wl.has(origVal)) continue;
+        let pos = 0;
+        while ((pos = origStem.indexOf(origVal, pos)) !== -1) {
+          stemCands.push({
+            start: pos,
+            end: pos + origVal.length,
+            text: origVal,
+            category: entry.category,
+            source: entry.source,
+            confidence: entry.confidence,
+          });
+          pos += origVal.length;
+        }
+      }
+      stemCands.sort(
+        (a, b) => prio[b.source] - prio[a.source] || b.text.length - a.text.length || a.start - b.start
+      );
+      const stemAccepted: Cand[] = [];
+      for (const c of stemCands) {
+        if (!stemAccepted.some((s) => !(c.end <= s.start || c.start >= s.end))) {
+          stemAccepted.push(c);
+        }
+      }
+      stemAccepted.sort((a, b) => a.start - b.start);
+      if (stemAccepted.length > 0) {
+        let outStem = "";
+        let stemCursor = 0;
+        for (const span of stemAccepted) {
+          if (span.start > stemCursor) outStem += origStem.slice(stemCursor, span.start);
+          const entry = allocate(
+            span.text,
+            span.category,
+            span.source,
+            span.confidence,
+            counters,
+            origMap,
+            ordered,
+            span.customCode
+          );
+          outStem += entry.token;
+          if (!docTokenSet.has(entry.token)) {
+            docTokenSet.add(entry.token);
+            docMappings.push(entry);
+          }
+          stemCursor = span.end;
+        }
+        if (stemCursor < origStem.length) outStem += origStem.slice(stemCursor);
+        redactedNameStem = outStem;
+      }
+    }
+
     return {
       docId: doc.id,
       redactedText,
+      redactedNameStem,
       segments,
       mappings: docMappings,
       secretHits,
@@ -974,24 +1097,46 @@ function buildBrowserBatchDirName(names: string[]): string {
 }
 
 export async function exportRedactedApi(params: {
-  items: Array<{ name: string; ext: string; sourcePath?: string; redactedText: string }>;
+  items: Array<{
+    name: string;
+    ext: string;
+    sourcePath?: string;
+    redactedText: string;
+    customOutputStem?: string;
+  }>;
   mappings: MappingEntry[];
   autoOpenFolder: boolean;
   rules?: RuleConfig;
   whitelist?: string[];
   scrubOfficeMetadata?: boolean;
+  redactExportFilename?: boolean;
 }): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
   }
-  const batchName = buildBrowserBatchDirName(params.items.map((i) => i.name));
+  const redactFilename = params.redactExportFilename ?? true;
+  const sortedMappings = [...params.mappings].sort((a, b) => b.orig.length - a.orig.length);
+  const effectiveStems = params.items.map((item) => {
+    const custom = item.customOutputStem?.trim();
+    if (custom) return custom.replace(/[/\\:*?"<>|]/g, "_");
+    const origStem = item.name.replace(/\.[^.]+$/, "");
+    if (!redactFilename) return origStem;
+    let stem = origStem;
+    for (const m of sortedMappings) {
+      if (m.orig && stem.includes(m.orig)) {
+        stem = stem.split(m.orig).join(m.token);
+      }
+    }
+    return stem;
+  });
+  const batchName = buildBrowserBatchDirName(effectiveStems);
   const batchDir = `${resolveBrowserExportRootDir()}/${batchName}`;
   const outputDir = `${batchDir}/脱敏稿`;
   return {
     outputDir,
     batchDir,
     exportedPaths: params.items.map(
-      (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已脱敏.${i.ext}`
+      (i, idx) => `${outputDir}/${effectiveStems[idx]}_已脱敏.${exportExt(i.ext)}`
     ),
   };
 }
@@ -1015,12 +1160,20 @@ export async function exportRestoredApi(params: {
   const outputDir = params.targetBatchDir
     ? `${params.targetBatchDir}/已还原`
     : `${resolveBrowserExportRootDir()}/已还原`;
+  const sortedMappings = [...params.mappings].sort((a, b) => b.token.length - a.token.length);
   return {
     outputDir,
     batchDir: params.targetBatchDir,
-    exportedPaths: params.items.map(
-      (i) => `${outputDir}/${i.name.replace(/\.[^.]+$/, "")}_已还原.${i.ext}`
-    ),
+    exportedPaths: params.items.map((i) => {
+      const origStem = i.name.replace(/\.[^.]+$/, "");
+      let stem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
+      for (const m of sortedMappings) {
+        if (m.token && stem.includes(m.token)) {
+          stem = stem.split(m.token).join(m.orig);
+        }
+      }
+      return `${outputDir}/${stem}_已还原.${exportExt(i.ext)}`;
+    }),
   };
 }
 
@@ -1599,6 +1752,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   themeMode: "system",
   customExportDir: null,
   scrubOfficeMetadata: true,
+  redactExportFilename: true,
   globalShortcutEnabled: true,
   globalShortcut: "Alt+Shift+R",
   activeProfileId: "default",
@@ -1676,6 +1830,7 @@ function loadBrowserSettings(): AppSettings {
           ? parsed.customExportDir.trim()
           : null,
       scrubOfficeMetadata: parsed.scrubOfficeMetadata ?? true,
+      redactExportFilename: parsed.redactExportFilename ?? true,
       globalShortcutEnabled: parsed.globalShortcutEnabled ?? true,
       globalShortcut:
         typeof parsed.globalShortcut === "string" && parsed.globalShortcut.trim()
@@ -2430,7 +2585,7 @@ export async function listenAppUpdateStatus(
 }
 
 export async function inspectDocumentsMetadataApi(
-  docs: Array<{ name: string; ext: string; sourcePath?: string }>
+  docs: Array<{ name: string; ext: string; sourcePath?: string; warning?: string }>
 ): Promise<DocumentMetadataSummary[]> {
   if (isTauriRuntime()) {
     const paths = docs
@@ -2447,7 +2602,9 @@ export async function inspectDocumentsMetadataApi(
           ? [
               { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
               { kind: "last_modified_by", label: "最后修改人", detail: "最后修改人" },
-              { kind: "comments", label: "批注", detail: "批注/脚注/尾注" },
+              { kind: "comments", label: "批注", detail: "批注 2 条" },
+              { kind: "revisions", label: "修订", detail: "修订 3 处" },
+              { kind: "annotation_author", label: "批注/修订作者", detail: "批注/修订作者（审阅记录）" },
             ]
           : d.ext === "pptx" || d.ext === "ppt" || d.ext === "dps"
             ? [
@@ -2459,11 +2616,14 @@ export async function inspectDocumentsMetadataApi(
                 { kind: "author", label: "作者", detail: "作者（文件核心属性）" },
                 { kind: "comments", label: "批注", detail: "工作表批注" },
               ];
+      const imgMatch = d.warning?.match(/含\s*(\d+)\s*张图片/);
+      const imageCount = imgMatch ? Number(imgMatch[1]) : 0;
       return {
         docPath: d.sourcePath ?? d.name,
         docName: d.name,
         items,
         totalCount: items.length,
+        imageCount,
       };
     });
 }

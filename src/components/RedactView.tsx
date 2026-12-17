@@ -883,29 +883,39 @@ export const RedactView: React.FC<RedactViewProps> = ({
               {activeDoc ? `${activeDoc.content.length} 字` : ""}
             </span>
           </div>
-          {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (
-            <div
-              className={`office-readonly-bar ${isPresentationExt(activeDoc.ext) ? "is-ppt-notice" : ""}`}
-              data-testid={isPresentationExt(activeDoc.ext) ? "ppt-image-notice-bar" : "office-readonly-bar"}
-            >
-              <span>
-                {activeDoc.warning ??
-                  (isPresentationExt(activeDoc.ext)
-                    ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
-                    : "原格式文件默认只读，导出时直接按原 XML 结构安全替换")}
-              </span>
-              {isReadOnlyOffice && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  data-testid="convert-office-to-text-btn"
-                  onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
-                >
-                  转为纯文本副本编辑
-                </button>
-              )}
-            </div>
-          )}
+          {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (() => {
+            const hasImageNotice =
+              isPresentationExt(activeDoc.ext) || Boolean(activeDoc.warning?.includes("图片"));
+            return (
+              <div
+                className={`office-readonly-bar ${hasImageNotice ? "is-ppt-notice" : ""}`}
+                data-testid={
+                  isPresentationExt(activeDoc.ext)
+                    ? "ppt-image-notice-bar"
+                    : hasImageNotice
+                    ? "docx-image-notice-bar"
+                    : "office-readonly-bar"
+                }
+              >
+                <span>
+                  {activeDoc.warning ??
+                    (isPresentationExt(activeDoc.ext)
+                      ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
+                      : "原格式文件默认只读，导出时直接按原 XML 结构安全替换")}
+                </span>
+                {isReadOnlyOffice && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="convert-office-to-text-btn"
+                    onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
+                  >
+                    转为纯文本副本编辑
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           <div className="pane-body">
             {activeDoc && activeRes && (
               <SourceBackdrop
@@ -943,7 +953,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
           <div className="pane-footer">
             <span className="pane-meta">
               {isReadOnlyOffice
-                ? "导出按原文件 XML 上下文安全替换（保留公式、批注、样式并清理作者元数据）"
+                ? "导出按原文件 XML 安全替换（含页眉页脚、文本框、批注修订，并清理作者与文档属性）"
                 : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"}
             </span>
             <button className="btn btn-sm" disabled={!activeDoc} onClick={onCopyOriginal}>

@@ -25,6 +25,7 @@ import {
   isValidCustomTagCode,
 } from "../types";
 import { countSuspects } from "../utils/review";
+import { computeEffectiveExportStem, splitFilenameStem } from "../utils/exportFilename";
 import {
   MIN_SYSTEM_HEADROOM_MB,
   evaluateModelFit,
@@ -1409,11 +1410,30 @@ interface ExportSheetProps {
   reviewedTerms: ReadonlySet<string>;
   onReviewDoc: (docId: string) => void;
   scrubOfficeMetadata: boolean;
+  redactExportFilename: boolean;
   metadataSummaries: DocumentMetadataSummary[];
   onToggleScrubOfficeMetadata: (checked: boolean) => void;
+  onToggleRedactExportFilename: (checked: boolean) => void;
   onClose: () => void;
-  onConfirmExport: (alsoExportWmap: boolean, passphrase: string) => void;
+  onConfirmExport: (
+    alsoExportWmap: boolean,
+    passphrase: string,
+    customStems: Record<string, string>
+  ) => void;
   onGoToRestoreDemo: () => void;
+}
+
+function renderTokenizedStem(stem: string): React.ReactNode {
+  const parts = stem.split(/(〔[^〕]+〕|【[^】]+】)/g);
+  return parts.map((part, idx) =>
+    /^(?:〔[^〕]+〕|【[^】]+】)$/.test(part) ? (
+      <span key={idx} className="export-file-tok">
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
 }
 
 export const ExportSheet: React.FC<ExportSheetProps> = ({
@@ -1423,26 +1443,43 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   reviewedTerms,
   onReviewDoc,
   scrubOfficeMetadata,
+  redactExportFilename,
   metadataSummaries,
   onToggleScrubOfficeMetadata,
+  onToggleRedactExportFilename,
   onClose,
   onConfirmExport,
   onGoToRestoreDemo,
 }) => {
   const [alsoWmap, setAlsoWmap] = useState(true);
   const [passphrase, setPassphrase] = useState("");
+  const [customStems, setCustomStems] = useState<Record<string, string>>({});
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState("");
+  const [showMetaDetail, setShowMetaDetail] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setEditingDocId(null);
+      setEditingValue("");
+      setCustomStems({});
+      setShowMetaDetail(false);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (editingDocId) {
+          e.preventDefault();
+          setEditingDocId(null);
+          return;
+        }
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, onClose]);
+  }, [open, editingDocId, onClose]);
 
   if (!open) return null;
 
@@ -1456,9 +1493,114 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   }));
   const pendingTotal = pending.reduce((sum, p) => sum + p.count, 0);
 
+  const selectedFilenameState = selected.map((d) => {
+    const origStem = splitFilenameStem(d.name) || "文档";
+    const autoRedactedStem = resultsMap[d.id]?.redactedNameStem?.trim() || origStem;
+    const hasSensitiveInName = autoRedactedStem !== origStem;
+    const customStem = customStems[d.id];
+    const effectiveStem = computeEffectiveExportStem(
+      d.name,
+      autoRedactedStem,
+      redactExportFilename,
+      customStem
+    );
+    return {
+      doc: d,
+      origStem,
+      autoRedactedStem,
+      hasSensitiveInName,
+      isCustom: customStem !== undefined,
+      effectiveStem,
+      isChanged: effectiveStem !== origStem,
+      targetExt: exportExt(d.ext),
+    };
+  });
+
+  const sensitiveUnredactedCount = !redactExportFilename
+    ? selectedFilenameState.filter((s) => s.hasSensitiveInName && !s.isCustom).length
+    : 0;
+  const hasManualRename = selectedFilenameState.some((s) => s.isCustom);
+
+  const allMetaItems = metadataSummaries.flatMap((s) => s.items);
+  const totalEmbeddedImages = metadataSummaries.reduce(
+    (sum, s) => sum + (s.imageCount ?? 0),
+    0
+  );
+  const previewMetaDetails = Array.from(new Set(allMetaItems.map((i) => i.detail))).slice(0, 4);
+
+  const groupedMetaDetails: Array<{ label: string; value: string }> = [];
+  if (allMetaItems.length > 0) {
+    const docPropItems = allMetaItems.filter((i) =>
+      ["author", "last_modified_by", "title", "subject", "keywords", "company", "manager", "custom_prop"].includes(
+        i.kind
+      )
+    );
+    const reviewItems = allMetaItems.filter((i) =>
+      ["comments", "revisions", "annotation_author", "notes"].includes(i.kind)
+    );
+    const noteItems = allMetaItems.filter((i) =>
+      ["footnotes", "endnotes"].includes(i.kind)
+    );
+    const thumbItems = allMetaItems.filter((i) => i.kind === "thumbnail");
+    const otherItems = allMetaItems.filter(
+      (i) =>
+        !docPropItems.includes(i) &&
+        !reviewItems.includes(i) &&
+        !noteItems.includes(i) &&
+        !thumbItems.includes(i)
+    );
+    if (docPropItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "文档属性",
+        value: Array.from(new Set(docPropItems.map((i) => i.detail))).join("、"),
+      });
+    }
+    if (reviewItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "批注与修订",
+        value: Array.from(new Set(reviewItems.map((i) => i.detail))).join("、"),
+      });
+    }
+    if (noteItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "脚注 / 尾注",
+        value: Array.from(new Set(noteItems.map((i) => i.detail))).join("、"),
+      });
+    }
+    if (thumbItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "缩略图",
+        value: "文档预览缩略图（导出时移除）",
+      });
+    }
+    if (otherItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "其他隐藏项",
+        value: Array.from(new Set(otherItems.map((i) => i.detail))).join("、"),
+      });
+    }
+  }
+
+  const firstEffective = selectedFilenameState[0]?.effectiveStem ?? "批量任务";
+  const firstExt = selectedFilenameState[0]?.targetExt ?? "docx";
+  const folderStemPreview = Array.from(firstEffective).slice(0, 28).join("");
+  const batchFolderPreview =
+    selectedFilenameState.length > 1
+      ? `YYYYMMDD_HHMM_${folderStemPreview}等${selectedFilenameState.length}份`
+      : `YYYYMMDD_HHMM_${folderStemPreview}`;
+
+  const commitInlineRename = (docId: string) => {
+    const trimmed = editingValue.trim();
+    if (trimmed) {
+      setCustomStems((prev) => ({ ...prev, [docId]: trimmed }));
+    }
+    setEditingDocId(null);
+    setEditingValue("");
+  };
+
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet export-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <span>批量脱敏导出 ({selected.length} 份)</span>
           <button className="btn btn-sm btn-ghost" onClick={onClose}>
@@ -1485,16 +1627,127 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
               </button>
             </div>
           )}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
-            {selected.map((d) => (
-              <div key={d.id} className="dict-row">
-                <span>
-                  {d.name.replace(/\.[^.]+$/, "")}_已脱敏.{exportExt(d.ext)}
-                </span>
-                <span className="pane-meta">{resultsMap[d.id]?.mappings.length ?? 0} 处脱敏</span>
+
+          <div className="filename-opt-bar" data-testid="filename-redact-box">
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                data-testid="redact-filename-toggle"
+                checked={redactExportFilename}
+                onChange={(e) => onToggleRedactExportFilename(e.target.checked)}
+              />
+              <span>同步脱敏导出文件名（按同一规则替换敏感词，无敏感词则保留原名）</span>
+            </label>
+            {sensitiveUnredactedCount > 0 && (
+              <div className="export-warn-inline" data-testid="filename-sensitive-warning">
+                已保留原文件名：其中 {sensitiveUnredactedCount} 个文件名含敏感词，发送外部 AI 前请留意。
               </div>
-            ))}
+            )}
           </div>
+
+          <div
+            style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: hasManualRename ? 6 : 14 }}
+            data-testid="export-file-list"
+          >
+            {selectedFilenameState.map((row) => {
+              const isEditing = editingDocId === row.doc.id;
+              return (
+                <div key={row.doc.id} className="dict-row" data-testid={`export-file-row-${row.doc.id}`}>
+                  {isEditing ? (
+                    <div className="export-rename-inline">
+                      <input
+                        className="input"
+                        data-testid={`export-rename-input-${row.doc.id}`}
+                        value={editingValue}
+                        autoFocus
+                        aria-label="自定义导出文件名"
+                        onChange={(e) => setEditingValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commitInlineRename(row.doc.id);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setEditingDocId(null);
+                          }
+                        }}
+                      />
+                      <span className="pane-meta">_已脱敏.{row.targetExt}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        data-testid={`export-rename-save-${row.doc.id}`}
+                        onClick={() => commitInlineRename(row.doc.id)}
+                      >
+                        确定
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setEditingDocId(null)}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="export-file-main">
+                        <div className="export-file-name-line" data-testid={`export-output-name-${row.doc.id}`}>
+                          <span>
+                            {renderTokenizedStem(row.effectiveStem)}_已脱敏.{row.targetExt}
+                          </span>
+                          {row.isCustom && <span className="export-custom-badge">已手动改名</span>}
+                        </div>
+                        {row.isChanged && (
+                          <div className="export-file-orig-line" data-testid={`export-orig-name-${row.doc.id}`}>
+                            原名：<del>{row.origStem}</del>.{row.doc.ext}
+                          </div>
+                        )}
+                      </div>
+                      <div className="export-row-actions">
+                        <span className="pane-meta">
+                          {resultsMap[row.doc.id]?.mappings.length ?? 0} 处脱敏
+                        </span>
+                        {row.isCustom ? (
+                          <button
+                            type="button"
+                            className="export-link-btn"
+                            data-testid={`export-rename-reset-${row.doc.id}`}
+                            onClick={() =>
+                              setCustomStems((prev) => {
+                                const next = { ...prev };
+                                delete next[row.doc.id];
+                                return next;
+                              })
+                            }
+                          >
+                            恢复
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="export-link-btn"
+                            data-testid={`export-rename-btn-${row.doc.id}`}
+                            onClick={() => {
+                              setEditingDocId(row.doc.id);
+                              setEditingValue(row.effectiveStem);
+                            }}
+                          >
+                            重命名
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {hasManualRename && (
+            <div className="metadata-honest-note" style={{ marginBottom: 12 }}>
+              注：手动改写的非标记文件名在还原阶段不会自动恢复为原名。
+            </div>
+          )}
 
           {selected.some((d) => isOfficeExt(d.ext)) && (
             <div className="metadata-scrub-box" data-testid="metadata-scrub-box">
@@ -1505,31 +1758,54 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                   checked={scrubOfficeMetadata}
                   onChange={(e) => onToggleScrubOfficeMetadata(e.target.checked)}
                 />
-                <span>同步脱敏批注/脚注，并清空文档作者与修改人元数据</span>
+                <span>同步脱敏批注、修订与脚注尾注，并清空作者及文档属性</span>
               </label>
-              {(() => {
-                const allItems = metadataSummaries.flatMap((s) => s.items);
-                const previewDetails = Array.from(new Set(allItems.map((i) => i.detail))).slice(
-                  0,
-                  4
-                );
-                return (
-                  <div className="metadata-summary-line" data-testid="metadata-summary-bar">
-                    {allItems.length > 0
-                      ? `已发现 ${allItems.length} 项隐藏属性：${previewDetails.join("、")}${
-                          allItems.length > previewDetails.length ? " 等" : ""
-                        }，导出时${scrubOfficeMetadata ? "自动清理/脱敏" : "已保留（未清理）"}`
-                      : "未检出作者/批注等隐形属性，导出时将自动保护文档结构。"}
-                  </div>
-                );
-              })()}
+              <div className="metadata-summary-line" data-testid="metadata-summary-bar">
+                {allMetaItems.length > 0
+                  ? `已发现 ${allMetaItems.length} 项隐形内容：${previewMetaDetails.join("、")}${
+                      allMetaItems.length > previewMetaDetails.length ? " 等" : ""
+                    }，导出时${scrubOfficeMetadata ? "自动清理/脱敏" : "已保留（未清理）"}`
+                  : "未检出作者、批注、修订等隐形属性，导出时将自动保护文档结构。"}
+                {groupedMetaDetails.length > 0 && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="export-link-btn"
+                      data-testid="metadata-detail-toggle"
+                      onClick={() => setShowMetaDetail((v) => !v)}
+                    >
+                      {showMetaDetail ? "收起明细" : "展开明细"}
+                    </button>
+                  </>
+                )}
+              </div>
+              {showMetaDetail && groupedMetaDetails.length > 0 && (
+                <div className="metadata-detail-panel" data-testid="metadata-detail-panel">
+                  {groupedMetaDetails.map((group) => (
+                    <div key={group.label} className="meta-group-row">
+                      <strong>{group.label}</strong>
+                      <span>{group.value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="metadata-honest-note">
-                注：清空的文件属性（作者、最后修改人、公司等）在还原阶段不会回填。
+                注：清空的文档属性、批注/修订作者及缩略图在还原阶段不会回填；修订记录保留结构，仅脱敏文字并清空作者。
               </div>
             </div>
           )}
 
-          <label className="checkbox-row" style={{ marginBottom: 8 }}>
+          {totalEmbeddedImages > 0 && (
+            <div className="unhandled-image-bar" data-testid="export-image-warning">
+              <span>
+                未处理项：共含 <strong>{totalEmbeddedImages}</strong>{" "}
+                张嵌入图片（暂不支持图片 OCR 打码），发给外部 AI 前请自行确认。
+              </span>
+            </div>
+          )}
+
+          <label className="checkbox-row" style={{ marginBottom: 6 }}>
             <input
               type="checkbox"
               checked={alsoWmap}
@@ -1537,14 +1813,22 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             />
             <span>同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)</span>
           </label>
-          <div className="metadata-honest-note" style={{ marginBottom: alsoWmap ? 8 : 0 }}>
-            每次导出将创建独立批次文件夹：脱敏稿放入「脱敏稿/」，还原钥匙（【勿发AI】还原钥匙.wmap）保存在同批次根目录，导出后自动打开该批次文件夹，后续还原时可自动匹配。
+          <div className="metadata-honest-note" style={{ marginBottom: 8 }}>
+            每次导出将创建独立批次文件夹（目录名同步跟随首份导出名）：脱敏稿放入「脱敏稿/」，还原钥匙保存在同批次根目录，后续还原可自动匹配。
+          </div>
+          <div className="export-batch-dir-preview" data-testid="export-batch-dir-preview">
+            <div>{batchFolderPreview}/</div>
+            <div>
+              ├─ 脱敏稿/{firstEffective}_已脱敏.{firstExt}
+              {selectedFilenameState.length > 1 ? " …" : ""}
+            </div>
+            {alsoWmap && <div>└─ 【勿发AI】还原钥匙.wmap</div>}
           </div>
           {alsoWmap && (
             <input
               className="input"
               type="password"
-              style={{ width: "100%" }}
+              style={{ width: "100%", marginTop: 10 }}
               placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
@@ -1558,7 +1842,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
           <button
             className="btn btn-primary"
             disabled={alsoWmap && passphrase.trim().length === 0}
-            onClick={() => onConfirmExport(alsoWmap, passphrase.trim())}
+            onClick={() => onConfirmExport(alsoWmap, passphrase.trim(), customStems)}
           >
             立即导出
           </button>
