@@ -18,6 +18,7 @@ import {
   exportRestoredApi,
   exportWmapApi,
   findMatchingWmapsApi,
+  findWmapsInDirsApi,
   getAppVersionApi,
   getExportDirInfoApi,
   getExportStorageStatsApi,
@@ -35,6 +36,7 @@ import {
   importWmapFromPathApi,
   inspectDocumentsMetadataApi,
   installReadyUpdateApi,
+  isWmapFilePath,
   listenAppUpdateStatus,
   listenModelDownloadProgress,
   listenOpenedFiles,
@@ -55,7 +57,9 @@ import {
   openRedactedDirApi,
   pickAndLoadDocuments,
   pickAndLoadFolders,
+  pickDocumentPaths,
   pickExportDirApi,
+  pickFolderPaths,
   readClipboardTextApi,
   redactBatchApi,
   renameProfileApi,
@@ -419,6 +423,7 @@ export const App: React.FC = () => {
   const [dismissedWmapKeys, setDismissedWmapKeys] = useState<Record<string, boolean>>({});
   const [activeLoadedWmapPath, setActiveLoadedWmapPath] = useState<string | null>(null);
   const [activeRestoreBatchDir, setActiveRestoreBatchDir] = useState<string | null>(null);
+  const [lastExportBatchDir, setLastExportBatchDir] = useState<string | null>(null);
   const [pendingWmapTarget, setPendingWmapTarget] = useState<WmapCandidate | null>(null);
   const sessionPassphraseRef = useRef<string | null>(null);
   const autoUnlockAttemptedRef = useRef<Set<string>>(new Set());
@@ -1351,9 +1356,10 @@ export const App: React.FC = () => {
   const ingestLoadedFilesToRestore = useCallback(
     (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
       const added: RestoreDoc[] = [];
+      const errors: string[] = [];
       for (const item of loaded) {
         if (item.err) {
-          showToast(item.err);
+          errors.push(item.err);
         } else if (item.ok) {
           added.push({
             id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1368,10 +1374,124 @@ export const App: React.FC = () => {
       if (added.length > 0) {
         setRestoreDocs((prev) => [...added, ...prev]);
         setActiveRestoreId(added[0].id);
-        showToast(`已导入 ${added.length} 份待还原文档`);
+      }
+      const notes: string[] = [];
+      if (added.length > 0) notes.push(`已导入 ${added.length} 份待还原文档`);
+      if (errors.length > 0) notes.push(`${errors.length} 份未导入：${errors.join("；")}`);
+      if (notes.length > 0) {
+        showToast(notes.join("，"), errors.length > 0 ? { durationMs: 6000 } : undefined);
       }
     },
     [showToast]
+  );
+
+  const resolveRestoreDefaultDir = useCallback((): string | undefined => {
+    const candidates = [
+      activeRestoreBatchDir,
+      lastExportBatchDir,
+      exportDirInfo.latestBatchDir,
+      exportDirInfo.effectiveDir,
+    ];
+    for (const raw of candidates) {
+      const trimmed = raw?.trim();
+      if (trimmed && !trimmed.startsWith("~")) {
+        return trimmed;
+      }
+    }
+    return undefined;
+  }, [activeRestoreBatchDir, lastExportBatchDir, exportDirInfo.latestBatchDir, exportDirInfo.effectiveDir]);
+
+  const buildDirectWmapCandidate = useCallback(
+    (wmapPath: string, relationLabel = "手动选入"): WmapCandidate => {
+      const fileName = wmapPath.split(/[\\/]/).pop() || "还原钥匙.wmap";
+      const parentDir = wmapPath.includes("/") || wmapPath.includes("\\")
+        ? wmapPath.replace(/[\\/][^\\/]+$/, "")
+        : "";
+      const parentBase = parentDir.split(/[\\/]/).pop() ?? "";
+      const isReservedSharedDir = [
+        "共用词库与配置",
+        "映射与词库",
+        "映射",
+        "keys",
+        "已脱敏",
+        "脱敏稿",
+        "已还原",
+      ].includes(parentBase);
+      return {
+        path: wmapPath,
+        fileName,
+        batchDir: !parentDir || isReservedSharedDir ? null : parentDir,
+        relation: "same_dir",
+        relationLabel,
+        version: 2,
+        matchedTokens: 0,
+        totalDocTokens: 0,
+        coverage: 0,
+        score: 100,
+        totalWmapTokens: null,
+        modifiedAtMs: Date.now(),
+        isStrongMatch: true,
+      };
+    },
+    []
+  );
+
+  const unlockDirectWmapPath = useCallback(
+    async (wmapPath: string, relationLabel = "手动选入") => {
+      const candidate = buildDirectWmapCandidate(wmapPath, relationLabel);
+      const savedPass = sessionPassphraseRef.current;
+      if (savedPass) {
+        try {
+          const loaded = await importWmapFromPathApi(candidate.path, savedPass);
+          setGlobalMappings(loaded);
+          setActiveLoadedWmapPath(candidate.path);
+          setActiveRestoreBatchDir(candidate.batchDir);
+          showToast(`已载入还原钥匙：${candidate.fileName}（${loaded.length} 条）`);
+          return;
+        } catch {
+          // Saved passphrase didn't match; fall back to prompting passphrase for this key.
+        }
+      }
+      setPendingWmapTarget(candidate);
+      setPassphraseMode("import");
+    },
+    [buildDirectWmapCandidate, showToast]
+  );
+
+  const ingestRestorePaths = useCallback(
+    async (paths: string[], fromFolder = false) => {
+      if (paths.length === 0) return;
+      const wmapPaths = paths.filter((p) => isWmapFilePath(p));
+      const otherPaths = paths.filter((p) => !isWmapFilePath(p));
+
+      if (otherPaths.length > 0) {
+        const loaded = await loadFilesByPathsApi(otherPaths, { skipRestoredSubdir: true });
+        const hasOk = loaded.some((item) => Boolean(item.ok));
+        if (hasOk) {
+          ingestLoadedFilesToRestore(loaded);
+        } else {
+          const folderWmaps = await findWmapsInDirsApi(otherPaths).catch(() => []);
+          if (folderWmaps.length > 0) {
+            const firstWmap = folderWmaps[0];
+            const keyName = firstWmap.split(/[\\/]/).pop() || "还原钥匙.wmap";
+            showToast(
+              `该文件夹中暂无待还原文档，已发现还原钥匙「${keyName}」，可先输入口令载入后再导入 AI 返回稿`,
+              { durationMs: 6000 }
+            );
+            await unlockDirectWmapPath(firstWmap, fromFolder ? "所选文件夹" : "拖入文件夹");
+            return;
+          }
+          if (loaded.length > 0) {
+            ingestLoadedFilesToRestore(loaded);
+          }
+        }
+      }
+
+      if (wmapPaths.length > 0) {
+        await unlockDirectWmapPath(wmapPaths[0], "手动选入");
+      }
+    },
+    [ingestLoadedFilesToRestore, showToast, unlockDirectWmapPath]
   );
 
   // Subscribe to Tauri native drag-and-drop so Office/PDF files load via Rust with full sourcePath.
@@ -1388,15 +1508,15 @@ export const App: React.FC = () => {
       } else if (ev.type === "drop") {
         setIsDraggingFile(false);
         if (ev.paths.length === 0) return;
-        void loadFilesByPathsApi(ev.paths).then((loaded) => {
-          if (disposed || loaded.length === 0) return;
-          if (tabRef.current === "restore") {
-            ingestLoadedFilesToRestore(loaded);
-          } else {
+        if (tabRef.current === "restore") {
+          void ingestRestorePaths(ev.paths, false);
+        } else {
+          void loadFilesByPathsApi(ev.paths).then((loaded) => {
+            if (disposed || loaded.length === 0) return;
             if (tabRef.current !== "redact") setTab("redact");
             ingestLoadedFilesToRedact(loaded);
-          }
-        });
+          });
+        }
       }
     }).then((fn) => {
       if (disposed) {
@@ -1410,7 +1530,7 @@ export const App: React.FC = () => {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [ingestLoadedFilesToRedact, ingestLoadedFilesToRestore]);
+  }, [ingestLoadedFilesToRedact, ingestRestorePaths]);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -1429,13 +1549,13 @@ export const App: React.FC = () => {
   }, [ingestLoadedFilesToRedact]);
 
   const handleAddFiles = useCallback(async () => {
-    const loaded = await pickAndLoadDocuments();
+    const loaded = await pickAndLoadDocuments({ mode: "redact" });
     if (loaded.length === 0) return;
     ingestLoadedFilesToRedact(loaded);
   }, [ingestLoadedFilesToRedact]);
 
   const handleAddFolder = useCallback(async () => {
-    const loaded = await pickAndLoadFolders();
+    const loaded = await pickAndLoadFolders({ mode: "redact" });
     if (loaded.length === 0) return;
     ingestLoadedFilesToRedact(loaded);
   }, [ingestLoadedFilesToRedact]);
@@ -1450,16 +1570,22 @@ export const App: React.FC = () => {
   };
 
   const handleAddRestoreFiles = useCallback(async () => {
-    const loaded = await pickAndLoadDocuments();
-    if (loaded.length === 0) return;
-    ingestLoadedFilesToRestore(loaded);
-  }, [ingestLoadedFilesToRestore]);
+    const paths = await pickDocumentPaths({
+      mode: "restore",
+      defaultPath: resolveRestoreDefaultDir(),
+    });
+    if (paths.length === 0) return;
+    await ingestRestorePaths(paths, false);
+  }, [ingestRestorePaths, resolveRestoreDefaultDir]);
 
   const handleAddRestoreFolder = useCallback(async () => {
-    const loaded = await pickAndLoadFolders();
-    if (loaded.length === 0) return;
-    ingestLoadedFilesToRestore(loaded);
-  }, [ingestLoadedFilesToRestore]);
+    const paths = await pickFolderPaths({
+      mode: "restore",
+      defaultPath: resolveRestoreDefaultDir(),
+    });
+    if (paths.length === 0) return;
+    await ingestRestorePaths(paths, true);
+  }, [ingestRestorePaths, resolveRestoreDefaultDir]);
 
   const handleDropBrowserFiles = async (fileList: FileList, fromFolder = false) => {
     const added: QueueDoc[] = [];
@@ -1500,15 +1626,21 @@ export const App: React.FC = () => {
 
   const handleDropRestoreBrowserFiles = async (fileList: FileList, fromFolder = false) => {
     const added: RestoreDoc[] = [];
+    const wmapFiles: File[] = [];
+    const errors: string[] = [];
     const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
     for (const file of Array.from(fileList)) {
       if (fromFolder && (file.name.startsWith(".") || file.name.startsWith("~$"))) {
         continue;
       }
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "txt";
+      if (ext === "wmap") {
+        wmapFiles.push(file);
+        continue;
+      }
       if (BINARY_OFFICE_EXTS.has(ext)) {
         if (!fromFolder) {
-          showToast(`浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中拖入或点击导入`);
+          errors.push(`${file.name}：浏览器预览模式不支持直接读取 .${ext} 二进制文件，请在桌面客户端中导入`);
         }
         continue;
       }
@@ -1527,9 +1659,29 @@ export const App: React.FC = () => {
     if (added.length > 0) {
       setRestoreDocs((prev) => [...added, ...prev]);
       setActiveRestoreId(added[0].id);
-      showToast(`已导入 ${added.length} 份待还原文档`);
-    } else if (fromFolder) {
+    }
+    const notes: string[] = [];
+    if (added.length > 0) notes.push(`已导入 ${added.length} 份待还原文档`);
+    if (errors.length > 0) notes.push(`${errors.length} 份未导入：${errors.join("；")}`);
+    if (notes.length > 0) {
+      showToast(notes.join("，"), errors.length > 0 ? { durationMs: 6000 } : undefined);
+    } else if (fromFolder && wmapFiles.length === 0) {
       showToast("文件夹中未找到可直接读取的文本文档（Office/PDF 请在桌面客户端导入）");
+    }
+    if (wmapFiles.length > 0) {
+      const targetFile = wmapFiles[0];
+      let resolvedPath = targetFile.name;
+      try {
+        const raw = window.localStorage.getItem("wuming_redaction_mock_wmaps_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw) as Array<{ path?: string; fileName?: string }>;
+          const matched = parsed.find((r) => r.fileName === targetFile.name);
+          if (matched?.path) resolvedPath = matched.path;
+        }
+      } catch {
+        // Ignore browser mock lookup errors.
+      }
+      await unlockDirectWmapPath(resolvedPath, "手动选入");
     }
   };
 
@@ -1985,6 +2137,10 @@ export const App: React.FC = () => {
         });
         sessionPassphraseRef.current = passphrase;
       }
+      if (summary.batchDir) {
+        setLastExportBatchDir(summary.batchDir);
+      }
+      void getExportDirInfoApi().then(setExportDirInfo).catch(() => undefined);
       setExportOpen(false);
       const displayDir = summary.batchDir ?? summary.outputDir;
       showToast(
@@ -2080,7 +2236,7 @@ export const App: React.FC = () => {
         showToast(`已载入匹配钥匙：${target.fileName}（${loaded.length} 条）`);
         return;
       }
-      const loaded = await importWmapApi(passphrase);
+      const loaded = await importWmapApi(passphrase, resolveRestoreDefaultDir());
       if (loaded) {
         setGlobalMappings(loaded.mappings);
         setActiveLoadedWmapPath(loaded.path);

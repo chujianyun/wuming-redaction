@@ -384,6 +384,7 @@ export interface ExportDirInfo {
   effectiveDir: string;
   sharedDir: string;
   isCustom: boolean;
+  latestBatchDir?: string | null;
 }
 
 export interface ExportStorageStats {

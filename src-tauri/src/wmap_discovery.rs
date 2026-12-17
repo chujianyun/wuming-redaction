@@ -105,15 +105,15 @@ fn sanitize_path_segment(raw: &str) -> String {
     trimmed.chars().take(28).collect()
 }
 
-/// Converts Unix timestamp (seconds) in UTC+8 (or UTC fallback) to YYYYMMDD_HHMM.
+/// Converts Unix timestamp (seconds) in UTC+8 to (year, month, day, hour, minute, second).
 /// Uses Howard Hinnant's civil-from-days algorithm so no extra crate is needed.
-fn format_timestamp_compact(now_secs: i64) -> String {
-    // Use local offset approximation: 8h for zh-CN desktop users, or UTC if negative.
+fn civil_datetime_utc8(now_secs: i64) -> (i64, u64, u64, i64, i64, i64) {
     let shifted = now_secs + 8 * 3600;
     let days = shifted.div_euclid(86_400);
     let secs_of_day = shifted.rem_euclid(86_400);
     let hour = secs_of_day / 3600;
     let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
 
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -125,8 +125,27 @@ fn format_timestamp_compact(now_secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if m <= 2 { y + 1 } else { y };
+    (year, m, d, hour, minute, second)
+}
 
+/// Converts Unix timestamp (seconds) in UTC+8 (or UTC fallback) to YYYYMMDD_HHMM.
+fn format_timestamp_compact(now_secs: i64) -> String {
+    let (year, m, d, hour, minute, _) = civil_datetime_utc8(now_secs);
     format!("{year:04}{m:02}{d:02}_{hour:02}{minute:02}")
+}
+
+/// Converts Unix timestamp (seconds) in UTC+8 to YYYYMMDD_HHMMSS for exported filenames.
+pub fn format_timestamp_with_seconds(now_secs: i64) -> String {
+    let (year, m, d, hour, minute, second) = civil_datetime_utc8(now_secs);
+    format!("{year:04}{m:02}{d:02}_{hour:02}{minute:02}{second:02}")
+}
+
+pub fn format_timestamp_with_seconds_now() -> String {
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    format_timestamp_with_seconds(now_secs)
 }
 
 /// Builds a human-readable per-batch folder name such as `20261215_0915_合同评审等3份`.
@@ -190,7 +209,7 @@ pub fn detect_batch_dir_for_restore(source_path: &Path) -> Option<PathBuf> {
     None
 }
 
-fn is_wmap_path(path: &Path) -> bool {
+pub fn is_wmap_path(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(|e| e.eq_ignore_ascii_case("wmap"))

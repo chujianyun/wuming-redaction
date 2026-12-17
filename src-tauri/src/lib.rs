@@ -106,6 +106,7 @@ pub fn run() {
             commands::cmd_redact_batch,
             commands::cmd_restore_batch,
             commands::cmd_load_files,
+            commands::cmd_find_wmaps_in_dirs,
             opened_files::cmd_take_opened_files,
             commands::cmd_inspect_documents_metadata,
             commands::cmd_read_clipboard_text,

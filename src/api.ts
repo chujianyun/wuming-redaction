@@ -5,6 +5,11 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findDateRanges } from "./utils/dateRules";
+import {
+  buildDepartmentTomlFilename,
+  buildProfileExportFilename,
+  buildStandaloneWmapFilename,
+} from "./utils/exportFilename";
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
   findSuspectRanges,
@@ -738,17 +743,49 @@ export async function restoreBatchApi(
   return browserFallbackRestoreBatch(docs);
 }
 
+const SUPPORTED_DOC_EXTENSIONS = [
+  "docx",
+  "doc",
+  "wps",
+  "xlsx",
+  "xls",
+  "et",
+  "pptx",
+  "ppt",
+  "dps",
+  "csv",
+  "pdf",
+  "md",
+  "markdown",
+  "txt",
+];
+
+export function isWmapFilePath(filePath: string): boolean {
+  return /\.wmap$/i.test(filePath.trim());
+}
+
 export async function loadFilesByPathsApi(
-  paths: string[]
+  paths: string[],
+  options?: { skipRestoredSubdir?: boolean }
 ): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
   if (!isTauriRuntime() || paths.length === 0) {
     return [];
   }
-  const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", { paths });
-  return raw.map((item, i) => ({
+  const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", {
+    paths,
+    skipRestoredSubdir: options?.skipRestoredSubdir ?? false,
+  });
+  return raw.map((item) => ({
     ok: item.Ok,
-    err: item.Err && `${paths[i].split(/[\\/]/).pop()}：${item.Err}`,
+    err: item.Err,
   }));
+}
+
+export async function findWmapsInDirsApi(paths: string[]): Promise<string[]> {
+  if (!isTauriRuntime() || paths.length === 0) {
+    return [];
+  }
+  return invoke<string[]>("cmd_find_wmaps_in_dirs", { paths });
 }
 
 /** Files sent from the system context menu or "Open with", including the ones that started the app. */
@@ -788,51 +825,85 @@ export async function listenTauriFileDrop(
   });
 }
 
-export async function pickAndLoadDocuments(): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
-  if (!isTauriRuntime()) {
-    return [];
-  }
-  const selected = await open({
-    multiple: true,
-    filters: [
-      {
-        name: "办公文档",
-        extensions: [
-          "docx",
-          "doc",
-          "wps",
-          "xlsx",
-          "xls",
-          "et",
-          "pptx",
-          "ppt",
-          "dps",
-          "csv",
-          "pdf",
-          "md",
-          "markdown",
-          "txt",
-        ],
-      },
-    ],
-  });
-  if (!selected) return [];
-  const paths = Array.isArray(selected) ? selected : [selected];
-  return loadFilesByPathsApi(paths);
+export interface PickDialogOptions {
+  mode?: "redact" | "restore";
+  defaultPath?: string;
 }
 
-export async function pickAndLoadFolders(): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+export async function pickDocumentPaths(options?: PickDialogOptions): Promise<string[]> {
   if (!isTauriRuntime()) {
     return [];
   }
+  const isRestore = options?.mode === "restore";
+  const selected = await open({
+    multiple: true,
+    title: isRestore ? "选择 AI 返回稿（可同时选 .wmap 钥匙）" : "选择要脱敏的文档",
+    defaultPath: options?.defaultPath || undefined,
+    filters: isRestore
+      ? [
+          {
+            name: "AI 返回稿与还原钥匙",
+            extensions: [...SUPPORTED_DOC_EXTENSIONS, "wmap"],
+          },
+          {
+            name: "办公文档",
+            extensions: [...SUPPORTED_DOC_EXTENSIONS],
+          },
+          {
+            name: "悟鸣还原钥匙 (.wmap)",
+            extensions: ["wmap"],
+          },
+          {
+            name: "所有文件",
+            extensions: ["*"],
+          },
+        ]
+      : [
+          {
+            name: "办公文档",
+            extensions: [...SUPPORTED_DOC_EXTENSIONS],
+          },
+          {
+            name: "所有文件",
+            extensions: ["*"],
+          },
+        ],
+  });
+  if (!selected) return [];
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export async function pickFolderPaths(options?: PickDialogOptions): Promise<string[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  const isRestore = options?.mode === "restore";
   const selected = await open({
     directory: true,
     multiple: true,
-    title: "选择要批量脱敏的文件夹",
+    defaultPath: options?.defaultPath || undefined,
+    title: isRestore
+      ? "选择包含 AI 返回稿的文件夹（列表不显示文件属正常，直接点「选择文件夹」）"
+      : "选择要批量脱敏的文件夹",
   });
   if (!selected) return [];
-  const paths = Array.isArray(selected) ? selected : [selected];
-  return loadFilesByPathsApi(paths);
+  return Array.isArray(selected) ? selected : [selected];
+}
+
+export async function pickAndLoadDocuments(
+  options?: PickDialogOptions
+): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+  const paths = await pickDocumentPaths(options);
+  if (paths.length === 0) return [];
+  return loadFilesByPathsApi(paths, { skipRestoredSubdir: options?.mode === "restore" });
+}
+
+export async function pickAndLoadFolders(
+  options?: PickDialogOptions
+): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+  const paths = await pickFolderPaths(options);
+  if (paths.length === 0) return [];
+  return loadFilesByPathsApi(paths, { skipRestoredSubdir: options?.mode === "restore" });
 }
 
 const DEFAULT_BROWSER_EXPORT_DIR = "~/Documents/悟鸣文档脱敏专家/导出";
@@ -967,7 +1038,7 @@ export async function exportWmapApi(
         .then((info) => info.sharedDir)
         .catch(() => "");
       const sep = baseDir.includes("\\") ? "\\" : "/";
-      const defaultName = `还原钥匙_${mappings.length}条.wmap`;
+      const defaultName = buildStandaloneWmapFilename(mappings.length);
       const defaultPath = baseDir
         ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${defaultName}`
         : defaultName;
@@ -989,7 +1060,9 @@ export async function exportWmapApi(
     });
   }
   const targetDir = options?.targetDir?.trim() || null;
-  const fileName = targetDir ? "【勿发AI】还原钥匙.wmap" : `还原钥匙_${mappings.length}条.wmap`;
+  const fileName = targetDir
+    ? "【勿发AI】还原钥匙.wmap"
+    : buildStandaloneWmapFilename(mappings.length);
   const path = targetDir
     ? `${targetDir}/${fileName}`
     : `${DEFAULT_BROWSER_SAVE_AS_DIR}/${fileName}`;
@@ -1010,13 +1083,16 @@ export async function exportWmapApi(
 }
 
 export async function importWmapApi(
-  passphrase: string
+  passphrase: string,
+  defaultPath?: string
 ): Promise<{ mappings: MappingEntry[]; path: string } | null> {
   if (!isTauriRuntime()) {
     return null;
   }
   const selected = await open({
     multiple: false,
+    title: "选择还原钥匙 (.wmap)",
+    defaultPath: defaultPath || undefined,
     filters: [{ name: "悟鸣还原钥匙", extensions: ["wmap"] }],
   });
   if (!selected || Array.isArray(selected)) return null;
@@ -1119,7 +1195,7 @@ export async function exportDepartmentTomlApi(params: {
   defaultDir?: string;
   autoOpenFolder: boolean;
 }): Promise<string | null> {
-  const filename = params.filename ?? "共用词库.toml";
+  const filename = buildDepartmentTomlFilename(params.filename);
   if (isTauriRuntime()) {
     const baseDir =
       params.defaultDir?.trim() ||
@@ -2754,8 +2830,7 @@ export async function exportProfileJsonApi(
   profileName?: string
 ): Promise<string | null> {
   if (isTauriRuntime()) {
-    const safeName = (profileName || "词库包").replace(/[/\\:*?"<>|]/g, "_").trim() || "词库包";
-    const filename = `词库包_${safeName}.json`;
+    const filename = buildProfileExportFilename(profileName);
     const baseDir = await getExportDirInfoApi()
       .then((info) => info.sharedDir)
       .catch(() => "");
@@ -2775,7 +2850,7 @@ export async function exportProfileJsonApi(
   }
   const profile = await getProfileApi(profileId);
   const payload = JSON.stringify(profile, null, 2);
-  const filename = `词库包_${profile.name}.json`;
+  const filename = buildProfileExportFilename(profile.name);
   const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

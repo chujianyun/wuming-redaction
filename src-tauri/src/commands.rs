@@ -43,7 +43,8 @@ use crate::updater::{
 };
 use crate::wmap_discovery::{
     build_batch_dir_name, detect_batch_dir_for_restore, find_matching_wmaps_with_shared_dir,
-    is_reserved_export_subdir, unique_dir_path, WmapCandidate,
+    format_timestamp_with_seconds_now, is_reserved_export_subdir, is_wmap_path, unique_dir_path,
+    WmapCandidate,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -103,6 +104,8 @@ pub struct ExportDirInfo {
     pub effective_dir: String,
     pub shared_dir: String,
     pub is_custom: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_batch_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -320,16 +323,31 @@ pub fn cmd_restore_batch(
         .collect()
 }
 
+fn load_document_with_name_on_err(path: &Path) -> Result<LoadedFile, String> {
+    load_document(path).map_err(|err| {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("未命名文档");
+        format!("{name}：{err}")
+    })
+}
+
 // Converting legacy Office files takes seconds, so keep it off the main thread.
 #[tauri::command(async)]
-pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
+pub fn cmd_load_files(
+    paths: Vec<String>,
+    skip_restored_subdir: Option<bool>,
+) -> Vec<Result<LoadedFile, String>> {
+    let skip_restored = skip_restored_subdir.unwrap_or(false);
     let mut results = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
     for raw in paths {
         let path = Path::new(&raw);
         if path.is_dir() {
-            let files = crate::formats::collect_supported_files_in_dir(path);
+            let files =
+                crate::formats::collect_supported_files_in_dir_with_options(path, skip_restored);
             if files.is_empty() {
                 let dir_name = path
                     .file_name()
@@ -341,15 +359,76 @@ pub fn cmd_load_files(paths: Vec<String>) -> Vec<Result<LoadedFile, String>> {
             for file in files {
                 let key = file.to_string_lossy().into_owned();
                 if seen.insert(key) {
-                    results.push(load_document(&file));
+                    results.push(load_document_with_name_on_err(&file));
                 }
             }
         } else if seen.insert(raw.clone()) {
-            results.push(load_document(path));
+            results.push(load_document_with_name_on_err(path));
         }
     }
 
     results
+}
+
+#[tauri::command(async)]
+pub fn cmd_find_wmaps_in_dirs(paths: Vec<String>) -> Vec<String> {
+    let mut found: Vec<(PathBuf, u128)> = Vec::new();
+    let mut seen = HashSet::new();
+
+    for raw in paths {
+        let path = Path::new(&raw);
+        if path.is_file() && is_wmap_path(path) {
+            let key = path.to_string_lossy().into_owned();
+            if seen.insert(key) {
+                let mtime = fs::metadata(path)
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                found.push((path.to_path_buf(), mtime));
+            }
+            continue;
+        }
+        if !path.is_dir() {
+            continue;
+        }
+        let mut dirs_to_check = vec![path.to_path_buf()];
+        if let Some(parent) = path.parent() {
+            if parent.is_dir() {
+                dirs_to_check.push(parent.to_path_buf());
+            }
+        }
+        for dir in dirs_to_check {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() || !is_wmap_path(&p) {
+                    continue;
+                }
+                let key = p.to_string_lossy().into_owned();
+                if !seen.insert(key) {
+                    continue;
+                }
+                let mtime = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                found.push((p, mtime));
+            }
+        }
+    }
+
+    found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    found
+        .into_iter()
+        .map(|(p, _)| p.to_string_lossy().into_owned())
+        .collect()
 }
 
 #[tauri::command(async)]
@@ -615,7 +694,12 @@ pub fn cmd_export_wmap(
     } else {
         let out_dir = default_save_as_dir();
         fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-        unique_output_path(&out_dir, &format!("还原钥匙_{}条", mappings.len()), "wmap")
+        let ts = format_timestamp_with_seconds_now();
+        unique_output_path(
+            &out_dir,
+            &format!("还原钥匙_{}条_{ts}", mappings.len()),
+            "wmap",
+        )
     };
     fs::write(&path, encrypted.as_bytes()).map_err(|e| format!("保存 .wmap 失败: {e}"))?;
     if auto_open_folder {
@@ -677,9 +761,15 @@ pub fn cmd_export_department_toml(
         dictionary: groups,
     };
     let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
+    let default_name = filename
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("共用词库_{}.toml", format_timestamp_with_seconds_now()));
     let path = resolve_shared_export_target_path(
         target_path.as_deref(),
-        filename.as_deref().unwrap_or("共用词库.toml"),
+        &default_name,
         "共用词库",
         "toml",
     )?;
@@ -809,17 +899,40 @@ pub fn cmd_get_hardware_info(
     detect_hardware_acceleration(pref)
 }
 
+fn find_latest_batch_dir(export_root: &Path) -> Option<PathBuf> {
+    let entries = fs::read_dir(export_root).ok()?;
+    let mut best: Option<(PathBuf, std::time::SystemTime)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_dir() || is_reserved_export_subdir(&path) {
+            continue;
+        }
+        let mtime = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+        match &best {
+            Some((_, best_mtime)) if *best_mtime >= mtime => {}
+            _ => best = Some((path, mtime)),
+        }
+    }
+    best.map(|(p, _)| p)
+}
+
 #[tauri::command]
 pub fn cmd_get_export_dir_info() -> ExportDirInfo {
     let settings = load_settings().unwrap_or_default();
     let default_dir = default_export_dir();
     let (effective_dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
     let save_as_dir = default_save_as_dir();
+    let latest_batch_dir = find_latest_batch_dir(&effective_dir)
+        .map(|p| p.to_string_lossy().to_string());
     ExportDirInfo {
         default_dir: default_dir.to_string_lossy().to_string(),
         effective_dir: effective_dir.to_string_lossy().to_string(),
         shared_dir: save_as_dir.to_string_lossy().to_string(),
         is_custom,
+        latest_batch_dir,
     }
 }
 
@@ -1231,10 +1344,11 @@ pub fn cmd_export_profile_json(
             _ => c,
         })
         .collect();
+    let ts = format_timestamp_with_seconds_now();
     let stem = if safe_stem.trim().is_empty() {
-        "词库包".to_string()
+        format!("词库包_{ts}")
     } else {
-        format!("词库包_{}", safe_stem.trim())
+        format!("词库包_{}_{ts}", safe_stem.trim())
     };
     let default_name = format!("{stem}.json");
     let path =
@@ -1436,6 +1550,76 @@ mod tests {
         );
         assert!(!candidates.is_empty());
         assert_eq!(PathBuf::from(&candidates[0].path), expected_wmap);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cmd_load_files_prefixes_failed_file_name_and_skips_restored_subdir_in_restore_mode() {
+        let root = make_temp_dir("load_files_restore");
+        let batch_dir = root.join("20261217_2000_合同");
+        let redacted_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
+        let restored_dir = batch_dir.join(EXPORT_SUBDIR_RESTORED);
+        fs::create_dir_all(&redacted_dir).unwrap();
+        fs::create_dir_all(&restored_dir).unwrap();
+
+        fs::write(batch_dir.join("合同_AI润色.txt"), "甲方：〔企01〕").unwrap();
+        fs::write(redacted_dir.join("合同_已脱敏.txt"), "脱敏稿：〔企01〕").unwrap();
+        fs::write(redacted_dir.join("损坏文件.docx"), b"not-a-valid-zip").unwrap();
+        fs::write(restored_dir.join("合同_已还原.txt"), "已还原终稿").unwrap();
+
+        // In restore mode (skip_restored_subdir = true), nested 已还原/ is skipped,
+        // valid files load, and the broken file error includes its own file name.
+        let restore_results = cmd_load_files(
+            vec![batch_dir.to_string_lossy().to_string()],
+            Some(true),
+        );
+        let ok_names: Vec<String> = restore_results
+            .iter()
+            .filter_map(|r| r.as_ref().ok().map(|f| f.name.clone()))
+            .collect();
+        let errs: Vec<String> = restore_results
+            .iter()
+            .filter_map(|r| r.as_ref().err().cloned())
+            .collect();
+        assert!(ok_names.contains(&"合同_AI润色.txt".to_string()));
+        assert!(ok_names.contains(&"合同_已脱敏.txt".to_string()));
+        assert!(!ok_names.contains(&"合同_已还原.txt".to_string()));
+        assert_eq!(errs.len(), 1);
+        assert!(errs[0].starts_with("损坏文件.docx："), "unexpected err: {}", errs[0]);
+
+        // Directly selecting the 已还原 directory itself still loads its files.
+        let direct_restored = cmd_load_files(
+            vec![restored_dir.to_string_lossy().to_string()],
+            Some(true),
+        );
+        assert_eq!(direct_restored.len(), 1);
+        assert_eq!(direct_restored[0].as_ref().unwrap().name, "合同_已还原.txt");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn find_wmaps_in_dirs_and_latest_batch_dir_work() {
+        let root = make_temp_dir("wmap_dir_and_latest");
+        let shared = root.join(EXPORT_SUBDIR_SHARED);
+        let batch = root.join("20261217_2010_项目方案");
+        let redacted = batch.join(EXPORT_SUBDIR_REDACTED);
+        fs::create_dir_all(&shared).unwrap();
+        fs::create_dir_all(&redacted).unwrap();
+
+        let wmap = batch.join(format!("{WMAP_BATCH_FILENAME}.wmap"));
+        fs::write(&wmap, b"dummy").unwrap();
+
+        let found_from_child = cmd_find_wmaps_in_dirs(vec![redacted.to_string_lossy().to_string()]);
+        assert_eq!(found_from_child.len(), 1);
+        assert_eq!(PathBuf::from(&found_from_child[0]), wmap);
+
+        let latest = find_latest_batch_dir(&root).expect("should find latest non-reserved batch dir");
+        assert_eq!(latest, batch);
+
+        let ts = crate::wmap_discovery::format_timestamp_with_seconds(0);
+        assert_eq!(ts, "19700101_080000");
 
         let _ = fs::remove_dir_all(&root);
     }

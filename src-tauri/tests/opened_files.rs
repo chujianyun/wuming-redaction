@@ -59,10 +59,13 @@ fn cmd_load_files_expands_folders_and_reports_empty_folder() {
     std::fs::write(docs_dir.join("a.txt"), "张三 13800138000").unwrap();
     std::fs::write(docs_dir.join("b.png"), b"img").unwrap();
 
-    let results = cmd_load_files(vec![
-        docs_dir.to_string_lossy().into_owned(),
-        empty_dir.to_string_lossy().into_owned(),
-    ]);
+    let results = cmd_load_files(
+        vec![
+            docs_dir.to_string_lossy().into_owned(),
+            empty_dir.to_string_lossy().into_owned(),
+        ],
+        None,
+    );
     assert_eq!(results.len(), 2);
     let loaded = results[0].as_ref().expect("supported file in folder should load");
     assert_eq!(loaded.name, "a.txt");

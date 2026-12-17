@@ -230,7 +230,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.pptx,.ppt,.dps,.csv,.md,.markdown,.txt"
+              accept=".docx,.doc,.wps,.xlsx,.xls,.et,.pptx,.ppt,.dps,.csv,.pdf,.md,.markdown,.txt,.wmap"
               data-testid="restore-file-input"
               style={{ display: "none" }}
               onChange={(e) => {
@@ -274,14 +274,15 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               }}
             >
               {isDraggingFile
-                ? "松开即可导入 AI 返回稿"
-                : "拖入文件/文件夹或点此导入 AI 返回稿：Word / Excel / .csv / .md / .txt"}
+                ? "松开即可导入 AI 返回稿或还原钥匙 (.wmap)"
+                : "拖入 AI 返回稿或文件夹（Word / Excel / PPT / .csv / .md / .txt，自动匹配钥匙，也可一并选入 .wmap）"}
             </div>
             <div className="queue-top-actions">
               <button
                 type="button"
                 className="btn btn-sm"
                 data-testid="restore-import-files-btn"
+                title="选择 AI 返回稿（可同时多选 .wmap 还原钥匙一起载入）"
                 onClick={() => {
                   if ("__TAURI_INTERNALS__" in window) {
                     onAddRestoreFiles();
@@ -296,6 +297,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 type="button"
                 className="btn btn-sm"
                 data-testid="restore-import-folder-btn"
+                title="选择整个文件夹批量导入（Windows 选文件夹时列表不显示文件，进入目录直接点「选择文件夹」即可）"
                 onClick={() => {
                   if ("__TAURI_INTERNALS__" in window) {
                     onAddRestoreFolder();

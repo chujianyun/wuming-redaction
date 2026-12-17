@@ -36,12 +36,25 @@ pub fn is_supported_document_file(path: &Path) -> bool {
 /// Recursively collects supported document files inside `dir` in deterministic path order.
 /// Skips hidden files/directories, `__MACOSX`, Office lock files (`~$...`), and symlinked directories.
 pub fn collect_supported_files_in_dir(dir: &Path) -> Vec<PathBuf> {
+    collect_supported_files_in_dir_with_options(dir, false)
+}
+
+/// Same as `collect_supported_files_in_dir`, optionally skipping nested `已还原` subdirectories
+/// when scanning a batch export folder for restoration.
+pub fn collect_supported_files_in_dir_with_options(
+    dir: &Path,
+    skip_restored_subdir: bool,
+) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    collect_supported_files_recursive(dir, &mut out);
+    collect_supported_files_recursive(dir, skip_restored_subdir, &mut out);
     out
 }
 
-fn collect_supported_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_supported_files_recursive(
+    dir: &Path,
+    skip_restored_subdir: bool,
+    out: &mut Vec<PathBuf>,
+) {
     let Ok(read_dir) = std::fs::read_dir(dir) else {
         return;
     };
@@ -65,7 +78,10 @@ fn collect_supported_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
             continue;
         }
         if meta.is_dir() {
-            collect_supported_files_recursive(&path, out);
+            if skip_restored_subdir && name == crate::commands::EXPORT_SUBDIR_RESTORED {
+                continue;
+            }
+            collect_supported_files_recursive(&path, skip_restored_subdir, out);
         } else if is_supported_document_file(&path) {
             out.push(path);
         }
