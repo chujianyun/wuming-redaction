@@ -86,6 +86,7 @@ try {
     await page.getByTestId("help-menu-btn").click();
     await page.getByTestId("feedback-btn").click();
     const dialog = page.getByRole("dialog", { name: "问题反馈" });
+    await dialog.getByText("默认当天会处理").waitFor();
     const privacyHint = dialog.getByTestId("feedback-privacy-hint");
     await privacyHint.waitFor();
     assert.ok((await privacyHint.innerText()).includes("请勿上传包含未脱敏聊天记录的截图"));

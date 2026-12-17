@@ -1187,6 +1187,37 @@ export async function findMatchingWmapsApi(params: {
   return candidates.slice(0, 5);
 }
 
+const LAST_SHARED_DIR_STORAGE_KEY = "wuming_redaction_last_shared_dir_v1";
+
+function extractParentDir(filePath: string): string {
+  const normalized = filePath.replace(/[\\/]+$/, "");
+  const idx = Math.max(normalized.lastIndexOf("/"), normalized.lastIndexOf("\\"));
+  if (idx <= 0) return "";
+  const parent = normalized.slice(0, idx);
+  return parent.endsWith(":") ? `${parent}\\` : parent;
+}
+
+function rememberSharedDir(filePath: string): void {
+  const dir = extractParentDir(filePath);
+  if (!dir) return;
+  try {
+    window.localStorage.setItem(LAST_SHARED_DIR_STORAGE_KEY, dir);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function resolveSharedTransferDir(fallbackDir?: string): Promise<string> {
+  try {
+    const remembered = window.localStorage.getItem(LAST_SHARED_DIR_STORAGE_KEY)?.trim();
+    if (remembered) return remembered;
+  } catch {
+    // ignore storage errors
+  }
+  if (fallbackDir?.trim()) return fallbackDir.trim();
+  return getExportDirInfoApi().then((info) => info.sharedDir).catch(() => "");
+}
+
 export async function exportDepartmentTomlApi(params: {
   whitelist: string[];
   dictRaw: string;
@@ -1197,9 +1228,7 @@ export async function exportDepartmentTomlApi(params: {
 }): Promise<string | null> {
   const filename = buildDepartmentTomlFilename(params.filename);
   if (isTauriRuntime()) {
-    const baseDir =
-      params.defaultDir?.trim() ||
-      (await getExportDirInfoApi().then((info) => info.sharedDir).catch(() => ""));
+    const baseDir = await resolveSharedTransferDir(params.defaultDir);
     const sep = baseDir.includes("\\") ? "\\" : "/";
     const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
     const chosen = await save({
@@ -1208,6 +1237,7 @@ export async function exportDepartmentTomlApi(params: {
       filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
     });
     if (!chosen) return null;
+    rememberSharedDir(chosen);
     return invoke<string>("cmd_export_department_toml", {
       whitelist: params.whitelist,
       dictRaw: params.dictRaw,
@@ -1421,11 +1451,15 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
 
 export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfig | null> {
   if (isTauriRuntime()) {
+    const defaultPath = (await resolveSharedTransferDir()) || undefined;
     const selected = await open({
       multiple: false,
+      title: "导入共用词库 (.toml)",
+      defaultPath,
       filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
     });
     if (!selected || Array.isArray(selected)) return null;
+    rememberSharedDir(selected);
     return invoke<ImportedDepartmentConfig>("cmd_import_department_toml", { path: selected });
   }
 
@@ -2831,9 +2865,7 @@ export async function exportProfileJsonApi(
 ): Promise<string | null> {
   if (isTauriRuntime()) {
     const filename = buildProfileExportFilename(profileName);
-    const baseDir = await getExportDirInfoApi()
-      .then((info) => info.sharedDir)
-      .catch(() => "");
+    const baseDir = await resolveSharedTransferDir();
     const sep = baseDir.includes("\\") ? "\\" : "/";
     const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
     const chosen = await save({
@@ -2842,6 +2874,7 @@ export async function exportProfileJsonApi(
       filters: [{ name: "词库包 JSON", extensions: ["json"] }],
     });
     if (!chosen) return null;
+    rememberSharedDir(chosen);
     return invoke<string>("cmd_export_profile_json", {
       profileId,
       targetPath: chosen,
@@ -2865,12 +2898,15 @@ export async function exportProfileJsonApi(
 
 export async function importProfileJsonApi(): Promise<RedactionProfile | null> {
   if (isTauriRuntime()) {
+    const defaultPath = (await resolveSharedTransferDir()) || undefined;
     const selected = await open({
       multiple: false,
       title: "选择脱敏词库包 (.json)",
+      defaultPath,
       filters: [{ name: "词库包 JSON", extensions: ["json"] }],
     });
     if (!selected || Array.isArray(selected)) return null;
+    rememberSharedDir(selected);
     return invoke<RedactionProfile>("cmd_import_profile_json", { path: selected });
   }
 
