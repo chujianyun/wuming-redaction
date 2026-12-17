@@ -1,19 +1,19 @@
 {
-  "version": "0.3.27",
-  "notes": "v0.3.27：导出共用词库包/词库/单独备份钥匙自动附加本地日期时间防覆盖；修复批量还原「导入文件夹」标题错误与文件夹展开崩溃问题，支持文档与 .wmap 还原钥匙一并导入及自动定位最近脱敏批次目录。",
-  "pub_date": "2026-12-17T13:03:36Z",
+  "version": "0.3.28",
+  "notes": "悟鸣文档脱敏专家 v0.3.28：新增本机硬件资源自动检测（内存、CPU 核数、磁盘空间）与离线模型四级适配推荐，支持暂不推荐模型二次确认与多模型叠加内存温和提醒，并优化 Windows DirectML 提示文案。",
+  "pub_date": "2026-12-17T13:47:33Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG1Na1dSZTFNMG02YWxUUHU4L2tHazd5TjZXUHZ6K1FGSUszeXlxMHZoeEFSc2lpOElqMVZ5K2xYR2ZlUENYTUFxYklITmZEYnJnd2Jza2w2bGpkY2dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNjYwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjcKZmt2NHVaTkdIRFllRGw2M1o5N2RwUjVlRzFJRkUwam9iQTBUOUxOdmJxYnJjbzJQNVArV1ZoaERHRk94VjdjVFJReFNjNGN5Njc3UkJMd0l4Q3VIQWc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFidlBETWlKS041alh0VHZ3WDFNdE5yYVBYc2FsbGpBQVlPQVRZMEZ6d3ZVYW5JOU5JTUtMNnNYc2tsaFZaQkhJQi9FdjJZUEZteHBWcFlEREF4dFFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1Mjk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjgKWTQ4Vnk1TlREN2xWUG91cXc5SXJJaXpFVXZZVXRPcTlwb3E1YzlxS0R3VWdQc2ZoeGg5cXhIMVkrc0Q0Z0JUUUxick16NGpsWWpPRCtINXlUZE0wRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZZM3BuRU5rbmVPcVB1QWVteGNBd044ODlveVllUVlVODdZd3VkYnpHL1NPSGtic3d1OWFCRmpVWE9WUUhKV2QrTFBLeFd0d0FBVisveXFoMWZVTVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNzAxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI3CkIrdlpEQ29uTERUZ3JxcEFVbkJnMko4VjNJV21iTXozZ1RNZExnNzBBcEF2QW5STlI0VmRQQ2dlR3VWcDRvLzRaajlyTUUzeDNHakEvOGJtZ2d6MUNBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlyWjQzSHZnNWtzTG8zd2RPczBSeHZPcHVUVUpnRzlXMm1MeFdSTHhMdTJ1RVBaREF2UU9GVUthSXR0N2dZUXc5c3V1Z0NYN0o5ZWxaMHg1d3p4R3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1MzM5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI4CkdVWTA4aG1va1FOdEV4d3phM2dsS2ZxM05EMmlndGFsaVNjZVJoZmxxeWRaWUtMYS9maFFvdlRjRFR2c1BhUlQxZTdZYXcyMWlZUUNmeGlSZWFCMkRnPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHEzeEVVRVpOZFF4STJNNTM4eUd4QVpLSG91NlBDenAyUW5QaURid2RrQzBwTHNmZlA0elpnc3BTYUc5L3crREZQcjFiQVB4ZTNXOVM0SXdBNk9rU1FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTEyNzM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yN19hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjcKUmxaOXN1TzJDSzh2U3pUWFBJQkVLakpYdm83QUNJQTVaVmpjcHBVbEFvZFExbVV6V2hVWlFlTFRGMEtUQiszbXliVWxuOUNrem8rY3VjdEdRMjR1RFE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.27_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGx6OHArUCtwV2hrczRvTGxtSmpIOENHYXhsVkxnWjNuRHNsTnp4YU5MTnpOV3JtZjA4SEx2bEUvNm1zcXNia1VCYUpQYitkNjN6d0ovZ2dnakpIUEEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1Mzc2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjgKVzhXZi9raGhGS3FUbDBvdmlwWHc1SkdmR2VCanM3anMycEhFWllzd3dvNjE2d01NdkgxZ2xRendpTU0xWkl0OTNrY2gxL2RwMXVlcHJ5NlNKVVVlQUE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_windows-arm64-setup.exe"
     }
   }
 }
