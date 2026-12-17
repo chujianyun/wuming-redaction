@@ -81,7 +81,12 @@ export const DictView: React.FC<DictViewProps> = ({
   const [inlineAliasVal, setInlineAliasVal] = useState("");
   const [wlInput, setWlInput] = useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [batchDeleteConfirmOpen, setBatchDeleteConfirmOpen] = useState(false);
+  const [batchDeleteMode, setBatchDeleteMode] = useState<"filtered" | "all" | null>(null);
+  const [lastDeletedDict, setLastDeletedDict] = useState<{
+    prevRaw: string;
+    count: number;
+    isAll: boolean;
+  } | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [catMenu, setCatMenu] = useState<{
@@ -255,6 +260,13 @@ export const DictView: React.FC<DictViewProps> = ({
     }
   }, [mode]);
 
+  useEffect(() => {
+    setLastDeletedDict(null);
+    setLastCategoryChange(null);
+    setBatchPasteNotice(null);
+    setBatchDeleteMode(null);
+  }, [activeProfileId]);
+
   const handleQuickAdd = () => {
     const primary = newPrimary.trim();
     if (!primary) return;
@@ -264,6 +276,7 @@ export const DictView: React.FC<DictViewProps> = ({
       .filter((s) => s && s !== primary);
     const nextGroups = [buildGroupForCode(primary, aliases, newCode), ...groups];
     onChangeDictRaw(serializeDictDsl(nextGroups));
+    setLastDeletedDict(null);
     setNewPrimary("");
     setNewAliases("");
     setPage(1);
@@ -301,6 +314,7 @@ export const DictView: React.FC<DictViewProps> = ({
       setPage(1);
     }
     setLastCategoryChange(null);
+    setLastDeletedDict(null);
     setBatchPasteNotice(
       additions.length > 0
         ? skipped > 0
@@ -312,22 +326,41 @@ export const DictView: React.FC<DictViewProps> = ({
     setShowBatchPaste(false);
   };
 
-  const handleBatchDeleteFiltered = () => {
-    if (filtered.length === 0) return;
-    const deleteIdxSet = new Set(filtered.map((g) => g.idx));
-    const remaining = groups.filter((_, i) => !deleteIdxSet.has(i));
+  const isFiltered = filterCode !== "all" || deferredSearch.trim().length > 0;
+  const canBatchDelete = filtered.length > 0 && isFiltered;
+
+  const handleBatchDelete = () => {
+    if (!batchDeleteMode) return;
+    const isAll = batchDeleteMode === "all";
+    const targets = isAll ? groups.map((_, i) => i) : filtered.map((g) => g.idx);
+    if (targets.length === 0) {
+      setBatchDeleteMode(null);
+      return;
+    }
+    const prevRaw = dictRaw;
+    const deleteIdxSet = new Set(targets);
+    const remaining = isAll ? [] : groups.filter((_, i) => !deleteIdxSet.has(i));
     onChangeDictRaw(serializeDictDsl(remaining));
-    setBatchDeleteConfirmOpen(false);
+    setBatchDeleteMode(null);
     setAddingAliasIdx(null);
     setInlineAliasVal("");
     setPage(1);
     setLastCategoryChange(null);
-    setBatchPasteNotice(`已批量删除 ${deleteIdxSet.size} 条词条`);
+    setLastDeletedDict({ prevRaw, count: deleteIdxSet.size, isAll });
+    setBatchPasteNotice(
+      isAll
+        ? `已清空当前词库的 ${deleteIdxSet.size.toLocaleString()} 条词条`
+        : `已删除当前筛选的 ${deleteIdxSet.size.toLocaleString()} 条词条（其余词条未受影响）`
+    );
   };
 
-  const canBatchDelete =
-    filtered.length > 0 &&
-    (filterCode !== "all" || deferredSearch.trim().length > 0 || groups.length >= 50);
+  const handleUndoBatchDelete = () => {
+    if (!lastDeletedDict) return;
+    const { prevRaw, count } = lastDeletedDict;
+    onChangeDictRaw(prevRaw);
+    setLastDeletedDict(null);
+    setBatchPasteNotice(`已恢复 ${count.toLocaleString()} 条词条`);
+  };
 
   const handleAddInlineAlias = (groupIdx: number) => {
     const alias = inlineAliasVal.trim();
@@ -352,6 +385,7 @@ export const DictView: React.FC<DictViewProps> = ({
 
   const handleDeleteGroup = (groupIdx: number) => {
     setCatMenu((prev) => (prev?.groupIdx === groupIdx ? null : prev));
+    setLastDeletedDict(null);
     onChangeDictRaw(serializeDictDsl(groups.filter((_, i) => i !== groupIdx)));
   };
 
@@ -401,6 +435,7 @@ export const DictView: React.FC<DictViewProps> = ({
       return;
     }
     const nextLabel = catLabelMap.get(nextCode) ?? nextCode;
+    setLastDeletedDict(null);
     setLastCategoryChange({
       groupIdx,
       primary: target.primary,
@@ -537,6 +572,20 @@ export const DictView: React.FC<DictViewProps> = ({
                       导出共用词库
                     </button>
                     <div className="dropdown-divider" />
+                    {groups.length > 0 && (
+                      <button
+                        type="button"
+                        className="dropdown-item dropdown-item-danger"
+                        role="menuitem"
+                        data-testid="dict-clear-all-btn"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setBatchDeleteMode("all");
+                        }}
+                      >
+                        清空当前词库 ({groups.length.toLocaleString()})
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="dropdown-item dropdown-item-danger"
@@ -655,12 +704,10 @@ export const DictView: React.FC<DictViewProps> = ({
                     <button
                       className="btn btn-sm btn-danger-ghost"
                       data-testid="dict-batch-delete-btn"
-                      onClick={() => setBatchDeleteConfirmOpen(true)}
-                      title="删除当前筛选条件下的全部词条"
+                      onClick={() => setBatchDeleteMode("filtered")}
+                      title="仅删除当前筛选条件下的词条，其余词条不受影响"
                     >
-                      {filterCode === "all" && !deferredSearch.trim()
-                        ? `清空词库 (${filtered.length})`
-                        : `删除当前筛选 (${filtered.length})`}
+                      删除当前筛选 ({filtered.length.toLocaleString()})
                     </button>
                   )}
                   <input
@@ -691,12 +738,23 @@ export const DictView: React.FC<DictViewProps> = ({
                           撤销
                         </button>
                       )}
+                      {lastDeletedDict && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          data-testid="dict-undo-delete-btn"
+                          onClick={handleUndoBatchDelete}
+                        >
+                          撤销
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
                         onClick={() => {
                           setBatchPasteNotice(null);
                           setLastCategoryChange(null);
+                          setLastDeletedDict(null);
                         }}
                       >
                         知道了
@@ -1006,42 +1064,52 @@ export const DictView: React.FC<DictViewProps> = ({
         </div>
       )}
 
-      {batchDeleteConfirmOpen && (
+      {batchDeleteMode && (
         <div
           className="sheet-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="批量删除词条确认"
-          onClick={() => setBatchDeleteConfirmOpen(false)}
+          aria-label={batchDeleteMode === "all" ? "清空当前词库确认" : "批量删除词条确认"}
+          onClick={() => setBatchDeleteMode(null)}
         >
-          <div className="sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+          <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
               <span className="sheet-title">
-                确认删除 {filtered.length.toLocaleString()} 条词条？
+                {batchDeleteMode === "all"
+                  ? `确认清空当前词库的 ${groups.length.toLocaleString()} 条词条？`
+                  : `确认删除筛选出的 ${filtered.length.toLocaleString()} 条词条？`}
               </span>
               <button
                 className="btn btn-sm btn-ghost"
-                onClick={() => setBatchDeleteConfirmOpen(false)}
+                onClick={() => setBatchDeleteMode(null)}
               >
                 ×
               </button>
             </div>
             <div className="sheet-body">
               <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
-                将从当前词库包中永久移除当前筛选结果对应的 {filtered.length.toLocaleString()}{" "}
-                条词条，并立即保存到本机。如需留底，建议先点击「导出共用词库」备份。
+                {batchDeleteMode === "all"
+                  ? `将移除当前词库包中的全部 ${groups.length.toLocaleString()} 条词条并立即生效（清空后可点顶部提示栏「撤销」恢复）。如不确定，建议先点「先导出备份」留底，或改用单条删除。`
+                  : `仅移除当前筛选出的 ${filtered.length.toLocaleString()} 条词条，其余词条不受影响。删除会立即生效（删除后可点顶部提示栏「撤销」恢复）；软件内的词库随时可以增删改，如需留底文件可先点「先导出备份」。`}
               </p>
             </div>
             <div className="sheet-footer">
-              <button className="btn" onClick={() => setBatchDeleteConfirmOpen(false)}>
+              <button className="btn" onClick={() => setBatchDeleteMode(null)}>
                 取消
+              </button>
+              <button
+                className="btn btn-ghost"
+                data-testid="dict-batch-delete-backup-btn"
+                onClick={() => onExportToml()}
+              >
+                先导出备份
               </button>
               <button
                 className="btn btn-danger"
                 data-testid="dict-batch-delete-confirm-btn"
-                onClick={handleBatchDeleteFiltered}
+                onClick={handleBatchDelete}
               >
-                确认删除
+                {batchDeleteMode === "all" ? "确认清空" : "确认删除"}
               </button>
             </div>
           </div>
@@ -1056,7 +1124,7 @@ export const DictView: React.FC<DictViewProps> = ({
           aria-label="恢复默认示例确认"
           onClick={() => setResetConfirmOpen(false)}
         >
-          <div className="sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+          <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
               <span className="sheet-title">确认恢复默认示例？</span>
               <button
@@ -1068,7 +1136,7 @@ export const DictView: React.FC<DictViewProps> = ({
             </div>
             <div className="sheet-body">
               <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
-                此操作将用内置示例词库与默认白名单覆盖当前的本机词库配置，并立即保存到本机。建议先点击「导出共用词库」备份当前词库。
+                此操作会用内置示例词库与默认白名单替换当前词库内容，并立即生效且无法撤销（替换后仍可随时增删改）。如需保留现有词库，请先点「先导出备份」。
               </p>
             </div>
             <div className="sheet-footer">
@@ -1076,9 +1144,17 @@ export const DictView: React.FC<DictViewProps> = ({
                 取消
               </button>
               <button
+                className="btn btn-ghost"
+                onClick={() => onExportToml()}
+              >
+                先导出备份
+              </button>
+              <button
                 className="btn btn-danger"
                 onClick={() => {
                   setResetConfirmOpen(false);
+                  setLastDeletedDict(null);
+                  setLastCategoryChange(null);
                   onResetDefault();
                 }}
               >
