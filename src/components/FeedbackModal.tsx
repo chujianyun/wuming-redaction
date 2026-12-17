@@ -350,7 +350,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           ) : (
             <>
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "#6b7280" }}>
-            如果您在使用过程中遇到任何问题，请随时反馈给我们。您的反馈将帮助我们不断改进和优化产品。
+            如果您在使用过程中遇到任何问题，请随时反馈给我们，默认当天会处理。您的反馈将帮助我们不断改进和优化产品。
           </p>
 
           <textarea
