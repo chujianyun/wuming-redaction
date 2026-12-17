@@ -1,19 +1,19 @@
 {
-  "version": "0.3.28",
-  "notes": "悟鸣文档脱敏专家 v0.3.28：新增本机硬件资源自动检测（内存、CPU 核数、磁盘空间）与离线模型四级适配推荐，支持暂不推荐模型二次确认与多模型叠加内存温和提醒，并优化 Windows DirectML 提示文案。",
-  "pub_date": "2026-12-17T13:47:33Z",
+  "version": "0.3.29",
+  "notes": "悟鸣文档脱敏专家 v0.3.29：新增导出文件名与批次目录同步脱敏（支持行内就地重命名与还原自动复原）；修复 Word 嵌套文本框提取，补齐批注/修订作者、people.xml、自定义属性与缩略图清理，并新增 Word 嵌入图片零耗时提示。",
+  "pub_date": "2026-12-17T14:54:46Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFidlBETWlKS041alh0VHZ3WDFNdE5yYVBYc2FsbGpBQVlPQVRZMEZ6d3ZVYW5JOU5JTUtMNnNYc2tsaFZaQkhJQi9FdjJZUEZteHBWcFlEREF4dFFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1Mjk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjgKWTQ4Vnk1TlREN2xWUG91cXc5SXJJaXpFVXZZVXRPcTlwb3E1YzlxS0R3VWdQc2ZoeGg5cXhIMVkrc0Q0Z0JUUUxick16NGpsWWpPRCtINXlUZE0wRGc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGk5Nmh6SFlkOWllT3ZhMkJwZ3JaL3hZSDJEOTZnb1JXckVXalMxODNLY2oxOUNhaWZqeUgydEFsM1dGb3J1NmdqdzlNV3doTUMwaXpETWlrVXJaUEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5MzMwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjkKU1YrbFFmUXpvd3A3eXAxblVnM0xVTUx5cUMrY29hSkpzZHJWaGg2NUJIek1pMVUvK1BIQ1RacVVvSWJNQi8vZnkzKzQxYXpxaUVrcmprWFJMZEVPRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlyWjQzSHZnNWtzTG8zd2RPczBSeHZPcHVUVUpnRzlXMm1MeFdSTHhMdTJ1RVBaREF2UU9GVUthSXR0N2dZUXc5c3V1Z0NYN0o5ZWxaMHg1d3p4R3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1MzM5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI4CkdVWTA4aG1va1FOdEV4d3phM2dsS2ZxM05EMmlndGFsaVNjZVJoZmxxeWRaWUtMYS9maFFvdlRjRFR2c1BhUlQxZTdZYXcyMWlZUUNmeGlSZWFCMkRnPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGloT2kwNDhUa2dTSnBWS1BXY2lmTTRMemN2aG91bEM5WWxtVi9jdFYwSmJ0QTJsWUhxQ09IMmhCckpWSFp3Qk9NbWdQZk8wU2JEMmNSV3o4VnlLWEFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5MzcwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI5ClNkTmF2Rzg0RjJOUlFDNEpvQlU0dWdPeFJZWlBFemJTNnc5aUJFVHFVSTd3bkFJQ21GNFdLQmRRSFJHM3hySW1hY1dIdGtsUnFRV2l4NDQxV2hRTUNnPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGx6OHArUCtwV2hrczRvTGxtSmpIOENHYXhsVkxnWjNuRHNsTnp4YU5MTnpOV3JtZjA4SEx2bEUvNm1zcXNia1VCYUpQYitkNjN6d0ovZ2dnakpIUEEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE1Mzc2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjgKVzhXZi9raGhGS3FUbDBvdmlwWHc1SkdmR2VCanM3anMycEhFWllzd3dvNjE2d01NdkgxZ2xRendpTU0xWkl0OTNrY2gxL2RwMXVlcHJ5NlNKVVVlQUE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.28_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFxS0RLQTFnMmJ0RkYySCs0cHVQRldPQnFWUmZxT2lJMHVlL0U3amg0ZmwraVoxbjU4a1FRYjZSbFJYdmQ4V3lxNllNb09XRW5MOENIUmZRQncyVVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5NDA1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjkKZCtSRzRmTVBZSzk1T1loY2xEbHluRTV3ZEJuSVI1ZlF4TGNvL0pLOG5NVnU0OWxVNjB3TXIyaHUraVd4NG9QTjgzYjJBMzVISEVEbStiOGRjV2diQ1E9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-arm64-setup.exe"
     }
   }
 }
