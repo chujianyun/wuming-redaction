@@ -778,7 +778,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">占位符括号样式</div>
                     <div className="setting-desc">
-                      默认六角括号抗 AI 改写能力更强，可按处室习惯切换方头括号。
+                      默认六角括号抗 AI 改写能力更强，可按使用习惯切换方头括号。
                     </div>
                   </div>
                   <select
@@ -1247,13 +1247,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">导出词库配置 (.toml)</div>
+                    <div className="setting-title">导出共用词库 (.toml)</div>
                     <div className="setting-desc">
                       软件内白名单与必脱词库修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
                     </div>
                   </div>
                   <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                    另存为词库 (.toml)
+                    另存为共用词库 (.toml)
                   </button>
                 </div>
               </>

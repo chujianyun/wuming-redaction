@@ -11,7 +11,7 @@
 4. **缺少自动检测与更新机制**：用户每次升级需手动前往官网重新下载覆盖安装。
 
 本次迭代目标：
-1. 实现 **本机词库配置** 自动原子落盘、重启自动恢复、`.toml` 处室配置导入与一键恢复默认示例；
+1. 实现 **本机词库配置** 自动原子落盘、重启自动恢复、`.toml` 共用词库导入与一键恢复默认示例；
 2. 全面升级 **公文发文字号** 与 **多格式金额** L2 正则规则（Rust 引擎与前端回退引擎保持一致，严格防误杀并保持可无损还原）；
 3. 接入基于 Tauri v2 `tauri-plugin-updater` + Ed25519 强制验签的 **非打断式自动更新**，严格服从 **严格纯离线模式** 总闸门，并升级 `scripts/deploy-site.sh` 自动产出签名更新包与 `latest.json`。
 
@@ -50,7 +50,7 @@
   - 一旦用户进行任意增、删、改、导入或清空操作，立即写入 `dictionary.json`；下次启动即使词库为空也严格以本地文件为准，不再覆盖回默认示例；
   - 提供「恢复默认示例」按钮（带二次确认）可显式重置。
 - **TOML 导入**：
-  - 复用 `export_department_toml` 产出的 `处室共享词库.toml` 结构，新增 `import_department_toml` 命令解析 `whitelist` 与 `dictionary`（`primary` / `aliases` / `category`）；
+  - 复用 `export_department_toml` 产出的 `共用词库.toml` 结构，新增 `import_department_toml` 命令解析 `whitelist` 与 `dictionary`（`primary` / `aliases` / `category`）；
   - 导入时采用**去重合并**（保留现有词条并合入新词条），导入后立即触发自动落盘。
 - **模型自动词条**：仅由用户显式点击「收入必脱词库」或开启自动收纳进入 `dictRaw` 的词条随 `dictRaw` 持久化；清理自动词条后同步落盘。
 

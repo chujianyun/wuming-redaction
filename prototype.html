@@ -1954,7 +1954,7 @@
           <!-- Advanced Text Mode (Power-user / Department sharing) -->
           <div class="dict-body" id="dictTextPanel" style="display:none;">
             <div class="dict-help">
-              纯文本模式（便于处室群内直接复制共享）：每行一条，用 <code>|</code> 分隔全称与简称，如 <code>华东能源集团有限公司 | 华东能源 => 企</code>
+              纯文本模式（便于群内直接复制共用）：每行一条，用 <code>|</code> 分隔全称与简称，如 <code>华东能源集团有限公司 | 华东能源 => 企</code>
             </div>
             <textarea class="dict-textarea" id="dictEditor" spellcheck="false"></textarea>
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2142,7 +2142,7 @@
               </div>
               <div class="setting-row">
                 <div>
-                  <div class="setting-title">处室配置迁移</div>
+                  <div class="setting-title">共用词库迁移</div>
                   <div class="setting-desc">将当前词库、白名单与脱敏偏好打包为单文件，方便内网分发给同事。</div>
                 </div>
                 <button class="btn btn-sm" id="btnBackupAll">导出配置包 (.toml)</button>
@@ -3254,7 +3254,7 @@
     runBatchRedaction();
     showToast('词库已更新，队列中全部文档已重扫');
   });
-  $('btnExportDict').addEventListener('click', () => revealExportedFile('处室共享词库.toml'));
+  $('btnExportDict').addEventListener('click', () => revealExportedFile('共用词库.toml'));
   function addWl() {
     const val = $('wlInput').value.trim();
     if (!val) return;
@@ -3520,7 +3520,7 @@
     $('chkAppendGuard').checked = e.target.checked;
   });
   $('btnOpenModelDir').addEventListener('click', () => showToast('原型演示：已打开本机模型目录 ~/.wredaction/models'));
-  $('btnBackupAll').addEventListener('click', () => revealExportedFile('悟鸣文档脱敏专家_处室配置.toml'));
+  $('btnBackupAll').addEventListener('click', () => revealExportedFile('悟鸣文档脱敏专家_共用词库.toml'));
 
   // Trust, Disclaimer & Burn
   $('btnFullDisclaimer').addEventListener('click', () => $('disclaimerSheet').classList.add('visible'));

@@ -88,7 +88,7 @@ fn corrupt_dictionary_file_falls_back_safely_and_recovers_on_next_save() {
 #[test]
 fn department_toml_export_import_roundtrip_and_invalid_toml_error() {
     let dir = tempdir().expect("tempdir");
-    let toml_path = dir.path().join("处室共享词库.toml");
+    let toml_path = dir.path().join("共用词库.toml");
 
     let original_raw =
         "华东能源集团有限公司 | 华东能源 | 华东能源集团 => 企\n海湾二期风电项目 | 海湾二期 => 项\n李明华 => 人";

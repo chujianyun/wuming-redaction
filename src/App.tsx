@@ -2879,7 +2879,7 @@ export const App: React.FC = () => {
               whitelist,
               dictRaw,
               autoDictTerms: Array.from(autoDictTerms),
-              filename: "处室共享词库.toml",
+              filename: "共用词库.toml",
               defaultDir: exportDirInfo.sharedDir,
               autoOpenFolder,
             });
@@ -2907,11 +2907,11 @@ export const App: React.FC = () => {
               if (merged.addedWhitelist > 0) parts.push(`新增 ${merged.addedWhitelist} 条白名单`);
               showToast(
                 parts.length > 0
-                  ? `已导入处室配置：${parts.join("，")}`
+                  ? `已导入共用词库：${parts.join("，")}`
                   : "配置中的词条与白名单均已存在"
               );
             } catch (e) {
-              showToast(`导入配置失败：${e instanceof Error ? e.message : String(e)}`);
+              showToast(`导入共用词库失败：${e instanceof Error ? e.message : String(e)}`);
             }
           }}
           onResetDefault={() => {
@@ -3308,7 +3308,7 @@ export const App: React.FC = () => {
             whitelist,
             dictRaw,
             autoDictTerms: Array.from(autoDictTerms),
-            filename: "处室共享词库.toml",
+            filename: "共用词库.toml",
             defaultDir: exportDirInfo.sharedDir,
             autoOpenFolder,
           });

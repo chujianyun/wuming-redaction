@@ -1068,7 +1068,7 @@ export const DictView: React.FC<DictViewProps> = ({
             </div>
             <div className="sheet-body">
               <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
-                此操作将用内置示例词库与默认白名单覆盖当前的本机词库配置，并立即保存到本机。建议先点击「导出配置」备份当前词库。
+                此操作将用内置示例词库与默认白名单覆盖当前的本机词库配置，并立即保存到本机。建议先点击「导出共用词库」备份当前词库。
               </p>
             </div>
             <div className="sheet-footer">
