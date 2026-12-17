@@ -1,19 +1,19 @@
 {
-  "version": "0.3.29",
-  "notes": "悟鸣文档脱敏专家 v0.3.29：新增导出文件名与批次目录同步脱敏（支持行内就地重命名与还原自动复原）；修复 Word 嵌套文本框提取，补齐批注/修订作者、people.xml、自定义属性与缩略图清理，并新增 Word 嵌入图片零耗时提示。",
-  "pub_date": "2026-12-17T14:54:46Z",
+  "version": "0.3.30",
+  "notes": "悟鸣文档脱敏专家 v0.3.30：1) 词库搜索框上移至顶栏空白处，筛选栏收紧为单行并支持一键清空与窄窗自适应；2) 全应用 13 处弹窗/浮层统一修复从右往左拖选文字滑出边界松手导致误关闭的问题。",
+  "pub_date": "2026-12-17T15:57:01Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGk5Nmh6SFlkOWllT3ZhMkJwZ3JaL3hZSDJEOTZnb1JXckVXalMxODNLY2oxOUNhaWZqeUgydEFsM1dGb3J1NmdqdzlNV3doTUMwaXpETWlrVXJaUEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5MzMwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMjkKU1YrbFFmUXpvd3A3eXAxblVnM0xVTUx5cUMrY29hSkpzZHJWaGg2NUJIek1pMVUvK1BIQ1RacVVvSWJNQi8vZnkzKzQxYXpxaUVrcmprWFJMZEVPRGc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGluMmNBYi9mK1hibmNyNkhpT2VpZTZGNWdtcDBxbUxYU0FuN2QyMEVJQ1FzTlV4QmY4T3lZZS9xdmo3THlBWDNQTnBNeXJ0K05mK1Y4QUFsTmZRNmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIzMDY3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuMzAKeVlrdWFlVUduOXRIRVVZMTNSSTZodkRYaDY3emp5dmJESlNneENJb29MNGQ5UGlpRnliZUdENmVaRk5aMitiUldZSmkwSi8wemxSV1g4bFEyQnFtQ1E9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGloT2kwNDhUa2dTSnBWS1BXY2lmTTRMemN2aG91bEM5WWxtVi9jdFYwSmJ0QTJsWUhxQ09IMmhCckpWSFp3Qk9NbWdQZk8wU2JEMmNSV3o4VnlLWEFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5MzcwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjI5ClNkTmF2Rzg0RjJOUlFDNEpvQlU0dWdPeFJZWlBFemJTNnc5aUJFVHFVSTd3bkFJQ21GNFdLQmRRSFJHM3hySW1hY1dIdGtsUnFRV2l4NDQxV2hRTUNnPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGcwaWxMNHdpQ0FacWlrMG1VY1JEUVEwbk1NSE9xeTIyYi8rZnJOWGx2di8xV3ZmVE1aTnRJazhXcTZVVk5yVTJlZ3FENzJiTThmeDBnL1YwOHJFWUFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIzMTA2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4zMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjMwCkY4YzZCcitLS05JUVBzM0VjWDNrdnFNS0s3Mys0M0RjRTBaSC9Bb0pzU1ozSzJTL2xYOUdaK2hJSWNUY1c4UDdsZzJDTVlQTGRScE04djBkd2J1YkF3PT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFxS0RLQTFnMmJ0RkYySCs0cHVQRldPQnFWUmZxT2lJMHVlL0U3amg0ZmwraVoxbjU4a1FRYjZSbFJYdmQ4V3lxNllNb09XRW5MOENIUmZRQncyVVF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTE5NDA1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4yOV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMjkKZCtSRzRmTVBZSzk1T1loY2xEbHluRTV3ZEJuSVI1ZlF4TGNvL0pLOG5NVnU0OWxVNjB3TXIyaHUraVd4NG9QTjgzYjJBMzVISEVEbStiOGRjV2diQ1E9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlxUkVDSkdWL3NxNmtZekZhTE9ka1pvNHV0WFo5VlpMNHNjbWVnTHU5YVM1UTNmTDQ3Qll5ZkVYK3ovU0VqZTVGK2YxSzJObGVpODN1emJIakMwc3dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTIzMTQ1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy4zMF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMzAKZVNEdGxtK0d0anFHVUdreVBMRHlITnhKM085bEQrYjFtdHV5ZGFqM1BlakQ4b09tblU4dkdPYVlESWNtVjZwUUVtSG03dlowRTBvUzM0SkNqcWQ4RFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_windows-arm64-setup.exe"
     }
   }
 }
