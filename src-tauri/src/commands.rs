@@ -679,8 +679,8 @@ pub fn cmd_export_department_toml(
     let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
     let path = resolve_shared_export_target_path(
         target_path.as_deref(),
-        filename.as_deref().unwrap_or("处室共享词库.toml"),
-        "处室共享词库",
+        filename.as_deref().unwrap_or("共用词库.toml"),
+        "共用词库",
         "toml",
     )?;
     if let Some(parent) = path.parent() {
@@ -1320,8 +1320,8 @@ mod tests {
     fn shared_export_path_uses_explicit_target_or_overwrites_in_shared_dir() {
         let explicit = resolve_shared_export_target_path(
             Some("/tmp/custom/我的词库.toml"),
-            "处室共享词库.toml",
-            "处室共享词库",
+            "共用词库.toml",
+            "共用词库",
             "toml",
         )
         .expect("resolve explicit path");
@@ -1329,12 +1329,12 @@ mod tests {
 
         let fallback = resolve_shared_export_target_path(
             None,
-            "处室共享词库.toml",
-            "处室共享词库",
+            "共用词库.toml",
+            "共用词库",
             "toml",
         )
         .expect("resolve fallback path");
-        assert!(fallback.ends_with("处室共享词库.toml"));
+        assert!(fallback.ends_with("共用词库.toml"));
         assert!(!fallback.starts_with(default_export_dir()));
     }
 
@@ -1353,7 +1353,7 @@ mod tests {
         fs::create_dir_all(&batch_a).unwrap();
         fs::create_dir_all(&batch_b).unwrap();
 
-        fs::write(shared.join("处室共享词库.toml"), vec![b'a'; 500]).unwrap();
+        fs::write(shared.join("共用词库.toml"), vec![b'a'; 500]).unwrap();
         fs::write(legacy.join("legacy.wmap"), vec![b'b'; 500]).unwrap();
         fs::write(hidden.join("tmp"), vec![b'c'; 500]).unwrap();
         fs::write(batch_a.join("a.docx"), vec![b'd'; 1024]).unwrap();

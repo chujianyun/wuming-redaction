@@ -1119,7 +1119,7 @@ export async function exportDepartmentTomlApi(params: {
   defaultDir?: string;
   autoOpenFolder: boolean;
 }): Promise<string | null> {
-  const filename = params.filename ?? "处室共享词库.toml";
+  const filename = params.filename ?? "共用词库.toml";
   if (isTauriRuntime()) {
     const baseDir =
       params.defaultDir?.trim() ||
@@ -1318,7 +1318,7 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
 
     const eqIdx = trimmed.indexOf("=");
     if (eqIdx === -1) {
-      throw new Error(`解析处室共享词库 TOML 失败：无法识别的行「${trimmed}」`);
+      throw new Error(`解析共用词库 TOML 失败：无法识别的行「${trimmed}」`);
     }
     const key = trimmed.slice(0, eqIdx).trim();
     const val = trimmed.slice(eqIdx + 1).trim();
@@ -1331,7 +1331,7 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
   }
 
   if (pendingKey) {
-    throw new Error("解析处室共享词库 TOML 失败：数组未闭合");
+    throw new Error("解析共用词库 TOML 失败：数组未闭合");
   }
   flushCurrentGroup();
 
@@ -1347,7 +1347,7 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
   if (isTauriRuntime()) {
     const selected = await open({
       multiple: false,
-      filters: [{ name: "处室共享词库", extensions: ["toml"] }],
+      filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
     });
     if (!selected || Array.isArray(selected)) return null;
     return invoke<ImportedDepartmentConfig>("cmd_import_department_toml", { path: selected });
