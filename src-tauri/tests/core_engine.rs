@@ -278,3 +278,32 @@ fn baijiaxing_single_and_compound_surnames_work_in_labels_and_tables() {
     }
     assert!(redacted.contains("测试A"));
 }
+
+#[test]
+fn url_and_domain_rules_redact_cleanly_and_round_trip() {
+    let content = concat!(
+        "审批系统 https://oa.chuxiong.gov.cn:8443/xxgk/2026/12/18/notice.html?id=13800138000，",
+        "官网（www.cxz.gov.cn/zwgk），裸域 oa.chuxiong.gov.cn，内网 git.finance.corp，",
+        "邮箱 cxysg@126.com，文件 config.json、main.rs，版本 v0.3.31。"
+    );
+    let docs = [DocInput { id: "d".into(), name: "urls.txt".into(), content: content.into() }];
+    let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+    assert_eq!(
+        redacted,
+        "审批系统 〔链01〕，官网（〔链02〕），裸域 〔域01〕，内网 〔域02〕，邮箱 〔邮01〕，文件 config.json、main.rs，版本 v0.3.31。"
+    );
+    let restored = restore_document("d", redacted, &out.global_mappings, true);
+    assert_eq!(restored.restored_text, content);
+
+    // Turning off email must not let bare domain slice `126.com` out of `cxysg@126.com`.
+    let no_email_cfg = RuleConfig { email: false, ..RuleConfig::default() };
+    let no_email_out = redact_batch(&docs, &[], &[], &no_email_cfg, false);
+    assert!(no_email_out.results[0].redacted_text.contains("cxysg@126.com"));
+
+    // Turning off url must keep public URLs intact instead of mangling the host with `〔域〕`.
+    let no_url_cfg = RuleConfig { url: false, ..RuleConfig::default() };
+    let no_url_out = redact_batch(&docs, &[], &[], &no_url_cfg, false);
+    assert!(no_url_out.results[0].redacted_text.contains("www.cxz.gov.cn/zwgk"));
+    assert!(no_url_out.results[0].redacted_text.contains("裸域 〔域01〕"));
+}

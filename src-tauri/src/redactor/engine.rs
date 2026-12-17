@@ -698,8 +698,17 @@ pub fn apply_mappings_safely(
                         | EntityCategory::BankCard
                         | EntityCategory::CreditCode
                         | EntityCategory::Ip
+                        | EntityCategory::Domain
+                        | EntityCategory::Url
                 );
                 if needs_boundary && !has_clean_ascii_boundary(text, m.start(), m.end()) {
+                    continue;
+                }
+                if !from_dict
+                    && entry.category == EntityCategory::Domain
+                    && m.start() > 0
+                    && text.as_bytes()[m.start() - 1] == b'@'
+                {
                     continue;
                 }
                 if from_dict && splits_number(text, m.start(), m.end(), entry.category) {

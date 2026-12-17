@@ -162,12 +162,72 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.31 -->
+        <article class="release-entry is-latest" id="v0.3.31">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.31">v0.3.31</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-18">2026-12-18</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.31"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">网址正式纳入脱敏规则库，词库更名为「自定义必脱词库」</h2>
+            <p class="release-summary">
+              响应社区反馈，将公网与内网网址链接正式纳入确定性脱敏规则库并支持菜单内实时白盒预览，不再需要手动逐条录入词库；同时将词库名称升级为更通用的「自定义必脱词库」。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>网址纳入脱敏规则库（网址技术 4/4）</strong>：规则栏原「技术内网」升级为「网址技术」，新增默认开启的「网址链接」（<code>〔链01〕</code>，匹配 <code>https://</code>、<code>http://</code>、<code>ftp://</code>、<code>www.</code> 及带路径/端口域名，智能剥离尾部标点与未配对括号）；原「内网域名」升级为「域名」（<code>〔域01〕</code>），在保留 <code>.corp/.local/.internal</code> 基础上覆盖受控公网常用后缀裸域名，同时避免误伤代码/文档文件名、版本号及邮箱主机；下拉菜单新增「当前效果」实时白盒预览，Word / Excel / PPT 隐藏外部超链接同步支持脱敏与无损还原。</li>
+                <li><strong>词库更名为「自定义必脱词库」</strong>：将原「本单位必脱词库」统一更名为「自定义必脱词库」，消除单单位命名局限，与右侧「永不脱敏白名单」语义清晰对仗。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.31_macos-arm64.dmg"
+                download="wuming-redaction_0.3.31_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.31_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.31_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.31_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.31_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.30 -->
-        <article class="release-entry is-latest" id="v0.3.30">
+        <article class="release-entry" id="v0.3.30">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.30">v0.3.30</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-17">2026-12-17</time>
             <a
@@ -194,7 +254,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"

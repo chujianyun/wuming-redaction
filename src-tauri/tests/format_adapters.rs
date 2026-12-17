@@ -808,15 +808,16 @@ fn xlsx_link_addresses_are_redacted_and_restored() {
     ]);
     let content = read_xlsx_text(&src).unwrap();
     assert!(content.contains("链接地址：tel:+8613800000001"), "{content}");
-    assert_eq!(content.matches("链接地址：").count(), 2, "visible addresses are not repeated: {content}");
+    assert!(content.contains("链接地址：https://example.com/docs"), "{content}");
+    assert_eq!(content.matches("链接地址：").count(), 3, "visible addresses are not repeated: {content}");
 
-    let parts = assert_links_round_trip(&src, &["zhao@example.com", "13800000001", "mailto:li@example.com"]);
+    let parts = assert_links_round_trip(&src, &["zhao@example.com", "13800000001", "mailto:li@example.com", "https://example.com/docs"]);
     let sheet = &parts[0].1;
     assert!(sheet.contains(r#"display="〔邮01〕" tooltip="发给 〔邮01〕""#), "{sheet}");
     assert!(sheet.contains("li@example.com"), "formulas other than HYPERLINK stay as they are");
     let rels = &parts[1].1;
     assert!(rels.contains("mailto:〔邮01〕?subject=a%26b"), "{rels}");
-    assert!(rels.contains("https://example.com/docs") && rels.contains("../drawings/drawing1.xml"), "{rels}");
+    assert!(rels.contains("Target=\"〔链01〕\"") && rels.contains("../drawings/drawing1.xml"), "{rels}");
 }
 
 #[test]

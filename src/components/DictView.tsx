@@ -512,7 +512,7 @@ export const DictView: React.FC<DictViewProps> = ({
                 className="pane-title"
                 title="最高优先级，修改后对全队列实时生效"
               >
-                本单位必脱词库
+                自定义必脱词库
               </span>
               <span
                 className="dict-autosave-badge"

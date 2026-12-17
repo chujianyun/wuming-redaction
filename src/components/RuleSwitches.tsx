@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
 import { findDateRanges } from "../utils/dateRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
+import { findUrlAndDomainRanges } from "../utils/urlRules";
 
 interface RuleSwitchesProps {
   rules: RuleConfig;
@@ -103,6 +104,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
             </label>
           ))}
           {group.id === "date" && <DateMenuPreview rules={rules} />}
+          {group.id === "tech" && <TechMenuPreview rules={rules} />}
         </div>
       )}
     </div>
@@ -146,6 +148,85 @@ const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
     <>
       <div className="rule-menu-divider" />
       <div className="rule-menu-preview" data-testid="date-menu-preview">
+        <div className="rule-menu-preview-label">当前效果</div>
+        <div className="rule-menu-preview-text">
+          {parts.map((p) =>
+            p.isToken ? (
+              <span key={p.key} className="rule-menu-mini-tok">
+                {p.text}
+              </span>
+            ) : (
+              <React.Fragment key={p.key}>{p.text}</React.Fragment>
+            )
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+const TECH_PREVIEW_SAMPLE = "https://oa.cxz.gov.cn/a ｜ oa.cxz.gov.cn ｜ 192.168.1.5 ｜ sk-abc1234567890";
+
+const TechMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
+  const parts = useMemo(() => {
+    const hits: Array<{ start: number; end: number; code: string }> = [];
+    for (const r of findUrlAndDomainRanges(TECH_PREVIEW_SAMPLE, EMPTY_WHITELIST, {
+      url: rules.url,
+      domain: rules.domain,
+    })) {
+      hits.push({ start: r.start, end: r.end, code: r.category === "url" ? "链" : "域" });
+    }
+    if (rules.ip) {
+      const m = /(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?=[^0-9.]|$)/.exec(
+        TECH_PREVIEW_SAMPLE
+      );
+      if (m && m[1]) {
+        const start = m.index + m[0].indexOf(m[1]);
+        hits.push({ start, end: start + m[1].length, code: "网" });
+      }
+    }
+    if (rules.secret) {
+      const m = /(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,})(?=[^0-9A-Za-z_-]|$)/.exec(TECH_PREVIEW_SAMPLE);
+      if (m && m[1]) {
+        const start = m.index + m[0].indexOf(m[1]);
+        hits.push({ start, end: start + m[1].length, code: "密" });
+      }
+    }
+    hits.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+    const accepted: typeof hits = [];
+    for (const h of hits) {
+      if (!accepted.some((s) => !(h.end <= s.start || h.start >= s.end))) {
+        accepted.push(h);
+      }
+    }
+    accepted.sort((a, b) => a.start - b.start);
+
+    const counters = new Map<string, number>();
+    const out: Array<{ key: string; text: string; isToken: boolean }> = [];
+    let cursor = 0;
+    for (const r of accepted) {
+      if (r.start > cursor) {
+        out.push({ key: `p-${cursor}`, text: TECH_PREVIEW_SAMPLE.slice(cursor, r.start), isToken: false });
+      }
+      const next = (counters.get(r.code) ?? 0) + 1;
+      counters.set(r.code, next);
+      const token =
+        rules.placeholderStyle === "lenticular"
+          ? `【${r.code}${String(next).padStart(2, "0")}】`
+          : `〔${r.code}${String(next).padStart(2, "0")}〕`;
+      out.push({ key: `t-${r.start}`, text: token, isToken: true });
+      cursor = r.end;
+    }
+    if (cursor < TECH_PREVIEW_SAMPLE.length) {
+      out.push({ key: `p-${cursor}`, text: TECH_PREVIEW_SAMPLE.slice(cursor), isToken: false });
+    }
+    return out;
+  }, [rules.url, rules.domain, rules.ip, rules.secret, rules.placeholderStyle]);
+
+  return (
+    <>
+      <div className="rule-menu-divider" />
+      <div className="rule-menu-preview" data-testid="tech-menu-preview">
         <div className="rule-menu-preview-label">当前效果</div>
         <div className="rule-menu-preview-text">
           {parts.map((p) =>

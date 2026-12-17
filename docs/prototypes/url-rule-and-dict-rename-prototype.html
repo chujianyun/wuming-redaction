@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 反馈 #11/#12/#13：网址纳入脱敏规则库 &amp; 自定义必脱词库更名</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f5c2c0;
+      --red-ink: #b42318;
+
+      --tok-url-bg: #e6f4ff;
+      --tok-url-border: #9cd0ff;
+      --tok-url-ink: #0f4fa8;
+
+      --tok-domain-bg: #eef2ff;
+      --tok-domain-border: #c7d2fe;
+      --tok-domain-ink: #3730a3;
+
+      --tok-email-bg: #fef3c7;
+      --tok-email-border: #fcd34d;
+      --tok-email-ink: #92400e;
+
+      --tok-ip-bg: #f3e8ff;
+      --tok-ip-border: #d8b4fe;
+      --tok-ip-ink: #6b21a8;
+
+      --tok-secret-bg: #fee2e2;
+      --tok-secret-border: #fca5a5;
+      --tok-secret-ink: #991b1b;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.14);
+      --accent-border: rgba(91, 142, 245, 0.36);
+
+      --amber-bg: rgba(240, 180, 90, 0.13);
+      --amber-border: rgba(240, 180, 90, 0.34);
+      --amber-ink: #f0b45a;
+
+      --green-bg: rgba(94, 196, 134, 0.13);
+      --green-border: rgba(94, 196, 134, 0.34);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.35);
+      --red-ink: #f87171;
+
+      --tok-url-bg: rgba(56, 189, 248, 0.16);
+      --tok-url-border: rgba(56, 189, 248, 0.42);
+      --tok-url-ink: #7dd3fc;
+
+      --tok-domain-bg: rgba(129, 140, 248, 0.16);
+      --tok-domain-border: rgba(129, 140, 248, 0.4);
+      --tok-domain-ink: #a5b4fc;
+
+      --tok-email-bg: rgba(251, 191, 36, 0.16);
+      --tok-email-border: rgba(251, 191, 36, 0.38);
+      --tok-email-ink: #fcd34d;
+
+      --tok-ip-bg: rgba(192, 132, 252, 0.16);
+      --tok-ip-border: rgba(192, 132, 252, 0.4);
+      --tok-ip-ink: #d8b4fe;
+
+      --tok-secret-bg: rgba(248, 113, 113, 0.16);
+      --tok-secret-border: rgba(248, 113, 113, 0.4);
+      --tok-secret-ink: #fca5a5;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-window);
+      color: var(--ink-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Review Banner */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .review-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .review-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .review-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .review-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font: inherit;
+      font-size: 12.5px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      user-select: none;
+      cursor: pointer;
+    }
+    .toggle-pill input { accent-color: var(--accent); margin: 0; }
+
+    /* Container */
+    .page {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 24px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* Change badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 3px 6px;
+      border-radius: 4px;
+      vertical-align: middle;
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+    }
+    .badge-new { background: var(--green-bg); color: var(--green-ink); border: 1px solid var(--green-border); }
+    .badge-mod { background: var(--amber-bg); color: var(--amber-ink); border: 1px solid var(--amber-border); }
+    .badge-rename { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    body.hide-annotations .badge,
+    body.hide-annotations .callout-strip,
+    body.hide-annotations .highlight-ring {
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    body.hide-annotations .badge,
+    body.hide-annotations .callout-strip {
+      display: none !important;
+    }
+
+    .highlight-ring {
+      outline: 2px dashed var(--amber-ink);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    .highlight-ring-blue {
+      outline: 2px dashed var(--accent);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    body.hide-annotations .highlight-ring-blue {
+      outline: none !important;
+    }
+
+    /* Section wrapper */
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .section-head p {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Callout strip */
+    .callout-strip {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .callout-strip strong { color: var(--ink-primary); }
+
+    /* Simulated Desktop Window */
+    .app-window {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: var(--bg-window);
+      overflow: visible;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+    .app-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      border-radius: 10px 10px 0 0;
+    }
+    .app-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .app-logo {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .app-tabs {
+      display: inline-flex;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .app-tab {
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .app-tab.active {
+      background: var(--bg-selected);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Rule bar (exact replica of RedactView.tsx + RuleSwitches.tsx) */
+    .rule-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      flex-wrap: wrap;
+    }
+    .rule-switches {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .rule-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13.5px;
+      user-select: none;
+      cursor: default;
+    }
+    .rule-chip input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      margin: 0;
+    }
+    .rule-group {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 4px;
+    }
+    .rule-group-trigger {
+      padding: 2px 5px;
+      border: 0;
+      border-radius: 5px;
+      background: none;
+      font: inherit;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+    .rule-group-trigger:hover,
+    .rule-group-trigger[aria-expanded="true"] {
+      background: var(--bg-hover);
+      color: var(--ink-primary);
+    }
+    .rule-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: -8px;
+      z-index: 40;
+      width: 310px;
+      padding: 6px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--bg-surface);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+    }
+    .rule-menu.hidden { display: none; }
+    .rule-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 5px;
+      font-size: 13px;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .rule-menu-item:hover { background: var(--bg-hover); }
+    .rule-menu-item input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 14px;
+      height: 14px;
+      margin: 0;
+    }
+    .rule-menu-hint {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+    .rule-menu-divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 6px 4px;
+    }
+    .rule-menu-preview {
+      padding: 6px 8px 4px;
+    }
+    .rule-menu-preview-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .rule-menu-preview-text {
+      font-size: 12px;
+      line-height: 1.75;
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      word-break: break-all;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+    .rule-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+    }
+
+    /* Split preview panes */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: var(--border-hairline);
+      border-radius: 0 0 10px 10px;
+      overflow: hidden;
+    }
+    .pane {
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      min-height: 44px;
+    }
+    .pane-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pane-title {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .pane-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .doc-body {
+      padding: 16px 18px;
+      font-size: 13.5px;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 310px;
+      position: relative;
+    }
+    .doc-line-tag {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--ink-muted);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 0 5px;
+      margin-right: 6px;
+      vertical-align: 1px;
+    }
+
+    /* Tokens */
+    .tok {
+      display: inline-block;
+      padding: 0 5px;
+      margin: 0 1px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .tok-url { background: var(--tok-url-bg); border-color: var(--tok-url-border); color: var(--tok-url-ink); }
+    .tok-domain { background: var(--tok-domain-bg); border-color: var(--tok-domain-border); color: var(--tok-domain-ink); }
+    .tok-email { background: var(--tok-email-bg); border-color: var(--tok-email-border); color: var(--tok-email-ink); }
+    .tok-ip { background: var(--tok-ip-bg); border-color: var(--tok-ip-border); color: var(--tok-ip-ink); }
+    .tok-secret { background: var(--tok-secret-bg); border-color: var(--tok-secret-border); color: var(--tok-secret-ink); }
+    .tok-src {
+      background: var(--bg-subtle);
+      border-bottom: 2px solid var(--border-strong);
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+    .tok-src-url { border-bottom-color: var(--tok-url-ink); background: var(--tok-url-bg); }
+    .tok-src-domain { border-bottom-color: var(--tok-domain-ink); background: var(--tok-domain-bg); }
+    .tok-src-email { border-bottom-color: var(--tok-email-ink); background: var(--tok-email-bg); }
+    .tok-src-ip { border-bottom-color: var(--tok-ip-ink); background: var(--tok-ip-bg); }
+    .tok-src-secret { border-bottom-color: var(--tok-secret-ink); background: var(--tok-secret-bg); }
+
+    /* Token Popover */
+    .tok-popover {
+      margin: 0 16px 14px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+    }
+    .tok-popover.hidden { display: none; }
+    .tok-popover code {
+      font-family: var(--font-mono);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--ink-primary);
+      word-break: break-all;
+    }
+    .btn {
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    /* Dict View Replica */
+    .dict-profile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-window);
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .dict-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 1px;
+      background: var(--border-hairline);
+      border-radius: 0 0 10px 10px;
+      overflow: hidden;
+    }
+    .dict-autosave {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--green-bg);
+      border: 1px solid var(--green-border);
+      color: var(--green-ink);
+      font-weight: 500;
+    }
+    .dict-search {
+      flex: 1;
+      max-width: 240px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      font-size: 12.5px;
+    }
+    .dict-add-row {
+      display: flex;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .dict-input {
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .filter-pill {
+      padding: 3px 10px;
+      border-radius: 99px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 12px;
+    }
+    .filter-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .dict-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 13px;
+    }
+    .cat-tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-right: 8px;
+      background: var(--red-bg);
+      color: var(--red-ink);
+    }
+    .cat-tag.domain {
+      background: var(--tok-domain-bg);
+      color: var(--tok-domain-ink);
+    }
+    .wl-tags {
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wl-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+    }
+
+    /* Comparison / Spec cards */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .spec-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      padding: 14px 16px;
+    }
+    .spec-card h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .spec-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .spec-card li { margin-bottom: 5px; }
+    .spec-card code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--bg-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink-primary);
+    }
+
+    .stats-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 14px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      flex-wrap: wrap;
+    }
+    .stat-chip {
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 900px) {
+      .split-grid, .dict-grid, .spec-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-header">
+    <div class="review-title-group">
+      <span class="review-title">悟鸣文档脱敏专家 · 交互原型评审</span>
+      <span class="review-sub">覆盖反馈 #11（网址纳入脱敏规则库）与 #12/#13（词库更名）</span>
+    </div>
+    <div class="review-controls">
+      <label class="toggle-pill">
+        <input type="checkbox" id="toggle-annotations" checked />
+        <span>显示变动标注</span>
+      </label>
+      <div class="seg" role="group" aria-label="主题切换">
+        <button type="button" id="theme-light" class="active">浅色</button>
+        <button type="button" id="theme-dark">深色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- ==================== PROTOTYPE 1: #11 ==================== -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>方案一：将网址纳入脱敏规则库 <span class="badge badge-new">对应反馈 #11</span></h2>
+          <p>第 7 组规则「技术内网 3/3」升级为「网址技术 4/4」，新增「网址链接」正则（占位符 <code>〔链01〕</code>）并扩展「域名」覆盖受控公网裸域名（占位符 <code>〔域01〕</code>），附菜单内实时白盒预览。</p>
+        </div>
+        <div class="seg" role="group" aria-label="规则栏布局对照">
+          <button type="button" id="layout-group" class="active">推荐：归入「网址技术 4/4」</button>
+          <button type="button" id="layout-standalone">备选：「网址」独立放顶栏</button>
+        </div>
+      </div>
+
+      <div class="callout-strip">
+        <div><span class="badge badge-mod">改造</span> 顶栏第 7 组名：<code>技术内网 3/3</code> → <strong>网址技术 4/4</strong>（首词曝光「网址」，保持 7 组不换行）</div>
+        <div><span class="badge badge-new">新增</span> 子项 <strong>网址链接</strong>（默认开启，匹配 <code>https?://</code> / <code>ftps?://</code> / <code>www.</code>，自动剥离尾部标点与未配对括号）</div>
+        <div><span class="badge badge-mod">升级</span> 子项 <strong>内网域名 → 域名</strong>（在 <code>.corp/.local/.internal</code> 基础上支持受控公网 TLD 裸域名，严避 <code>@</code> 后邮箱与代码文件名）</div>
+        <div><span class="badge badge-new">新增</span> 下拉菜单底部增加 <strong>当前效果</strong> 实时示例（与「日期」菜单风格统一，先看效果再开关）</div>
+      </div>
+
+      <div class="app-window">
+        <div class="app-topbar">
+          <div class="app-brand">
+            <div class="app-logo">悟</div>
+            <span>悟鸣文档脱敏专家</span>
+          </div>
+          <div class="app-tabs">
+            <div class="app-tab active">批量脱敏 4 份</div>
+            <div class="app-tab">批量还原</div>
+            <div class="app-tab">词库</div>
+          </div>
+          <div class="pane-meta">可交互验证：勾选规则或点击右侧占位符</div>
+        </div>
+
+        <div class="rule-bar">
+          <div class="rule-switches" id="rule-switches-bar">
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>人名</span></label>
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>单位</span></label>
+
+            <!-- Contact group (only email interactive for cross-test) -->
+            <div class="rule-group">
+              <label class="rule-chip"><input type="checkbox" id="chk-email-quick" checked /><span>邮箱(测试串台)</span></label>
+            </div>
+
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>金额</span></label>
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>文号</span></label>
+            <div class="rule-group">
+              <label class="rule-chip"><input type="checkbox" checked disabled /><span>日期</span></label>
+              <span class="rule-group-trigger">3/3 ▾</span>
+            </div>
+
+            <!-- Standalone URL chip (shown only in alt layout) -->
+            <label class="rule-chip highlight-ring" id="standalone-url-chip" style="display:none; padding: 2px 6px;">
+              <input type="checkbox" id="chk-url-standalone" checked />
+              <span>网址</span>
+              <span class="badge badge-new">新增</span>
+            </label>
+
+            <!-- Upgraded 7th group -->
+            <div class="rule-group highlight-ring" id="tech-group">
+              <label class="rule-chip">
+                <input type="checkbox" id="chk-group-all" checked />
+                <span id="tech-group-label">网址技术</span>
+              </label>
+              <button type="button" class="rule-group-trigger" id="tech-menu-trigger" aria-expanded="true">
+                <span id="tech-count">4/4</span> ▾
+              </button>
+              <span class="badge badge-mod" id="tech-group-badge">改造</span>
+
+              <div class="rule-menu" id="tech-menu" role="group" aria-label="网址技术">
+                <label class="rule-menu-item" id="menu-row-url">
+                  <input type="checkbox" id="chk-url" checked />
+                  <span>网址链接</span>
+                  <span class="badge badge-new">新增</span>
+                  <span class="rule-menu-hint">https:// / www.</span>
+                </label>
+                <label class="rule-menu-item">
+                  <input type="checkbox" id="chk-domain" checked />
+                  <span>域名</span>
+                  <span class="badge badge-mod">升级</span>
+                  <span class="rule-menu-hint">公网裸域 / .corp</span>
+                </label>
+                <label class="rule-menu-item">
+                  <input type="checkbox" id="chk-ip" checked />
+                  <span>内网 IP</span>
+                  <span class="rule-menu-hint">192.168.x.x</span>
+                </label>
+                <label class="rule-menu-item">
+                  <input type="checkbox" id="chk-secret" checked />
+                  <span>密钥</span>
+                  <span class="rule-menu-hint">API Key</span>
+                </label>
+                <div class="rule-menu-divider"></div>
+                <div class="rule-menu-preview">
+                  <div class="rule-menu-preview-label">
+                    <span>当前效果</span>
+                    <span class="badge badge-new">白盒预览</span>
+                  </div>
+                  <div class="rule-menu-preview-text" id="menu-live-preview"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rule-bar-right">
+            <span class="pill-btn">词库：通用 ▾</span>
+            <span class="pill-btn"><span class="status-dot"></span>本地模型 · 就绪</span>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">原文对照（典型公文 / 系统说明样本）</span>
+              <span class="pane-meta">含完整网址、裸域名、邮箱、文件名与隐藏超链接</span>
+            </div>
+            <div class="doc-body" id="source-preview"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">脱敏预览（点击任意占位符可放行白名单）</span>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span class="pane-meta" id="whitelist-count-meta">临时白名单：0</span>
+                <button type="button" class="btn" id="reset-wl-btn" style="display:none; padding:2px 8px; font-size:12px;">重置放行</button>
+              </div>
+            </div>
+            <div class="doc-body" id="redacted-preview"></div>
+            <div class="tok-popover hidden" id="tok-popover">
+              <div>
+                <span id="pop-tok"></span> → 原文：<code id="pop-orig"></code>
+                <span class="pane-meta" id="pop-meta" style="margin-left:6px;"></span>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn" id="pop-whitelist">放行（加入白名单）</button>
+                <button type="button" class="btn" id="pop-close">关闭</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stats-bar" id="stats-bar"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PROTOTYPE 2: #12 / #13 ==================== -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>方案二：词库标题更名为「自定义必脱词库」 <span class="badge badge-rename">对应反馈 #12 / #13</span></h2>
+          <p>解除「本单位」的场景局限，与右侧「永不脱敏白名单」形成 7 字工整对仗，且与软件内已有「自定义词库 / 必脱词库」术语彻底统一。</p>
+        </div>
+        <div class="seg" role="group" aria-label="更名前后切换">
+          <button type="button" id="dict-after" class="active">改动后：自定义必脱词库（推荐）</button>
+          <button type="button" id="dict-alt">备选：个性化词库（#12）</button>
+          <button type="button" id="dict-before">改动前：本单位必脱词库</button>
+        </div>
+      </div>
+
+      <div class="callout-strip">
+        <div><span class="badge badge-rename">更名</span> 词库主标题：<code>本单位必脱词库</code> → <strong>自定义必脱词库</strong>（同为 7 字，顶栏搜索框零挤压）</div>
+        <div><span class="badge badge-mod">联动</span> 同步清理残留 3 处：<code>DictView.tsx</code> 标题、<code>App.tsx</code> 收纳提示 Toast、<code>website/index.html</code> 介绍句 + <code>GLOSSARY.md</code></div>
+        <div><span class="badge badge-new">协同</span> 网址纳入规则库后，用户原先手动维护的 <code>域名 (23)</code> 条目无需再逐条录入；已录入的仍按最高优先级兼容生效</div>
+      </div>
+
+      <div class="app-window">
+        <div class="app-topbar">
+          <div class="app-brand">
+            <div class="app-logo">悟</div>
+            <span>悟鸣文档脱敏专家</span>
+          </div>
+          <div class="app-tabs">
+            <div class="app-tab">批量脱敏 4 份</div>
+            <div class="app-tab">批量还原 1疑似</div>
+            <div class="app-tab active">词库</div>
+          </div>
+          <div class="pane-meta">词库管理视图</div>
+        </div>
+
+        <div class="dict-profile-bar">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="pill-btn">词库：通用 ▾</span>
+            <span>当前为「通用」基础词库（所有项目场景默认叠加生效）</span>
+          </div>
+          <button type="button" class="btn">管理词库包</button>
+        </div>
+
+        <div class="dict-grid">
+          <div class="pane">
+            <div class="pane-header">
+              <div class="pane-title-group">
+                <span class="pane-title highlight-ring-blue" id="dict-pane-title" style="padding: 2px 6px;">自定义必脱词库</span>
+                <span class="badge badge-rename" id="dict-title-badge">更名 · 7字零位移</span>
+                <span class="dict-autosave">✓ 已自动保存</span>
+              </div>
+              <div class="dict-search">🔍 搜索词条...</div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn">批量粘贴导入</button>
+                <button type="button" class="btn">文本模式</button>
+                <button type="button" class="btn">更多 ▾</button>
+              </div>
+            </div>
+
+            <div class="dict-add-row">
+              <div class="dict-input" style="min-width:110px;">单位（企） ▾</div>
+              <div class="dict-input" style="flex:1.4; color:var(--ink-muted);">输入词条名称（如：华东能源集团有限公司）</div>
+              <div class="dict-input" style="flex:1; color:var(--ink-muted);">简称/别称（选填，逗号隔开）</div>
+              <button type="button" class="btn btn-primary">添加</button>
+            </div>
+
+            <div class="filter-pills">
+              <span class="filter-pill">全部 (59)</span>
+              <span class="filter-pill">单位 (27)</span>
+              <span class="filter-pill">人员 (4)</span>
+              <span class="filter-pill">项目 (0)</span>
+              <span class="filter-pill">地址 (0)</span>
+              <span class="filter-pill">域名 (23)</span>
+              <span class="filter-pill active">敏感词 (2)</span>
+              <span class="filter-pill">专词/其他 (0)</span>
+            </div>
+
+            <div>
+              <div class="dict-row">
+                <div><span class="cat-tag">敏 ▾</span><strong>一州一策</strong> <span class="pane-meta" style="margin-left:8px;">+ 简称</span></div>
+                <span class="pane-meta">→ 〔敏〕 &nbsp; ×</span>
+              </div>
+              <div class="dict-row">
+                <div><span class="cat-tag">敏 ▾</span><strong>彝族年</strong> <span class="pane-meta" style="margin-left:8px;">+ 简称</span></div>
+                <span class="pane-meta">→ 〔敏〕 &nbsp; ×</span>
+              </div>
+              <div class="dict-row">
+                <div><span class="cat-tag domain">域 ▾</span><strong>oa.chuxiong.gov.cn</strong> <span class="pane-meta" style="margin-left:8px;">（已有词条保持最高优先级，无需删改）</span></div>
+                <span class="pane-meta">→ 〔域〕 &nbsp; ×</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+              <span class="pane-meta">3 条</span>
+            </div>
+            <div class="dict-add-row">
+              <div class="dict-input" style="flex:1; color:var(--ink-muted);">输入机构、域名或网址，回车添加...</div>
+              <button type="button" class="btn btn-primary">添加</button>
+            </div>
+            <div class="wl-tags">
+              <span class="wl-tag"><span>国务院</span><span class="pane-meta">×</span></span>
+              <span class="wl-tag"><span>github.com</span><span class="pane-meta">×</span></span>
+              <span class="wl-tag"><span>https://www.gov.cn</span><span class="pane-meta">×</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SUMMARY CARDS ==================== -->
+    <section class="spec-grid">
+      <div class="spec-card">
+        <h3>关键工程边界与防误杀验证清单</h3>
+        <ul>
+          <li><strong>完整 URL 优先整条脱敏</strong>：<code>https://oa.chuxiong.gov.cn:8443/2026/12/18?id=13800138000</code> 命中 <code>〔链01〕</code>，不拆碎内部日期/数字/IP。</li>
+          <li><strong>关闭「网址链接」时不留残废链接</strong>：关掉 <code>url</code> 后，<code>https://github.com/org/repo</code> 完整保留，不会被 <code>domain</code> 剥成 <code>https://〔域01〕/org/repo</code>。</li>
+          <li><strong>关闭「邮箱」时不误伤邮箱域名</strong>：前导紧跟 <code>@</code> 的域名直接跳过，关掉邮箱后 <code>cxysg@126.com</code> 原样保留。</li>
+          <li><strong>代码与文件名 0 误杀</strong>：受控 TLD 白名单主动排除 <code>.json / .rs / .js / .ts / .py / .md / .zip / .docx</code> 等扩展名与 <code>v0.3.30</code> 版本号。</li>
+          <li><strong>Office 隐藏超链接联动</strong>：<code>links.rs</code> 同步支持 <code>url</code> 规则，导出时替换 <code>.rels</code> 底层链接，还原时 100% 无损恢复。</li>
+        </ul>
+      </div>
+      <div class="spec-card">
+        <h3>本期坚决不做（克制边界）</h3>
+        <ul>
+          <li><strong>不做自定义正则编辑器</strong>：普通用户需要「勾一下就能脱网址」，不需要学正则；特例网址直接用白名单放行或词库兜底。</li>
+          <li><strong>不做「只脱域名保留路径」的分段替换</strong>：URL 路径和参数（如 <code>/chuxiong/user=zhangsan</code>）同样暴露敏感信息，半截替换还会破坏还原一致性。</li>
+          <li><strong>不做联网校验域名是否存活</strong>：严守本机 100% 离线隐私承诺，纯确定性本地匹配。</li>
+          <li><strong>不在词库筛选栏新增多余 Tab</strong>：避免把刚收敛好的单行筛选栏再次撑折，网址自动走规则库，特例放白名单或归入「域名」分类。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SAMPLE_LINES = [
+      { tag: "完整网址", text: "1. 内部审批请访问 https://oa.chuxiong.gov.cn:8443/xxgk/2026/12/18/notice.html?id=13800138000，或登录 www.cxz.gov.cn/zwgk 查询。" },
+      { tag: "括号与标点", text: "2. 开源参考（详见 https://github.com/chujianyun/wuming-redaction）及百科 https://en.wikipedia.org/wiki/Data_(computing)。" },
+      { tag: "裸域名+内网", text: "3. 常用入口：oa.chuxiong.gov.cn、portal.company.com.cn，内网代码库 git.finance.corp，测试机 192.168.10.25。" },
+      { tag: "邮箱不串台", text: "4. 联系人邮箱 cxysg@126.com（可尝试关闭上方「邮箱」开关，验证邮箱后缀不会被域名规则误脱）。" },
+      { tag: "防误杀对照", text: "5. 附件清单：汇报材料.docx、config.json、main.rs、Node.js，当前客户端版本 v0.3.30，密钥 sk-demo1234567890abcdef。" },
+      { tag: "隐藏超链接", text: "链接地址：https://oa.chuxiong.gov.cn/approve?flow=2026" }
+    ];
+
+    const MENU_SAMPLE = "https://oa.cxz.gov.cn/a | oa.cxz.gov.cn | 192.168.1.5 | sk-abc1234567890";
+
+    const state = {
+      url: true,
+      domain: true,
+      ip: true,
+      secret: true,
+      email: true,
+      layout: "group",
+      whitelist: new Set()
+    };
+
+    const CONTROLLED_TLDS = "(?:com\\.cn|gov\\.cn|edu\\.cn|org\\.cn|net\\.cn|ac\\.cn|mil\\.cn|com|cn|org|net|gov|edu|io|ai|co|me|cc|xyz|top|vip|app|dev|cloud|tech|info|biz|site|online|store|pro|hk|tw|mo|jp|kr|uk|de|fr|us|sg|au)";
+    const URL_RE = /(?:https?|ftps?):\/\/[^\s\u4e00-\u9fa5，。；、！？《》「」『』【】"'<>]+|\bwww\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:[:/?#][^\s\u4e00-\u9fa5，。；、！？《》「」『』【】"'<>]*)?/gi;
+    const DOMAIN_RE = new RegExp(
+      `(?:^|[^0-9A-Za-z._@-])((?:[a-zA-Z0-9-]+\\.)+(?:corp|local|internal|${CONTROLLED_TLDS}))(?=$|[^0-9A-Za-z._-])`,
+      "gi"
+    );
+    const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    const IP_RE = /(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?=$|[^0-9.])/g;
+    const SECRET_RE = /(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=$|[^0-9A-Za-z_-])/g;
+
+    function trimUrlTail(raw) {
+      let s = raw;
+      while (s.length > 0) {
+        const last = s[s.length - 1];
+        if (".,;:!?".includes(last)) {
+          s = s.slice(0, -1);
+          continue;
+        }
+        if (last === ")" || last === "]" || last === "）") {
+          const open = last === ")" ? "(" : last === "]" ? "[" : "（";
+          const opens = (s.split(open).length - 1);
+          const closes = (s.split(last).length - 1);
+          if (closes > opens) {
+            s = s.slice(0, -1);
+            continue;
+          }
+        }
+        break;
+      }
+      return s;
+    }
+
+    function findSpans(text, cfg) {
+      const cands = [];
+      const allUrlRanges = [];
+
+      // Always locate full URL ranges so turning off `url` won't let `domain` mangle public URLs
+      URL_RE.lastIndex = 0;
+      let m;
+      while ((m = URL_RE.exec(text)) !== null) {
+        const trimmed = trimUrlTail(m[0]);
+        if (!trimmed) continue;
+        const start = m.index;
+        const end = start + trimmed.length;
+        allUrlRanges.push([start, end]);
+        if (cfg.url && !cfg.whitelist.has(trimmed)) {
+          cands.push({ start, end, text: trimmed, cat: "url", code: "链" });
+        }
+      }
+
+      EMAIL_RE.lastIndex = 0;
+      while ((m = EMAIL_RE.exec(text)) !== null) {
+        if (cfg.email && !cfg.whitelist.has(m[0])) {
+          cands.push({ start: m.index, end: m.index + m[0].length, text: m[0], cat: "email", code: "邮" });
+        }
+      }
+
+      if (cfg.domain) {
+        DOMAIN_RE.lastIndex = 0;
+        while ((m = DOMAIN_RE.exec(text)) !== null) {
+          const val = m[1];
+          const start = m.index + m[0].indexOf(val);
+          const end = start + val.length;
+          // Skip if right after '@' (email host)
+          if (start > 0 && text[start - 1] === "@") continue;
+          const isInternal = /\.(?:corp|local|internal)$/i.test(val);
+          const insideUrl = allUrlRanges.some(([us, ue]) => start >= us && end <= ue);
+          // If URL rule is OFF, don't mutilate public URLs into https://〔域01〕/path
+          if (!cfg.url && insideUrl && !isInternal) continue;
+          if (!cfg.whitelist.has(val)) {
+            cands.push({ start, end, text: val, cat: "domain", code: "域" });
+          }
+        }
+      }
+
+      if (cfg.ip) {
+        IP_RE.lastIndex = 0;
+        while ((m = IP_RE.exec(text)) !== null) {
+          const val = m[1];
+          const start = m.index + m[0].indexOf(val);
+          const end = start + val.length;
+          if (!cfg.whitelist.has(val)) {
+            cands.push({ start, end, text: val, cat: "ip", code: "网" });
+          }
+        }
+      }
+
+      if (cfg.secret) {
+        SECRET_RE.lastIndex = 0;
+        while ((m = SECRET_RE.exec(text)) !== null) {
+          const val = m[1];
+          const start = m.index + m[0].indexOf(val);
+          const end = start + val.length;
+          if (!cfg.whitelist.has(val)) {
+            cands.push({ start, end, text: val, cat: "secret", code: "密" });
+          }
+        }
+      }
+
+      // Longest first, then earliest
+      cands.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start);
+      const accepted = [];
+      for (const c of cands) {
+        if (!accepted.some((s) => !(c.end <= s.start || c.start >= s.end))) {
+          accepted.push(c);
+        }
+      }
+      accepted.sort((a, b) => a.start - b.start);
+      return accepted;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function redactWithAllocator(text, cfg, allocator) {
+      const spans = findSpans(text, cfg);
+      let srcHtml = "";
+      let redHtml = "";
+      let cursor = 0;
+      for (const s of spans) {
+        if (s.start > cursor) {
+          const plain = escapeHtml(text.slice(cursor, s.start));
+          srcHtml += plain;
+          redHtml += plain;
+        }
+        let tok = allocator.origToTok.get(s.text);
+        if (!tok) {
+          const next = (allocator.counters.get(s.code) || 0) + 1;
+          allocator.counters.set(s.code, next);
+          tok = `〔${s.code}${String(next).padStart(2, "0")}〕`;
+          allocator.origToTok.set(s.text, tok);
+          allocator.meta.set(tok, { orig: s.text, cat: s.cat });
+        }
+        srcHtml += `<span class="tok-src tok-src-${s.cat}">${escapeHtml(s.text)}</span>`;
+        redHtml += `<span class="tok tok-${s.cat}" data-tok="${escapeHtml(tok)}" data-orig="${escapeHtml(s.text)}" data-cat="${s.cat}">${escapeHtml(tok)}</span>`;
+        cursor = s.end;
+      }
+      if (cursor < text.length) {
+        const tail = escapeHtml(text.slice(cursor));
+        srcHtml += tail;
+        redHtml += tail;
+      }
+      return { srcHtml, redHtml, spans };
+    }
+
+    function renderAll() {
+      // Sync group checkbox state
+      const groupKeys = state.layout === "group"
+        ? ["url", "domain", "ip", "secret"]
+        : ["domain", "ip", "secret"];
+      const onCount = groupKeys.filter((k) => state[k]).length;
+      const allChk = document.getElementById("chk-group-all");
+      allChk.checked = onCount === groupKeys.length;
+      allChk.indeterminate = onCount > 0 && onCount < groupKeys.length;
+      document.getElementById("tech-count").textContent = `${onCount}/${groupKeys.length}`;
+      document.getElementById("chk-url").checked = state.url;
+      document.getElementById("chk-url-standalone").checked = state.url;
+      document.getElementById("chk-domain").checked = state.domain;
+      document.getElementById("chk-ip").checked = state.ip;
+      document.getElementById("chk-secret").checked = state.secret;
+
+      // Menu live preview
+      const menuAlloc = { counters: new Map(), origToTok: new Map(), meta: new Map() };
+      const menuRes = redactWithAllocator(MENU_SAMPLE, { ...state, whitelist: new Set() }, menuAlloc);
+      document.getElementById("menu-live-preview").innerHTML = menuRes.redHtml;
+
+      // Main doc preview
+      const alloc = { counters: new Map(), origToTok: new Map(), meta: new Map() };
+      let srcOut = "";
+      let redOut = "";
+      const catCounts = { url: 0, domain: 0, email: 0, ip: 0, secret: 0 };
+
+      for (const line of SAMPLE_LINES) {
+        const res = redactWithAllocator(line.text, state, alloc);
+        for (const s of res.spans) catCounts[s.cat]++;
+        srcOut += `<div style="margin-bottom:8px;"><span class="doc-line-tag">${line.tag}</span>${res.srcHtml}</div>`;
+        redOut += `<div style="margin-bottom:8px;"><span class="doc-line-tag">${line.tag}</span>${res.redHtml}</div>`;
+      }
+
+      document.getElementById("source-preview").innerHTML = srcOut;
+      document.getElementById("redacted-preview").innerHTML = redOut;
+      document.getElementById("whitelist-count-meta").textContent = `临时白名单：${state.whitelist.size}`;
+      document.getElementById("reset-wl-btn").style.display = state.whitelist.size > 0 ? "inline-block" : "none";
+
+      document.getElementById("stats-bar").innerHTML = `
+        <span class="stat-chip">命中汇总：</span>
+        <span class="stat-chip">网址链接 〔链〕<strong>${catCounts.url}</strong></span>
+        <span class="stat-chip">域名 〔域〕<strong>${catCounts.domain}</strong></span>
+        <span class="stat-chip">邮箱 〔邮〕<strong>${catCounts.email}</strong></span>
+        <span class="stat-chip">内网 IP 〔网〕<strong>${catCounts.ip}</strong></span>
+        <span class="stat-chip">密钥 〔密〕<strong>${catCounts.secret}</strong></span>
+        <span class="stat-chip" style="margin-left:auto; color:var(--green-ink);">✓ 文件名 (config.json / main.rs) 与版本号 (v0.3.30) 误报数：0</span>
+      `;
+    }
+
+    // Rule switches listeners
+    document.getElementById("chk-url").addEventListener("change", (e) => { state.url = e.target.checked; renderAll(); });
+    document.getElementById("chk-url-standalone").addEventListener("change", (e) => { state.url = e.target.checked; renderAll(); });
+    document.getElementById("chk-domain").addEventListener("change", (e) => { state.domain = e.target.checked; renderAll(); });
+    document.getElementById("chk-ip").addEventListener("change", (e) => { state.ip = e.target.checked; renderAll(); });
+    document.getElementById("chk-secret").addEventListener("change", (e) => { state.secret = e.target.checked; renderAll(); });
+    document.getElementById("chk-email-quick").addEventListener("change", (e) => { state.email = e.target.checked; renderAll(); });
+
+    document.getElementById("chk-group-all").addEventListener("change", (e) => {
+      const v = e.target.checked;
+      if (state.layout === "group") state.url = v;
+      state.domain = v;
+      state.ip = v;
+      state.secret = v;
+      renderAll();
+    });
+
+    const techTrigger = document.getElementById("tech-menu-trigger");
+    const techMenu = document.getElementById("tech-menu");
+    techTrigger.addEventListener("click", () => {
+      const hidden = techMenu.classList.toggle("hidden");
+      techTrigger.setAttribute("aria-expanded", String(!hidden));
+    });
+
+    // Layout switcher (Recommended vs Standalone)
+    document.getElementById("layout-group").addEventListener("click", (e) => {
+      state.layout = "group";
+      e.target.classList.add("active");
+      document.getElementById("layout-standalone").classList.remove("active");
+      document.getElementById("standalone-url-chip").style.display = "none";
+      document.getElementById("menu-row-url").style.display = "flex";
+      document.getElementById("tech-group-label").textContent = "网址技术";
+      document.getElementById("tech-group-badge").style.display = "inline-flex";
+      renderAll();
+    });
+    document.getElementById("layout-standalone").addEventListener("click", (e) => {
+      state.layout = "standalone";
+      e.target.classList.add("active");
+      document.getElementById("layout-group").classList.remove("active");
+      document.getElementById("standalone-url-chip").style.display = "inline-flex";
+      document.getElementById("menu-row-url").style.display = "none";
+      document.getElementById("tech-group-label").textContent = "技术内网";
+      document.getElementById("tech-group-badge").style.display = "none";
+      renderAll();
+    });
+
+    // Token click popover
+    let selectedOrig = null;
+    const pop = document.getElementById("tok-popover");
+    document.getElementById("redacted-preview").addEventListener("click", (e) => {
+      const tokEl = e.target.closest(".tok");
+      if (!tokEl) return;
+      selectedOrig = tokEl.dataset.orig;
+      const catNames = { url: "网址链接 · 确定性正则", domain: "域名 · 确定性正则", email: "邮箱 · 确定性正则", ip: "内网 IP · 确定性正则", secret: "密钥 · 确定性正则" };
+      document.getElementById("pop-tok").textContent = tokEl.dataset.tok;
+      document.getElementById("pop-orig").textContent = selectedOrig;
+      document.getElementById("pop-meta").textContent = catNames[tokEl.dataset.cat] || "";
+      pop.classList.remove("hidden");
+    });
+    document.getElementById("pop-close").addEventListener("click", () => pop.classList.add("hidden"));
+    document.getElementById("pop-whitelist").addEventListener("click", () => {
+      if (selectedOrig) {
+        state.whitelist.add(selectedOrig);
+        pop.classList.add("hidden");
+        renderAll();
+      }
+    });
+    document.getElementById("reset-wl-btn").addEventListener("click", () => {
+      state.whitelist.clear();
+      renderAll();
+    });
+
+    // Dict rename comparison switcher
+    function setDictMode(mode) {
+      const titleEl = document.getElementById("dict-pane-title");
+      const badgeEl = document.getElementById("dict-title-badge");
+      document.getElementById("dict-after").classList.toggle("active", mode === "after");
+      document.getElementById("dict-alt").classList.toggle("active", mode === "alt");
+      document.getElementById("dict-before").classList.toggle("active", mode === "before");
+      if (mode === "after") {
+        titleEl.textContent = "自定义必脱词库";
+        badgeEl.textContent = "更名 · 7字零位移（推荐）";
+        badgeEl.className = "badge badge-rename";
+      } else if (mode === "alt") {
+        titleEl.textContent = "个性化词库";
+        badgeEl.textContent = "备选（#12 建议）";
+        badgeEl.className = "badge badge-mod";
+      } else {
+        titleEl.textContent = "本单位必脱词库";
+        badgeEl.textContent = "改动前现状";
+        badgeEl.className = "badge badge-mod";
+      }
+    }
+    document.getElementById("dict-after").addEventListener("click", () => setDictMode("after"));
+    document.getElementById("dict-alt").addEventListener("click", () => setDictMode("alt"));
+    document.getElementById("dict-before").addEventListener("click", () => setDictMode("before"));
+
+    // Theme & annotation toggles
+    document.getElementById("theme-light").addEventListener("click", () => {
+      document.documentElement.removeAttribute("data-theme");
+      document.getElementById("theme-light").classList.add("active");
+      document.getElementById("theme-dark").classList.remove("active");
+    });
+    document.getElementById("theme-dark").addEventListener("click", () => {
+      document.documentElement.setAttribute("data-theme", "dark");
+      document.getElementById("theme-dark").classList.add("active");
+      document.getElementById("theme-light").classList.remove("active");
+    });
+    document.getElementById("toggle-annotations").addEventListener("change", (e) => {
+      document.body.classList.toggle("hide-annotations", !e.target.checked);
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
