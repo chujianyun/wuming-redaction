@@ -132,7 +132,7 @@ try {
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await box(page, "person").isChecked(), false);
     assert.equal(await box(page, "org").isChecked(), true);
-    assert.match(await group(page, "tech").innerText(), /2\/3/);
+    assert.match(await group(page, "tech").innerText(), /3\/4/);
   });
 
   await step("旧版设置：关掉的大类，拆分后全部关闭", async () => {
@@ -140,7 +140,7 @@ try {
     for (const key of ["person", "org", "amount", "docNo"]) assert.equal(await box(page, key).isChecked(), false, key);
     assert.match(await group(page, "date").innerText(), /3\/3/);
     assert.match(await group(page, "contact").innerText(), /0\/5/);
-    assert.match(await group(page, "tech").innerText(), /3\/3/);
+    assert.match(await group(page, "tech").innerText(), /4\/4/);
   });
 
   await step("最小窗口选项只占一行，软件内不再重复显示名称", async () => {

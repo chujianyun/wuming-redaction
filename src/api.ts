@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findDateRanges } from "./utils/dateRules";
+import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   buildDepartmentTomlFilename,
   buildProfileExportFilename,
@@ -417,8 +418,13 @@ function browserFallbackRedactBatch(
     if (rules.ip) {
       addRegex(/(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?=[^0-9.]|$)/g, "ip", 1);
     }
-    if (rules.domain) {
-      addRegex(/(?:^|[^0-9A-Za-z.-])([a-zA-Z0-9-]+\.[a-zA-Z0-9-]+\.(?:corp|local|internal))(?=[^0-9A-Za-z.-]|$)/g, "domain", 1);
+    if (rules.url || rules.domain) {
+      for (const r of findUrlAndDomainRanges(doc.content, wl, {
+        url: rules.url,
+        domain: rules.domain,
+      })) {
+        cands.push({ ...r, source: "regex" });
+      }
     }
 
     const prio: Record<MatchSource, number> = { dict: 3, regex: 2, model: 1 };

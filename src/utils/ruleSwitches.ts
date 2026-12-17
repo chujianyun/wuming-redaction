@@ -43,11 +43,12 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
   },
   {
     id: "tech",
-    label: "技术内网",
+    label: "网址技术",
     items: [
-      { key: "secret", label: "密钥", hint: "API Key" },
+      { key: "url", label: "网址链接", hint: "https:// / www." },
+      { key: "domain", label: "域名", hint: "公网裸域 / .corp" },
       { key: "ip", label: "内网 IP", hint: "192.168.x.x" },
-      { key: "domain", label: "内网域名", hint: ".corp / .local" },
+      { key: "secret", label: "密钥", hint: "API Key" },
     ],
   },
 ];
@@ -65,6 +66,7 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
   secret: "secret",
   ip: "ip",
   domain: "domain",
+  url: "url",
 };
 
 /** Projects, addresses and custom terms have no switch of their own, so they are always on. */
@@ -103,6 +105,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   secret: true,
   ip: true,
   domain: true,
+  url: true,
   sharedMapping: true,
   placeholderStyle: "hex",
   keepAmountUnit: true,
@@ -133,6 +136,7 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     secret: raw.secret ?? raw.tech ?? true,
     ip: raw.ip ?? raw.tech ?? true,
     domain: raw.domain ?? raw.tech ?? true,
+    url: raw.url ?? raw.domain ?? raw.tech ?? true,
     sharedMapping: raw.sharedMapping ?? true,
     placeholderStyle: raw.placeholderStyle === "lenticular" ? "lenticular" : "hex",
     keepAmountUnit: raw.keepAmountUnit ?? true,

@@ -11,3 +11,4 @@ pub mod rules;
 pub mod session_registry;
 pub mod surnames;
 pub mod suspects;
+pub mod urls;

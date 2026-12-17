@@ -19,6 +19,7 @@ pub enum EntityCategory {
     Secret,
     Ip,
     Domain,
+    Url,
     Sensitive,
 }
 
@@ -47,6 +48,7 @@ impl EntityCategory {
             Self::Secret => "密",
             Self::Ip => "网",
             Self::Domain => "域",
+            Self::Url => "链",
             Self::Sensitive => "敏",
         }
     }
@@ -69,6 +71,7 @@ impl EntityCategory {
             "密" => Some(Self::Secret),
             "网" => Some(Self::Ip),
             "域" => Some(Self::Domain),
+            "链" => Some(Self::Url),
             "敏" => Some(Self::Sensitive),
             _ => None,
         }
@@ -134,6 +137,7 @@ pub struct RuleConfig {
     pub secret: bool,
     pub ip: bool,
     pub domain: bool,
+    pub url: bool,
     pub shared_mapping: bool,
     pub placeholder_style: PlaceholderStyle,
     pub keep_amount_unit: bool,
@@ -156,6 +160,7 @@ impl RuleConfig {
             EntityCategory::Secret => self.secret,
             EntityCategory::Ip => self.ip,
             EntityCategory::Domain => self.domain,
+            EntityCategory::Url => self.url,
             EntityCategory::Project
             | EntityCategory::Term
             | EntityCategory::Address
@@ -207,6 +212,7 @@ struct StoredRuleConfig {
     secret: Option<bool>,
     ip: Option<bool>,
     domain: Option<bool>,
+    url: Option<bool>,
     shared_mapping: Option<bool>,
     placeholder_style: Option<PlaceholderStyle>,
     keep_amount_unit: Option<bool>,
@@ -231,6 +237,7 @@ impl From<StoredRuleConfig> for RuleConfig {
             secret: pick(s.secret, s.tech),
             ip: pick(s.ip, s.tech),
             domain: pick(s.domain, s.tech),
+            url: pick(s.url, s.domain.or(s.tech)),
             shared_mapping: pick(s.shared_mapping, None),
             placeholder_style: s.placeholder_style.unwrap_or(PlaceholderStyle::Hex),
             keep_amount_unit: pick(s.keep_amount_unit, None),
@@ -256,6 +263,7 @@ impl Default for RuleConfig {
             secret: true,
             ip: true,
             domain: true,
+            url: true,
             shared_mapping: true,
             placeholder_style: PlaceholderStyle::Hex,
             keep_amount_unit: true,

@@ -15,6 +15,7 @@ export type EntityCategory =
   | "secret"
   | "ip"
   | "domain"
+  | "url"
   | "sensitive";
 
 export const CATEGORY_CODE: Record<EntityCategory, string> = {
@@ -34,6 +35,7 @@ export const CATEGORY_CODE: Record<EntityCategory, string> = {
   secret: "密",
   ip: "网",
   domain: "域",
+  url: "链",
   sensitive: "敏",
 };
 
@@ -54,6 +56,7 @@ export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
   密: "secret",
   网: "ip",
   域: "domain",
+  链: "url",
   敏: "sensitive",
 };
 
@@ -99,7 +102,8 @@ export type RuleKey =
   | "dateFull"
   | "secret"
   | "ip"
-  | "domain";
+  | "domain"
+  | "url";
 
 export interface RuleConfig extends Record<RuleKey, boolean> {
   sharedMapping: boolean;

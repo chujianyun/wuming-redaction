@@ -122,6 +122,7 @@ const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "码", label: "信用代码" },
   { code: "邮", label: "邮箱" },
   { code: "金", label: "金额" },
+  { code: "链", label: "网址链接" },
   { code: "网", label: "内网IP" },
   { code: "词", label: "专词/其他" },
 ];

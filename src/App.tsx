@@ -2962,7 +2962,7 @@ export const App: React.FC = () => {
             const { nextDictRaw } = upsertDictRawTerm(dictRawRef.current, term, catCode);
             applyDictRawChange(nextDictRaw);
             setSelectedMapping(null);
-            showToast(`已将「${term}」收入本单位必脱词库（${catCode}）`);
+            showToast(`已将「${term}」收入自定义必脱词库（${catCode}）`);
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}

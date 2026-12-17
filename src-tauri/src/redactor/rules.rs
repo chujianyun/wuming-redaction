@@ -1,5 +1,6 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
+use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -23,7 +24,6 @@ struct CompiledRules {
     doc_no: Regex,
     api_key: Regex,
     private_ip: Regex,
-    internal_domain: Regex,
     secret_marker: Regex,
 }
 
@@ -81,7 +81,6 @@ fn rules() -> &'static CompiledRules {
         .unwrap(),
         api_key: Regex::new(r"(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?:[^0-9A-Za-z_-]|$)").unwrap(),
         private_ip: Regex::new(r"(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?:[^0-9.]|$)").unwrap(),
-        internal_domain: Regex::new(r"(?:^|[^0-9A-Za-z.-])([a-zA-Z0-9-]+\.[a-zA-Z0-9-]+\.(?:corp|local|internal))(?:[^0-9A-Za-z.-]|$)").unwrap(),
         secret_marker: Regex::new(r"(绝密|机密|秘密|内部资料|工作秘密)").unwrap(),
     })
 }
@@ -476,8 +475,15 @@ pub fn find_regex_spans(
     if config.ip {
         push_capture_spans(&r.private_ip, text, 1, EntityCategory::Ip, whitelist, |_| true, &mut spans);
     }
-    if config.domain {
-        push_capture_spans(&r.internal_domain, text, 1, EntityCategory::Domain, whitelist, |_| true, &mut spans);
+    if config.url || config.domain {
+        spans.extend(find_url_and_domain_spans(
+            text,
+            UrlRuleOptions {
+                url: config.url,
+                domain: config.domain,
+            },
+            whitelist,
+        ));
     }
 
     spans
@@ -503,6 +509,7 @@ mod tests {
             secret: false,
             ip: false,
             domain: false,
+            url: false,
             ..RuleConfig::default()
         };
         cfg.amount = true;
