@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 
 interface WalkthroughModalProps {
   open: boolean;
@@ -92,6 +93,8 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({ open, onClos
     return () => window.clearInterval(timer);
   }, [open, playing]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const current = WALKTHROUGH_STEPS[step];
@@ -100,7 +103,7 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({ open, onClos
     <div
       className="sheet-backdrop"
       data-testid="walkthrough-modal"
-      onClick={onClose}
+      {...backdropDismiss}
     >
       <div
         className="sheet walkthrough-sheet"

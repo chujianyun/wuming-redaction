@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
   ActiveModelBackendInfo,
   CODE_TO_CATEGORY,
@@ -283,6 +284,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const activeModels = offlineModelEnabled ? models.filter((m) => m.installed && m.enabled) : [];
@@ -323,7 +326,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" {...backdropDismiss}>
       <div className="sheet settings-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <span>偏好设置</span>
@@ -1481,6 +1484,8 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, editingDocId, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const selected = docs.filter((d) => d.selected);
@@ -1599,7 +1604,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" {...backdropDismiss}>
       <div className="sheet export-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <span>批量脱敏导出 ({selected.length} 份)</span>
@@ -1879,12 +1884,14 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const isSelected = (text: string) => checked[text] ?? true;
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" {...backdropDismiss}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <span>收纳本地模型新发现词 ({terms.length})</span>
@@ -1957,6 +1964,8 @@ export const PassphraseSheet: React.FC<{
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const isExport = mode === "export";
@@ -1968,7 +1977,7 @@ export const PassphraseSheet: React.FC<{
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" {...backdropDismiss}>
       <div
         className="sheet"
         style={{ maxWidth: 440 }}
@@ -2114,9 +2123,10 @@ export const DisclaimerSheet: React.FC<{
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, mode, onClose]);
 
-  if (!open) return null;
-
   const isGate = mode === "gate";
+  const backdropDismiss = useBackdropDismiss(onClose, isGate);
+
+  if (!open) return null;
 
   const handleAcceptClick = async () => {
     if (!checked || submitting) return;
@@ -2138,7 +2148,7 @@ export const DisclaimerSheet: React.FC<{
   return (
     <div
       className={`sheet-backdrop${isGate ? " disclaimer-gate-backdrop" : ""}`}
-      onClick={isGate ? undefined : onClose}
+      {...backdropDismiss}
     >
       <div
         ref={dialogRef}
@@ -2279,13 +2289,15 @@ export const ContactSheet: React.FC<{
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   return (
     <div
       className="sheet-backdrop"
       data-testid="contact-backdrop"
-      onClick={onClose}
+      {...backdropDismiss}
     >
       <div
         className="sheet contact-sheet"
@@ -2438,6 +2450,8 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [open, inputText, onWriteBack, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!open) return null;
 
   const hitCount =
@@ -2447,7 +2461,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
   const pendingCount = countSuspects(redactResult?.segments, reviewedTerms);
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" data-testid="quick-clipboard-backdrop" {...backdropDismiss}>
       <div
         className="sheet quick-clipboard-sheet"
         data-testid="quick-clipboard-sheet"

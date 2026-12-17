@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { domToJpeg } from "modern-screenshot";
+import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { FeedbackSubmission } from "../types";
 
 const CONTACT_STORAGE_KEY = "wuming_feedback_contact";
@@ -258,11 +259,15 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     }
   };
 
+  const backdropDismiss = useBackdropDismiss(onClose, submitting);
+  const zoomBackdropDismiss = useBackdropDismiss(() => setZoomSrc(null));
+
   if (!open) return null;
 
   return (
     <div
       data-feedback-ignore="1"
+      data-testid="feedback-backdrop"
       style={{
         position: "fixed",
         inset: 0,
@@ -274,9 +279,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
         justifyContent: "center",
         padding: 20,
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
+      {...backdropDismiss}
     >
       <div
         role="dialog"
@@ -693,7 +696,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
       {zoomSrc && (
         <div
-          onClick={() => setZoomSrc(null)}
+          {...zoomBackdropDismiss}
           style={{
             position: "fixed",
             inset: 0,
