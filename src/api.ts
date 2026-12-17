@@ -1796,20 +1796,32 @@ export async function getHardwareInfoApi(
   const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
   const isWin = ua.includes("windows");
   const isMac = !isWin && ua.includes("mac");
+  const mockOverride =
+    typeof window !== "undefined"
+      ? ((window as unknown as { __WREDACTION_MOCK_HARDWARE__?: Partial<HardwareAccelerationInfo> })
+          .__WREDACTION_MOCK_HARDWARE__ ?? null)
+      : null;
+  const defaultResources = {
+    totalRamMb: 16384,
+    availableRamMb: 8192,
+    cpuCores: 8,
+    availableDiskMb: 51200,
+  };
+  let base: HardwareAccelerationInfo;
   if (pref === "cpu_only") {
-    return {
+    base = {
       os: isWin ? "windows" : isMac ? "macos" : "linux",
       arch: isMac ? "aarch64" : "x86_64",
       gpuAvailable: isMac || isWin,
-      gpuName: isMac ? "Apple Silicon" : isWin ? "DirectML GPU" : null,
+      gpuName: isMac ? "Apple Silicon" : isWin ? "DirectML" : null,
       computePreference: "cpu_only",
       onnxProviderChain: ["cpu"],
       ggufProviderChain: ["cpu"],
       activeSummary: "仅 CPU 模式（已禁用 GPU 加速）",
+      ...defaultResources,
     };
-  }
-  if (isMac) {
-    return {
+  } else if (isMac) {
+    base = {
       os: "macos",
       arch: "aarch64",
       gpuAvailable: true,
@@ -1818,30 +1830,34 @@ export async function getHardwareInfoApi(
       onnxProviderChain: ["coreml", "cpu"],
       ggufProviderChain: ["metal", "cpu"],
       activeSummary: "Apple Silicon · Metal / CoreML 优先（自动回退 CPU）",
+      ...defaultResources,
     };
-  }
-  if (isWin) {
-    return {
+  } else if (isWin) {
+    base = {
       os: "windows",
       arch: "x86_64",
       gpuAvailable: true,
-      gpuName: "DirectML GPU",
+      gpuName: "DirectML",
       computePreference: "auto",
       onnxProviderChain: ["directml", "cpu"],
       ggufProviderChain: ["directml", "cpu"],
-      activeSummary: "DirectML GPU 优先（自动回退 CPU）",
+      activeSummary: "DirectML 优先（实际以显卡/核显为准，自动回退 CPU）",
+      ...defaultResources,
+    };
+  } else {
+    base = {
+      os: "linux",
+      arch: "x86_64",
+      gpuAvailable: false,
+      gpuName: null,
+      computePreference: "auto",
+      onnxProviderChain: ["cpu"],
+      ggufProviderChain: ["cpu"],
+      activeSummary: "未检测到可用 GPU 加速后端，已自动回退 CPU",
+      ...defaultResources,
     };
   }
-  return {
-    os: "linux",
-    arch: "x86_64",
-    gpuAvailable: false,
-    gpuName: null,
-    computePreference: "auto",
-    onnxProviderChain: ["cpu"],
-    ggufProviderChain: ["cpu"],
-    activeSummary: "未检测到可用 GPU 加速后端，已自动回退 CPU",
-  };
+  return mockOverride ? { ...base, ...mockOverride, computePreference: pref } : base;
 }
 
 export async function listModelsApi(): Promise<OfflineModelInfo[]> {

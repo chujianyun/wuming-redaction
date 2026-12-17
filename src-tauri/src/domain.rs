@@ -529,6 +529,23 @@ pub enum ExecutionProviderKind {
     Cpu,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelFitLevel {
+    Recommended,
+    Compatible,
+    NotRecommended,
+    InsufficientDisk,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelFitAssessment {
+    pub level: ModelFitLevel,
+    pub label: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareAccelerationInfo {
@@ -540,6 +557,14 @@ pub struct HardwareAccelerationInfo {
     pub onnx_provider_chain: Vec<ExecutionProviderKind>,
     pub gguf_provider_chain: Vec<ExecutionProviderKind>,
     pub active_summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_ram_mb: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_ram_mb: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_cores: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_disk_mb: Option<u64>,
 }
 
 fn default_settings_version() -> u32 {

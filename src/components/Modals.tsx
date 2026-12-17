@@ -25,6 +25,12 @@ import {
   isValidCustomTagCode,
 } from "../types";
 import { countSuspects } from "../utils/review";
+import {
+  MIN_SYSTEM_HEADROOM_MB,
+  evaluateModelFit,
+  formatDeviceProfileSummary,
+  modelFitRank,
+} from "../modelFit";
 
 function formatProviderLabel(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -209,6 +215,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [sourceDraft, setSourceDraft] = useState(customModelSourceUrl ?? "");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+  const [confirmDownloadId, setConfirmDownloadId] = useState<string | null>(null);
   const [newTagCode, setNewTagCode] = useState("");
   const [newTagLabel, setNewTagLabel] = useState("");
   const [customTagError, setCustomTagError] = useState<string | null>(null);
@@ -253,6 +260,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       setSourceDraft(customModelSourceUrl ?? "");
       setSourceError(null);
       setConfirmUninstallId(null);
+      setConfirmDownloadId(null);
     }
   }, [open, initialTab, customModelSourceUrl]);
 
@@ -276,9 +284,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
   if (!open) return null;
 
-  const activeRamMb = offlineModelEnabled
-    ? models.filter((m) => m.installed && m.enabled).reduce((acc, m) => acc + m.ramMb, 0)
-    : 0;
+  const activeModels = offlineModelEnabled ? models.filter((m) => m.installed && m.enabled) : [];
+  const activeRamMb = activeModels.reduce((acc, m) => acc + m.ramMb, 0);
+  const activeHeavyModelCount = activeModels.filter((m) => m.ramMb > 0).length;
+  const deviceProfileSummary = formatDeviceProfileSummary(hardwareInfo);
+  const isMemoryBudgetTight =
+    activeRamMb > 0 &&
+    typeof hardwareInfo?.availableRamMb === "number" &&
+    hardwareInfo.availableRamMb >= 0 &&
+    hardwareInfo.availableRamMb < activeRamMb + MIN_SYSTEM_HEADROOM_MB;
+  const memoryBudgetWarning =
+    activeHeavyModelCount >= 2
+      ? "同时开启多个神经网络模型会占用更多内存并拖慢处理速度，普通办公电脑建议只保留 1 个主力模型。"
+      : isMemoryBudgetTight
+        ? "当前本机可用内存偏紧，启用中的模型可能影响其他办公软件流畅度。"
+        : null;
 
   const handleSaveSource = () => {
     const trimmed = sourceDraft.trim();
@@ -356,6 +376,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <div className="setting-desc">
                       当前预计模型内存占用：{activeRamMb} MB（支持 GPU / CPU 自动加速，零 Python/CUDA 依赖）
                     </div>
+                    {memoryBudgetWarning && (
+                      <div className="memory-budget-warning" data-testid="memory-budget-warning">
+                        {memoryBudgetWarning}
+                      </div>
+                    )}
                   </div>
                   <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
                     <label className="checkbox-row">
@@ -441,6 +466,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
+                {deviceProfileSummary && (
+                  <div className="device-profile-summary" data-testid="device-profile-summary">
+                    {deviceProfileSummary}
+                  </div>
+                )}
+
                 {strictOfflineMode && (
                   <div className="strict-offline-guide" data-testid="strict-offline-model-guide">
                     <div className="strict-offline-guide-title">离线模型包获取地址（跨机下载）</div>
@@ -517,7 +548,30 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 )}
 
-                {models.filter((m) => m.engineReady || m.installed).map((m) => {
+                {(() => {
+                  const visible = models
+                    .filter((m) => m.engineReady || m.installed)
+                    .map((m, idx) => {
+                      const otherActiveRam =
+                        modelSelectMode === "multi" && offlineModelEnabled
+                          ? models
+                              .filter((item) => item.id !== m.id && item.installed && item.enabled)
+                              .reduce((acc, item) => acc + item.ramMb, 0)
+                          : 0;
+                      return {
+                        model: m,
+                        idx,
+                        fit: evaluateModelFit(hardwareInfo, m, otherActiveRam),
+                      };
+                    });
+                  visible.sort((a, b) => {
+                    if (a.model.id === "astrlink") return -1;
+                    if (b.model.id === "astrlink") return 1;
+                    const rankDiff = modelFitRank(a.fit.level) - modelFitRank(b.fit.level);
+                    return rankDiff !== 0 ? rankDiff : a.idx - b.idx;
+                  });
+                  return visible;
+                })().map(({ model: m, fit }) => {
                   const progress = downloadProgressMap[m.id];
                   const isActiveDownload =
                     progress &&
@@ -526,6 +580,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       progress.stage === "extracting");
                   const isDownloadError = progress?.stage === "error";
                   const canDownload = m.downloadAvailable || Boolean(customModelSourceUrl);
+                  const isDiskBlocked = !m.installed && fit.level === "insufficient_disk";
+                  const needsDownloadConfirm = !m.installed && fit.level === "not_recommended";
+                  const fitPillClass =
+                    fit.level === "recommended"
+                      ? "pill-fit-recommended"
+                      : fit.level === "compatible"
+                        ? "pill-fit-compatible"
+                        : fit.level === "not_recommended"
+                          ? "pill-fit-warn"
+                          : "pill-fit-danger";
                   const pct =
                     progress && progress.totalBytes && progress.totalBytes > 0
                       ? Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100))
@@ -554,7 +618,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             onChange={() => onToggleModelEnabled(m.id)}
                           />
                           <strong style={{ fontSize: 14.5 }}>{m.name}</strong>
-                          <span className={`pill-${m.badgeRec ? "ok" : "secret"}`}>{m.badge}</span>
+                          {m.id === "astrlink" ? (
+                            <span className="pill-engine-pending">{m.badge}</span>
+                          ) : (
+                            <>
+                              <span
+                                className={fitPillClass}
+                                data-testid={`model-fit-badge-${m.id}`}
+                                title={fit.reason}
+                              >
+                                {fit.label}
+                              </span>
+                              <span className="pill-engine-pending">{m.badge}</span>
+                            </>
+                          )}
                           {!m.engineReady && (
                             <span
                               className="pill-engine-pending"
@@ -627,17 +704,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             <>
                               {!strictOfflineMode ? (
                                 <button
-                                  className="btn btn-sm btn-primary"
+                                  className={`btn btn-sm ${fit.level === "recommended" ? "btn-primary" : ""}`}
                                   data-testid={`model-download-btn-${m.id}`}
-                                  disabled={!canDownload}
+                                  disabled={!canDownload || isDiskBlocked}
                                   title={
-                                    canDownload
-                                      ? "点击按需下载模型包"
-                                      : "暂无内置公开直链，请手动导入或配置自定义下载源"
+                                    isDiskBlocked
+                                      ? fit.reason
+                                      : canDownload
+                                        ? needsDownloadConfirm
+                                          ? "当前配置运行可能较卡顿，点击后可确认是否仍要下载"
+                                          : "点击按需下载模型包"
+                                        : "暂无内置公开直链，请手动导入或配置自定义下载源"
                                   }
-                                  onClick={() => onDownloadModel(m.id)}
+                                  onClick={() => {
+                                    if (needsDownloadConfirm) {
+                                      setConfirmDownloadId(m.id);
+                                      return;
+                                    }
+                                    onDownloadModel(m.id);
+                                  }}
                                 >
-                                  下载
+                                  {isDiskBlocked ? "空间不足" : "下载"}
                                 </button>
                               ) : (
                                 m.downloadAvailable && (
@@ -683,6 +770,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       </div>
 
                       <div className="setting-desc">{m.desc}</div>
+
+                      {m.id !== "astrlink" && fit.level !== "recommended" && (
+                        <div
+                          className={`model-hint ${
+                            fit.level === "insufficient_disk"
+                              ? "model-hint-danger"
+                              : fit.level === "not_recommended"
+                                ? "model-hint-warn"
+                                : ""
+                          }`}
+                          data-testid={`model-fit-hint-${m.id}`}
+                        >
+                          {fit.reason}
+                        </div>
+                      )}
 
                       {!m.engineReady && m.installed && m.engineNote && (
                         <div className="model-hint" data-testid={`model-engine-note-${m.id}`}>
@@ -735,6 +837,35 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                               重试
                             </button>
                           )}
+                        </div>
+                      )}
+
+                      {confirmDownloadId === m.id && !m.installed && (
+                        <div
+                          className="uninstall-confirm-box"
+                          data-testid={`model-download-confirm-${m.id}`}
+                        >
+                          <span>
+                            {fit.reason}，仍要继续下载「{m.name}」吗？
+                          </span>
+                          <div className="uninstall-confirm-actions">
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => setConfirmDownloadId(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              className="btn btn-sm btn-primary"
+                              data-testid={`model-download-confirm-btn-${m.id}`}
+                              onClick={() => {
+                                setConfirmDownloadId(null);
+                                onDownloadModel(m.id);
+                              }}
+                            >
+                              仍要下载
+                            </button>
+                          </div>
                         </div>
                       )}
 
