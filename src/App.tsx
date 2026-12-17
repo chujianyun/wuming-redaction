@@ -487,6 +487,7 @@ export const App: React.FC = () => {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
+  const trustDismissArmedRef = useRef(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [toast, setToast] = useState<{
     id: number;
@@ -2566,7 +2567,28 @@ export const App: React.FC = () => {
     <div
       className={`app-shell${IS_WIN_UI ? " app-shell-win-frameless" : ""}`}
       data-maximized={IS_WIN_UI ? (isWindowMaximized ? "true" : "false") : undefined}
-      onClick={() => trustOpen && setTrustOpen(false)}
+      onPointerDown={(e) => {
+        if (!trustOpen || e.button !== 0) {
+          trustDismissArmedRef.current = false;
+          return;
+        }
+        const targetEl = e.target instanceof Element ? e.target : null;
+        const insideWhitebox = Boolean(
+          targetEl?.closest(
+            '[data-testid="security-whitebox-popover"], [data-testid="security-whitebox-trigger"]'
+          )
+        );
+        trustDismissArmedRef.current = !insideWhitebox;
+      }}
+      onPointerCancel={() => {
+        trustDismissArmedRef.current = false;
+      }}
+      onClick={() => {
+        if (trustOpen && trustDismissArmedRef.current) {
+          setTrustOpen(false);
+        }
+        trustDismissArmedRef.current = false;
+      }}
     >
       {toast && (
         <div className="toast" role="status" data-testid="toast">

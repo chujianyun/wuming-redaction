@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { RedactionProfileSummary } from "../types";
 
 interface ProfileSwitcherProps {
@@ -201,6 +202,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, onClose]);
 
+  const backdropDismiss = useBackdropDismiss(onClose);
+
   if (!mode) return null;
 
   const handleCreateSubmit = async () => {
@@ -256,7 +259,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     <div
       className="sheet-backdrop"
       data-testid="profile-modal"
-      onClick={onClose}
+      {...backdropDismiss}
     >
       <div
         className="sheet profile-modal-sheet"

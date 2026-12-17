@@ -162,12 +162,72 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.30 -->
+        <article class="release-entry is-latest" id="v0.3.30">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.30">v0.3.30</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-17">2026-12-17</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.30"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">词库搜索上移顶栏减负，全应用弹窗修复拖选滑出误关</h2>
+            <p class="release-summary">
+              响应社区反馈持续打磨高频交互毛刺：将词库「搜索词条」融入标题栏空白区释放列表空间，同时统一重构全应用弹窗遮罩关闭逻辑，彻底解决划选文字向左滑出弹窗边界松手导致窗口消失的问题。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>词库搜索栏融合至顶栏</strong>：将「搜索词条...」上移至「本单位必脱词库」标题栏中间留白区域，下方分类筛选栏回归单行展示，释放更多词条可视空间；支持输入框内 <code>×</code> 与 <code>Esc</code> 一键清空，切换「文本模式」时自动隐藏，窄窗口自动收缩不重叠。</li>
+                <li><strong>全应用弹窗拖选防误关</strong>：为剪贴板速脱 / 速还、问题反馈、联系我们、偏好设置、批量导出、词库确认及底部安全白盒等全部 13 处浮层统一引入「按下与松开均在遮罩自身才关闭」机制；在输入框或正文中从右往左拖选文字滑出弹窗边界松手时不再意外关闭，直接轻点外部空白处与按 <code>Esc</code> 仍可正常关闭。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_macos-arm64.dmg"
+                download="wuming-redaction_0.3.30_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.30_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.30_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.30_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.28 -->
-        <article class="release-entry is-latest" id="v0.3.28">
+        <article class="release-entry" id="v0.3.28">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.28">v0.3.28</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-17">2026-12-17</time>
             <a
@@ -194,33 +254,6 @@
                 <li><strong>温和保护，不硬性拦截</strong>：磁盘空间不足时禁用下载避免中途失败；对「暂不推荐」的模型点击下载时会弹出卡片内「仍要下载 / 取消」二次确认；多选融合同时启用多个神经网络模型或可用内存偏紧时，会温和提示建议仅保留 1 个主力模型。</li>
                 <li><strong>Windows 加速说明更诚实</strong>：将 Windows DirectML 提示调整为「DirectML 优先（实际以显卡/核显为准，自动回退 CPU）」，避免核显机器误判为独显。</li>
               </ul>
-            </div>
-
-            <div class="release-downloads" id="latest-release-downloads">
-              <a
-                class="release-dl-chip"
-                data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_macos-arm64.dmg"
-                download="wuming-redaction_0.3.29_macos-arm64.dmg"
-              >
-                macOS (Apple Silicon) <span>DMG</span>
-              </a>
-              <a
-                class="release-dl-chip"
-                data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.29_windows-x64-setup.exe"
-              >
-                Windows x64 <span>EXE</span>
-              </a>
-              <a
-                class="release-dl-chip"
-                data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.29_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.29_windows-arm64-setup.exe"
-              >
-                Windows ARM64 <span>EXE</span>
-              </a>
             </div>
           </div>
         </article>

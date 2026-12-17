@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
+import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
   CODE_TO_CATEGORY,
   CustomTag,
@@ -82,6 +83,8 @@ export const DictView: React.FC<DictViewProps> = ({
   const [wlInput, setWlInput] = useState("");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [batchDeleteMode, setBatchDeleteMode] = useState<"filtered" | "all" | null>(null);
+  const batchDeleteBackdropDismiss = useBackdropDismiss(() => setBatchDeleteMode(null));
+  const resetConfirmBackdropDismiss = useBackdropDismiss(() => setResetConfirmOpen(false));
   const [lastDeletedDict, setLastDeletedDict] = useState<{
     prevRaw: string;
     count: number;
@@ -503,7 +506,7 @@ export const DictView: React.FC<DictViewProps> = ({
       </div>
       <div className="dict-grid">
         <section className="pane">
-          <div className="pane-header">
+          <div className="pane-header dict-pane-header">
             <div className="pane-title-group">
               <span
                 className="pane-title"
@@ -516,10 +519,54 @@ export const DictView: React.FC<DictViewProps> = ({
                 data-testid="dict-autosave-badge"
                 title="词库与白名单修改已实时保存在本机，无需手动导出"
               >
-                ✓ 已自动保存
+                <span className="dict-autosave-full">✓ 已自动保存</span>
+                <span className="dict-autosave-short">✓ 已保存</span>
               </span>
             </div>
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            {mode === "visual" && (
+              <div className="dict-header-search-slot" data-testid="dict-header-search-slot">
+                <div className="dict-header-search-wrap">
+                  <svg
+                    className="dict-header-search-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    aria-hidden="true"
+                  >
+                    <circle cx="7" cy="7" r="4.8" />
+                    <path d="M10.7 10.7L14 14" strokeLinecap="round" />
+                  </svg>
+                  <input
+                    className="dict-header-search-input"
+                    data-testid="dict-search-input"
+                    aria-label="搜索词条"
+                    placeholder="搜索词条..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && search) {
+                        e.stopPropagation();
+                        setSearch("");
+                      }
+                    }}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className="dict-header-search-clear"
+                      data-testid="dict-search-clear-btn"
+                      aria-label="清空搜索"
+                      title="清空搜索 (Esc)"
+                      onClick={() => setSearch("")}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="dict-pane-actions">
               {mode === "visual" && (
                 <button
                   className="btn btn-sm"
@@ -694,30 +741,25 @@ export const DictView: React.FC<DictViewProps> = ({
                     );
                   })}
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  {autoDictTerms.size > 0 && (
-                    <button className="btn btn-sm btn-danger-ghost" onClick={onClearAutoDictTerms}>
-                      清理自动词条 ({autoDictTerms.size})
-                    </button>
-                  )}
-                  {canBatchDelete && (
-                    <button
-                      className="btn btn-sm btn-danger-ghost"
-                      data-testid="dict-batch-delete-btn"
-                      onClick={() => setBatchDeleteMode("filtered")}
-                      title="仅删除当前筛选条件下的词条，其余词条不受影响"
-                    >
-                      删除当前筛选 ({filtered.length.toLocaleString()})
-                    </button>
-                  )}
-                  <input
-                    className="input"
-                    style={{ width: 170 }}
-                    placeholder="搜索词条..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
+                {(autoDictTerms.size > 0 || canBatchDelete) && (
+                  <div className="dict-toolbar-actions">
+                    {autoDictTerms.size > 0 && (
+                      <button className="btn btn-sm btn-danger-ghost" onClick={onClearAutoDictTerms}>
+                        清理自动词条 ({autoDictTerms.size})
+                      </button>
+                    )}
+                    {canBatchDelete && (
+                      <button
+                        className="btn btn-sm btn-danger-ghost"
+                        data-testid="dict-batch-delete-btn"
+                        onClick={() => setBatchDeleteMode("filtered")}
+                        title="仅删除当前筛选条件下的词条，其余词条不受影响"
+                      >
+                        删除当前筛选 ({filtered.length.toLocaleString()})
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {(batchPasteNotice || groups.length >= LARGE_DICT_HINT_THRESHOLD) && (
@@ -1070,7 +1112,7 @@ export const DictView: React.FC<DictViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={batchDeleteMode === "all" ? "清空当前词库确认" : "批量删除词条确认"}
-          onClick={() => setBatchDeleteMode(null)}
+          {...batchDeleteBackdropDismiss}
         >
           <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
@@ -1122,7 +1164,7 @@ export const DictView: React.FC<DictViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="恢复默认示例确认"
-          onClick={() => setResetConfirmOpen(false)}
+          {...resetConfirmBackdropDismiss}
         >
           <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
