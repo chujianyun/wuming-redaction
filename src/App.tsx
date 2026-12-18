@@ -71,6 +71,7 @@ import {
   uninstallModelApi,
   writeClipboardTextApi,
 } from "./api";
+import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { FeedbackModal } from "./components/FeedbackModal";
 
@@ -355,6 +356,10 @@ export const App: React.FC = () => {
   const settingsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictRawRef = useRef<string>(DEFAULT_DICT_RAW);
   const whitelistRef = useRef<string[]>(DEFAULT_WHITELIST);
+  const defaultDictRawRef = useRef<string>(DEFAULT_DICT_RAW);
+  defaultDictRawRef.current = defaultDictRaw;
+  const defaultWhitelistRef = useRef<string[]>(DEFAULT_WHITELIST);
+  defaultWhitelistRef.current = defaultWhitelist;
   const activeProfileIdRef = useRef<string>(DEFAULT_PROFILE_ID);
   const profilesRef = useRef<RedactionProfileSummary[]>(profiles);
   profilesRef.current = profiles;
@@ -609,6 +614,41 @@ export const App: React.FC = () => {
     [refreshProfilesList, showToast]
   );
 
+  const persistDefaultProfileImmediate = useCallback(
+    (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
+      defaultDictRawRef.current = nextDictRaw;
+      defaultWhitelistRef.current = nextWhitelist;
+      setDefaultDictRaw(nextDictRaw);
+      setDefaultWhitelist(nextWhitelist);
+      if (activeProfileIdRef.current === DEFAULT_PROFILE_ID) {
+        dictRawRef.current = nextDictRaw;
+        whitelistRef.current = nextWhitelist;
+        setDictRaw(nextDictRaw);
+        setWhitelist(nextWhitelist);
+      }
+      const queued = dictSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          try {
+            await saveProfileApi({
+              version: 1,
+              id: DEFAULT_PROFILE_ID,
+              name: DEFAULT_PROFILE_NAME,
+              dictRaw: nextDictRaw,
+              whitelist: nextWhitelist,
+              updatedAt: "",
+            });
+            await refreshProfilesList();
+          } catch (e) {
+            showToast(`保存通用词库配置失败：${String(e)}`);
+          }
+        });
+      dictSaveQueueRef.current = queued;
+      return queued;
+    },
+    [refreshProfilesList, showToast]
+  );
+
   const handleSelectProfile = useCallback(
     async (profileId: string) => {
       try {
@@ -820,6 +860,145 @@ export const App: React.FC = () => {
       });
     },
     [persistDictionaryImmediate, persistSettings, rules, showToast]
+  );
+
+  const handleAddEntryToDict = useCallback(
+    (payload: AddToDictConfirmPayload) => {
+      const term = payload.primary.trim();
+      if (!term) return;
+      const aliases = payload.aliases;
+      const catCode = payload.catCode;
+      const allTerms = [term, ...aliases];
+      const allTermSet = new Set(allTerms);
+
+      const isWritingDefaultWhileCustomActive =
+        payload.targetProfileId === DEFAULT_PROFILE_ID &&
+        activeProfileIdRef.current !== DEFAULT_PROFILE_ID;
+
+      const prevActiveDictRaw = dictRawRef.current;
+      const prevActiveWhitelist = [...whitelistRef.current];
+      const prevDefaultDictRaw = defaultDictRawRef.current;
+      const prevDefaultWhitelist = [...defaultWhitelistRef.current];
+      const prevSessionOnlyTerms = [...sessionOnlyTerms];
+
+      const switchKey = dictSwitch(CODE_TO_CATEGORY[catCode] ?? "term");
+      const reEnabled = switchKey !== null && !rules[switchKey] ? switchKey : null;
+
+      setSessionIgnoredTerms((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const t of allTerms) {
+          if (next.delete(t)) changed = true;
+        }
+        return changed ? next : prev;
+      });
+      setSessionOnlyTerms((prev) => {
+        const next = prev.filter((g) => !allTermSet.has(g.primary));
+        return next.length === prev.length ? prev : next;
+      });
+
+      const baseDictRaw = isWritingDefaultWhileCustomActive
+        ? prevDefaultDictRaw
+        : prevActiveDictRaw;
+      const { nextDictRaw, action } = upsertDictRawTerm(baseDictRaw, term, catCode, aliases);
+
+      const nextActiveWhitelist = prevActiveWhitelist.filter((w) => !allTermSet.has(w));
+      const activeWlChanged = nextActiveWhitelist.length !== prevActiveWhitelist.length;
+      const nextDefaultWhitelist = prevDefaultWhitelist.filter((w) => !allTermSet.has(w));
+      const defaultWlChanged = nextDefaultWhitelist.length !== prevDefaultWhitelist.length;
+      const removedFromWhitelist = activeWlChanged || defaultWlChanged;
+
+      if (isWritingDefaultWhileCustomActive) {
+        void persistDefaultProfileImmediate(nextDictRaw, nextDefaultWhitelist);
+        if (activeWlChanged) {
+          whitelistRef.current = nextActiveWhitelist;
+          setWhitelist(nextActiveWhitelist);
+          void persistDictionaryImmediate(prevActiveDictRaw, nextActiveWhitelist);
+        }
+      } else {
+        dictRawRef.current = nextDictRaw;
+        whitelistRef.current = nextActiveWhitelist;
+        setDictRaw(nextDictRaw);
+        if (activeWlChanged) {
+          setWhitelist(nextActiveWhitelist);
+        }
+        void persistDictionaryImmediate(nextDictRaw, nextActiveWhitelist);
+        if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+          void persistDefaultProfileImmediate(prevDefaultDictRaw, nextDefaultWhitelist);
+        }
+      }
+
+      if (reEnabled) {
+        setRules((prev) => {
+          const next = { ...prev, [reEnabled]: true };
+          void persistSettings({ rules: next });
+          return next;
+        });
+      }
+
+      setSelectedMapping(null);
+
+      const targetProfileName = isWritingDefaultWhileCustomActive
+        ? DEFAULT_PROFILE_NAME
+        : profilesRef.current.find((p) => p.id === activeProfileIdRef.current)?.name ??
+          DEFAULT_PROFILE_NAME;
+      const profileSuffix =
+        profilesRef.current.length > 1 ? `「${targetProfileName}」` : "";
+      const aliasSuffix = aliases.length > 0 ? `（含 ${aliases.length} 个简称）` : "";
+
+      let message: string;
+      if (removedFromWhitelist) {
+        message = `已将「${term}」${aliasSuffix}从白名单移出，按 [${catCode}] 加入${profileSuffix}词库`;
+      } else if (action === "updated") {
+        message = `已更新${profileSuffix}词库中的「${term}」${aliasSuffix}为 [${catCode}]`;
+      } else {
+        message = `已将「${term}」${aliasSuffix}按 [${catCode}] 加入${profileSuffix}词库`;
+      }
+      if (reEnabled) {
+        message += `（已自动开启「${reEnabled === "person" ? "人名" : "单位"}」）`;
+      }
+
+      showToast(message, {
+        actionLabel: "撤销",
+        durationMs: 5000,
+        onAction: () => {
+          setSessionOnlyTerms(prevSessionOnlyTerms);
+          if (isWritingDefaultWhileCustomActive) {
+            void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+            if (activeWlChanged) {
+              whitelistRef.current = prevActiveWhitelist;
+              setWhitelist(prevActiveWhitelist);
+              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+            }
+          } else {
+            dictRawRef.current = prevActiveDictRaw;
+            whitelistRef.current = prevActiveWhitelist;
+            setDictRaw(prevActiveDictRaw);
+            setWhitelist(prevActiveWhitelist);
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+            if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+              void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+            }
+          }
+          if (reEnabled) {
+            setRules((prev) => {
+              const next = { ...prev, [reEnabled]: false };
+              void persistSettings({ rules: next });
+              return next;
+            });
+          }
+          showToast(`已撤销「${term}」加入词库`);
+        },
+      });
+    },
+    [
+      persistDefaultProfileImmediate,
+      persistDictionaryImmediate,
+      persistSettings,
+      rules,
+      sessionOnlyTerms,
+      showToast,
+    ]
   );
 
   useEffect(() => {
@@ -1173,6 +1352,11 @@ export const App: React.FC = () => {
   const hasEnabledModel = useMemo(
     () => offlineModelEnabled && enabledModelIds.length > 0,
     [offlineModelEnabled, enabledModelIds]
+  );
+
+  const sessionOnlyTermSet = useMemo(
+    () => new Set(sessionOnlyTerms.map((g) => g.primary)),
+    [sessionOnlyTerms]
   );
 
   const effectiveDictRaw = useMemo(() => {
@@ -1895,7 +2079,7 @@ export const App: React.FC = () => {
         ];
       });
       setSelectedMapping(null);
-      showToast(`已仅在本次会话脱敏「${term}」（未写入永久词库）`, {
+      showToast(`已仅在本次会话脱敏「${term}」（点占位符可补入词库）`, {
         actionLabel: "撤销",
         onAction: () => {
           setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
@@ -3005,6 +3189,9 @@ export const App: React.FC = () => {
             });
           }}
           sessionIgnoredTerms={sessionIgnoredTerms}
+          sessionOnlyTermSet={sessionOnlyTermSet}
+          activeDictRaw={dictRaw}
+          defaultDictRaw={defaultDictRaw}
           onRestoreSessionIgnored={() => {
             const snapshot = new Set(sessionIgnoredTerms);
             if (snapshot.size === 0) return;
@@ -3036,6 +3223,7 @@ export const App: React.FC = () => {
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
+          onAddEntryToDict={handleAddEntryToDict}
           customTags={customTags}
           onOpenCustomTagSettings={() => {
             setSettingsTab("rules");

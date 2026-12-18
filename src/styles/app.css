@@ -507,6 +507,16 @@ textarea {
   border-color: var(--accent-hover);
 }
 
+.btn-accent-soft {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.btn-accent-soft:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
 /* Draws the eye to the one button the user needs next; rests as a plain primary button. */
 .btn-attention {
   animation: btn-attention 1.2s ease-out 4;
@@ -4645,4 +4655,109 @@ textarea {
   padding: 6px 10px;
   border-radius: 5px;
 }
+
+/* Add-to-Dict Modal (from Suspect / Session-only Inspector) */
+.add-dict-sheet {
+  width: 468px;
+  max-width: calc(100vw - 32px);
+}
+
+.add-dict-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.add-dict-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.add-dict-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.add-dict-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.add-dict-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.add-dict-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.add-dict-readonly-pill {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.add-dict-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.add-dict-preview.has-existing {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+}
+
+.add-dict-preview-label {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.add-dict-preview.has-existing .add-dict-preview-label {
+  color: var(--amber-ink);
+}
+
+.add-dict-preview-dsl {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-primary);
+  word-break: break-all;
+}
+
+.add-dict-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.add-dict-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 

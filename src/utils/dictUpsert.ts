@@ -3,7 +3,50 @@ export interface DictUpsertResult {
   action: "added" | "updated" | "unchanged";
 }
 
+export interface DictTermMatch {
+  primary: string;
+  aliases: string[];
+  catCode: string;
+}
+
 export const PREVIEW_SELECTION_MAX_CHARS = 40;
+
+export function parseAliasesInput(rawAliases: string, primary: string): string[] {
+  const cleanPrimary = primary.trim();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of rawAliases.split(/[,，|、\r\n]+/)) {
+    const trimmed = part.trim();
+    if (!trimmed || trimmed === cleanPrimary || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function findDictTermMatch(dictRaw: string, rawTerm: string): DictTermMatch | null {
+  const term = rawTerm.trim();
+  if (!term || !dictRaw) return null;
+  for (const line of dictRaw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const arrowIdx = trimmed.indexOf("=>");
+    const leftPart = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
+    const rightPart = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
+    const terms = leftPart
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (terms.includes(term)) {
+      return {
+        primary: terms[0],
+        aliases: terms.slice(1),
+        catCode: rightPart || "词",
+      };
+    }
+  }
+  return null;
+}
 
 export function validatePreviewSelectionText(rawText: string): string | null {
   if (!rawText || /[\r\n]/.test(rawText)) {
@@ -23,12 +66,24 @@ export function validatePreviewSelectionText(rawText: string): string | null {
 export function upsertDictRawTerm(
   dictRaw: string,
   rawTerm: string,
-  catCode: string
+  catCode: string,
+  rawAliases: string[] = []
 ): DictUpsertResult {
   const term = rawTerm.trim();
   if (!term) {
     return { nextDictRaw: dictRaw, action: "unchanged" };
   }
+
+  const cleanAliases: string[] = [];
+  const aliasSeen = new Set<string>([term]);
+  for (const raw of rawAliases) {
+    const a = raw.trim();
+    if (!a || aliasSeen.has(a)) continue;
+    aliasSeen.add(a);
+    cleanAliases.push(a);
+  }
+
+  const formatEntry = (terms: string[], code: string) => `${terms.join(" | ")} => ${code}`;
 
   const lines = dictRaw ? dictRaw.split(/\r?\n/) : [];
   const nextLines: string[] = [];
@@ -46,36 +101,55 @@ export function upsertDictRawTerm(
     const arrowIdx = trimmed.indexOf("=>");
     const leftPart = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
     const rightPart = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
-    const aliases = leftPart
+    const existingTerms = leftPart
       .split("|")
       .map((s) => s.trim())
       .filter(Boolean);
 
-    if (!aliases.includes(term)) {
+    if (!existingTerms.includes(term)) {
       nextLines.push(line);
       continue;
     }
 
-    if (aliases.length === 1) {
-      if (rightPart === catCode) {
+    const extraAliases = cleanAliases.filter((a) => !existingTerms.includes(a));
+
+    if (existingTerms.length === 1) {
+      if (rightPart === catCode && extraAliases.length === 0) {
         if (!matchedSameCategory && !updatedExisting) {
           nextLines.push(line);
           matchedSameCategory = true;
         }
       } else {
         if (!updatedExisting && !matchedSameCategory) {
-          nextLines.push(`${term} => ${catCode}`);
+          nextLines.push(formatEntry([term, ...extraAliases], catCode));
+          updatedExisting = true;
+        }
+      }
+    } else if (existingTerms[0] === term) {
+      if (rightPart === catCode && extraAliases.length === 0) {
+        if (!matchedSameCategory && !updatedExisting) {
+          nextLines.push(line);
+          matchedSameCategory = true;
+        }
+      } else {
+        if (!updatedExisting && !matchedSameCategory) {
+          nextLines.push(formatEntry([...existingTerms, ...extraAliases], catCode));
           updatedExisting = true;
         }
       }
     } else {
       if (rightPart === catCode && !updatedExisting && !matchedSameCategory) {
-        nextLines.push(line);
-        matchedSameCategory = true;
+        if (extraAliases.length === 0) {
+          nextLines.push(line);
+          matchedSameCategory = true;
+        } else {
+          nextLines.push(formatEntry([...existingTerms, ...extraAliases], catCode));
+          updatedExisting = true;
+        }
       } else {
-        const remaining = aliases.filter((a) => a !== term);
+        const remaining = existingTerms.filter((a) => a !== term);
         if (remaining.length > 0) {
-          nextLines.push(`${remaining.join(" | ")} => ${rightPart}`);
+          nextLines.push(formatEntry(remaining, rightPart));
         }
         if (!updatedExisting && !matchedSameCategory) {
           needsPrepend = true;
@@ -89,10 +163,12 @@ export function upsertDictRawTerm(
     return { nextDictRaw: nextLines.join("\n"), action: "unchanged" };
   }
 
+  const newEntryLine = formatEntry([term, ...cleanAliases], catCode);
+
   if (needsPrepend) {
     const body = nextLines.join("\n").replace(/^\n+/, "");
     return {
-      nextDictRaw: body ? `${term} => ${catCode}\n${body}` : `${term} => ${catCode}`,
+      nextDictRaw: body ? `${newEntryLine}\n${body}` : newEntryLine,
       action: "updated",
     };
   }
@@ -103,7 +179,7 @@ export function upsertDictRawTerm(
 
   const body = dictRaw.trim() ? dictRaw : "";
   return {
-    nextDictRaw: body ? `${term} => ${catCode}\n${body}` : `${term} => ${catCode}`,
+    nextDictRaw: body ? `${newEntryLine}\n${body}` : newEntryLine,
     action: "added",
   };
 }

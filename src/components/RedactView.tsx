@@ -19,6 +19,7 @@ import {
 } from "../types";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
+import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
@@ -81,11 +82,15 @@ interface RedactViewProps {
   onSelectToken: (entry: MappingEntry | null) => void;
   onIgnoreTokenOnce: (term: string) => void;
   sessionIgnoredTerms: ReadonlySet<string>;
+  sessionOnlyTermSet: ReadonlySet<string>;
+  activeDictRaw: string;
+  defaultDictRaw: string;
   onRestoreSessionIgnored: () => void;
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onQuickSessionRedactTerm: (term: string, category?: EntityCategory) => void;
+  onAddEntryToDict: (payload: AddToDictConfirmPayload) => void;
   customTags: CustomTag[];
   onOpenCustomTagSettings: () => void;
   reviewedTerms: ReadonlySet<string>;
@@ -184,11 +189,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSelectToken,
   onIgnoreTokenOnce,
   sessionIgnoredTerms,
+  sessionOnlyTermSet,
+  activeDictRaw,
+  defaultDictRaw,
   onRestoreSessionIgnored,
   onAddToWhitelist,
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
+  onAddEntryToDict,
   customTags,
   onOpenCustomTagSettings,
   reviewedTerms,
@@ -220,6 +229,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
   const [reviewing, setReviewing] = useState(false);
   const [activeSuspect, setActiveSuspect] = useState<SuspectItem | null>(null);
+  const [addDictDraft, setAddDictDraft] = useState<{
+    mode: "suspect" | "session";
+    term: string;
+    catCode: string;
+    suspectKey?: string;
+  } | null>(null);
   const [inspectorAnchorSegIdx, setInspectorAnchorSegIdx] = useState<number | null>(null);
   const [inspectorPos, setInspectorPos] = useState<{
     left: number;
@@ -483,7 +498,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, [reviewSignal, pendingItems, focusItem]);
 
   useEffect(() => {
-    if (pendingItems.length === 0) return;
+    if (pendingItems.length === 0 || addDictDraft !== null) return;
     const onArrowKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -494,7 +509,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
     };
     window.addEventListener("keydown", onArrowKey);
     return () => window.removeEventListener("keydown", onArrowKey);
-  }, [jumpToPending, pendingItems.length]);
+  }, [jumpToPending, pendingItems.length, addDictDraft]);
 
   const handlePreviewSelection = useCallback(() => {
     const surface = previewSurfaceRef.current;
@@ -1282,151 +1297,200 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </div>
               <div className="inspector-orig">{activeSuspect.text}</div>
               <div className="inspector-meta">{activeSuspect.reason}，当前未脱敏</div>
-              <div className="inspector-actions">
+              <div className="inspector-primary-row">
                 <button
+                  type="button"
                   className="btn btn-sm btn-primary"
+                  data-testid="suspect-add-dict-btn"
+                  title="打开词库添加框，可确认分类、微调词条并补充简称，保存后永久脱敏"
+                  onClick={() =>
+                    setAddDictDraft({
+                      mode: "suspect",
+                      term: activeSuspect.text,
+                      catCode: defaultDictCodeForCategory(activeSuspect.category),
+                      suspectKey: activeSuspect.text,
+                    })
+                  }
+                >
+                  脱敏并加入词库…
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-accent-soft"
                   data-testid="suspect-redact-btn"
-                  title="本次会话内，所有文档中的这处内容都会脱敏"
+                  title="仅在当前会话内脱敏，关闭软件后不写入永久词库"
                   onClick={() =>
                     decide(activeSuspect.text, () =>
                       onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
                     )
                   }
                 >
-                  脱敏
-                </button>
-                <button
-                  className="btn btn-sm"
-                  data-testid="suspect-ignore-btn"
-                  title="保留原文，关闭软件前不再提示"
-                  onClick={() =>
-                    decide(activeSuspect.text, () =>
-                      onMarkReviewed(activeSuspect.text, `本次不再提示「${activeSuspect.text}」`)
-                    )
-                  }
-                >
-                  本次忽略
-                </button>
-                <button
-                  className="btn btn-sm"
-                  data-testid="suspect-whitelist-btn"
-                  title="加入白名单，以后都不脱敏也不提示"
-                  onClick={() =>
-                    decide(activeSuspect.text, () => onAddToWhitelist(activeSuspect.text))
-                  }
-                >
-                  永不脱敏
+                  仅本次脱敏
                 </button>
               </div>
-            </div>
-          )}
-
-          {selectedMapping && (
-            <div
-              ref={inspectorRef}
-              className={`token-inspector${inspectorPos ? ` anchored placement-${inspectorPos.placement}` : ""}`}
-              style={
-                inspectorPos
-                  ? { left: `${inspectorPos.left}px`, top: `${inspectorPos.top}px` }
-                  : undefined
-              }
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="inspector-head">
-                <span className={`tok source-${selectedMapping.source}`}>
-                  {selectedMapping.token}
-                </span>
-                <span className="pane-meta inspector-source-meta">
-                  {SOURCE_LABEL[selectedMapping.source]}
-                  {typeof selectedMapping.confidence === "number"
-                    ? ` · 置信度 ${Math.round(selectedMapping.confidence * 100)}%`
-                    : ""}
-                </span>
-              </div>
-              <div className="inspector-orig">{selectedMapping.orig}</div>
-              <div className="inspector-meta">
-                作用域：{rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}
-              </div>
-              {selectedMapping.source === "model" && (
-                <div className="inspector-primary-row">
-                  <select
-                    className="select select-sm inspector-cat-select"
-                    aria-label="词库分类"
-                    data-testid="inspector-cat-select"
-                    value={inspectorCatCode}
-                    onChange={(e) => setInspectorCatCode(e.target.value)}
-                  >
-                    {QUICK_DICT_CATS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}（{c.code}）
-                      </option>
-                    ))}
-                    {MORE_DICT_CATS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}（{c.code}）
-                      </option>
-                    ))}
-                    {customTags.map((t) => (
-                      <option key={t.code} value={t.code}>
-                        {t.label}（{t.code}）
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    className="btn btn-sm btn-primary inspector-save-btn"
-                    data-testid="inspector-save-dict-btn"
-                    onClick={() => onSaveModelTermToDict(selectedMapping.orig, inspectorCatCode)}
-                  >
-                    存为词库
-                  </button>
-                </div>
-              )}
               <div className="inspector-secondary-row">
                 <div className="inspector-secondary-left">
-                  {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
-                    <button
-                      className="btn btn-sm"
-                      data-testid="inspector-confirm-btn"
-                      onClick={() =>
-                        decide(selectedMapping.orig, () =>
-                          onMarkReviewed(selectedMapping.orig, `已确认「${selectedMapping.orig}」需要脱敏`)
-                        )
-                      }
-                    >
-                      确认无误
-                    </button>
-                  )}
                   <button
+                    type="button"
                     className="btn btn-sm"
-                    data-testid="inspector-ignore-once-btn"
-                    title="仅本次会话保留原文，不写入白名单，重启软件后仍正常脱敏"
+                    data-testid="suspect-ignore-btn"
+                    title="保留原文，关闭软件前不再提示"
                     onClick={() =>
-                      decide(selectedMapping.orig, () => onIgnoreTokenOnce(selectedMapping.orig))
+                      decide(activeSuspect.text, () =>
+                        onMarkReviewed(activeSuspect.text, `本次不再提示「${activeSuspect.text}」`)
+                      )
                     }
                   >
                     本次忽略
                   </button>
                   <button
+                    type="button"
                     className="btn btn-sm"
-                    data-testid="inspector-whitelist-btn"
-                    title="永久写入永不脱敏白名单，以后均不再脱敏"
-                    onClick={() => onAddToWhitelist(selectedMapping.orig)}
+                    data-testid="suspect-whitelist-btn"
+                    title="加入白名单，以后都不脱敏也不提示"
+                    onClick={() =>
+                      decide(activeSuspect.text, () => onAddToWhitelist(activeSuspect.text))
+                    }
                   >
-                    加入白名单
-                  </button>
-                </div>
-                <div className="inspector-secondary-right">
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    data-testid="inspector-close-btn"
-                    onClick={() => onSelectToken(null)}
-                  >
-                    关闭
+                    永不脱敏
                   </button>
                 </div>
               </div>
             </div>
           )}
+
+          {selectedMapping && (() => {
+            const isSelectedSessionOnly = sessionOnlyTermSet.has(selectedMapping.orig);
+            return (
+              <div
+                ref={inspectorRef}
+                className={`token-inspector${inspectorPos ? ` anchored placement-${inspectorPos.placement}` : ""}`}
+                data-testid="token-inspector"
+                style={
+                  inspectorPos
+                    ? { left: `${inspectorPos.left}px`, top: `${inspectorPos.top}px` }
+                    : undefined
+                }
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="inspector-head">
+                  <span className={`tok source-${selectedMapping.source}`}>
+                    {selectedMapping.token}
+                  </span>
+                  <span className="pane-meta inspector-source-meta" data-testid="inspector-source-meta">
+                    {isSelectedSessionOnly
+                      ? "仅本次会话"
+                      : SOURCE_LABEL[selectedMapping.source]}
+                    {!isSelectedSessionOnly && typeof selectedMapping.confidence === "number"
+                      ? ` · 置信度 ${Math.round(selectedMapping.confidence * 100)}%`
+                      : ""}
+                  </span>
+                </div>
+                <div className="inspector-orig">{selectedMapping.orig}</div>
+                <div className="inspector-meta">
+                  {isSelectedSessionOnly
+                    ? "仅在本次会话脱敏，关闭软件后不会保留"
+                    : `作用域：${rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}`}
+                </div>
+                {isSelectedSessionOnly && (
+                  <div className="inspector-primary-row">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="inspector-upgrade-dict-btn"
+                      onClick={() =>
+                        setAddDictDraft({
+                          mode: "session",
+                          term: selectedMapping.orig,
+                          catCode: defaultDictCodeForCategory(selectedMapping.category),
+                        })
+                      }
+                    >
+                      加入词库…
+                    </button>
+                  </div>
+                )}
+                {!isSelectedSessionOnly && selectedMapping.source === "model" && (
+                  <div className="inspector-primary-row">
+                    <select
+                      className="select select-sm inspector-cat-select"
+                      aria-label="词库分类"
+                      data-testid="inspector-cat-select"
+                      value={inspectorCatCode}
+                      onChange={(e) => setInspectorCatCode(e.target.value)}
+                    >
+                      {QUICK_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
+                        </option>
+                      ))}
+                      {MORE_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
+                        </option>
+                      ))}
+                      {customTags.map((t) => (
+                        <option key={t.code} value={t.code}>
+                          {t.label}（{t.code}）
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="btn btn-sm btn-primary inspector-save-btn"
+                      data-testid="inspector-save-dict-btn"
+                      onClick={() => onSaveModelTermToDict(selectedMapping.orig, inspectorCatCode)}
+                    >
+                      存为词库
+                    </button>
+                  </div>
+                )}
+                <div className="inspector-secondary-row">
+                  <div className="inspector-secondary-left">
+                    {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
+                      <button
+                        className="btn btn-sm"
+                        data-testid="inspector-confirm-btn"
+                        onClick={() =>
+                          decide(selectedMapping.orig, () =>
+                            onMarkReviewed(selectedMapping.orig, `已确认「${selectedMapping.orig}」需要脱敏`)
+                          )
+                        }
+                      >
+                        确认无误
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-sm"
+                      data-testid="inspector-ignore-once-btn"
+                      title="仅本次会话保留原文，不写入白名单，重启软件后仍正常脱敏"
+                      onClick={() =>
+                        decide(selectedMapping.orig, () => onIgnoreTokenOnce(selectedMapping.orig))
+                      }
+                    >
+                      本次忽略
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      data-testid="inspector-whitelist-btn"
+                      title="永久写入永不脱敏白名单，以后均不再脱敏"
+                      onClick={() => onAddToWhitelist(selectedMapping.orig)}
+                    >
+                      加入白名单
+                    </button>
+                  </div>
+                  <div className="inspector-secondary-right">
+                    <button
+                      className="btn btn-sm btn-ghost"
+                      data-testid="inspector-close-btn"
+                      onClick={() => onSelectToken(null)}
+                    >
+                      关闭
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {discoveredTerms.length > 0 && !autoAddModelTerms && (
             <div className="model-discover-bar">
@@ -1468,6 +1532,30 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </section>
       </div>
+
+      {addDictDraft && (
+        <AddToDictModal
+          open
+          mode={addDictDraft.mode}
+          initialTerm={addDictDraft.term}
+          initialCatCode={addDictDraft.catCode}
+          customTags={customTags}
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          activeDictRaw={activeDictRaw}
+          defaultDictRaw={defaultDictRaw}
+          onClose={() => setAddDictDraft(null)}
+          onConfirm={(payload) => {
+            const draft = addDictDraft;
+            setAddDictDraft(null);
+            if (draft.mode === "suspect" && draft.suspectKey) {
+              decide(draft.suspectKey, () => onAddEntryToDict(payload));
+            } else {
+              onAddEntryToDict(payload);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
