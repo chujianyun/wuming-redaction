@@ -51,6 +51,7 @@ async function openApp({ width = 1280, height = 820, colorScheme = "light", rule
       JSON.stringify({
         version: 1,
         acceptedDisclaimerVersion: 1,
+        showDisclaimerOnStartup: false,
         onboardingCompleted: true,
         ...(rules ? { rules } : {}),
       }),

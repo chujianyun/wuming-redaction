@@ -62,7 +62,7 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem(
       "wuming_redaction_settings_v1",
-      JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true })
+      JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true })
     );
     Object.defineProperty(navigator, "clipboard", {
       value: {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
+import { findContactExtraRanges } from "../utils/contactRules";
 import { findDateRanges } from "../utils/dateRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
 import { findUrlAndDomainRanges } from "../utils/urlRules";
@@ -103,11 +104,84 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
               <span className="rule-menu-hint">{item.hint}</span>
             </label>
           ))}
+          {group.id === "contact" && <ContactMenuPreview rules={rules} />}
           {group.id === "date" && <DateMenuPreview rules={rules} />}
           {group.id === "tech" && <TechMenuPreview rules={rules} />}
         </div>
       )}
     </div>
+  );
+};
+
+const CONTACT_PREVIEW_SAMPLE =
+  "浙A12345 ｜ 粤DD12345 ｜ 微信昵称：山川湖海 ｜ 抖音号：dy_88201";
+
+const ContactMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
+  const parts = useMemo(() => {
+    const hits = findContactExtraRanges(
+      CONTACT_PREVIEW_SAMPLE,
+      {
+        licensePlate: rules.licensePlate,
+        socialAccount: rules.socialAccount,
+      },
+      EMPTY_WHITELIST,
+      rules.email
+    )
+      .map((r) => ({
+        start: r.start,
+        end: r.end,
+        code: r.category === "license_plate" ? "车" : "账",
+      }))
+      .sort((a, b) => a.start - b.start);
+
+    const counters = new Map<string, number>();
+    const out: Array<{ key: string; text: string; isToken: boolean }> = [];
+    let cursor = 0;
+    for (const r of hits) {
+      if (r.start > cursor) {
+        out.push({
+          key: `p-${cursor}`,
+          text: CONTACT_PREVIEW_SAMPLE.slice(cursor, r.start),
+          isToken: false,
+        });
+      }
+      const next = (counters.get(r.code) ?? 0) + 1;
+      counters.set(r.code, next);
+      const token =
+        rules.placeholderStyle === "lenticular"
+          ? `【${r.code}${String(next).padStart(2, "0")}】`
+          : `〔${r.code}${String(next).padStart(2, "0")}〕`;
+      out.push({ key: `t-${r.start}`, text: token, isToken: true });
+      cursor = r.end;
+    }
+    if (cursor < CONTACT_PREVIEW_SAMPLE.length) {
+      out.push({
+        key: `p-${cursor}`,
+        text: CONTACT_PREVIEW_SAMPLE.slice(cursor),
+        isToken: false,
+      });
+    }
+    return out;
+  }, [rules.licensePlate, rules.socialAccount, rules.email, rules.placeholderStyle]);
+
+  return (
+    <>
+      <div className="rule-menu-divider" />
+      <div className="rule-menu-preview" data-testid="contact-menu-preview">
+        <div className="rule-menu-preview-label">当前效果（车牌 / 账号昵称）</div>
+        <div className="rule-menu-preview-text">
+          {parts.map((p) =>
+            p.isToken ? (
+              <span key={p.key} className="rule-menu-mini-tok">
+                {p.text}
+              </span>
+            ) : (
+              <React.Fragment key={p.key}>{p.text}</React.Fragment>
+            )
+          )}
+        </div>
+      </div>
+    </>
   );
 };
 

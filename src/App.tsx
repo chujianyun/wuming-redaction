@@ -281,6 +281,9 @@ export const App: React.FC = () => {
   const [acceptedDisclaimerVersion, setAcceptedDisclaimerVersion] = useState<number>(
     DEFAULT_APP_SETTINGS.acceptedDisclaimerVersion
   );
+  const [showDisclaimerOnStartup, setShowDisclaimerOnStartup] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.showDisclaimerOnStartup
+  );
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(
     DEFAULT_APP_SETTINGS.onboardingCompleted
   );
@@ -304,6 +307,9 @@ export const App: React.FC = () => {
   );
   const [metadataSummaries, setMetadataSummaries] = useState<DocumentMetadataSummary[]>([]);
   const [sessionOnlyTerms, setSessionOnlyTerms] = useState<DictGroup[]>([]);
+  const [sessionIgnoredTerms, setSessionIgnoredTerms] = useState<ReadonlySet<string>>(new Set());
+  const [openingRedactedDir, setOpeningRedactedDir] = useState(false);
+  const openingRedactedDirRef = useRef(false);
 
   // Suspects the user chose to leave alone, and low-confidence hits they confirmed. Session only.
   const [reviewedTerms, setReviewedTerms] = useState<ReadonlySet<string>>(new Set());
@@ -374,6 +380,7 @@ export const App: React.FC = () => {
       computePreference,
       autoCheckUpdates,
       acceptedDisclaimerVersion,
+      showDisclaimerOnStartup,
       onboardingCompleted,
       rules,
       appendGuardPrompt,
@@ -398,6 +405,7 @@ export const App: React.FC = () => {
     autoCheckUpdates,
     models,
     acceptedDisclaimerVersion,
+    showDisclaimerOnStartup,
     onboardingCompleted,
     rules,
     appendGuardPrompt,
@@ -484,6 +492,7 @@ export const App: React.FC = () => {
     return submitFeedbackApi(submission);
   }, []);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const [startupDisclaimerOpen, setStartupDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
@@ -753,6 +762,12 @@ export const App: React.FC = () => {
       const switchKey = dictSwitch(CODE_TO_CATEGORY[catCode] ?? "term");
       const reEnabled = switchKey !== null && !rules[switchKey] ? switchKey : null;
 
+      setSessionIgnoredTerms((prev) => {
+        if (!prev.has(term)) return prev;
+        const next = new Set(prev);
+        next.delete(term);
+        return next;
+      });
       const { nextDictRaw, action } = upsertDictRawTerm(prevDictRaw, term, catCode);
       const wasInWhitelist = prevWhitelist.includes(term);
       const nextWhitelist = wasInWhitelist
@@ -921,6 +936,14 @@ export const App: React.FC = () => {
         setComputePreference(loadedSettings.computePreference);
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
+        const showOnStartup = loadedSettings.showDisclaimerOnStartup ?? true;
+        setShowDisclaimerOnStartup(showOnStartup);
+        if (
+          loadedSettings.acceptedDisclaimerVersion >= CURRENT_DISCLAIMER_VERSION &&
+          showOnStartup
+        ) {
+          setStartupDisclaimerOpen(true);
+        }
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
         if (!loadedSettings.onboardingCompleted) {
           setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
@@ -939,7 +962,11 @@ export const App: React.FC = () => {
         setRedactExportFilename(loadedSettings.redactExportFilename ?? true);
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
-        setCustomTags(Array.isArray(loadedSettings.customTags) ? loadedSettings.customTags : []);
+        setCustomTags(
+          Array.isArray(loadedSettings.customTags)
+            ? loadedSettings.customTags.filter((t) => !CODE_TO_CATEGORY[t.code])
+            : []
+        );
         if (exportDirRes.status === "fulfilled") {
           setExportDirInfo(exportDirRes.value);
         }
@@ -1175,6 +1202,11 @@ export const App: React.FC = () => {
     return Array.from(new Set([...defaultWhitelist, ...whitelist]));
   }, [activeProfileId, whitelist, defaultWhitelist]);
 
+  const effectiveWhitelistWithSession = useMemo(() => {
+    if (sessionIgnoredTerms.size === 0) return effectiveWhitelist;
+    return Array.from(new Set([...effectiveWhitelist, ...sessionIgnoredTerms]));
+  }, [effectiveWhitelist, sessionIgnoredTerms]);
+
   const activeProfileSummary = useMemo(
     () =>
       profiles.find((p) => p.id === activeProfileId) ??
@@ -1202,7 +1234,7 @@ export const App: React.FC = () => {
     const timer = window.setTimeout(() => {
       redactBatchApi({
       docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
-      whitelist: effectiveWhitelist,
+      whitelist: effectiveWhitelistWithSession,
       dictRaw: effectiveDictRaw,
       autoDictTerms: Array.from(autoDictTerms),
       rules,
@@ -1249,7 +1281,7 @@ export const App: React.FC = () => {
     };
   }, [
     docs,
-    effectiveWhitelist,
+    effectiveWhitelistWithSession,
     effectiveDictRaw,
     autoDictTerms,
     rules,
@@ -1578,11 +1610,19 @@ export const App: React.FC = () => {
   }, [ingestLoadedFilesToRedact]);
 
   const handleOpenRedactedDir = async () => {
+    if (openingRedactedDirRef.current) return;
+    openingRedactedDirRef.current = true;
+    setOpeningRedactedDir(true);
     try {
       const dir = await openRedactedDirApi();
       showToast(`已打开脱敏文件保存位置：${dir}`);
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e));
+    } finally {
+      window.setTimeout(() => {
+        openingRedactedDirRef.current = false;
+        setOpeningRedactedDir(false);
+      }, 600);
     }
   };
 
@@ -1854,6 +1894,12 @@ export const App: React.FC = () => {
       if (wasInWhitelist) {
         applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
       }
+      setSessionIgnoredTerms((prev) => {
+        if (!prev.has(term)) return prev;
+        const next = new Set(prev);
+        next.delete(term);
+        return next;
+      });
       setSessionOnlyTerms((prev) => {
         if (prev.some((g) => g.primary === term)) return prev;
         return [
@@ -1927,7 +1973,7 @@ export const App: React.FC = () => {
     if (quickClipMode === "redact") {
       void redactBatchApi({
         docs: [{ id: "quick_clip", name: "剪贴板速脱.txt", content: quickClipInput }],
-        whitelist: effectiveWhitelist,
+        whitelist: effectiveWhitelistWithSession,
         dictRaw: effectiveDictRaw,
         autoDictTerms: Array.from(autoDictTerms),
         rules,
@@ -1959,7 +2005,7 @@ export const App: React.FC = () => {
     quickClipOpen,
     quickClipMode,
     quickClipInput,
-    effectiveWhitelist,
+    effectiveWhitelistWithSession,
     effectiveDictRaw,
     autoDictTerms,
     rules,
@@ -2153,7 +2199,7 @@ export const App: React.FC = () => {
         mappings: globalMappings,
         autoOpenFolder: autoOpenFolder && !shouldAlsoExportWmap,
         rules,
-        whitelist,
+        whitelist: effectiveWhitelistWithSession,
         scrubOfficeMetadata,
         redactExportFilename,
       });
@@ -2350,6 +2396,7 @@ export const App: React.FC = () => {
     setSelectedMapping(null);
     setDismissedSecrets({});
     setSessionOnlyTerms([]);
+    setSessionIgnoredTerms(new Set());
     setReviewedTerms(new Set());
     setLastQuickMappings([]);
     showToast("已清空队列与所有内存映射");
@@ -2401,6 +2448,7 @@ export const App: React.FC = () => {
 
   const anyModalOpen =
     disclaimerGateOpen ||
+    startupDisclaimerOpen ||
     disclaimerOpen ||
     settingsOpen ||
     exportOpen ||
@@ -2495,6 +2543,7 @@ export const App: React.FC = () => {
     setExportOpen(false);
     setDiscoverOpen(false);
     setDisclaimerOpen(false);
+    setStartupDisclaimerOpen(false);
     setContactOpen(false);
     setTrustOpen(false);
     setQuickClipOpen(false);
@@ -2661,9 +2710,10 @@ export const App: React.FC = () => {
             className="btn"
             data-testid="open-redacted-dir-btn"
             title="打开脱敏后文件的保存文件夹"
+            disabled={openingRedactedDir}
             onClick={() => void handleOpenRedactedDir()}
           >
-            已脱敏文件
+            {openingRedactedDir ? "正在打开…" : "已脱敏文件"}
           </button>
           <button
             className={`btn${tab === "dict" ? " btn-active" : ""}`}
@@ -2950,8 +3000,43 @@ export const App: React.FC = () => {
           onConvertOfficeToPlainText={handleConvertOfficeToPlainText}
           onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
           onSelectToken={setSelectedMapping}
+          onIgnoreTokenOnce={(term) => {
+            setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
+            setSessionIgnoredTerms((prev) => {
+              const next = new Set(prev);
+              next.add(term);
+              return next;
+            });
+            setSelectedMapping(null);
+            showToast(`已本次忽略「${term}」（仅当前会话有效，重启恢复）`, {
+              actionLabel: "撤销",
+              onAction: () => {
+                setSessionIgnoredTerms((prev) => {
+                  const next = new Set(prev);
+                  next.delete(term);
+                  return next;
+                });
+              },
+            });
+          }}
+          sessionIgnoredTerms={sessionIgnoredTerms}
+          onRestoreSessionIgnored={() => {
+            const snapshot = new Set(sessionIgnoredTerms);
+            if (snapshot.size === 0) return;
+            setSessionIgnoredTerms(new Set());
+            showToast(`已恢复 ${snapshot.size} 处本次忽略词条`, {
+              actionLabel: "撤销",
+              onAction: () => setSessionIgnoredTerms(snapshot),
+            });
+          }}
           onAddToWhitelist={(term) => {
             setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
+            setSessionIgnoredTerms((prev) => {
+              if (!prev.has(term)) return prev;
+              const next = new Set(prev);
+              next.delete(term);
+              return next;
+            });
             if (!whitelistRef.current.includes(term)) {
               applyWhitelistChange([...whitelistRef.current, term]);
               showToast(`已将「${term}」加入永不脱敏白名单`);
@@ -3202,6 +3287,7 @@ export const App: React.FC = () => {
         open={settingsOpen}
         initialTab={settingsTab}
         strictOfflineMode={strictOfflineMode}
+        showDisclaimerOnStartup={showDisclaimerOnStartup}
         customModelSourceUrl={customModelSourceUrl}
         offlineModelEnabled={offlineModelEnabled}
         modelSelectMode={modelSelectMode}
@@ -3242,6 +3328,11 @@ export const App: React.FC = () => {
             }
           }
           showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
+        }}
+        onToggleShowDisclaimerOnStartup={(enabled) => {
+          setShowDisclaimerOnStartup(enabled);
+          void persistSettings({ showDisclaimerOnStartup: enabled });
+          showToast(enabled ? "已开启启动时自动显示免责声明" : "已关闭启动时自动显示免责声明");
         }}
         onToggleAutoCheckUpdates={(enabled) => {
           setAutoCheckUpdates(enabled);
@@ -3614,9 +3705,17 @@ export const App: React.FC = () => {
       />
 
       <DisclaimerSheet
-        open={disclaimerGateOpen || disclaimerOpen}
-        mode={disclaimerGateOpen ? "gate" : "view"}
-        onClose={() => setDisclaimerOpen(false)}
+        open={disclaimerGateOpen || startupDisclaimerOpen || disclaimerOpen}
+        mode={disclaimerGateOpen ? "gate" : startupDisclaimerOpen ? "startup" : "view"}
+        showDisclaimerOnStartup={showDisclaimerOnStartup}
+        onChangeShowDisclaimerOnStartup={(enabled) => {
+          setShowDisclaimerOnStartup(enabled);
+          void persistSettings({ showDisclaimerOnStartup: enabled });
+        }}
+        onClose={() => {
+          setStartupDisclaimerOpen(false);
+          setDisclaimerOpen(false);
+        }}
         onAccept={handleDisclaimerAccepted}
         onDisagree={handleDisclaimerDisagree}
       />

@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
+import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
@@ -316,6 +317,19 @@ function browserFallbackRedactBatch(
     }
     if (rules.email) {
       addRegex(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "email", 0);
+    }
+    if (rules.licensePlate || rules.socialAccount) {
+      for (const r of findContactExtraRanges(
+        doc.content,
+        {
+          licensePlate: rules.licensePlate,
+          socialAccount: rules.socialAccount,
+        },
+        wl,
+        rules.email
+      )) {
+        cands.push({ ...r, source: "regex" });
+      }
     }
     if (rules.amount) {
       const claimedAmountRanges: Array<[number, number]> = [];
@@ -1749,6 +1763,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   computePreference: "auto",
   autoCheckUpdates: true,
   acceptedDisclaimerVersion: 0,
+  showDisclaimerOnStartup: true,
   onboardingCompleted: false,
   rules: { ...DEFAULT_RULE_CONFIG },
   appendGuardPrompt: true,
@@ -1791,7 +1806,7 @@ export function normalizeCustomTags(raw?: unknown): CustomTag[] {
     const rec = item as { code?: unknown; label?: unknown };
     const code = typeof rec.code === "string" ? rec.code.trim() : "";
     const label = typeof rec.label === "string" ? rec.label.trim() : "";
-    if (!isValidCustomTagCode(code) || !label || seen.has(code)) continue;
+    if (!isValidCustomTagCode(code) || !label || seen.has(code) || CODE_TO_CATEGORY[code]) continue;
     seen.add(code);
     out.push({ code, label: label.slice(0, 10) });
     if (out.length >= MAX_CUSTOM_TAGS) break;
@@ -1824,6 +1839,7 @@ function loadBrowserSettings(): AppSettings {
         parsed.acceptedDisclaimerVersion >= 0
           ? Math.floor(parsed.acceptedDisclaimerVersion)
           : 0,
+      showDisclaimerOnStartup: parsed.showDisclaimerOnStartup ?? true,
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       rules: normalizeRules(parsed.rules),
       appendGuardPrompt: parsed.appendGuardPrompt ?? true,

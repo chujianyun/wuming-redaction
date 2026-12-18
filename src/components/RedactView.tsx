@@ -79,6 +79,9 @@ interface RedactViewProps {
   onConvertOfficeToPlainText: (id: string) => void;
   onDismissSecret: (id: string) => void;
   onSelectToken: (entry: MappingEntry | null) => void;
+  onIgnoreTokenOnce: (term: string) => void;
+  sessionIgnoredTerms: ReadonlySet<string>;
+  onRestoreSessionIgnored: () => void;
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
@@ -107,12 +110,16 @@ const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
   { code: "企", label: "单位", title: "单位 / 企业" },
   { code: "人", label: "人名", title: "人名" },
   { code: "项", label: "项目", title: "项目 / 产品" },
+  { code: "区", label: "地域", title: "地域 / 行政区划" },
   { code: "址", label: "地址", title: "地址" },
-  { code: "域", label: "域名", title: "域名" },
   { code: "敏", label: "敏感词", title: "自定义敏感词 / 专有词" },
 ];
 
 const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
+  { code: "域", label: "域名" },
+  { code: "链", label: "网址链接" },
+  { code: "车", label: "车牌号" },
+  { code: "账", label: "账号昵称" },
   { code: "日", label: "日期" },
   { code: "文", label: "公文文号" },
   { code: "密", label: "密钥/密级" },
@@ -122,7 +129,6 @@ const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "码", label: "信用代码" },
   { code: "邮", label: "邮箱" },
   { code: "金", label: "金额" },
-  { code: "链", label: "网址链接" },
   { code: "网", label: "内网IP" },
   { code: "词", label: "专词/其他" },
 ];
@@ -176,6 +182,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onConvertOfficeToPlainText,
   onDismissSecret,
   onSelectToken,
+  onIgnoreTokenOnce,
+  sessionIgnoredTerms,
+  onRestoreSessionIgnored,
   onAddToWhitelist,
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
@@ -990,6 +999,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {pendingItems.length})
                 </button>
               )}
+              {sessionIgnoredTerms.size > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm session-ignored-pill tabular-nums"
+                  data-testid="session-ignored-restore-btn"
+                  title={`本次会话已临时忽略：${Array.from(sessionIgnoredTerms).join("、")}（点击全部恢复脱敏）`}
+                  onClick={onRestoreSessionIgnored}
+                >
+                  本次忽略 {sessionIgnoredTerms.size} 处 ↺
+                </button>
+              )}
               {activeRes && activeRes.mappings.length > 0 && (
                 <div className="source-breakdown tabular-nums" data-testid="source-breakdown">
                   {(["dict", "regex", "model"] as MatchSource[]).map((src) => {
@@ -1362,31 +1382,46 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 </div>
               )}
               <div className="inspector-secondary-row">
-                {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
+                <div className="inspector-secondary-left">
+                  {pendingItems.some((i) => i.kind === "token" && i.key === selectedMapping.orig) && (
+                    <button
+                      className="btn btn-sm"
+                      data-testid="inspector-confirm-btn"
+                      onClick={() =>
+                        decide(selectedMapping.orig, () =>
+                          onMarkReviewed(selectedMapping.orig, `已确认「${selectedMapping.orig}」需要脱敏`)
+                        )
+                      }
+                    >
+                      确认无误
+                    </button>
+                  )}
                   <button
                     className="btn btn-sm"
-                    data-testid="inspector-confirm-btn"
+                    data-testid="inspector-ignore-once-btn"
+                    title="仅本次会话保留原文，不写入白名单，重启软件后仍正常脱敏"
                     onClick={() =>
-                      decide(selectedMapping.orig, () =>
-                        onMarkReviewed(selectedMapping.orig, `已确认「${selectedMapping.orig}」需要脱敏`)
-                      )
+                      decide(selectedMapping.orig, () => onIgnoreTokenOnce(selectedMapping.orig))
                     }
                   >
-                    确认无误
-                  </button>
-                )}
-                <div className="inspector-secondary-right">
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    onClick={() => onSelectToken(null)}
-                  >
-                    关闭
+                    本次忽略
                   </button>
                   <button
                     className="btn btn-sm"
+                    data-testid="inspector-whitelist-btn"
+                    title="永久写入永不脱敏白名单，以后均不再脱敏"
                     onClick={() => onAddToWhitelist(selectedMapping.orig)}
                   >
                     加入白名单
+                  </button>
+                </div>
+                <div className="inspector-secondary-right">
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    data-testid="inspector-close-btn"
+                    onClick={() => onSelectToken(null)}
+                  >
+                    关闭
                   </button>
                 </div>
               </div>

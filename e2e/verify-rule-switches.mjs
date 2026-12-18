@@ -31,7 +31,7 @@ async function open({ rules, width = 1320, colorScheme = "light" } = {}) {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.addInitScript(
     ([key, value]) => localStorage.getItem(key) ?? localStorage.setItem(key, value),
-    [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true, rules })]
+    [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, rules })]
   );
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "+ 空白" }).click();
@@ -70,7 +70,7 @@ try {
     await box(page, "idCard").uncheck();
     const text = await preview(page);
     assert.ok(text.includes("11010519491231002X") && !text.includes("13812345678") && !text.includes("wang@"), text);
-    assert.match(await trigger.innerText(), /4\/5/);
+    assert.match(await trigger.innerText(), /6\/7/);
     assert.equal(await contact.locator(".rule-chip input").evaluate((el) => el.indeterminate), true);
     await page.screenshot({ path: path.join(OUT_DIR, "01-group-menu.png") });
     await page.keyboard.press("Escape");
@@ -85,7 +85,7 @@ try {
     const emptyPage = await emptyCtx.newPage();
     await emptyPage.addInitScript(
       ([key, value]) => localStorage.setItem(key, value),
-      [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true })]
+      [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true })]
     );
     await emptyPage.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
 
@@ -114,9 +114,9 @@ try {
     const contact = group(page, "contact");
     const chip = contact.locator(".rule-chip input");
     await chip.click();
-    assert.match(await contact.innerText(), /5\/5/);
+    assert.match(await contact.innerText(), /7\/7/);
     await chip.click();
-    assert.match(await contact.innerText(), /0\/5/);
+    assert.match(await contact.innerText(), /0\/7/);
     const text = await preview(page);
     for (const v of ["13812345678", "11010519491231002X", "6222020200012345670", "wang@example.com"]) {
       assert.ok(text.includes(v), v);
@@ -139,7 +139,7 @@ try {
     page = await open({ rules: { orgPerson: false, contact: false, amount: false, date: true, tech: true } });
     for (const key of ["person", "org", "amount", "docNo"]) assert.equal(await box(page, key).isChecked(), false, key);
     assert.match(await group(page, "date").innerText(), /3\/3/);
-    assert.match(await group(page, "contact").innerText(), /0\/5/);
+    assert.match(await group(page, "contact").innerText(), /0\/7/);
     assert.match(await group(page, "tech").innerText(), /4\/4/);
   });
 

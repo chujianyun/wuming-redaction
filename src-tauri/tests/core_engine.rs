@@ -307,3 +307,56 @@ fn url_and_domain_rules_redact_cleanly_and_round_trip() {
     assert!(no_url_out.results[0].redacted_text.contains("www.cxz.gov.cn/zwgk"));
     assert!(no_url_out.results[0].redacted_text.contains("裸域 〔域01〕"));
 }
+
+#[test]
+fn region_and_domain_tags_are_distinct() {
+    let dict = parse_dict_dsl("云南省 | 云南 => 区\n大理州 => 区\n内部系统 => 域", &HashSet::new());
+    let content = "涉事地域为云南省大理州，内部查证入口为 oa.cxz.gov.cn。";
+    let docs = [DocInput { id: "d".into(), name: "region.txt".into(), content: content.into() }];
+    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
+    assert_eq!(
+        out.results[0].redacted_text,
+        "涉事地域为〔区01〕〔区02〕，内部查证入口为 〔域01〕。"
+    );
+    let restored = restore_document("d", &out.results[0].redacted_text, &out.global_mappings, true);
+    assert_eq!(restored.restored_text, content);
+}
+
+#[test]
+fn license_plates_and_social_accounts_redact_and_round_trip() {
+    let content = concat!(
+        "涉事车辆：蓝牌 浙A12345、新能源 粤DD12345、大货新能源 苏A12345D。\n",
+        "社交记录：微信昵称：山川湖海，微信号：wx_shanchuan88；快手昵称：风起江南，快手号：ks668899；",
+        "抖音昵称：“快乐小王”，抖音号：dy_88201；用户名：张小三，登录名：admin_hz01。\n",
+        "未填项：微信昵称：无，抖音昵称：暂无。"
+    );
+    let docs = [DocInput { id: "d".into(), name: "contacts.txt".into(), content: content.into() }];
+    let cfg = RuleConfig::default();
+    let out = redact_batch(&docs, &[], &[], &cfg, false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(redacted.contains("蓝牌 〔车01〕、新能源 〔车02〕、大货新能源 〔车03〕"), "{redacted}");
+    assert!(redacted.contains("微信昵称：〔账01〕"), "{redacted}");
+    assert!(redacted.contains("微信号：〔账04〕") || !redacted.contains("wx_shanchuan88"), "{redacted}");
+    assert!(!redacted.contains("山川湖海"), "{redacted}");
+    assert!(!redacted.contains("风起江南"), "{redacted}");
+    assert!(!redacted.contains("ks668899"), "{redacted}");
+    assert!(!redacted.contains("快乐小王"), "{redacted}");
+    assert!(!redacted.contains("dy_88201"), "{redacted}");
+    assert!(!redacted.contains("张小三"), "{redacted}");
+    assert!(!redacted.contains("admin_hz01"), "{redacted}");
+    // Placeholder words stay untouched.
+    assert!(redacted.contains("微信昵称：无，抖音昵称：暂无。"), "{redacted}");
+
+    // Round-trip restore must be lossless.
+    let restored = restore_document("d", redacted, &out.global_mappings, true);
+    assert_eq!(restored.restored_text, content);
+
+    // Turning off license_plate and social_account leaves them intact without suspect noise.
+    let off = RuleConfig { license_plate: false, social_account: false, ..RuleConfig::default() };
+    let off_out = redact_batch(&docs, &[], &[], &off, false);
+    assert!(off_out.results[0].redacted_text.contains("浙A12345"));
+    assert!(off_out.results[0].redacted_text.contains("粤DD12345"));
+    assert!(off_out.results[0].redacted_text.contains("微信昵称：山川湖海"));
+    assert!(off_out.results[0].redacted_text.contains("登录名：admin_hz01"));
+}

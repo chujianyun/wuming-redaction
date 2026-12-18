@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 悟鸣文档脱敏专家 反馈 #14–#21 改进方案</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f5c2c0;
+      --red-ink: #b42318;
+
+      --cat-org-bg: #eef2ff; --cat-org-ink: #3730a3;
+      --cat-region-bg: #ecfdf5; --cat-region-ink: #047857;
+      --cat-domain-bg: #f0f9ff; --cat-domain-ink: #0369a1;
+      --cat-plate-bg: #fff7ed; --cat-plate-ink: #c2410c;
+      --cat-account-bg: #faf5ff; --cat-account-ink: #7e22ce;
+
+      --chg-bg: #fff1f2;
+      --chg-border: #fda4af;
+      --chg-ink: #be123c;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.14);
+      --accent-border: rgba(91, 142, 245, 0.36);
+
+      --amber-bg: rgba(240, 180, 90, 0.13);
+      --amber-border: rgba(240, 180, 90, 0.34);
+      --amber-ink: #f0b45a;
+
+      --green-bg: rgba(94, 196, 134, 0.13);
+      --green-border: rgba(94, 196, 134, 0.34);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.36);
+      --red-ink: #f87171;
+
+      --cat-org-bg: rgba(129, 140, 248, 0.16); --cat-org-ink: #a5b4fc;
+      --cat-region-bg: rgba(52, 211, 153, 0.16); --cat-region-ink: #6ee7b7;
+      --cat-domain-bg: rgba(56, 189, 248, 0.16); --cat-domain-ink: #7dd3fc;
+      --cat-plate-bg: rgba(251, 146, 60, 0.16); --cat-plate-ink: #fdba74;
+      --cat-account-bg: rgba(192, 132, 252, 0.16); --cat-account-ink: #d8b4fe;
+
+      --chg-bg: rgba(244, 63, 94, 0.16);
+      --chg-border: rgba(251, 113, 133, 0.45);
+      --chg-ink: #fda4af;
+
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--border-hairline);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-window);
+      color: var(--ink-primary);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+
+    /* Top review bar */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .review-title-block { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .review-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .review-sub { font-size: 12.5px; color: var(--ink-muted); }
+    .review-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .review-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hairline);
+    }
+    .review-nav button {
+      border: none;
+      background: transparent;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .review-nav button:hover { color: var(--ink-primary); background: var(--bg-hover); }
+    .review-nav button.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 24px 56px;
+    }
+
+    /* Change callout badges */
+    .chg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--chg-bg);
+      color: var(--chg-ink);
+      border: 1px solid var(--chg-border);
+      vertical-align: middle;
+      white-space: nowrap;
+      line-height: 1.5;
+    }
+    .hide-annotations .chg-badge,
+    .hide-annotations .chg-ring-label { display: none !important; }
+    .chg-ring {
+      outline: 2px dashed var(--chg-border);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    .hide-annotations .chg-ring { outline: none; }
+
+    /* Buttons & controls matching wuming-redaction */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { height: 26px; padding: 0 9px; font-size: 12.5px; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--ink-primary); }
+    .btn-active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .input, .select {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 13px;
+      outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+    /* Views */
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    /* Overview Grid */
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+    .section-head p { margin: 0; font-size: 13px; color: var(--ink-secondary); }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .summary-table th, .summary-table td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+      font-size: 13px;
+    }
+    .summary-table tr:last-child td { border-bottom: none; }
+    .summary-table th {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .fb-id {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .tag-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border-hairline);
+      white-space: nowrap;
+    }
+    .tag-pill.p0 { background: var(--red-bg); color: var(--red-ink); border-color: var(--red-border); }
+    .tag-pill.p1 { background: var(--amber-bg); color: var(--amber-ink); border-color: var(--amber-border); }
+    .tag-pill.p2 { background: var(--green-bg); color: var(--green-ink); border-color: var(--green-border); }
+
+    .boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .boundary-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .boundary-card h3 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .boundary-card ul {
+      margin: 0;
+      padding-left: 16px;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+    }
+    .boundary-card li { margin-bottom: 5px; }
+
+    /* Simulated Desktop App Shell */
+    .app-frame {
+      background: var(--bg-window);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
+    }
+    .app-titlebar {
+      height: 46px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .brand-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-hover);
+      padding: 3px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .titlebar-right { display: flex; align-items: center; gap: 7px; }
+
+    /* Rule bar */
+    .rule-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      position: relative;
+    }
+    .rule-switches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rule-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .rule-group {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .rule-group.open {
+      background: var(--bg-subtle);
+      border-color: var(--border-hairline);
+    }
+    .rule-group-trigger {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+    .rule-group-trigger:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+    .rule-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 30;
+      width: 310px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px;
+      box-shadow: var(--shadow-popover);
+    }
+    .rule-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .rule-menu-item:hover { background: var(--bg-subtle); }
+    .rule-menu-hint {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+    }
+    .rule-menu-divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 7px 4px;
+    }
+    .rule-menu-preview {
+      padding: 6px 8px;
+      background: var(--bg-subtle);
+      border-radius: 7px;
+    }
+    .rule-menu-preview-label {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .rule-menu-preview-text {
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--ink-primary);
+      word-break: break-all;
+    }
+    .mini-tok {
+      display: inline-block;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    /* Two-column redact workspace */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      min-height: 430px;
+    }
+    .pane {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-hairline);
+      position: relative;
+    }
+    .pane:last-child { border-right: none; }
+    .pane-header {
+      height: 40px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-surface);
+    }
+    .pane-title { font-weight: 600; font-size: 13px; }
+    .pane-meta { font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+    .pane-body { padding: 16px; flex: 1; overflow-y: auto; }
+    .pane-footer {
+      height: 42px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-subtle);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .doc-text {
+      font-size: 14px;
+      line-height: 1.95;
+      white-space: pre-wrap;
+      color: var(--ink-primary);
+    }
+    .tok {
+      display: inline-block;
+      padding: 0 6px;
+      margin: 0 1px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent);
+      transition: transform 0.08s, box-shadow 0.12s;
+    }
+    .tok:hover { box-shadow: 0 0 0 2px var(--accent-soft); }
+    .tok.selected { box-shadow: 0 0 0 2px var(--accent); }
+    .tok.cat-region { background: var(--cat-region-bg); color: var(--cat-region-ink); border-color: var(--green-border); }
+    .tok.cat-plate { background: var(--cat-plate-bg); color: var(--cat-plate-ink); border-color: var(--amber-border); }
+    .tok.cat-account { background: var(--cat-account-bg); color: var(--cat-account-ink); border-color: #d8b4fe; }
+    .ignored-word {
+      border-bottom: 1.5px dashed var(--ink-muted);
+      padding: 0 2px;
+      cursor: pointer;
+      color: var(--ink-primary);
+    }
+
+    /* Token Inspector Popover (#17/#19) */
+    .inspector-card {
+      position: absolute;
+      z-index: 25;
+      width: 348px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-popover);
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .inspector-orig {
+      font-size: 14px;
+      font-weight: 600;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+    .inspector-meta { font-size: 12px; color: var(--ink-muted); margin-bottom: 12px; }
+    .inspector-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .inspector-actions-left { display: flex; align-items: center; gap: 6px; }
+
+    /* Session ignored chip */
+    .session-ignored-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      background: var(--amber-bg);
+      color: var(--amber-ink);
+      border: 1px solid var(--amber-border);
+      cursor: pointer;
+    }
+
+    /* Dict View (#16, #20, #21) */
+    .dict-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      min-height: 460px;
+    }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+    }
+    .filter-pill {
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      border-radius: 99px;
+      padding: 3px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .filter-pill:hover { background: var(--bg-hover); color: var(--ink-primary); }
+    .filter-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .migrate-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--accent-border);
+      font-size: 12.5px;
+      color: var(--ink-primary);
+    }
+    .dict-list { display: flex; flex-direction: column; gap: 8px; }
+    .dict-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+    }
+    .dict-row-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+    .cat-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+    }
+    .cat-tag.region { background: var(--cat-region-bg); color: var(--cat-region-ink); border-color: var(--green-border); }
+    .cat-tag.domain { background: var(--cat-domain-bg); color: var(--cat-domain-ink); border-color: var(--accent-border); }
+    .cat-tag.org { background: var(--cat-org-bg); color: var(--cat-org-ink); }
+
+    /* #21 Inline editable primary term */
+    .primary-editable {
+      font-size: 14px;
+      font-weight: 600;
+      padding: 2px 6px;
+      margin: -2px -6px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      cursor: text;
+      transition: background 0.12s, border-color 0.12s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .primary-editable:hover {
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
+    }
+    .primary-editable .edit-hint {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--ink-muted);
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    .primary-editable:hover .edit-hint { opacity: 1; }
+    .primary-edit-input {
+      height: 26px;
+      padding: 0 7px;
+      font-size: 14px;
+      font-weight: 600;
+      width: 170px;
+    }
+    .inline-err {
+      font-size: 11.5px;
+      color: var(--red-ink);
+    }
+
+    /* #20 Whole-chip clickable whitelist tags */
+    .whitelist-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wl-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .wl-chip-btn .wl-x {
+      color: var(--ink-muted);
+      font-size: 14px;
+      line-height: 1;
+      transition: color 0.12s;
+    }
+    .wl-chip-btn:hover {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red-ink);
+    }
+    .wl-chip-btn:hover .wl-x { color: var(--red-ink); font-weight: 700; }
+
+    .undo-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      margin-bottom: 10px;
+      border-radius: 7px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
+      font-size: 12.5px;
+    }
+
+    /* #15 Disclaimer & Settings Preview */
+    .dual-col {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .modal-preview {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-popover);
+    }
+    .modal-head {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14.5px;
+    }
+    .modal-body { padding: 16px 18px; }
+    .modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .offline-note {
+      background: var(--green-bg);
+      border: 1px solid var(--green-border);
+      color: var(--green-ink);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      margin-bottom: 12px;
+    }
+    .disclaimer-list {
+      margin: 0 0 12px;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 13px;
+    }
+    .disclaimer-new-item {
+      background: var(--chg-bg);
+      border: 1px solid var(--chg-border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      margin-left: -10px;
+      list-style-position: inside;
+    }
+    .final-warning {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
+      font-size: 12.5px;
+    }
+
+    .setting-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .setting-row {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-title { font-weight: 600; font-size: 13.5px; margin-bottom: 3px; }
+    .setting-desc { font-size: 12px; color: var(--ink-secondary); }
+
+    /* #14 Perf comparison card */
+    .perf-compare {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .perf-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .perf-box h4 { margin: 0 0 6px; font-size: 13px; }
+    .perf-box code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: var(--bg-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* Global Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .toast.show { display: inline-flex; }
+    .toast button {
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.12);
+      color: inherit;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 960px) {
+      .workspace-grid, .dict-grid, .dual-col, .boundary-grid, .perf-compare {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-header">
+    <div class="review-title-block">
+      <span class="review-title">悟鸣文档脱敏专家 · 反馈 #14–#21 交互原型与改动评审</span>
+      <span class="review-sub">基于 v0.3.31 现状 · 共 8 条待处理反馈收敛为 7 项改进</span>
+    </div>
+    <div class="review-controls">
+      <nav class="review-nav" aria-label="原型视图切换">
+        <button class="active" data-tab="overview">1. 总览与边界</button>
+        <button data-tab="redact">2. 脱敏工作区 (#14/#17/#18/#19)</button>
+        <button data-tab="dict">3. 词库与白名单 (#16/#20/#21)</button>
+        <button data-tab="disclaimer">4. 免责声明 (#15)</button>
+      </nav>
+      <label class="rule-chip" style="font-size:12.5px">
+        <input type="checkbox" id="toggle-annotations" checked />
+        <span>标出改动点</span>
+      </label>
+      <button class="btn btn-sm" id="toggle-theme">深色模式</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: OVERVIEW -->
+    <section class="view-panel active" id="panel-overview">
+      <div class="section-head">
+        <div>
+          <h2>待处理反馈全景分析（#14 – #21）</h2>
+          <p>全部 8 条反馈均来自「悟鸣文档脱敏专家」真实 Windows 用户，聚焦在规则补齐、高频微交互毛刺、语义冲突与合规提醒。</p>
+        </div>
+      </div>
+
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th style="width:82px">反馈 ID</th>
+            <th style="width:165px">高频毛刺痛点</th>
+            <th>根因与方案要点</th>
+            <th style="width:92px">优先级</th>
+            <th style="width:105px">交互演示</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="fb-id">#16</td>
+            <td><strong>「域」代号撞车</strong><br><span class="pane-meta">地域 vs 域名</span></td>
+            <td>词库仅有「域名（域）」，用户把省/州/镇地名放入其中，与「网址技术 → 域名〔域01〕」重名。<strong>方案：</strong>新增内置分类 <code>地域（区）</code> → <code>〔区01〕</code>，<code>域名（域）</code>专用于网络域名；并提供「当前筛选批量改分类」，帮用户一键迁移存量 127 条地名。</td>
+            <td><span class="tag-pill p0">P0 · 语义冲突</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('dict')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#17 / #19</td>
+            <td><strong>核对浮层缺「本次忽略」&amp; 按钮反序</strong></td>
+            <td>点击已脱敏标记的浮层只有「关闭 / 加入白名单」，用户某次不想脱敏被迫加白名单。<strong>方案：</strong>新增会话级 <code>本次忽略</code>（预览/复制/导出全链路一致、重启恢复、支持撤销），底部按钮重排为 <code>本次忽略</code> | <code>加入白名单</code> | <code>关闭</code>。</td>
+            <td><span class="tag-pill p0">P0 · 核心主路径</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('redact')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#18</td>
+            <td><strong>车牌号 &amp; 社交账号/昵称自动脱敏</strong></td>
+            <td>目前车牌仅作黄色待确认、无自动脱敏；昵称/快手号/抖音号/登录名未覆盖。<strong>方案：</strong>在「证件联系」分组扩增 <code>车牌号〔车〕</code>（蓝/黄牌 + 8 位新能源绿牌）与 <code>账号与昵称〔账〕</code>（标签触发值脱敏、保留标签词），附实时白盒预览。</td>
+            <td><span class="tag-pill p0">P0 · 规则补齐</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('redact')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#15</td>
+            <td><strong>免责声明默认启动打开 + 补文件名说明</strong></td>
+            <td>当前仅首次门禁弹一次。<strong>方案：</strong>日常启动默认弹出轻量提醒态（一键/Esc 关闭，底部自带「下次启动不再自动打开」复选框，并在设置→安全与数据同步开关）；声明新增第 4 条如实说明文件名脱敏边界与图片文字未打码风险。</td>
+            <td><span class="tag-pill p1">P1 · 合规体验</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('disclaimer')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#14</td>
+            <td><strong>打开已脱敏文件夹不流畅</strong></td>
+            <td>Windows 端在同步 IPC 线程直接 <code>Command::new("explorer")</code> 冷起子进程，挂载云盘时易卡顿 1–3s、且不复用已开窗口。<strong>方案：</strong>改为异步非阻塞命令 + Windows 原生 <code>ShellExecuteW</code> / 已有目录窗口前置 + 前端防连点反馈。</td>
+            <td><span class="tag-pill p1">P1 · 原生性能</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('redact')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#20</td>
+            <td><strong>白名单删除热区太小</strong></td>
+            <td>当前仅 <code>×</code> 可点。<strong>方案：</strong>整个白名单胶囊改为可点击删除，Hover 整块呈现柔和危险红提示，点击后立即弹出「撤销」恢复条防误删。</td>
+            <td><span class="tag-pill p2">P2 · 微交互</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('dict')">查看原型 →</button></td>
+          </tr>
+          <tr>
+            <td class="fb-id">#21</td>
+            <td><strong>词条主词无法点击修改</strong></td>
+            <td>当前词条主词为静态文本，打错字只能删掉重写。<strong>方案：</strong>支持单击主词原地行内编辑，<code>Enter</code>/失焦保存、<code>Esc</code> 取消、自动判重并支持撤销。</td>
+            <td><span class="tag-pill p2">P2 · 微交互</span></td>
+            <td><button class="btn btn-sm" onclick="switchTab('dict')">查看原型 →</button></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="boundary-grid">
+        <div class="boundary-card">
+          <h3>设计门禁 · 高频毛刺切入</h3>
+          <ul>
+            <li>每一条都对应具体触发瞬间：点开文件夹卡 2 秒、点标记想临时放行却被迫写白名单、清理白名单瞄不准小叉号。</li>
+            <li>不新增顶栏一级规则分组，保持窄屏 1060px 单行不折行。</li>
+          </ul>
+        </div>
+        <div class="boundary-card">
+          <h3>诚实边界 · 本期坚决不做</h3>
+          <ul>
+            <li>不做「无标签自由文本猜昵称」：误杀率过高，交由划词入库/词库兜底。</li>
+            <li>不做「启动时静默自动迁移用户旧词库」：改用显式一键批量改类，避免误改真实中文域名。</li>
+            <li>不做「按单次出现位置局部忽略」：同词半脱半留有泄密风险，本次忽略统一按会话内同词生效。</li>
+          </ul>
+        </div>
+        <div class="boundary-card">
+          <h3>可核实关键取舍（Trade-off）</h3>
+          <ul>
+            <li><strong>#15 文件名文案：</strong>因 v0.3.29 已支持默认脱敏导出文件名，声明如实写明「关闭开关或未命中规则时文件名仍可能含敏感词」，不与现有功能矛盾。</li>
+            <li><strong>#20 整块删除：</strong>牺牲白名单标签文字拖选，换取清理效率提升 + 红色 Hover 预警 + 撤销兜底。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REDACT WORKSPACE -->
+    <section class="view-panel" id="panel-redact">
+      <div class="section-head">
+        <div>
+          <h2>脱敏工作区原型（体验 #14 · #16 · #17/#19 · #18）</h2>
+          <p>交互提示：① 点顶部「已脱敏文件」体验防连点与原生 Shell 优化；② 展开「证件联系 7/7 ▾」切换车牌号/账号昵称；③ 点击右侧任意彩色脱敏标记体验「本次忽略」与新按钮顺序。</p>
+        </div>
+      </div>
+
+      <div class="app-frame">
+        <div class="app-titlebar">
+          <div class="brand">
+            <span class="brand-icon">悟</span>
+            <span>悟鸣文档脱敏专家</span>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn active">批量脱敏 1 份</button>
+            <button class="seg-btn">批量还原</button>
+          </div>
+          <div class="titlebar-right">
+            <button class="btn btn-sm">剪贴板速脱</button>
+            <button class="btn btn-sm chg-ring" id="btn-open-dir" title="Windows 端改为异步 ShellExecuteW + 复用已开窗口">
+              <span id="open-dir-label">已脱敏文件</span>
+              <span class="chg-badge">#14 提速</span>
+            </button>
+            <button class="btn btn-sm" onclick="switchTab('dict')">词库</button>
+          </div>
+        </div>
+
+        <div class="rule-bar">
+          <div class="rule-switches">
+            <label class="rule-chip"><input type="checkbox" checked /><span>人名</span></label>
+            <label class="rule-chip"><input type="checkbox" checked /><span>单位</span></label>
+
+            <div class="rule-group open chg-ring" id="contact-group">
+              <label class="rule-chip">
+                <input type="checkbox" id="chk-contact-all" checked />
+                <span>证件联系</span>
+              </label>
+              <button class="rule-group-trigger" id="btn-contact-menu" aria-expanded="true">
+                <span id="contact-count">7/7</span> ▾
+              </button>
+              <span class="chg-badge">#18 新增2项</span>
+
+              <div class="rule-menu" id="contact-menu">
+                <label class="rule-menu-item"><input type="checkbox" data-rule="phone" checked /><span>手机号</span><span class="rule-menu-hint">11 位</span></label>
+                <label class="rule-menu-item"><input type="checkbox" data-rule="idCard" checked /><span>身份证号</span><span class="rule-menu-hint">18 位</span></label>
+                <label class="rule-menu-item"><input type="checkbox" data-rule="bankCard" checked /><span>银行卡号</span><span class="rule-menu-hint">16–19 位</span></label>
+                <label class="rule-menu-item"><input type="checkbox" data-rule="creditCode" checked /><span>统一信用代码</span><span class="rule-menu-hint">18 位</span></label>
+                <label class="rule-menu-item"><input type="checkbox" data-rule="email" checked /><span>邮箱</span><span class="rule-menu-hint">name@example.com</span></label>
+                <label class="rule-menu-item" style="background:var(--chg-bg)">
+                  <input type="checkbox" data-rule="licensePlate" checked />
+                  <span>车牌号</span>
+                  <span class="chg-badge">NEW</span>
+                  <span class="rule-menu-hint">蓝牌 / 新能源</span>
+                </label>
+                <label class="rule-menu-item" style="background:var(--chg-bg)">
+                  <input type="checkbox" data-rule="socialAccount" checked />
+                  <span>账号与昵称</span>
+                  <span class="chg-badge">NEW</span>
+                  <span class="rule-menu-hint">微信/抖音/登录名</span>
+                </label>
+                <div class="rule-menu-divider"></div>
+                <div class="rule-menu-preview">
+                  <div class="rule-menu-preview-label">当前效果（白盒实时预览）</div>
+                  <div class="rule-menu-preview-text" id="contact-live-preview"></div>
+                </div>
+              </div>
+            </div>
+
+            <label class="rule-chip"><input type="checkbox" checked /><span>金额</span></label>
+            <label class="rule-chip"><input type="checkbox" checked /><span>文号</span></label>
+            <label class="rule-chip"><input type="checkbox" checked /><span>日期 3/3 ▾</span></label>
+            <label class="rule-chip"><input type="checkbox" checked /><span>网址技术 4/4 ▾</span></label>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="pane-meta">词库：通用</span>
+            <span class="tag-pill p2">本地模型 · 就绪</span>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">原文 · 涉案核查记录_示例.docx</span>
+              <span class="pane-meta">只读原格式</span>
+            </div>
+            <div class="pane-body">
+              <div class="doc-text">1. 涉事车辆：燃油蓝牌 浙A12345、新能源绿牌 粤DD12345。
+2. 社交信息：微信昵称：山川湖海，微信号：wx_shanchuan88；抖音昵称：快乐小王，抖音号：dy_88201；快手昵称：风起江南，登录名：admin_hz01。
+3. 地域与域名对照：涉事地为 云南省 大理州，内部查证门户为 oa.cxz.gov.cn，附件网盘链接：https://pan.baidu.com/disk/main#/index?category=all。</div>
+            </div>
+            <div class="pane-footer">
+              <span>左侧原文自动与右侧标记同步对照</span>
+              <button class="btn btn-sm">复制原文</button>
+            </div>
+          </div>
+
+          <div class="pane" id="preview-pane">
+            <div class="pane-header">
+              <span class="pane-title">脱敏预览（点击任意标记核对 · 体验 #17/#19）</span>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button class="session-ignored-pill" id="ignored-pill" style="display:none" title="点击恢复所有本次忽略词">
+                  <span id="ignored-pill-text">本次忽略 0 处</span>
+                  <span>↺ 恢复</span>
+                </button>
+                <span class="pane-meta" id="hit-counter">本份识别 9 处</span>
+              </div>
+            </div>
+            <div class="pane-body">
+              <div class="doc-text" id="redacted-preview"></div>
+              <div style="margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--bg-subtle);font-size:12px;color:var(--ink-secondary)">
+                <strong>#16 效果核实：</strong> <code>云南省 / 大理州</code> 使用新代号 <span class="tok cat-region" style="cursor:default">〔区01〕</span><span class="tok cat-region" style="cursor:default">〔区02〕</span>，与网络域名 <code>oa.cxz.gov.cn</code> 的 <span class="tok" style="cursor:default">〔域01〕</span> 彻底区分，不再冲突。
+              </div>
+            </div>
+
+            <!-- Token Inspector Popover (#17 / #19) -->
+            <div class="inspector-card chg-ring" id="token-inspector" style="top:145px;left:24px;display:block">
+              <div class="inspector-head">
+                <span class="tok" id="insp-token">〔链01〕</span>
+                <span class="pane-meta" id="insp-source">确定性正则</span>
+              </div>
+              <div class="inspector-orig" id="insp-orig">https://pan.baidu.com/disk/main#/index?category=all</div>
+              <div class="inspector-meta">作用域：跨文档共享映射</div>
+              <div class="inspector-actions">
+                <div class="inspector-actions-left">
+                  <button class="btn btn-sm" id="insp-ignore-once" title="仅本次会话保留原文，不写入白名单，下次打开仍正常脱敏">
+                    本次忽略 <span class="chg-badge">NEW</span>
+                  </button>
+                  <button class="btn btn-sm" id="insp-whitelist" title="永久加入永不脱敏白名单">
+                    加入白名单
+                  </button>
+                </div>
+                <button class="btn btn-sm btn-ghost" id="insp-close" title="关闭浮层">
+                  关闭 <span class="chg-badge">移至最右</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pane-footer">
+              <label class="rule-chip"><input type="checkbox" checked /><span>复制附带防改写提示</span></label>
+              <button class="btn btn-sm btn-primary">复制当前份</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="perf-compare">
+        <div class="perf-box">
+          <h4>#14 改造前（Windows 现状）</h4>
+          <p class="setting-desc" style="margin:0;line-height:1.65">
+            同步 Tauri Command 中直接调用 <code>Command::new("explorer").arg(dir).spawn()</code>。每次冷启动新的 <code>explorer.exe</code> 壳进程，挂载网盘（如阿里云盘 Z:）时需 1–3 秒，无法激活已打开窗口，且前端无防连点导致重复开窗。
+          </p>
+        </div>
+        <div class="perf-box chg-ring">
+          <h4>#14 改造后（原生顺滑方案） <span class="chg-badge">NEW</span></h4>
+          <p class="setting-desc" style="margin:0;line-height:1.65">
+            1) 改为 <code>async</code> + <code>spawn_blocking</code> 非阻塞调用；2) Windows 端先查找并前置已打开的目标目录窗口，未开时通过 <code>AllowSetForegroundWindow</code> + <code>ShellExecuteW("open")</code> 直通现有 Explorer Shell；3) 按钮加 800ms 防重入与即时微反馈。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DICT & WHITELIST -->
+    <section class="view-panel" id="panel-dict">
+      <div class="section-head">
+        <div>
+          <h2>词库与白名单原型（体验 #16 · #20 · #21）</h2>
+          <p>交互提示：① 切换「域名 / 地域」筛选，在「域名」下可体验一键批量迁入「地域（区）」；② 单击左侧词条主词（如 <code>三街镇</code>）原地修改；③ 鼠标悬停右侧白名单任意胶囊，点击整块即可删除并支持撤销。</p>
+        </div>
+      </div>
+
+      <div class="app-frame">
+        <div class="dict-grid">
+          <!-- Left: Custom Must-Redact Dict -->
+          <div class="pane">
+            <div class="pane-header">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="pane-title">自定义必脱词库</span>
+                <span class="tag-pill p2">✓ 已自动保存</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <input class="input" style="height:26px;width:150px" placeholder="搜索词条..." id="dict-search" />
+                <button class="btn btn-sm">批量粘贴导入</button>
+              </div>
+            </div>
+
+            <div class="filter-pills chg-ring" id="dict-filters">
+              <button class="filter-pill" data-cat="all">全部 (<span id="cnt-all">8</span>)</button>
+              <button class="filter-pill" data-cat="企">单位 (<span id="cnt-org">1</span>)</button>
+              <button class="filter-pill" data-cat="区">
+                地域·区 (<span id="cnt-region">2</span>) <span class="chg-badge">#16 NEW</span>
+              </button>
+              <button class="filter-pill active" data-cat="域">
+                域名·域 (<span id="cnt-domain">5</span>)
+              </button>
+              <button class="filter-pill" data-cat="址">地址 (0)</button>
+              <button class="filter-pill" data-cat="敏">敏感词 (0)</button>
+            </div>
+
+            <!-- Batch migrate banner for legacy users (#16) -->
+            <div class="migrate-bar chg-ring" id="migrate-bar">
+              <span>检测到当前「域名」下有 <strong id="cn-domain-count">4</strong> 条纯中文词条，可能是历史导入的行政区划 <span class="chg-badge">#16 存量迁移</span></span>
+              <button class="btn btn-sm btn-primary" id="btn-migrate-region">一键移至「地域（区）」</button>
+            </div>
+
+            <div class="pane-body">
+              <div id="dict-undo-slot"></div>
+              <div style="margin-bottom:8px;font-size:12px;color:var(--ink-muted)">
+                提示：直接<strong>单击任意词条文字</strong>即可行内修改（Enter 保存 / Esc 取消） <span class="chg-badge">#21 NEW</span>
+              </div>
+              <div class="dict-list" id="dict-list"></div>
+            </div>
+          </div>
+
+          <!-- Right: Whitelist (#20) -->
+          <div class="pane">
+            <div class="pane-header">
+              <span class="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+              <span class="pane-meta" id="wl-count">12 条</span>
+            </div>
+            <div style="padding:10px 14px;border-bottom:1px solid var(--border-hairline);display:flex;gap:8px">
+              <input class="input" style="flex:1" id="wl-input" placeholder="输入机构或专有名词，回车添加..." />
+              <button class="btn btn-primary" id="wl-add-btn">添加</button>
+            </div>
+            <div class="pane-body">
+              <div id="wl-undo-slot"></div>
+              <div style="margin-bottom:10px;font-size:12px;color:var(--ink-muted)">
+                鼠标落入胶囊红框内任意位置单击即可删除，无需瞄准 × 号 <span class="chg-badge">#20 NEW</span>
+              </div>
+              <div class="whitelist-tags chg-ring" style="padding:6px" id="wl-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DISCLAIMER (#15) -->
+    <section class="view-panel" id="panel-disclaimer">
+      <div class="section-head">
+        <div>
+          <h2>免责声明启动策略与内容更新原型（#15）</h2>
+          <p>支持「默认随软件启动自动打开 + 用户可一键勾选关闭 + 设置页随时重新开启」，并如实补齐文件名脱敏与非文本内容核对条款。</p>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-active" id="mode-startup-btn">日常启动提醒态（默认）</button>
+          <button class="btn btn-sm" id="mode-gate-btn">首次安装强制门禁态</button>
+        </div>
+      </div>
+
+      <div class="dual-col">
+        <!-- Disclaimer Modal Preview -->
+        <div class="modal-preview chg-ring">
+          <div class="modal-head">
+            <span>安全合规与免责声明 <span class="chg-badge" id="disclaimer-mode-badge">#15 启动提醒态</span></span>
+            <button class="btn btn-sm btn-ghost" id="disc-close-x" title="日常提醒态支持直接关闭或按 Esc">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="offline-note">
+              <strong>纯本机离线说明：</strong>本软件所有文档脱敏与还原均在本机离线完成，不会向任何外部服务器上传您的文档内容。
+            </div>
+            <ol class="disclaimer-list">
+              <li>
+                <strong>辅助脱敏定位：</strong>本软件为纯本机离线运行的辅助脱敏工具，受自然语言歧义、文档排版及复杂上下文影响，无法保证 100% 识别所有敏感信息。
+              </li>
+              <li>
+                <strong>人工复核义务：</strong>用户在将脱敏结果外发或提交至外部 AI 平台前，必须逐项人工复核确认，并对最终外发内容承担全部安全与合规责任。
+              </li>
+              <li>
+                <strong>涉密红线禁区：</strong>凡涉及国家秘密（绝密、机密、秘密）、工作秘密、内部资料及单位规定禁止出网的敏感文件，<strong>不推荐使用本工具</strong>，严禁上传至任何外部网络或第三方 AI 服务。
+              </li>
+              <li class="disclaimer-new-item">
+                <strong>文件名与非文本内容核对：</strong><span class="chg-badge">#15 新增条款</span>
+                导出时虽支持同步脱敏文件名，但若手动关闭该选项，或文件名中含未被规则与词库命中的敏感字样，<strong>导出文件名可能仍保留未脱敏信息</strong>；同时文档中的图片、截图与扫描件内文字不会自动打码。外发前请一并核对文件名与图片内容。
+              </li>
+            </ol>
+            <p class="final-warning">
+              <strong>特别提醒：任何文件，无论是脱敏还是还原，使用、提交或外发前，均须由使用者自行逐项核对并确认处理结果。</strong>
+              因使用本软件或其处理结果产生的任何问题及后果，由使用者自行承担，软件提供者在法律允许的范围内不承担责任。
+            </p>
+            <div id="gate-agree-box" style="display:none;margin-top:12px">
+              <label class="rule-chip">
+                <input type="checkbox" id="gate-agree-chk" />
+                <span>我已阅读并同意上述免责声明</span>
+              </label>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <div id="startup-opt-box">
+              <label class="rule-chip chg-ring" style="padding:3px 6px">
+                <input type="checkbox" id="dont-show-again-chk" />
+                <span>下次启动不再自动打开</span>
+                <span class="chg-badge">可自定义</span>
+              </label>
+            </div>
+            <div id="gate-actions" style="display:none;gap:8px">
+              <button class="btn btn-sm">不同意并退出</button>
+              <button class="btn btn-sm btn-primary" id="gate-confirm-btn" disabled>同意并开始使用</button>
+            </div>
+            <div id="startup-actions">
+              <button class="btn btn-sm btn-primary" id="startup-ok-btn">我已知晓，进入工作区</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Sync Panel -->
+        <div>
+          <div class="setting-card chg-ring">
+            <div class="pane-header">
+              <span class="pane-title">偏好设置 → 安全与数据（实时联动）</span>
+              <span class="chg-badge">#15 新增设置项</span>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">启动软件时自动显示免责声明</div>
+                <div class="setting-desc">
+                  默认开启。每次启动时以可一键关闭的轻量弹窗提醒合规边界与文件名核对；关闭后仍可随时在主界面右下角点击「免责声明」查看。
+                </div>
+              </div>
+              <input type="checkbox" id="setting-show-disclaimer" checked />
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">严格纯离线模式</div>
+                <div class="setting-desc">开启后禁止在线下载模型、自动更新与提交反馈，零网络请求。</div>
+              </div>
+              <input type="checkbox" />
+            </div>
+          </div>
+
+          <div class="perf-box" style="margin-top:14px">
+            <h4>为什么区分「日常启动提醒态」与「首次强制门禁态」？</h4>
+            <p class="setting-desc" style="margin:0;line-height:1.65">
+              1. <strong>满足默认合规提醒</strong>：新字段 <code>showDisclaimerOnStartup</code> 默认 <code>true</code>，每次启动都会展示更新后的免责声明。<br>
+              2. <strong>避免重复强拦截</strong>：已同意过当前版本条款的用户再次启动时，无需重新勾选同意框，按 <code>Esc</code> 或点一次「我已知晓」即可进入；若嫌打扰，勾选弹窗左下角「下次启动不再自动打开」即可永久静默，设置页随时可恢复。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">
+    <span id="toast-msg"></span>
+    <button id="toast-undo" style="display:none">撤销</button>
+  </div>
+
+  <script>
+    // ---------- Global Navigation & Theme ----------
+    const tabs = document.querySelectorAll('.review-nav button');
+    const panels = document.querySelectorAll('.view-panel');
+    function switchTab(id) {
+      tabs.forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+      panels.forEach(p => p.classList.toggle('active', p.id === 'panel-' + id));
+    }
+    tabs.forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    document.getElementById('toggle-annotations').addEventListener('change', (e) => {
+      document.body.classList.toggle('hide-annotations', !e.target.checked);
+    });
+    const themeBtn = document.getElementById('toggle-theme');
+    themeBtn.addEventListener('click', () => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      themeBtn.textContent = dark ? '深色模式' : '浅色模式';
+    });
+
+    // Toast helper
+    let toastTimer = null;
+    let toastUndoFn = null;
+    function showToast(msg, undoFn) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      const btn = document.getElementById('toast-undo');
+      toastUndoFn = undoFn || null;
+      btn.style.display = undoFn ? 'inline-block' : 'none';
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+    }
+    document.getElementById('toast-undo').addEventListener('click', () => {
+      if (toastUndoFn) toastUndoFn();
+      document.getElementById('toast').classList.remove('show');
+    });
+
+    // ---------- #14 Open Redacted Dir Demo ----------
+    let openingDir = false;
+    document.getElementById('btn-open-dir').addEventListener('click', () => {
+      if (openingDir) return;
+      openingDir = true;
+      const lbl = document.getElementById('open-dir-label');
+      lbl.textContent = '正在打开…';
+      setTimeout(() => {
+        lbl.textContent = '已脱敏文件';
+        openingDir = false;
+        showToast('已通过原生 Shell 快速激活：D:\\暂存存放\\脱敏与还原（复用已开窗口，未重复启动 explorer.exe）');
+      }, 260);
+    });
+
+    // ---------- #18 & #17/#19 Redact Workspace Demo ----------
+    const rulesState = {
+      phone: true, idCard: true, bankCard: true, creditCode: true, email: true,
+      licensePlate: true, socialAccount: true
+    };
+    const sessionIgnored = new Set();
+    let whitelist = [
+      '国务院', '国家发改委', '财政部', '党中央', '审计局', '医保局',
+      '定期存款银行', '华东能源集团有限公司', '国资委', '通达信', 'windows', '中共'
+    ];
+    let selectedItemId = 'url1';
+
+    const previewItems = [
+      { id: 'p1', kind: 'text', text: '1. 涉事车辆：燃油蓝牌 ' },
+      { id: 'plate1', kind: 'token', rule: 'licensePlate', code: '车', num: '01', cls: 'cat-plate', orig: '浙A12345', source: '确定性正则 · 车牌号' },
+      { id: 'p2', kind: 'text', text: '、新能源绿牌 ' },
+      { id: 'plate2', kind: 'token', rule: 'licensePlate', code: '车', num: '02', cls: 'cat-plate', orig: '粤DD12345', source: '确定性正则 · 新能源车牌' },
+      { id: 'p3', kind: 'text', text: '。\n2. 社交信息：微信昵称：' },
+      { id: 'acc1', kind: 'token', rule: 'socialAccount', code: '账', num: '01', cls: 'cat-account', orig: '山川湖海', source: '确定性正则 · 账号与昵称' },
+      { id: 'p4', kind: 'text', text: '，微信号：' },
+      { id: 'acc2', kind: 'token', rule: 'socialAccount', code: '账', num: '02', cls: 'cat-account', orig: 'wx_shanchuan88', source: '确定性正则 · 账号与昵称' },
+      { id: 'p5', kind: 'text', text: '；抖音昵称：' },
+      { id: 'acc3', kind: 'token', rule: 'socialAccount', code: '账', num: '03', cls: 'cat-account', orig: '快乐小王', source: '确定性正则 · 账号与昵称' },
+      { id: 'p6', kind: 'text', text: '，抖音号：' },
+      { id: 'acc4', kind: 'token', rule: 'socialAccount', code: '账', num: '04', cls: 'cat-account', orig: 'dy_88201', source: '确定性正则 · 账号与昵称' },
+      { id: 'p7', kind: 'text', text: '；快手昵称：' },
+      { id: 'acc5', kind: 'token', rule: 'socialAccount', code: '账', num: '05', cls: 'cat-account', orig: '风起江南', source: '确定性正则 · 账号与昵称' },
+      { id: 'p8', kind: 'text', text: '，登录名：' },
+      { id: 'acc6', kind: 'token', rule: 'socialAccount', code: '账', num: '06', cls: 'cat-account', orig: 'admin_hz01', source: '确定性正则 · 账号与昵称' },
+      { id: 'p9', kind: 'text', text: '。\n3. 地域与域名对照：涉事地为 ' },
+      { id: 'reg1', kind: 'token', rule: 'always', code: '区', num: '01', cls: 'cat-region', orig: '云南省', source: '自定义词库 · 地域' },
+      { id: 'p10', kind: 'text', text: ' ' },
+      { id: 'reg2', kind: 'token', rule: 'always', code: '区', num: '02', cls: 'cat-region', orig: '大理州', source: '自定义词库 · 地域' },
+      { id: 'p11', kind: 'text', text: '，内部查证门户为 ' },
+      { id: 'dom1', kind: 'token', rule: 'always', code: '域', num: '01', cls: '', orig: 'oa.cxz.gov.cn', source: '确定性正则 · 域名' },
+      { id: 'p12', kind: 'text', text: '，附件网盘链接：' },
+      { id: 'url1', kind: 'token', rule: 'always', code: '链', num: '01', cls: '', orig: 'https://pan.baidu.com/disk/main#/index?category=all', source: '确定性正则 · 网址链接' },
+      { id: 'p13', kind: 'text', text: '。' }
+    ];
+
+    function renderContactPreview() {
+      const box = document.getElementById('contact-live-preview');
+      const lp = rulesState.licensePlate;
+      const sa = rulesState.socialAccount;
+      box.innerHTML =
+        (lp ? '<span class="mini-tok">〔车01〕</span>' : '浙A12345') + ' ｜ ' +
+        (lp ? '<span class="mini-tok">〔车02〕</span>' : '粤DD12345') + '<br>' +
+        '微信昵称：' + (sa ? '<span class="mini-tok">〔账01〕</span>' : '山川湖海') + ' ｜ ' +
+        '抖音号：' + (sa ? '<span class="mini-tok">〔账02〕</span>' : 'dy_88201');
+      const keys = Object.keys(rulesState);
+      const on = keys.filter(k => rulesState[k]).length;
+      document.getElementById('contact-count').textContent = `${on}/${keys.length}`;
+      const allChk = document.getElementById('chk-contact-all');
+      allChk.checked = on === keys.length;
+      allChk.indeterminate = on > 0 && on < keys.length;
+    }
+
+    function renderRedactPreview() {
+      const container = document.getElementById('redacted-preview');
+      container.innerHTML = '';
+      let hits = 0;
+      previewItems.forEach(item => {
+        if (item.kind === 'text') {
+          container.appendChild(document.createTextNode(item.text));
+          return;
+        }
+        const activeRule = item.rule === 'always' || rulesState[item.rule];
+        const isWl = whitelist.includes(item.orig);
+        const isIgnored = sessionIgnored.has(item.orig);
+        if (!activeRule || isWl || isIgnored) {
+          const span = document.createElement('span');
+          span.textContent = item.orig;
+          if (isIgnored) {
+            span.className = 'ignored-word';
+            span.title = '本次会话已忽略（点击恢复脱敏）';
+            span.addEventListener('click', () => {
+              sessionIgnored.delete(item.orig);
+              renderRedactPreview();
+              showToast(`已恢复脱敏「${item.orig}」`);
+            });
+          }
+          container.appendChild(span);
+          return;
+        }
+        hits++;
+        const tok = document.createElement('span');
+        tok.className = `tok ${item.cls} ${selectedItemId === item.id ? 'selected' : ''}`;
+        tok.textContent = `〔${item.code}${item.num}〕`;
+        tok.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedItemId = item.id;
+          openInspector(item, tok);
+          renderRedactPreview();
+        });
+        container.appendChild(tok);
+      });
+      document.getElementById('hit-counter').textContent = `本份识别 ${hits} 处`;
+      const pill = document.getElementById('ignored-pill');
+      if (sessionIgnored.size > 0) {
+        pill.style.display = 'inline-flex';
+        document.getElementById('ignored-pill-text').textContent = `本次忽略 ${sessionIgnored.size} 处`;
+      } else {
+        pill.style.display = 'none';
+      }
+    }
+
+    function openInspector(item, anchorEl) {
+      const card = document.getElementById('token-inspector');
+      const tokEl = document.getElementById('insp-token');
+      tokEl.className = `tok ${item.cls}`;
+      tokEl.textContent = `〔${item.code}${item.num}〕`;
+      document.getElementById('insp-source').textContent = item.source;
+      document.getElementById('insp-orig').textContent = item.orig;
+      card.style.display = 'block';
+      if (anchorEl) {
+        const paneRect = document.getElementById('preview-pane').getBoundingClientRect();
+        const aRect = anchorEl.getBoundingClientRect();
+        const left = Math.max(14, Math.min(paneRect.width - 364, aRect.left - paneRect.left));
+        const top = Math.min(paneRect.height - 210, aRect.bottom - paneRect.top + 8);
+        card.style.left = left + 'px';
+        card.style.top = Math.max(54, top) + 'px';
+      }
+    }
+
+    document.getElementById('insp-ignore-once').addEventListener('click', () => {
+      const item = previewItems.find(i => i.id === selectedItemId);
+      if (!item) return;
+      sessionIgnored.add(item.orig);
+      selectedItemId = null;
+      document.getElementById('token-inspector').style.display = 'none';
+      renderRedactPreview();
+      showToast(`已本次忽略「${item.orig}」（不写入白名单，重启软件自动恢复）`, () => {
+        sessionIgnored.delete(item.orig);
+        renderRedactPreview();
+      });
+    });
+
+    document.getElementById('insp-whitelist').addEventListener('click', () => {
+      const item = previewItems.find(i => i.id === selectedItemId);
+      if (!item) return;
+      if (!whitelist.includes(item.orig)) whitelist.unshift(item.orig);
+      selectedItemId = null;
+      document.getElementById('token-inspector').style.display = 'none';
+      renderRedactPreview();
+      renderWhitelist();
+      showToast(`已将「${item.orig}」永久加入白名单`, () => {
+        whitelist = whitelist.filter(w => w !== item.orig);
+        renderRedactPreview();
+        renderWhitelist();
+      });
+    });
+
+    document.getElementById('insp-close').addEventListener('click', () => {
+      selectedItemId = null;
+      document.getElementById('token-inspector').style.display = 'none';
+      renderRedactPreview();
+    });
+
+    document.getElementById('ignored-pill').addEventListener('click', () => {
+      sessionIgnored.clear();
+      renderRedactPreview();
+      showToast('已恢复全部本次忽略词条');
+    });
+
+    document.getElementById('btn-contact-menu').addEventListener('click', () => {
+      const menu = document.getElementById('contact-menu');
+      const grp = document.getElementById('contact-group');
+      const open = menu.style.display !== 'none';
+      menu.style.display = open ? 'none' : 'block';
+      grp.classList.toggle('open', !open);
+    });
+    document.querySelectorAll('#contact-menu input[data-rule]').forEach(chk => {
+      chk.addEventListener('change', (e) => {
+        rulesState[e.target.dataset.rule] = e.target.checked;
+        renderContactPreview();
+        renderRedactPreview();
+      });
+    });
+    document.getElementById('chk-contact-all').addEventListener('change', (e) => {
+      Object.keys(rulesState).forEach(k => { rulesState[k] = e.target.checked; });
+      document.querySelectorAll('#contact-menu input[data-rule]').forEach(c => c.checked = e.target.checked);
+      renderContactPreview();
+      renderRedactPreview();
+    });
+
+    // ---------- #16 / #20 / #21 Dict & Whitelist Demo ----------
+    let dictData = [
+      { id: 1, code: '域', primary: '三街镇', aliases: [] },
+      { id: 2, code: '域', primary: '中山镇', aliases: [] },
+      { id: 3, code: '域', primary: '八角镇', aliases: [] },
+      { id: 4, code: '域', primary: '紫溪镇', aliases: [] },
+      { id: 5, code: '域', primary: 'oa.cxz.gov.cn', aliases: [] },
+      { id: 6, code: '区', primary: '云南省', aliases: ['云南'] },
+      { id: 7, code: '区', primary: '大理州', aliases: [] },
+      { id: 8, code: '企', primary: '华东能源集团有限公司', aliases: ['华东能源'] }
+    ];
+    let dictFilter = '域';
+    let dictSearch = '';
+    let editingId = null;
+    let editError = '';
+
+    function isLikelyRegion(text) {
+      return /^[\u4e00-\u9fa5]+$/.test(text);
+    }
+
+    function renderDict() {
+      const counts = { all: dictData.length, '企': 0, '区': 0, '域': 0 };
+      dictData.forEach(d => { if (counts[d.code] !== undefined) counts[d.code]++; });
+      document.getElementById('cnt-all').textContent = counts.all;
+      document.getElementById('cnt-org').textContent = counts['企'];
+      document.getElementById('cnt-region').textContent = counts['区'];
+      document.getElementById('cnt-domain').textContent = counts['域'];
+
+      const cnInDomain = dictData.filter(d => d.code === '域' && isLikelyRegion(d.primary));
+      const mBar = document.getElementById('migrate-bar');
+      if (dictFilter === '域' && cnInDomain.length > 0) {
+        mBar.style.display = 'flex';
+        document.getElementById('cn-domain-count').textContent = cnInDomain.length;
+      } else {
+        mBar.style.display = 'none';
+      }
+
+      const listEl = document.getElementById('dict-list');
+      listEl.innerHTML = '';
+      const q = dictSearch.trim().toLowerCase();
+      const rows = dictData.filter(d =>
+        (dictFilter === 'all' || d.code === dictFilter) &&
+        (!q || d.primary.toLowerCase().includes(q))
+      );
+
+      if (rows.length === 0) {
+        listEl.innerHTML = '<div style="padding:24px;text-align:center;color:var(--ink-muted)">当前筛选无词条</div>';
+        return;
+      }
+
+      rows.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'dict-row';
+        const left = document.createElement('div');
+        left.className = 'dict-row-left';
+
+        const tagCls = item.code === '区' ? 'region' : item.code === '域' ? 'domain' : 'org';
+        const tag = document.createElement('span');
+        tag.className = `cat-tag ${tagCls}`;
+        tag.textContent = `${item.code} ▾`;
+        left.appendChild(tag);
+
+        if (editingId === item.id) {
+          const inp = document.createElement('input');
+          inp.className = 'input primary-edit-input';
+          inp.value = item.primary;
+          inp.setAttribute('aria-label', '修改词条主词');
+          const commit = () => {
+            const val = inp.value.trim();
+            if (!val || val === item.primary) {
+              editingId = null; editError = ''; renderDict(); return;
+            }
+            if (dictData.some(d => d.id !== item.id && d.primary === val)) {
+              editError = `词条「${val}」已存在`;
+              inp.focus();
+              renderDict();
+              return;
+            }
+            const prev = item.primary;
+            item.primary = val;
+            editingId = null; editError = '';
+            renderDict();
+            showDictUndo(`已将「${prev}」修改为「${val}」`, () => {
+              item.primary = prev;
+              renderDict();
+            });
+          };
+          inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            if (e.key === 'Escape') { editingId = null; editError = ''; renderDict(); }
+          });
+          inp.addEventListener('blur', commit);
+          left.appendChild(inp);
+          if (editError) {
+            const err = document.createElement('span');
+            err.className = 'inline-err';
+            err.textContent = editError;
+            left.appendChild(err);
+          }
+          setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        } else {
+          const prim = document.createElement('span');
+          prim.className = 'primary-editable';
+          prim.title = '点击修改词条';
+          prim.innerHTML = `${item.primary} <span class="edit-hint">点击修改</span>`;
+          prim.addEventListener('click', () => {
+            editingId = item.id;
+            editError = '';
+            renderDict();
+          });
+          left.appendChild(prim);
+        }
+
+        item.aliases.forEach(a => {
+          const chip = document.createElement('span');
+          chip.className = 'tag-pill';
+          chip.textContent = a;
+          left.appendChild(chip);
+        });
+
+        const addAlias = document.createElement('button');
+        addAlias.className = 'btn btn-sm btn-ghost';
+        addAlias.textContent = '+ 简称';
+        left.appendChild(addAlias);
+
+        const right = document.createElement('div');
+        right.style.cssText = 'display:flex;align-items:center;gap:8px';
+        right.innerHTML = `<span class="pane-meta" style="font-family:var(--font-mono)">→ 〔${item.code}〕</span>`;
+        const del = document.createElement('button');
+        del.className = 'btn btn-sm btn-ghost';
+        del.textContent = '×';
+        del.addEventListener('click', () => {
+          const snapshot = [...dictData];
+          dictData = dictData.filter(d => d.id !== item.id);
+          renderDict();
+          showDictUndo(`已删除词条「${item.primary}」`, () => {
+            dictData = snapshot; renderDict();
+          });
+        });
+        right.appendChild(del);
+
+        row.appendChild(left);
+        row.appendChild(right);
+        listEl.appendChild(row);
+      });
+    }
+
+    function showDictUndo(msg, undoFn) {
+      const slot = document.getElementById('dict-undo-slot');
+      slot.innerHTML = `<div class="undo-bar"><span>${msg}</span><button class="btn btn-sm" id="dict-undo-btn">撤销</button></div>`;
+      document.getElementById('dict-undo-btn').addEventListener('click', () => {
+        undoFn();
+        slot.innerHTML = '';
+      });
+    }
+
+    document.querySelectorAll('#dict-filters .filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        dictFilter = btn.dataset.cat;
+        document.querySelectorAll('#dict-filters .filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderDict();
+      });
+    });
+    document.getElementById('dict-search').addEventListener('input', (e) => {
+      dictSearch = e.target.value;
+      renderDict();
+    });
+    document.getElementById('btn-migrate-region').addEventListener('click', () => {
+      const prevSnapshot = dictData.map(d => ({ ...d }));
+      let moved = 0;
+      dictData.forEach(d => {
+        if (d.code === '域' && isLikelyRegion(d.primary)) {
+          d.code = '区';
+          moved++;
+        }
+      });
+      renderDict();
+      showDictUndo(`已将 ${moved} 条中文地名从「域名（域）」迁至「地域（区）」`, () => {
+        dictData = prevSnapshot;
+        renderDict();
+      });
+    });
+
+    // Whitelist (#20)
+    function renderWhitelist() {
+      document.getElementById('wl-count').textContent = `${whitelist.length} 条`;
+      const container = document.getElementById('wl-list');
+      container.innerHTML = '';
+      whitelist.forEach(term => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wl-chip-btn';
+        btn.title = `点击任意位置将「${term}」移出白名单`;
+        btn.innerHTML = `<span>${term}</span><span class="wl-x" aria-hidden="true">×</span>`;
+        btn.addEventListener('click', () => {
+          const prev = [...whitelist];
+          whitelist = whitelist.filter(w => w !== term);
+          renderWhitelist();
+          renderRedactPreview();
+          const slot = document.getElementById('wl-undo-slot');
+          slot.innerHTML = `<div class="undo-bar"><span>已移出白名单「${term}」</span><button class="btn btn-sm" id="wl-undo-btn">撤销</button></div>`;
+          document.getElementById('wl-undo-btn').addEventListener('click', () => {
+            whitelist = prev;
+            slot.innerHTML = '';
+            renderWhitelist();
+            renderRedactPreview();
+          });
+        });
+        container.appendChild(btn);
+      });
+    }
+    function addWl() {
+      const inp = document.getElementById('wl-input');
+      const v = inp.value.trim();
+      if (!v) return;
+      if (!whitelist.includes(v)) whitelist.unshift(v);
+      inp.value = '';
+      renderWhitelist();
+    }
+    document.getElementById('wl-add-btn').addEventListener('click', addWl);
+    document.getElementById('wl-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addWl(); });
+
+    // ---------- #15 Disclaimer State Sync ----------
+    let disclaimerMode = 'startup';
+    const dontShowChk = document.getElementById('dont-show-again-chk');
+    const settingShowChk = document.getElementById('setting-show-disclaimer');
+
+    function setDisclaimerMode(mode) {
+      disclaimerMode = mode;
+      const isGate = mode === 'gate';
+      document.getElementById('mode-startup-btn').classList.toggle('btn-active', !isGate);
+      document.getElementById('mode-gate-btn').classList.toggle('btn-active', isGate);
+      document.getElementById('disclaimer-mode-badge').textContent = isGate ? '首次安装门禁态' : '#15 启动提醒态';
+      document.getElementById('disc-close-x').style.display = isGate ? 'none' : 'inline-flex';
+      document.getElementById('gate-agree-box').style.display = isGate ? 'block' : 'none';
+      document.getElementById('gate-actions').style.display = isGate ? 'flex' : 'none';
+      document.getElementById('startup-opt-box').style.display = isGate ? 'none' : 'block';
+      document.getElementById('startup-actions').style.display = isGate ? 'none' : 'block';
+    }
+    document.getElementById('mode-startup-btn').addEventListener('click', () => setDisclaimerMode('startup'));
+    document.getElementById('mode-gate-btn').addEventListener('click', () => setDisclaimerMode('gate'));
+    document.getElementById('gate-agree-chk').addEventListener('change', (e) => {
+      document.getElementById('gate-confirm-btn').disabled = !e.target.checked;
+    });
+    dontShowChk.addEventListener('change', (e) => {
+      settingShowChk.checked = !e.target.checked;
+    });
+    settingShowChk.addEventListener('change', (e) => {
+      dontShowChk.checked = !e.target.checked;
+      showToast(e.target.checked ? '已开启：下次启动将自动显示免责声明' : '已关闭：下次启动不再自动弹出免责声明');
+    });
+    document.getElementById('startup-ok-btn').addEventListener('click', () => {
+      showToast(dontShowChk.checked
+        ? '已进入工作区，并记住设置：下次启动不再自动打开免责声明'
+        : '已进入工作区（下次启动仍会自动提示免责声明）');
+    });
+
+    // Initial render
+    renderContactPreview();
+    renderRedactPreview();
+    renderDict();
+    renderWhitelist();
+  </script>
+</body>
+</html>

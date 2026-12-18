@@ -1,4 +1,5 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
+use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
 use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
@@ -344,6 +345,17 @@ pub fn find_regex_spans(
     if config.email {
         push_capture_spans(&r.email, text, 0, EntityCategory::Email, whitelist, |_| true, &mut spans);
     }
+    if config.license_plate || config.social_account {
+        spans.extend(find_contact_extra_spans(
+            text,
+            ContactExtraRuleOptions {
+                license_plate: config.license_plate,
+                social_account: config.social_account,
+            },
+            whitelist,
+            config.email,
+        ));
+    }
 
     if config.amount {
         let mut claimed_amount_ranges = Vec::new();
@@ -502,6 +514,8 @@ mod tests {
             bank_card: false,
             credit_code: false,
             email: false,
+            license_plate: false,
+            social_account: false,
             doc_no: false,
             date_year: false,
             date_year_month: false,

@@ -99,6 +99,7 @@ interface SettingsSheetProps {
   open: boolean;
   initialTab?: "models" | "rules" | "security";
   strictOfflineMode: boolean;
+  showDisclaimerOnStartup: boolean;
   customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
   modelSelectMode: "single" | "multi";
@@ -122,6 +123,7 @@ interface SettingsSheetProps {
   installingUpdate: boolean;
   onClose: () => void;
   onToggleStrictOffline: (enabled: boolean) => void;
+  onToggleShowDisclaimerOnStartup: (enabled: boolean) => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onCheckForUpdate: () => void;
   onInstallReadyUpdate: () => void;
@@ -158,6 +160,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   open,
   initialTab = "models",
   strictOfflineMode,
+  showDisclaimerOnStartup,
   customModelSourceUrl,
   offlineModelEnabled,
   modelSelectMode,
@@ -181,6 +184,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   installingUpdate,
   onClose,
   onToggleStrictOffline,
+  onToggleShowDisclaimerOnStartup,
   onToggleAutoCheckUpdates,
   onCheckForUpdate,
   onInstallReadyUpdate,
@@ -1077,6 +1081,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     data-testid="strict-offline-toggle"
                     checked={strictOfflineMode}
                     onChange={(e) => onToggleStrictOffline(e.target.checked)}
+                  />
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">启动软件时自动显示免责声明</div>
+                    <div className="setting-desc">
+                      默认开启。每次启动时以可一键关闭的轻量弹窗提醒合规边界与文件名核对；关闭后仍可在主界面右下角随时查看。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="show-disclaimer-startup-toggle"
+                    checked={showDisclaimerOnStartup}
+                    onChange={(e) => onToggleShowDisclaimerOnStartup(e.target.checked)}
                   />
                 </div>
 
@@ -2044,7 +2063,7 @@ export const PassphraseSheet: React.FC<{
   );
 };
 
-export type DisclaimerSheetMode = "gate" | "view";
+export type DisclaimerSheetMode = "gate" | "startup" | "view";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -2052,10 +2071,20 @@ const FOCUSABLE_SELECTOR =
 export const DisclaimerSheet: React.FC<{
   open: boolean;
   mode?: DisclaimerSheetMode;
+  showDisclaimerOnStartup?: boolean;
+  onChangeShowDisclaimerOnStartup?: (enabled: boolean) => void;
   onClose: () => void;
   onAccept?: () => void | Promise<void>;
   onDisagree?: () => boolean | Promise<boolean>;
-}> = ({ open, mode = "view", onClose, onAccept, onDisagree }) => {
+}> = ({
+  open,
+  mode = "view",
+  showDisclaimerOnStartup = true,
+  onChangeShowDisclaimerOnStartup,
+  onClose,
+  onAccept,
+  onDisagree,
+}) => {
   const [checked, setChecked] = useState(false);
   const [disagreeNotice, setDisagreeNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -2199,6 +2228,10 @@ export const DisclaimerSheet: React.FC<{
               <strong>涉密红线禁区：</strong>
               凡涉及国家秘密（绝密、机密、秘密）、工作秘密、内部资料及单位规定禁止出网的敏感文件，<strong>不推荐使用本工具</strong>，严禁上传至任何外部网络或第三方 AI 服务。
             </li>
+            <li data-testid="disclaimer-filename-clause">
+              <strong>文件名与非文本内容核对：</strong>
+              导出时虽支持同步脱敏文件名，但若手动关闭该选项，或文件名中含未被规则与词库命中的敏感字样，<strong>导出文件名可能仍保留未脱敏信息</strong>；同时文档中的图片、截图与扫描件内文字不会自动打码。外发前请一并核对文件名与图片内容。
+            </li>
           </ol>
 
           <p className="disclaimer-final-warning">
@@ -2232,7 +2265,7 @@ export const DisclaimerSheet: React.FC<{
             </div>
           )}
         </div>
-        <div className="sheet-footer">
+        <div className={`sheet-footer${!isGate ? " disclaimer-startup-footer" : ""}`}>
           {isGate ? (
             <>
               <button
@@ -2252,9 +2285,24 @@ export const DisclaimerSheet: React.FC<{
               </button>
             </>
           ) : (
-            <button className="btn btn-primary" onClick={onClose}>
-              我已知晓
-            </button>
+            <>
+              <label className="checkbox-row disclaimer-startup-opt">
+                <input
+                  type="checkbox"
+                  data-testid="disclaimer-startup-auto-open-checkbox"
+                  checked={showDisclaimerOnStartup}
+                  onChange={(e) => onChangeShowDisclaimerOnStartup?.(e.target.checked)}
+                />
+                <span>随软件启动自动打开</span>
+              </label>
+              <button
+                className="btn btn-primary"
+                data-testid={mode === "startup" ? "disclaimer-startup-ok-btn" : "disclaimer-ok-btn"}
+                onClick={onClose}
+              >
+                {mode === "startup" ? "我已知晓，进入工作区" : "我已知晓"}
+              </button>
+            </>
           )}
         </div>
       </div>

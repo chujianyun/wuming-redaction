@@ -28,6 +28,8 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
       { key: "bankCard", label: "银行卡号", hint: "16–19 位" },
       { key: "creditCode", label: "统一信用代码", hint: "18 位" },
       { key: "email", label: "邮箱", hint: "name@example.com" },
+      { key: "licensePlate", label: "车牌号", hint: "蓝牌 / 新能源" },
+      { key: "socialAccount", label: "账号与昵称", hint: "微信/抖音/登录名" },
     ],
   },
   { key: "amount", label: "金额", hint: "合同价、预算、大写金额" },
@@ -61,6 +63,8 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
   bank_card: "bankCard",
   credit_code: "creditCode",
   email: "email",
+  license_plate: "licensePlate",
+  account: "socialAccount",
   amount: "amount",
   doc_no: "docNo",
   secret: "secret",
@@ -82,7 +86,15 @@ export function dictSwitch(category: EntityCategory): "person" | "org" | null {
 }
 
 export function anyContact(rules: RuleConfig): boolean {
-  return rules.phone || rules.idCard || rules.bankCard || rules.creditCode || rules.email;
+  return (
+    rules.phone ||
+    rules.idCard ||
+    rules.bankCard ||
+    rules.creditCode ||
+    rules.email ||
+    rules.licensePlate ||
+    rules.socialAccount
+  );
 }
 
 export function anyDate(rules: RuleConfig): boolean {
@@ -97,6 +109,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   bankCard: true,
   creditCode: true,
   email: true,
+  licensePlate: true,
+  socialAccount: true,
   amount: true,
   docNo: true,
   dateYear: true,
@@ -128,6 +142,8 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     bankCard: raw.bankCard ?? raw.contact ?? true,
     creditCode: raw.creditCode ?? raw.contact ?? true,
     email: raw.email ?? raw.contact ?? true,
+    licensePlate: raw.licensePlate ?? raw.contact ?? true,
+    socialAccount: raw.socialAccount ?? raw.contact ?? true,
     amount: raw.amount ?? true,
     docNo: raw.docNo ?? raw.amount ?? true,
     dateYear: raw.dateYear ?? raw.date ?? true,
