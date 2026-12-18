@@ -1242,20 +1242,28 @@ pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<Clea
 }
 
 #[tauri::command]
-pub fn cmd_open_export_dir() -> Result<String, String> {
-    let dir = resolve_export_root_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    open_directory_in_file_manager(&dir)?;
-    Ok(dir.to_string_lossy().to_string())
+pub async fn cmd_open_export_dir() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = resolve_export_root_dir();
+        fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+        open_directory_in_file_manager(&dir)?;
+        Ok(dir.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("打开导出目录异常: {e}"))?
 }
 
 /// Opens the export root folder containing per-batch export subfolders.
 #[tauri::command]
-pub fn cmd_open_redacted_dir() -> Result<String, String> {
-    let dir = resolve_export_root_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
-    open_directory_in_file_manager(&dir)?;
-    Ok(dir.to_string_lossy().to_string())
+pub async fn cmd_open_redacted_dir() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = resolve_export_root_dir();
+        fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
+        open_directory_in_file_manager(&dir)?;
+        Ok(dir.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("打开脱敏文件目录异常: {e}"))?
 }
 
 const WEBSITE_URL: &str = "https://redaction.wumingai.xyz/";
@@ -1294,8 +1302,10 @@ pub fn cmd_open_offline_models_page() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn cmd_reveal_path(path: String) -> Result<(), String> {
-    reveal_in_file_manager(Path::new(&path))
+pub async fn cmd_reveal_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || reveal_in_file_manager(Path::new(&path)))
+        .await
+        .map_err(|e| format!("定位文件目录异常: {e}"))?
 }
 
 #[tauri::command]

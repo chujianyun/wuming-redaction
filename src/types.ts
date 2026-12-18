@@ -9,6 +9,9 @@ export type EntityCategory =
   | "credit_code"
   | "email"
   | "address"
+  | "region"
+  | "license_plate"
+  | "account"
   | "amount"
   | "doc_no"
   | "date"
@@ -29,6 +32,9 @@ export const CATEGORY_CODE: Record<EntityCategory, string> = {
   credit_code: "码",
   email: "邮",
   address: "址",
+  region: "区",
+  license_plate: "车",
+  account: "账",
   amount: "金",
   doc_no: "文",
   date: "日",
@@ -50,6 +56,9 @@ export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
   码: "credit_code",
   邮: "email",
   址: "address",
+  区: "region",
+  车: "license_plate",
+  账: "account",
   金: "amount",
   文: "doc_no",
   日: "date",
@@ -95,6 +104,8 @@ export type RuleKey =
   | "bankCard"
   | "creditCode"
   | "email"
+  | "licensePlate"
+  | "socialAccount"
   | "amount"
   | "docNo"
   | "dateYear"
@@ -340,6 +351,7 @@ export interface AppSettings {
   computePreference: ComputePreference;
   autoCheckUpdates: boolean;
   acceptedDisclaimerVersion: number;
+  showDisclaimerOnStartup: boolean;
   onboardingCompleted: boolean;
   rules: RuleConfig;
   appendGuardPrompt: boolean;

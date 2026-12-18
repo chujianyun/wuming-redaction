@@ -280,6 +280,162 @@ pub fn export_document_with_options(
     }
 }
 
+#[cfg(target_os = "windows")]
+fn open_dir_win32(dir: &Path) -> Result<(), String> {
+    use std::ffi::{c_void, OsStr};
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::process::CommandExt;
+    use std::ptr;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut c_void, dw_co_init: u32) -> i32;
+        fn CoUninitialize();
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+        fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
+        fn IsIconic(hwnd: *mut c_void) -> i32;
+        fn ShowWindow(hwnd: *mut c_void, n_cmd_show: i32) -> i32;
+        fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const ASFW_ANY: u32 = 0xFFFF_FFFF;
+    const SW_SHOWNORMAL: i32 = 1;
+    const SW_RESTORE: i32 = 9;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    fn to_wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    let full_wide = to_wide(dir.as_os_str());
+    let class_wide = to_wide(OsStr::new("CabinetWClass"));
+
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+
+        // Fast path: if an Explorer window already displays this exact full path, activate it directly.
+        let existing = FindWindowW(class_wide.as_ptr(), full_wide.as_ptr());
+        if !existing.is_null() {
+            if IsIconic(existing) != 0 {
+                let _ = ShowWindow(existing, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(existing);
+            return Ok(());
+        }
+
+        // Primary path: delegate directly to the running Explorer Shell via ShellExecuteW on an STA thread
+        // instead of cold-spawning a new `explorer.exe` stub process.
+        let hr = CoInitializeEx(
+            ptr::null_mut(),
+            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+        );
+        let should_uninit = hr == 0 || hr == 1;
+        let op = to_wide(OsStr::new("open"));
+        let rc = ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            full_wide.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        );
+        if should_uninit {
+            CoUninitialize();
+        }
+        if rc > 32 {
+            return Ok(());
+        }
+    }
+
+    Command::new("explorer")
+        .arg(dir)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("打开文件资源管理器目录失败: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn reveal_path_win32(path: &Path) -> Result<(), String> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::process::CommandExt;
+    use std::ptr;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut c_void, dw_co_init: u32) -> i32;
+        fn CoUninitialize();
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ILCreateFromPathW(psz_path: *const u16) -> *mut c_void;
+        fn ILFree(pidl: *mut c_void);
+        fn SHOpenFolderAndSelectItems(
+            pidl_folder: *const c_void,
+            cidl: u32,
+            apidl: *const *const c_void,
+            dw_flags: u32,
+        ) -> i32;
+    }
+
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const ASFW_ANY: u32 = 0xFFFF_FFFF;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let hr = CoInitializeEx(
+            ptr::null_mut(),
+            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+        );
+        let should_uninit = hr == 0 || hr == 1;
+        let pidl = ILCreateFromPathW(wide.as_ptr());
+        let ok = if !pidl.is_null() {
+            let open_hr = SHOpenFolderAndSelectItems(pidl, 0, ptr::null(), 0);
+            ILFree(pidl);
+            open_hr >= 0
+        } else {
+            false
+        };
+        if should_uninit {
+            CoUninitialize();
+        }
+        if ok {
+            return Ok(());
+        }
+    }
+
+    Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("打开文件资源管理器失败: {e}"))?;
+    Ok(())
+}
+
 pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -293,11 +449,7 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(format!("/select,{}", path.display()))
-            .spawn()
-            .map_err(|e| format!("打开文件资源管理器失败: {e}"))?;
-        return Ok(());
+        return reveal_path_win32(path);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -319,11 +471,7 @@ pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(dir)
-            .spawn()
-            .map_err(|e| format!("打开文件资源管理器目录失败: {e}"))?;
-        return Ok(());
+        return open_dir_win32(dir);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

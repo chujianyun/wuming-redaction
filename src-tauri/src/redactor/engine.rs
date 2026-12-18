@@ -672,8 +672,10 @@ pub fn apply_mappings_safely(
         if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
             continue;
         }
-        if matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
-            && entry.source == MatchSource::Regex
+        if matches!(
+            entry.category,
+            EntityCategory::Amount | EntityCategory::Date | EntityCategory::Account
+        ) && entry.source == MatchSource::Regex
         {
             continue;
         }
@@ -697,6 +699,7 @@ pub fn apply_mappings_safely(
                         | EntityCategory::IdCard
                         | EntityCategory::BankCard
                         | EntityCategory::CreditCode
+                        | EntityCategory::LicensePlate
                         | EntityCategory::Ip
                         | EntityCategory::Domain
                         | EntityCategory::Url

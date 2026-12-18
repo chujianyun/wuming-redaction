@@ -34,11 +34,14 @@ const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
   { code: "企", label: "单位" },
   { code: "人", label: "人员" },
   { code: "项", label: "项目" },
+  { code: "区", label: "地域" },
   { code: "址", label: "地址" },
   { code: "域", label: "域名" },
   { code: "敏", label: "敏感词" },
   { code: "词", label: "专词/其他" },
 ];
+
+const PURE_CHINESE_TERM_RE = /^[\u4e00-\u9fa5]+$/;
 
 const DICT_PAGE_SIZE = 100;
 const WHITELIST_PAGE_SIZE = 200;
@@ -80,7 +83,20 @@ export const DictView: React.FC<DictViewProps> = ({
   const [batchPasteNotice, setBatchPasteNotice] = useState<string | null>(null);
   const [addingAliasIdx, setAddingAliasIdx] = useState<number | null>(null);
   const [inlineAliasVal, setInlineAliasVal] = useState("");
+  const [editingPrimaryIdx, setEditingPrimaryIdx] = useState<number | null>(null);
+  const [editingPrimaryVal, setEditingPrimaryVal] = useState("");
+  const [editingPrimaryError, setEditingPrimaryError] = useState<string | null>(null);
+  const [lastPrimaryEdit, setLastPrimaryEdit] = useState<{
+    prevRaw: string;
+    from: string;
+    to: string;
+  } | null>(null);
+  const [lastMigratedRaw, setLastMigratedRaw] = useState<{
+    prevRaw: string;
+    count: number;
+  } | null>(null);
   const [wlInput, setWlInput] = useState("");
+  const [lastRemovedWhitelist, setLastRemovedWhitelist] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [batchDeleteMode, setBatchDeleteMode] = useState<"filtered" | "all" | null>(null);
   const batchDeleteBackdropDismiss = useBackdropDismiss(() => setBatchDeleteMode(null));
@@ -238,15 +254,24 @@ export const DictView: React.FC<DictViewProps> = ({
     setPage(1);
     setAddingAliasIdx(null);
     setInlineAliasVal("");
+    setEditingPrimaryIdx(null);
+    setEditingPrimaryVal("");
+    setEditingPrimaryError(null);
     setCatMenu(null);
   }, [filterCode, deferredSearch, activeProfileId]);
 
   useEffect(() => {
     setLastCategoryChange(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
+    setLastRemovedWhitelist(null);
   }, [activeProfileId]);
 
   useEffect(() => {
     setCatMenu(null);
+    setEditingPrimaryIdx(null);
+    setEditingPrimaryVal("");
+    setEditingPrimaryError(null);
   }, [safePage, mode]);
 
   useEffect(() => {
@@ -388,8 +413,120 @@ export const DictView: React.FC<DictViewProps> = ({
 
   const handleDeleteGroup = (groupIdx: number) => {
     setCatMenu((prev) => (prev?.groupIdx === groupIdx ? null : prev));
+    if (editingPrimaryIdx === groupIdx) {
+      setEditingPrimaryIdx(null);
+      setEditingPrimaryVal("");
+      setEditingPrimaryError(null);
+    }
     setLastDeletedDict(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
     onChangeDictRaw(serializeDictDsl(groups.filter((_, i) => i !== groupIdx)));
+  };
+
+  const startEditingPrimary = (groupIdx: number, currentPrimary: string) => {
+    setCatMenu(null);
+    setAddingAliasIdx(null);
+    setInlineAliasVal("");
+    setEditingPrimaryIdx(groupIdx);
+    setEditingPrimaryVal(currentPrimary);
+    setEditingPrimaryError(null);
+  };
+
+  const cancelEditingPrimary = () => {
+    setEditingPrimaryIdx(null);
+    setEditingPrimaryVal("");
+    setEditingPrimaryError(null);
+  };
+
+  const commitEditingPrimary = (groupIdx: number) => {
+    const target = groups[groupIdx];
+    if (!target) {
+      cancelEditingPrimary();
+      return;
+    }
+    const nextPrimary = editingPrimaryVal.trim();
+    if (!nextPrimary || nextPrimary === target.primary) {
+      cancelEditingPrimary();
+      return;
+    }
+    if (groups.some((g, i) => i !== groupIdx && g.primary === nextPrimary)) {
+      setEditingPrimaryError(`词条「${nextPrimary}」已存在`);
+      return;
+    }
+    const prevRaw = dictRaw;
+    const prevPrimary = target.primary;
+    const nextGroups = groups.map((g, i) =>
+      i === groupIdx
+        ? {
+            ...g,
+            primary: nextPrimary,
+            aliases: g.aliases.filter((a) => a !== nextPrimary),
+          }
+        : g
+    );
+    onChangeDictRaw(serializeDictDsl(nextGroups));
+    cancelEditingPrimary();
+    setLastDeletedDict(null);
+    setLastCategoryChange(null);
+    setLastMigratedRaw(null);
+    setLastPrimaryEdit({ prevRaw, from: prevPrimary, to: nextPrimary });
+    setBatchPasteNotice(`已将「${prevPrimary}」修改为「${nextPrimary}」`);
+  };
+
+  const handleUndoPrimaryEdit = () => {
+    if (!lastPrimaryEdit) return;
+    const { prevRaw, from } = lastPrimaryEdit;
+    onChangeDictRaw(prevRaw);
+    setLastPrimaryEdit(null);
+    setBatchPasteNotice(`已恢复词条「${from}」`);
+  };
+
+  const pureChineseInDomain = useMemo(() => {
+    if (filterCode !== "域") return [];
+    return filtered.filter((g) => PURE_CHINESE_TERM_RE.test(g.primary));
+  }, [filterCode, filtered]);
+
+  const handleMigrateChineseDomainToRegion = () => {
+    if (pureChineseInDomain.length === 0) return;
+    const idxSet = new Set(pureChineseInDomain.map((g) => g.idx));
+    const prevRaw = dictRaw;
+    const nextGroups = groups.map((g, i) =>
+      idxSet.has(i)
+        ? {
+            ...buildGroupForCode(g.primary, g.aliases, "区"),
+            autoAdded: g.autoAdded,
+          }
+        : g
+    );
+    onChangeDictRaw(serializeDictDsl(nextGroups));
+    setLastDeletedDict(null);
+    setLastCategoryChange(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw({ prevRaw, count: idxSet.size });
+    setBatchPasteNotice(
+      `已将 ${idxSet.size.toLocaleString()} 条中文词条从「域名（域）」迁至「地域（区）」`
+    );
+  };
+
+  const handleUndoMigrateRegion = () => {
+    if (!lastMigratedRaw) return;
+    const { prevRaw, count } = lastMigratedRaw;
+    onChangeDictRaw(prevRaw);
+    setLastMigratedRaw(null);
+    setBatchPasteNotice(`已撤销迁移，恢复 ${count.toLocaleString()} 条词条到原分类`);
+  };
+
+  const handleRemoveWhitelistWithUndo = (term: string) => {
+    onRemoveWhitelist(term);
+    setLastRemovedWhitelist(term);
+  };
+
+  const handleUndoRemoveWhitelist = () => {
+    if (!lastRemovedWhitelist) return;
+    const term = lastRemovedWhitelist;
+    onAddWhitelist(term);
+    setLastRemovedWhitelist(null);
   };
 
   const openCatMenu = (
@@ -762,6 +899,22 @@ export const DictView: React.FC<DictViewProps> = ({
                 )}
               </div>
 
+              {pureChineseInDomain.length > 0 && (
+                <div className="dict-migrate-bar" data-testid="dict-migrate-region-bar">
+                  <span>
+                    检测到当前「域名」分类下有 <strong>{pureChineseInDomain.length}</strong> 条纯中文词条，可能是历史导入的地名/行政区划
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="dict-migrate-region-btn"
+                    onClick={handleMigrateChineseDomainToRegion}
+                  >
+                    一键移至「地域（区）」
+                  </button>
+                </div>
+              )}
+
               {(batchPasteNotice || groups.length >= LARGE_DICT_HINT_THRESHOLD) && (
                 <div className="dict-large-notice" data-testid="dict-large-notice">
                   <span>
@@ -776,6 +929,26 @@ export const DictView: React.FC<DictViewProps> = ({
                           className="btn btn-sm btn-ghost"
                           data-testid="dict-undo-category-btn"
                           onClick={handleUndoCategoryChange}
+                        >
+                          撤销
+                        </button>
+                      )}
+                      {lastPrimaryEdit && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          data-testid="dict-undo-primary-btn"
+                          onClick={handleUndoPrimaryEdit}
+                        >
+                          撤销
+                        </button>
+                      )}
+                      {lastMigratedRaw && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          data-testid="dict-undo-migrate-btn"
+                          onClick={handleUndoMigrateRegion}
                         >
                           撤销
                         </button>
@@ -796,6 +969,8 @@ export const DictView: React.FC<DictViewProps> = ({
                         onClick={() => {
                           setBatchPasteNotice(null);
                           setLastCategoryChange(null);
+                          setLastPrimaryEdit(null);
+                          setLastMigratedRaw(null);
                           setLastDeletedDict(null);
                         }}
                       >
@@ -827,7 +1002,54 @@ export const DictView: React.FC<DictViewProps> = ({
                           <span>{g.code}</span>
                           <span className="cat-tag-caret" aria-hidden="true">▾</span>
                         </button>
-                        <strong style={{ fontSize: 14 }}>{g.primary}</strong>
+                        {editingPrimaryIdx === g.idx ? (
+                          <span className="dict-primary-edit-wrap">
+                            <input
+                              autoFocus
+                              className="input dict-primary-edit-input"
+                              data-testid="dict-primary-edit-input"
+                              aria-label={`修改词条「${g.primary}」`}
+                              value={editingPrimaryVal}
+                              onChange={(e) => {
+                                setEditingPrimaryVal(e.target.value);
+                                if (editingPrimaryError) setEditingPrimaryError(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  commitEditingPrimary(g.idx);
+                                }
+                                if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  cancelEditingPrimary();
+                                }
+                              }}
+                              onBlur={() => {
+                                if (!editingPrimaryError) {
+                                  commitEditingPrimary(g.idx);
+                                }
+                              }}
+                            />
+                            {editingPrimaryError && (
+                              <span
+                                className="dict-primary-edit-error"
+                                data-testid="dict-primary-edit-error"
+                              >
+                                {editingPrimaryError}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dict-primary-btn"
+                            data-testid="dict-primary-btn"
+                            title="点击修改词条"
+                            onClick={() => startEditingPrimary(g.idx, g.primary)}
+                          >
+                            {g.primary}
+                          </button>
+                        )}
                         {g.autoAdded && <span className="auto-tag">模型自动</span>}
                         {g.aliases.map((a) => (
                           <span key={a} className="alias-chip">
@@ -1029,12 +1251,42 @@ export const DictView: React.FC<DictViewProps> = ({
             </button>
           </div>
           <div className="pane-body">
+            {lastRemovedWhitelist && (
+              <div className="dict-large-notice wl-undo-notice" data-testid="wl-undo-notice">
+                <span>已移出白名单「{lastRemovedWhitelist}」</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="wl-undo-btn"
+                    onClick={handleUndoRemoveWhitelist}
+                  >
+                    撤销
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setLastRemovedWhitelist(null)}
+                  >
+                    知道了
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="whitelist-tags">
               {visibleWhitelist.map((term) => (
-                <span key={term} className="wl-tag">
+                <button
+                  key={term}
+                  type="button"
+                  className="wl-tag wl-tag-removable"
+                  data-testid="wl-tag-btn"
+                  title={`点击任意位置移出白名单「${term}」`}
+                  aria-label={`移出白名单 ${term}`}
+                  onClick={() => handleRemoveWhitelistWithUndo(term)}
+                >
                   <span>{term}</span>
-                  <button onClick={() => onRemoveWhitelist(term)}>×</button>
-                </span>
+                  <span className="wl-tag-x" aria-hidden="true">×</span>
+                </button>
               ))}
             </div>
           </div>

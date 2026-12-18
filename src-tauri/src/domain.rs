@@ -13,6 +13,9 @@ pub enum EntityCategory {
     CreditCode,
     Email,
     Address,
+    Region,
+    LicensePlate,
+    Account,
     Amount,
     DocNo,
     Date,
@@ -42,6 +45,9 @@ impl EntityCategory {
             Self::CreditCode => "码",
             Self::Email => "邮",
             Self::Address => "址",
+            Self::Region => "区",
+            Self::LicensePlate => "车",
+            Self::Account => "账",
             Self::Amount => "金",
             Self::DocNo => "文",
             Self::Date => "日",
@@ -65,6 +71,9 @@ impl EntityCategory {
             "码" => Some(Self::CreditCode),
             "邮" => Some(Self::Email),
             "址" => Some(Self::Address),
+            "区" => Some(Self::Region),
+            "车" => Some(Self::LicensePlate),
+            "账" => Some(Self::Account),
             "金" => Some(Self::Amount),
             "文" => Some(Self::DocNo),
             "日" => Some(Self::Date),
@@ -129,6 +138,8 @@ pub struct RuleConfig {
     pub bank_card: bool,
     pub credit_code: bool,
     pub email: bool,
+    pub license_plate: bool,
+    pub social_account: bool,
     pub amount: bool,
     pub doc_no: bool,
     pub date_year: bool,
@@ -154,6 +165,8 @@ impl RuleConfig {
             EntityCategory::BankCard => self.bank_card,
             EntityCategory::CreditCode => self.credit_code,
             EntityCategory::Email => self.email,
+            EntityCategory::LicensePlate => self.license_plate,
+            EntityCategory::Account => self.social_account,
             EntityCategory::Amount => self.amount,
             EntityCategory::DocNo => self.doc_no,
             EntityCategory::Date => self.any_date(),
@@ -164,6 +177,7 @@ impl RuleConfig {
             EntityCategory::Project
             | EntityCategory::Term
             | EntityCategory::Address
+            | EntityCategory::Region
             | EntityCategory::Sensitive => true,
         }
     }
@@ -175,7 +189,13 @@ impl RuleConfig {
     }
 
     pub fn any_contact(&self) -> bool {
-        self.phone || self.id_card || self.bank_card || self.credit_code || self.email
+        self.phone
+            || self.id_card
+            || self.bank_card
+            || self.credit_code
+            || self.email
+            || self.license_plate
+            || self.social_account
     }
 
     pub fn any_date(&self) -> bool {
@@ -203,6 +223,8 @@ struct StoredRuleConfig {
     bank_card: Option<bool>,
     credit_code: Option<bool>,
     email: Option<bool>,
+    license_plate: Option<bool>,
+    social_account: Option<bool>,
     amount: Option<bool>,
     doc_no: Option<bool>,
     date: Option<bool>,
@@ -229,6 +251,8 @@ impl From<StoredRuleConfig> for RuleConfig {
             bank_card: pick(s.bank_card, s.contact),
             credit_code: pick(s.credit_code, s.contact),
             email: pick(s.email, s.contact),
+            license_plate: pick(s.license_plate, s.contact),
+            social_account: pick(s.social_account, s.contact),
             amount: pick(s.amount, None),
             doc_no: pick(s.doc_no, s.amount),
             date_year: pick(s.date_year, s.date),
@@ -255,6 +279,8 @@ impl Default for RuleConfig {
             bank_card: true,
             credit_code: true,
             email: true,
+            license_plate: true,
+            social_account: true,
             amount: true,
             doc_no: true,
             date_year: true,
@@ -636,6 +662,8 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default)]
     pub accepted_disclaimer_version: u32,
+    #[serde(default = "default_true")]
+    pub show_disclaimer_on_startup: bool,
     #[serde(default)]
     pub onboarding_completed: bool,
     #[serde(default)]
@@ -678,6 +706,7 @@ impl Default for AppSettings {
             compute_preference: ComputePreference::Auto,
             auto_check_updates: true,
             accepted_disclaimer_version: 0,
+            show_disclaimer_on_startup: true,
             onboarding_completed: false,
             rules: RuleConfig::default(),
             append_guard_prompt: true,

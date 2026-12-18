@@ -52,7 +52,6 @@ struct Patterns {
     spaced_card: Regex,
     phone: Regex,
     labelled: Regex,
-    plate: Regex,
     address: Regex,
     address_building: Regex,
     org_suffix: Regex,
@@ -75,7 +74,6 @@ fn patterns() -> &'static Patterns {
             spaced_card: re(r"(?:62|4[0-9]|5[1-5])[0-9]{2}(?:[ -][0-9]{4}){3}(?:[ -][0-9]{1,3})?"),
             phone: re(r"(?:\+?86[ -]?)?1[3-9][0-9][ -][0-9]{4}[ -][0-9]{4}|\+?861[3-9][0-9]{9}|\(0[0-9]{2,3}\)[ ]?[0-9]{7,8}|（0[0-9]{2,3}）[ ]?[0-9]{7,8}|0[0-9]{2,3}[ -][0-9]{7,8}|[48]00[ -]?[0-9]{3}[ -]?[0-9]{4}"),
             labelled: re(r"(合同编号|合同号|项目编号|工程编号|订单编号|订单号|运单号|单号|银行账号|银行账户|开户账号|账号|帐号|账户|工号|员工编号|学号|护照号码|护照号|护照|证件号码|证件号|身份证号码|身份证号|身份证|银行卡号|卡号|税号|微信号|微信|QQ号|QQ|发票号码|发票号|传真|联系电话|电话|手机号码|手机号|手机)[ \t]*[：:][ \t]*([A-Za-z0-9][A-Za-z0-9_/-]{4,29})"),
-            plate: re(r"[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][·• ]?[A-HJ-NP-Z0-9]{5,6}"),
             address: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)(?:[ ]?[0-9A-Za-z\u{4e00}-\u{9fa5}]{1,6}?(?:号楼|栋|幢|座|单元|层|楼|室)){0,4}"),
             address_building: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:大厦|大楼|小区|社区|花园|家园|公寓|广场|中心|园区|写字楼|新村|山庄|苑|府|城|里)(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,5}"),
             org_suffix: re(r"(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院"),
@@ -155,6 +153,7 @@ fn category_for_label(label: &str) -> EntityCategory {
         }
         "税号" => EntityCategory::CreditCode,
         "传真" | "联系电话" | "电话" | "手机号码" | "手机号" | "手机" => EntityCategory::Phone,
+        "微信号" | "微信" | "QQ号" | "QQ" => EntityCategory::Account,
         _ => EntityCategory::Term,
     }
 }
@@ -296,12 +295,6 @@ pub fn find_suspect_spans(
         for m in p.id15.find_iter(text) {
             if stands_alone(text, m.start(), m.end()) {
                 push(m.start(), m.end(), EntityCategory::IdCard, "像 15 位老身份证号");
-            }
-        }
-        for m in p.plate.find_iter(text) {
-            let ends_clean = !next_char(text, m.end()).is_some_and(|c| c.is_ascii_alphanumeric());
-            if ends_clean && has_digit(m.as_str()) {
-                push(m.start(), m.end(), EntityCategory::Term, "像车牌号");
             }
         }
         for m in p.address.find_iter(text) {
