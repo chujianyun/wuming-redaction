@@ -25,6 +25,7 @@ import {
   isOfficeExt,
   isValidCustomTagCode,
 } from "../types";
+import { buildReleaseNotesUrl } from "../api";
 import { countSuspects } from "../utils/review";
 import { computeEffectiveExportStem, splitFilenameStem } from "../utils/exportFilename";
 import {
@@ -126,6 +127,7 @@ interface SettingsSheetProps {
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onCheckForUpdate: () => void;
   onInstallReadyUpdate: () => void;
+  onOpenReleaseNotes: (version: string) => void;
   onSaveCustomModelSource: (url: string | null) => void;
   onRescanModels: () => void;
   onToggleOfflineModel: (enabled: boolean) => void;
@@ -186,6 +188,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onToggleAutoCheckUpdates,
   onCheckForUpdate,
   onInstallReadyUpdate,
+  onOpenReleaseNotes,
   onSaveCustomModelSource,
   onRescanModels,
   onToggleOfflineModel,
@@ -1201,7 +1204,29 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       <div className="update-ready-head">
                         <div>
                           <div className="update-ready-title">
-                            发现新版本 v{updateStatus.version} 并已下载就绪
+                            <span>发现新版本 v{updateStatus.version} 并已下载就绪</span>
+                            <button
+                              type="button"
+                              className="update-release-link"
+                              data-testid="settings-update-release-notes-btn"
+                              data-release-url={buildReleaseNotesUrl(updateStatus.version)}
+                              title={`在浏览器查看 v${updateStatus.version} 发行说明（${buildReleaseNotesUrl(updateStatus.version)}）`}
+                              onClick={() => onOpenReleaseNotes(updateStatus.version)}
+                            >
+                              <span>查看发行说明</span>
+                              <svg
+                                viewBox="0 0 12 12"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4.5 2.5h5v5" />
+                                <path d="M9.5 2.5L3 9" />
+                              </svg>
+                            </button>
                           </div>
                           <div className="setting-desc">
                             已完成 Ed25519 签名校验，重启应用即可完成覆盖安装。

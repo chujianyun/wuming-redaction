@@ -138,6 +138,7 @@ pub fn run() {
             commands::cmd_open_redacted_dir,
             commands::cmd_open_website,
             commands::cmd_open_offline_models_page,
+            commands::cmd_open_release_notes,
             commands::cmd_import_offline_model,
             commands::cmd_reveal_path,
             commands::cmd_get_app_version,

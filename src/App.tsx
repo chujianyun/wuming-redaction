@@ -53,7 +53,9 @@ import {
   matchMappingHistoryApi,
   openModelsDirApi,
   openOfflineModelsPageApi,
+  openReleaseNotesApi,
   openWebsiteApi,
+  buildReleaseNotesUrl,
   openRedactedDirApi,
   pickAndLoadDocuments,
   pickAndLoadFolders,
@@ -2612,6 +2614,17 @@ export const App: React.FC = () => {
     }
   }, [installingUpdate, showToast]);
 
+  const handleOpenReleaseNotes = useCallback(
+    async (version?: string) => {
+      try {
+        await openReleaseNotesApi(version);
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [showToast]
+  );
+
   const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
 
   const disclaimerGateOpen =
@@ -3074,6 +3087,28 @@ export const App: React.FC = () => {
           <div className="update-ready-banner-text">
             <span className="update-ready-badge">新版本就绪</span>
             <span>发现新版本 v{updateStatus.version} 并已下载就绪</span>
+            <button
+              type="button"
+              className="update-release-link"
+              data-testid="update-banner-release-notes-btn"
+              data-release-url={buildReleaseNotesUrl(updateStatus.version)}
+              title={`在浏览器查看 v${updateStatus.version} 发行说明（${buildReleaseNotesUrl(updateStatus.version)}）`}
+              onClick={() => void handleOpenReleaseNotes(updateStatus.version)}
+            >
+              <span>查看发行说明</span>
+              <svg
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 2.5h5v5" />
+                <path d="M9.5 2.5L3 9" />
+              </svg>
+            </button>
           </div>
           <div className="update-ready-banner-actions">
             <button
@@ -3512,6 +3547,7 @@ export const App: React.FC = () => {
         }}
         onCheckForUpdate={handleCheckForUpdate}
         onInstallReadyUpdate={handleInstallReadyUpdate}
+        onOpenReleaseNotes={(version) => void handleOpenReleaseNotes(version)}
         onSaveCustomModelSource={(url) => {
           const normalized = url && url.trim() ? url.trim().replace(/\/+$/, "") : null;
           setCustomModelSourceUrl(normalized);

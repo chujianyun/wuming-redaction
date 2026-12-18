@@ -51,7 +51,7 @@
     </script>
     <link rel="icon" type="image/png" href="/icon.png?v=black-cat" />
     <link rel="stylesheet" href="/styles.css?v=20261212-2" />
-    <link rel="stylesheet" href="/docs.css?v=20261212-1" />
+    <link rel="stylesheet" href="/docs.css?v=20261218-1" />
   </head>
   <body>
     <nav class="site-nav-bar" id="nav">
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.35 -->
+        <article class="release-entry is-latest" id="v0.3.35">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.35">v0.3.35</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-18">2026-12-18</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.35"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">更新就绪提示条与设置页支持一键查看对应版本发行说明</h2>
+            <p class="release-summary">
+              在新版本下载就绪后，无需离开主界面或手动翻找更新日志，直接点击「查看发行说明 ↗」即可通过系统浏览器直达官网对应版本的更新描述。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">更新内容</span>
+              <ul class="change-list">
+                <li><strong>顶部「新版本就绪」提示条新增「查看发行说明 ↗」</strong>：保持原蓝底单行轻量样式与右侧「立即重启更新 / 稍后」按钮不变，紧跟「发现新版本 vX.Y.Z 并已下载就绪」文案后追加直达链接，点击直接跳转至官网 <code>/releases/#vX.Y.Z</code> 对应版本说明；窄窗口下自然折行不挤压主按钮。</li>
+                <li><strong>「偏好设置 → 软件更新」同步补齐入口</strong>：点过「稍后」后，在设置页软件更新就绪卡片中也可一键直达对应版本的完整发行说明。</li>
+                <li><strong>安全边界与官网锚点反馈</strong>：新增独立的 <code>cmd_open_release_notes</code> 系统浏览器打开命令，严格白名单校验 SemVer 版本号并零应用内网络请求；官网版本发布页新增 <code>:target</code> 轻微描边高亮，跳转落点一目了然。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.35_macos-arm64.dmg"
+                download="wuming-redaction_0.3.35_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.35_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.35_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.35_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.35_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.34 -->
-        <article class="release-entry is-latest" id="v0.3.34">
+        <article class="release-entry" id="v0.3.34">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.34">v0.3.34</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-18">2026-12-18</time>
             <a
@@ -266,28 +327,25 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.34_macos-arm64.dmg"
-                download="wuming-redaction_0.3.34_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.32_macos-arm64.dmg"
+                download="wuming-redaction_0.3.32_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.34_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.34_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.32_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.32_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.34_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.34_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.32_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.32_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

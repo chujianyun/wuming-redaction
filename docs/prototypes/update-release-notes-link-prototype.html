@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 悟鸣文档脱敏专家「新版本就绪查看发行说明」</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-sidebar: #f4f5f8;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --chg-bg: #fff1f2;
+      --chg-border: #fb7185;
+      --chg-ink: #be123c;
+
+      --opt-bg: #fffbeb;
+      --opt-border: #f59e0b;
+      --opt-ink: #b45309;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-window: 0 14px 40px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-sidebar: #151519;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.14);
+      --accent-border: rgba(91, 142, 245, 0.36);
+
+      --green-bg: rgba(94, 196, 134, 0.13);
+      --green-border: rgba(94, 196, 134, 0.34);
+      --green-ink: #5ec486;
+
+      --chg-bg: rgba(244, 63, 94, 0.16);
+      --chg-border: rgba(251, 113, 133, 0.65);
+      --chg-ink: #fda4af;
+
+      --opt-bg: rgba(245, 158, 11, 0.14);
+      --opt-border: rgba(251, 191, 36, 0.55);
+      --opt-ink: #fcd34d;
+
+      --shadow-window: 0 16px 46px rgba(0, 0, 0, 0.50), 0 0 0 1px var(--border-hairline);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      background: var(--bg-window);
+    }
+
+    /* Sticky Review Toolbar */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .review-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .review-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+
+    .review-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .review-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .ctrl-select,
+    .ctrl-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:hover,
+    .ctrl-select:hover {
+      background: var(--bg-hover);
+    }
+
+    .ctrl-btn.is-active {
+      background: var(--chg-bg);
+      border-color: var(--chg-border);
+      color: var(--chg-ink);
+      font-weight: 600;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 22px 24px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .section-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+    }
+
+    .tag-core {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--chg-bg);
+      color: var(--chg-ink);
+      border: 1px solid var(--chg-border);
+    }
+
+    .tag-optional {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--opt-bg);
+      color: var(--opt-ink);
+      border: 1px solid var(--opt-border);
+    }
+
+    .section-desc {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+
+    /* Mockup Desktop Window */
+    .mock-window {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-window);
+      box-shadow: var(--shadow-window);
+    }
+
+    .mock-titlebar {
+      height: 46px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 14px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .traffic-lights {
+      display: inline-flex;
+      gap: 7px;
+      margin-right: 4px;
+    }
+
+    .tl {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+    }
+
+    .brand-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: #181a1f;
+      color: #fff;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+    }
+
+    .app-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      padding: 2px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .seg-badge {
+      font-size: 11px;
+      padding: 0 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .tb-btn {
+      height: 27px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* EXACT Production .update-ready-banner styles */
+    .update-ready-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 14px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid var(--accent-border);
+      color: var(--ink-primary);
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .update-ready-banner-text {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+      font-weight: 500;
+    }
+
+    .update-ready-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .update-ready-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* NEW: Inline release notes link button */
+    .update-release-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 4px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.4;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.12s ease, background 0.12s ease;
+    }
+
+    .update-release-link:hover {
+      color: var(--accent-hover);
+      background: rgba(31, 95, 214, 0.08);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    :root[data-theme="dark"] .update-release-link:hover {
+      background: rgba(91, 142, 245, 0.16);
+    }
+
+    .update-release-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .update-release-link svg {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+
+    /* Highlight ring when "显示改动标注" is active */
+    body.show-annotations .chg-spot {
+      position: relative;
+      outline: 2px dashed var(--chg-border);
+      outline-offset: 3px;
+      border-radius: 5px;
+    }
+
+    body.show-annotations .chg-spot::after {
+      content: attr(data-badge);
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--chg-border);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    body.show-annotations .opt-spot {
+      position: relative;
+      outline: 2px dashed var(--opt-border);
+      outline-offset: 3px;
+      border-radius: 5px;
+    }
+
+    body.show-annotations .opt-spot::after {
+      content: attr(data-badge);
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--opt-border);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--ink-primary);
+    }
+
+    /* Rule strip below banner for authentic context */
+    .mock-rules-bar {
+      height: 38px;
+      padding: 0 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .mock-rules-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .mock-rules-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-ok {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--green-bg);
+      color: var(--green-ink);
+      border: 1px solid var(--green-border);
+    }
+
+    .mock-workspace-preview {
+      height: 76px;
+      display: grid;
+      grid-template-columns: 220px 1fr 1fr;
+      background: var(--bg-surface);
+    }
+
+    .mock-pane {
+      padding: 12px 14px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .mock-pane:last-child { border-right: none; }
+
+    /* Compare Grid */
+    .compare-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .compare-label {
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--ink-secondary);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .url-preview-bar {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+    }
+
+    .url-code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--accent);
+      word-break: break-all;
+    }
+
+    /* Narrow Window Test Box */
+    .narrow-wrap {
+      max-width: 680px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    /* Settings Modal Update Ready Box (Exact production CSS) */
+    .update-section {
+      padding: 14px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      max-width: 720px;
+    }
+
+    .update-ready-box {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+    }
+
+    .update-ready-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .update-ready-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .setting-desc {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .update-release-notes {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    /* Website Releases Anchor Preview */
+    .release-preview {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      gap: 20px;
+      padding: 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-window);
+    }
+
+    .release-preview-aside {
+      font-family: var(--font-mono);
+    }
+
+    .release-preview-ver {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .release-preview-date {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .release-preview-body {
+      background: var(--bg-surface);
+      border: 1px solid var(--ink-primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .release-preview-body h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+    }
+
+    .release-preview-body p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Spec Table */
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .spec-table th,
+    .spec-table td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+
+    .spec-table th {
+      color: var(--ink-secondary);
+      font-weight: 600;
+      background: var(--bg-subtle);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .toast-sim {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      font-size: 12.5px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 60;
+    }
+
+    .toast-sim.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="show-annotations">
+  <header class="review-header">
+    <div class="review-title-wrap">
+      <span class="review-pill">原型评审</span>
+      <h1 class="review-title">悟鸣文档脱敏专家 · 更新就绪条支持「查看发行说明」直达对应版本</h1>
+    </div>
+    <div class="review-controls">
+      <label class="ctrl-group">
+        模拟版本：
+        <select class="ctrl-select" id="version-select">
+          <option value="0.3.32" selected>v0.3.32（当前最新版）</option>
+          <option value="0.3.31">v0.3.31</option>
+          <option value="0.3.30">v0.3.30</option>
+        </select>
+      </label>
+      <button type="button" class="ctrl-btn is-active" id="toggle-annotations">改动标注：开</button>
+      <button type="button" class="ctrl-btn" id="toggle-theme">切换深色模式</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Section 1: Core Requirement -->
+    <section class="section-card">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="tag-core">核心改动 · 按需求实现</span>
+          <h2>1. 主界面顶部「新版本就绪」提示条（Before / After 对比）</h2>
+        </div>
+      </div>
+      <p class="section-desc">
+        保持原有 <code>.update-ready-banner</code> 蓝底单行视觉、高度与右侧按钮不动，仅在「发现新版本 vX.Y.Z 并已下载就绪」文案后紧跟一个轻量链接按钮
+        <strong>查看发行说明 ↗</strong>（<code>--accent</code> 主色、无多余边框阴影、hover 出现细下划线与轻底色），点击后调用系统浏览器直达
+        <code>https://redaction.wumingai.xyz/releases/#vX.Y.Z</code>。
+      </p>
+
+      <div class="compare-stack">
+        <!-- Before -->
+        <div>
+          <div class="compare-label">现状（改动前）</div>
+          <div class="mock-window">
+            <div class="update-ready-banner">
+              <div class="update-ready-banner-text">
+                <span class="update-ready-badge">新版本就绪</span>
+                <span>发现新版本 <span data-ver-text>v0.3.32</span> 并已下载就绪</span>
+              </div>
+              <div class="update-ready-banner-actions">
+                <button type="button" class="btn btn-primary">立即重启更新</button>
+                <button type="button" class="btn btn-ghost">稍后</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- After (Full Window Context) -->
+        <div style="margin-top: 8px;">
+          <div class="compare-label">改动后（完整主窗口上下文，可直接点击「查看发行说明 ↗」体验真实跳转）</div>
+          <div class="mock-window">
+            <div class="mock-titlebar">
+              <div class="titlebar-left">
+                <span class="traffic-lights"><span class="tl"></span><span class="tl"></span><span class="tl"></span></span>
+                <span class="brand-icon">猫</span>
+                <span class="app-title">悟鸣文档脱敏专家</span>
+              </div>
+              <div class="segmented">
+                <span class="seg-btn active">批量脱敏 <span class="seg-badge">0 份</span></span>
+                <span class="seg-btn">批量还原</span>
+              </div>
+              <div class="titlebar-right">
+                <span class="tb-btn">剪贴板速脱</span>
+                <span class="tb-btn">已脱敏文件</span>
+                <span class="tb-btn">词库</span>
+              </div>
+            </div>
+
+            <div class="update-ready-banner" style="padding-top: 9px; padding-bottom: 9px;">
+              <div class="update-ready-banner-text">
+                <span class="update-ready-badge">新版本就绪</span>
+                <span>发现新版本 <span data-ver-text>v0.3.32</span> 并已下载就绪</span>
+                <a
+                  class="update-release-link chg-spot"
+                  data-badge="新增入口"
+                  data-release-anchor
+                  href="https://redaction.wumingai.xyz/releases/#v0.3.32"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="在浏览器打开 v0.3.32 发行说明"
+                >
+                  <span>查看发行说明</span>
+                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4.5 2.5h5v5" />
+                    <path d="M9.5 2.5L3 9" />
+                  </svg>
+                </a>
+              </div>
+              <div class="update-ready-banner-actions">
+                <button type="button" class="btn btn-primary" onclick="showToast('演示：触发立即重启更新')">立即重启更新</button>
+                <button type="button" class="btn btn-ghost" onclick="showToast('演示：隐藏本次更新提示条')">稍后</button>
+              </div>
+            </div>
+
+            <div class="mock-rules-bar">
+              <div class="mock-rules-left">
+                <span>✓ 人名</span>
+                <span>✓ 单位</span>
+                <span>✓ 证件联系 7/7 ▾</span>
+                <span>✓ 金额</span>
+                <span>✓ 文号</span>
+                <span>✓ 日期 3/3 ▾</span>
+                <span>✓ 网址技术 4/4 ▾</span>
+              </div>
+              <div class="mock-rules-right">
+                <span class="tb-btn" style="height: 24px;">词库：通用 ▾</span>
+                <span class="pill-ok">● 本地模型 · 就绪</span>
+              </div>
+            </div>
+
+            <div class="mock-workspace-preview">
+              <div class="mock-pane">待处理队列 (0)</div>
+              <div class="mock-pane">原文 · 未选择文档</div>
+              <div class="mock-pane">脱敏预览（点击标记核对 · 划选漏词入库）</div>
+            </div>
+          </div>
+
+          <div class="url-preview-bar">
+            <span>实际跳转地址：</span>
+            <span class="url-code" id="live-url">https://redaction.wumingai.xyz/releases/#v0.3.32</span>
+            <a class="update-release-link" data-release-anchor href="https://redaction.wumingai.xyz/releases/#v0.3.32" target="_blank" rel="noopener noreferrer">
+              打开真实官网页面验证 ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Narrow width check -->
+        <div>
+          <div class="compare-label">窄窗口自适应核验（680px 宽度：允许左侧文案与链接自然换行，不挤压右侧主操作按钮）</div>
+          <div class="narrow-wrap">
+            <div class="update-ready-banner">
+              <div class="update-ready-banner-text">
+                <span class="update-ready-badge">新版本就绪</span>
+                <span>发现新版本 <span data-ver-text>v0.3.32</span> 并已下载就绪</span>
+                <a class="update-release-link" data-release-anchor href="https://redaction.wumingai.xyz/releases/#v0.3.32" target="_blank" rel="noopener noreferrer">
+                  <span>查看发行说明</span>
+                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4.5 2.5h5v5" />
+                    <path d="M9.5 2.5L3 9" />
+                  </svg>
+                </a>
+              </div>
+              <div class="update-ready-banner-actions">
+                <button type="button" class="btn btn-primary">立即重启更新</button>
+                <button type="button" class="btn btn-ghost">稍后</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Optional synchronized Settings entry -->
+    <section class="section-card">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="tag-optional">额外建议 · 请核实是否同步纳入</span>
+          <h2>2. 「偏好设置 → 软件更新」就绪卡片同步补齐入口</h2>
+        </div>
+      </div>
+      <p class="section-desc">
+        如果用户点过顶部「稍后」，后续从「设置 → 软件更新」查看更新时，此处也显示相同的「发现新版本 vX.Y.Z 并已下载就绪」标题。建议同步放一个同样的
+        <strong>查看发行说明 ↗</strong> 链接，方便从简短摘要直达官网完整版本描述（若不需要可跳过，仅改顶部提示条）。
+      </p>
+
+      <div class="update-section">
+        <div class="update-ready-box">
+          <div class="update-ready-head">
+            <div>
+              <div class="update-ready-title">
+                <span>发现新版本 <span data-ver-text>v0.3.32</span> 并已下载就绪</span>
+                <a
+                  class="update-release-link opt-spot"
+                  data-badge="可选同步"
+                  data-release-anchor
+                  href="https://redaction.wumingai.xyz/releases/#v0.3.32"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>查看发行说明</span>
+                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4.5 2.5h5v5" />
+                    <path d="M9.5 2.5L3 9" />
+                  </svg>
+                </a>
+              </div>
+              <div class="setting-desc">已完成 Ed25519 签名校验，重启应用即可完成覆盖安装。</div>
+            </div>
+            <button type="button" class="btn btn-primary">立即重启更新</button>
+          </div>
+          <div class="update-release-notes" id="mock-notes">
+            悟鸣文档脱敏专家 v0.3.32：新增蓝牌/新能源车牌与微信/抖音/快手昵称账号脱敏规则、拆分地域(区)与域名(域)并支持中文地名一键迁移……
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Optional Website :target highlight -->
+    <section class="section-card">
+      <div class="section-head">
+        <div class="section-head-left">
+          <span class="tag-optional">额外建议 · 请核实是否同步纳入</span>
+          <h2>3. 官网 <code>/releases/#vX.Y.Z</code> 锚点落点视觉反馈</h2>
+        </div>
+      </div>
+      <p class="section-desc">
+        已核查官网 <code>website/releases/index.html</code>：每个版本条目都已具备标准锚点（如 <code>id="v0.3.32"</code>、<code>id="v0.3.31"</code>）与
+        <code>scroll-margin-top: 84px</code>（不会被顶部导航栏遮挡），<strong>当前线上已天然支持锚点直达</strong>。
+        可选地在 <code>website/docs.css</code> 增加 2 行 <code>.release-entry:target .release-body</code> 克制边框高亮，让用户从桌面端跳过去时一眼锁定目标版本卡片：
+      </p>
+
+      <div class="release-preview">
+        <div class="release-preview-aside">
+          <div class="release-preview-ver" data-ver-text>v0.3.32</div>
+          <div class="release-preview-date">2026-12-18</div>
+        </div>
+        <div class="release-preview-body opt-spot" data-badge="可选 :target 高亮">
+          <h3 id="release-card-title">车牌与社交账号昵称自动脱敏、标记「本次忽略」与词库高频交互全面打磨</h3>
+          <p id="release-card-desc">
+            浏览器打开 https://redaction.wumingai.xyz/releases/#v0.3.32 时自动滚动定位到此版本卡片并呈现轻微描边强调，不引入动画干扰。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Engineering & Security Plan -->
+    <section class="section-card">
+      <div class="section-head">
+        <div class="section-head-left">
+          <h2>4. 工程实现与安全边界清单</h2>
+        </div>
+      </div>
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th style="width: 190px;">模块</th>
+            <th>改动说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Rust Tauri 命令</strong><br /><code>src-tauri/src/commands.rs</code></td>
+            <td>
+              新增 <code>cmd_open_release_notes(version: Option&lt;String&gt;)</code>，固定前缀
+              <code>https://redaction.wumingai.xyz/releases/</code>；对传入 <code>version</code> 剥离前导 <code>v/V</code>
+              并按严格白名单校验（仅允许 SemVer 数字/点/连字符/ASCII 字母数字，长度 ≤ 32），合法时拼装
+              <code>#v{clean}</code>，异常时自动回退到 <code>/releases/</code>。零应用内网络请求，杜绝任意 URL 注入。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>前端 API 与 URL 构造</strong><br /><code>src/api.ts</code></td>
+            <td>
+              新增 <code>RELEASES_PAGE_URL</code>、纯函数 <code>buildReleaseNotesUrl(version)</code> 与
+              <code>openReleaseNotesApi(version)</code>：Tauri 环境调用 <code>cmd_open_release_notes</code>，浏览器/E2E 环境调用
+              <code>window.open(url, "_blank", "noopener,noreferrer")</code>（并暴露测试可观测调用记录）。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>顶部更新提示条</strong><br /><code>src/App.tsx</code> / <code>app.css</code></td>
+            <td>
+              在 <code>发现新版本 v{updateStatus.version} 并已下载就绪</code> 后追加
+              <code>&lt;button type="button" className="update-release-link" data-testid="update-banner-release-notes-btn"&gt;查看发行说明 ↗&lt;/button&gt;</code>，
+              保留原有蓝底单行风格与「立即重启更新 / 稍后」交互；点击失败时通过既有 <code>showToast</code> 提示。
+            </td>
+          </tr>
+          <tr>
+            <td><strong>自动化测试</strong><br />Rust + E2E</td>
+            <td>
+              Rust 单元测试覆盖 <code>0.3.32</code> / <code>v0.3.32</code> / 空值 / 非法注入字符串；Playwright E2E 扩展
+              <code>E2E-16</code> 验证顶部按钮文案、点击触发目标版本号与 URL 构造、深浅色与窄屏布局截图。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <div class="toast-sim" id="toast"></div>
+
+  <script>
+    const VERSION_DATA = {
+      "0.3.32": {
+        title: "车牌与社交账号昵称自动脱敏、标记「本次忽略」与词库高频交互全面打磨",
+        notes: "悟鸣文档脱敏专家 v0.3.32：新增蓝牌/新能源车牌与微信/抖音/快手昵称账号脱敏规则、拆分地域(区)与域名(域)并支持中文地名一键迁移……",
+      },
+      "0.3.31": {
+        title: "网址正式纳入脱敏规则库，词库更名为「自定义必脱词库」",
+        notes: "悟鸣文档脱敏专家 v0.3.31：将公网与内网网址链接正式纳入确定性脱敏规则库并支持菜单内实时白盒预览，词库更名为「自定义必脱词库」。",
+      },
+      "0.3.30": {
+        title: "支持文档正文与文件名联动脱敏、多端细节优化",
+        notes: "悟鸣文档脱敏专家 v0.3.30：优化脱敏范围与批量导出体验，修复若干边界格式问题。",
+      },
+    };
+
+    const versionSelect = document.getElementById("version-select");
+    const liveUrlEl = document.getElementById("live-url");
+    const mockNotesEl = document.getElementById("mock-notes");
+    const releaseTitleEl = document.getElementById("release-card-title");
+    const releaseDescEl = document.getElementById("release-card-desc");
+
+    function syncVersion(ver) {
+      const url = `https://redaction.wumingai.xyz/releases/#v${ver}`;
+      document.querySelectorAll("[data-ver-text]").forEach((el) => {
+        el.textContent = `v${ver}`;
+      });
+      document.querySelectorAll("[data-release-anchor]").forEach((el) => {
+        el.setAttribute("href", url);
+        el.setAttribute("title", `在浏览器打开 v${ver} 发行说明（${url}）`);
+      });
+      liveUrlEl.textContent = url;
+      const meta = VERSION_DATA[ver] || VERSION_DATA["0.3.32"];
+      mockNotesEl.textContent = meta.notes;
+      releaseTitleEl.textContent = meta.title;
+      releaseDescEl.textContent = `浏览器打开 ${url} 时自动滚动定位到此版本卡片并呈现轻微描边强调，不引入动画干扰。`;
+    }
+
+    versionSelect.addEventListener("change", (e) => syncVersion(e.target.value));
+
+    const toggleThemeBtn = document.getElementById("toggle-theme");
+    toggleThemeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.dataset.theme === "dark";
+      document.documentElement.dataset.theme = isDark ? "light" : "dark";
+      toggleThemeBtn.textContent = isDark ? "切换深色模式" : "切换浅色模式";
+    });
+
+    const toggleAnnoBtn = document.getElementById("toggle-annotations");
+    toggleAnnoBtn.addEventListener("click", () => {
+      const active = document.body.classList.toggle("show-annotations");
+      toggleAnnoBtn.classList.toggle("is-active", active);
+      toggleAnnoBtn.textContent = active ? "改动标注：开" : "改动标注：关";
+    });
+
+    let toastTimer = null;
+    window.showToast = function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    };
+
+    syncVersion(versionSelect.value);
+  </script>
+</body>
+</html>

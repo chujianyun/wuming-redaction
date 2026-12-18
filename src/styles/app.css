@@ -3386,7 +3386,56 @@ textarea {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex-wrap: wrap;
   font-weight: 500;
+}
+
+.update-release-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.update-release-link:hover {
+  color: var(--accent-hover);
+  background: rgba(31, 95, 214, 0.08);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:root[data-theme="dark"] .update-release-link:hover {
+  background: rgba(91, 142, 245, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .update-release-link:hover {
+    background: rgba(91, 142, 245, 0.16);
+  }
+}
+
+.update-release-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.update-release-link svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 
 .update-ready-badge {
@@ -3491,6 +3540,10 @@ textarea {
 }
 
 .update-ready-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--accent);
