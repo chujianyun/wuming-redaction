@@ -99,7 +99,6 @@ interface SettingsSheetProps {
   open: boolean;
   initialTab?: "models" | "rules" | "security";
   strictOfflineMode: boolean;
-  showDisclaimerOnStartup: boolean;
   customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
   modelSelectMode: "single" | "multi";
@@ -123,7 +122,7 @@ interface SettingsSheetProps {
   installingUpdate: boolean;
   onClose: () => void;
   onToggleStrictOffline: (enabled: boolean) => void;
-  onToggleShowDisclaimerOnStartup: (enabled: boolean) => void;
+  onOpenDisclaimer: () => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onCheckForUpdate: () => void;
   onInstallReadyUpdate: () => void;
@@ -160,7 +159,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   open,
   initialTab = "models",
   strictOfflineMode,
-  showDisclaimerOnStartup,
   customModelSourceUrl,
   offlineModelEnabled,
   modelSelectMode,
@@ -184,7 +182,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   installingUpdate,
   onClose,
   onToggleStrictOffline,
-  onToggleShowDisclaimerOnStartup,
+  onOpenDisclaimer,
   onToggleAutoCheckUpdates,
   onCheckForUpdate,
   onInstallReadyUpdate,
@@ -1084,19 +1082,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
 
-                <div className="setting-row">
+                <div className="setting-row" data-testid="settings-disclaimer-row">
                   <div>
-                    <div className="setting-title">启动软件时自动显示免责声明</div>
+                    <div className="setting-title">安全合规与免责声明</div>
                     <div className="setting-desc">
-                      默认开启。每次启动时以可一键关闭的轻量弹窗提醒合规边界与文件名核对；关闭后仍可在主界面右下角随时查看。
+                      仅首次使用或声明条款更新时需确认，日常启动与常规更新不再重复弹出；可随时在此或主界面右下角点击查看。
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    data-testid="show-disclaimer-startup-toggle"
-                    checked={showDisclaimerOnStartup}
-                    onChange={(e) => onToggleShowDisclaimerOnStartup(e.target.checked)}
-                  />
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    data-testid="settings-view-disclaimer-btn"
+                    onClick={onOpenDisclaimer}
+                  >
+                    查看免责声明
+                  </button>
                 </div>
 
                 <div className="update-section" data-testid="software-update-section">
@@ -1387,7 +1387,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         }
                         onClick={onCleanupOldBatches}
                         data-testid="cleanup-old-batches-btn"
-                        title="将超过 30 天的旧任务文件夹移入系统回收站，绝不影响共用词库与配置"
+                        title="将超过 30 天的旧任务文件夹移入系统回收站，绝不影响自定义词库与配置"
                       >
                         {cleaningOldBatches
                           ? "清理中…"
@@ -1401,13 +1401,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">导出共用词库 (.toml)</div>
+                    <div className="setting-title">导出自定义词库 (.toml)</div>
                     <div className="setting-desc">
-                      软件内白名单与必脱词库修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
+                      软件内自定义必脱词库与白名单修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
                     </div>
                   </div>
                   <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                    另存为共用词库 (.toml)
+                    另存为自定义词库 (.toml)
                   </button>
                 </div>
               </>
@@ -2063,7 +2063,7 @@ export const PassphraseSheet: React.FC<{
   );
 };
 
-export type DisclaimerSheetMode = "gate" | "startup" | "view";
+export type DisclaimerSheetMode = "gate" | "view";
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -2071,16 +2071,12 @@ const FOCUSABLE_SELECTOR =
 export const DisclaimerSheet: React.FC<{
   open: boolean;
   mode?: DisclaimerSheetMode;
-  showDisclaimerOnStartup?: boolean;
-  onChangeShowDisclaimerOnStartup?: (enabled: boolean) => void;
   onClose: () => void;
   onAccept?: () => void | Promise<void>;
   onDisagree?: () => boolean | Promise<boolean>;
 }> = ({
   open,
   mode = "view",
-  showDisclaimerOnStartup = true,
-  onChangeShowDisclaimerOnStartup,
   onClose,
   onAccept,
   onDisagree,
@@ -2236,7 +2232,7 @@ export const DisclaimerSheet: React.FC<{
 
           <p className="disclaimer-final-warning">
             <strong>特别提醒：任何文件，无论是脱敏还是还原，使用、提交或外发前，均须由使用者自行逐项核对并确认处理结果。</strong>
-            因使用本软件或其处理结果产生的任何问题及后果，由使用者自行承担，软件提供者在法律允许的范围内不承担责任。
+            因使用本软件或其处理结果产生的任何问题及后果，由使用者自行承担，软件开发者不承担任何责任。
           </p>
 
           {isGate && (
@@ -2265,7 +2261,7 @@ export const DisclaimerSheet: React.FC<{
             </div>
           )}
         </div>
-        <div className={`sheet-footer${!isGate ? " disclaimer-startup-footer" : ""}`}>
+        <div className="sheet-footer">
           {isGate ? (
             <>
               <button
@@ -2285,24 +2281,13 @@ export const DisclaimerSheet: React.FC<{
               </button>
             </>
           ) : (
-            <>
-              <label className="checkbox-row disclaimer-startup-opt">
-                <input
-                  type="checkbox"
-                  data-testid="disclaimer-startup-auto-open-checkbox"
-                  checked={showDisclaimerOnStartup}
-                  onChange={(e) => onChangeShowDisclaimerOnStartup?.(e.target.checked)}
-                />
-                <span>随软件启动自动打开</span>
-              </label>
-              <button
-                className="btn btn-primary"
-                data-testid={mode === "startup" ? "disclaimer-startup-ok-btn" : "disclaimer-ok-btn"}
-                onClick={onClose}
-              >
-                {mode === "startup" ? "我已知晓，进入工作区" : "我已知晓"}
-              </button>
-            </>
+            <button
+              className="btn btn-primary"
+              data-testid="disclaimer-ok-btn"
+              onClick={onClose}
+            >
+              我已知晓
+            </button>
           )}
         </div>
       </div>

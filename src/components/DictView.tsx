@@ -740,7 +740,7 @@ export const DictView: React.FC<DictViewProps> = ({
                         onImportToml();
                       }}
                     >
-                      导入共用词库
+                      导入自定义词库 (.toml)
                     </button>
                     <button
                       type="button"
@@ -753,7 +753,7 @@ export const DictView: React.FC<DictViewProps> = ({
                         onExportToml();
                       }}
                     >
-                      导出共用词库
+                      导出自定义词库 (.toml)
                     </button>
                     <div className="dropdown-divider" />
                     {groups.length > 0 && (
@@ -1179,7 +1179,7 @@ export const DictView: React.FC<DictViewProps> = ({
                   当前词库共有 {groups.length.toLocaleString()} 条词条
                 </div>
                 <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
-                  在纯文本编辑框中一次性加载超大词库可能导致页面输入卡顿。建议留在「列表模式」按分类筛选、搜索或批量删除，或点击「导出共用词库」后用外部编辑器批量编辑再导回。
+                  在纯文本编辑框中一次性加载超大词库可能导致页面输入卡顿。建议留在「列表模式」按分类筛选、搜索或批量删除，或点击「导出自定义词库 (.toml)」后用外部编辑器批量编辑再导回。
                 </p>
                 <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                   <button
@@ -1194,7 +1194,7 @@ export const DictView: React.FC<DictViewProps> = ({
                     className="btn"
                     onClick={onExportToml}
                   >
-                    导出共用词库
+                    导出自定义词库 (.toml)
                   </button>
                   <button
                     type="button"

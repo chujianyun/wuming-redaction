@@ -127,7 +127,7 @@ export function buildDepartmentTomlFilename(
   filename?: string,
   date: Date = new Date()
 ): string {
-  return appendTimestampToFilename(filename?.trim() || "共用词库.toml", date);
+  return appendTimestampToFilename(filename?.trim() || "自定义词库.toml", date);
 }
 
 export function buildStandaloneWmapFilename(

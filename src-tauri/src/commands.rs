@@ -835,11 +835,11 @@ pub fn cmd_export_department_toml(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("共用词库_{}.toml", format_timestamp_with_seconds_now()));
+        .unwrap_or_else(|| format!("自定义词库_{}.toml", format_timestamp_with_seconds_now()));
     let path = resolve_shared_export_target_path(
         target_path.as_deref(),
         &default_name,
-        "共用词库",
+        "自定义词库",
         "toml",
     )?;
     if let Some(parent) = path.parent() {
@@ -1513,8 +1513,8 @@ mod tests {
     fn shared_export_path_uses_explicit_target_or_overwrites_in_shared_dir() {
         let explicit = resolve_shared_export_target_path(
             Some("/tmp/custom/我的词库.toml"),
-            "共用词库.toml",
-            "共用词库",
+            "自定义词库.toml",
+            "自定义词库",
             "toml",
         )
         .expect("resolve explicit path");
@@ -1522,12 +1522,12 @@ mod tests {
 
         let fallback = resolve_shared_export_target_path(
             None,
-            "共用词库.toml",
-            "共用词库",
+            "自定义词库.toml",
+            "自定义词库",
             "toml",
         )
         .expect("resolve fallback path");
-        assert!(fallback.ends_with("共用词库.toml"));
+        assert!(fallback.ends_with("自定义词库.toml"));
         assert!(!fallback.starts_with(default_export_dir()));
     }
 

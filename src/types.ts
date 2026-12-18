@@ -111,6 +111,8 @@ export type RuleKey =
   | "dateYear"
   | "dateYearMonth"
   | "dateFull"
+  | "regionAdmin"
+  | "regionTown"
   | "secret"
   | "ip"
   | "domain"

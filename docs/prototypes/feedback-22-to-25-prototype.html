@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 悟鸣文档脱敏专家 反馈 #22–#25 改进方案</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f5c2c0;
+      --red-ink: #b42318;
+
+      --cat-org-bg: #eef2ff; --cat-org-ink: #3730a3;
+      --cat-region-bg: #ecfdf5; --cat-region-ink: #047857;
+      --cat-region-border: #a7f3d0;
+
+      --chg-bg: #fff1f2;
+      --chg-border: #fb7185;
+      --chg-ink: #be123c;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.08);
+      --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.14);
+      --accent-border: rgba(91, 142, 245, 0.36);
+
+      --amber-bg: rgba(240, 180, 90, 0.13);
+      --amber-border: rgba(240, 180, 90, 0.34);
+      --amber-ink: #f0b45a;
+
+      --green-bg: rgba(94, 196, 134, 0.13);
+      --green-border: rgba(94, 196, 134, 0.34);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.36);
+      --red-ink: #f87171;
+
+      --cat-org-bg: rgba(129, 140, 248, 0.16); --cat-org-ink: #a5b4fc;
+      --cat-region-bg: rgba(52, 211, 153, 0.16); --cat-region-ink: #6ee7b7;
+      --cat-region-border: rgba(52, 211, 153, 0.35);
+
+      --chg-bg: rgba(244, 63, 94, 0.16);
+      --chg-border: rgba(251, 113, 133, 0.55);
+      --chg-ink: #fda4af;
+
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--border-hairline);
+      --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      background: var(--bg-window);
+    }
+
+    /* Top review header */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .review-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent), #0ea5e9);
+      color: #fff;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .review-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .review-sub {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-sm { padding: 4px 10px; font-size: 12.5px; }
+    .btn-ghost { background: transparent; border-color: transparent; }
+    .btn-ghost:hover { background: var(--bg-hover); }
+
+    /* Tabs */
+    .tab-bar {
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 24px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 11px 16px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--ink-primary); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: var(--bg-surface);
+      border-top-left-radius: 8px;
+      border-top-right-radius: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .badge-ok { background: var(--green-bg); color: var(--green-ink); border: 1px solid var(--green-border); }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .badge-amber { background: var(--amber-bg); color: var(--amber-ink); border: 1px solid var(--amber-border); }
+    .badge-chg {
+      background: var(--chg-bg);
+      color: var(--chg-ink);
+      border: 1px solid var(--chg-border);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      vertical-align: middle;
+    }
+
+    /* Change highlight toggle */
+    body.hide-annotations .chg-tag,
+    body.hide-annotations .chg-callout { display: none !important; }
+    body.hide-annotations .chg-ring {
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    .chg-ring {
+      outline: 2px dashed var(--chg-border);
+      outline-offset: 2px;
+      border-radius: 8px;
+    }
+    .chg-callout {
+      margin-top: 8px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: var(--chg-bg);
+      border: 1px solid var(--chg-border);
+      color: var(--chg-ink);
+      font-size: 12.5px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    /* Main layout */
+    .main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-card);
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .section-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .muted { color: var(--ink-secondary); font-size: 13px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    /* Analysis cards */
+    .analysis-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .analysis-box h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .analysis-box p, .analysis-box li {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .analysis-box ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .verdict-banner {
+      background: var(--green-bg);
+      border: 1px solid var(--green-border);
+      color: var(--green-ink);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+    }
+
+    /* Mock app frame */
+    .app-frame {
+      background: var(--bg-window);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .app-topbar {
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .app-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .app-subbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill-saved {
+      background: var(--green-bg);
+      color: var(--green-ink);
+      border: 1px solid var(--green-border);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill-profile {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+    }
+
+    /* Dropdown simulation */
+    .dropdown-demo-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .dropdown-menu-static {
+      margin-top: 8px;
+      width: 248px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: var(--shadow-popover);
+    }
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .dropdown-item:hover { background: var(--bg-hover); }
+    .dropdown-item.danger { color: var(--red-ink); }
+    .dropdown-divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 5px 4px;
+    }
+
+    /* Diff table */
+    table.diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.diff-table th, table.diff-table td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+    table.diff-table th {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .strike { text-decoration: line-through; color: var(--ink-muted); }
+    .new-val { color: var(--accent); font-weight: 600; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--bg-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    /* Rule bar simulation (#24) */
+    .rule-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .rule-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 13px;
+      border: 1px solid transparent;
+      user-select: none;
+      cursor: pointer;
+    }
+    .rule-chip:hover { background: var(--bg-subtle); }
+    .rule-group {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding-right: 4px;
+    }
+    .rule-group.highlighted {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .rule-group-trigger {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .rule-group-trigger:hover { background: var(--bg-hover); color: var(--ink-primary); }
+    .rule-menu-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 30;
+      width: 340px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: var(--shadow-popover);
+    }
+    .rule-menu-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .rule-menu-item:hover { background: var(--bg-subtle); }
+    .rule-menu-item-title { font-size: 13px; font-weight: 600; }
+    .rule-menu-item-hint { font-size: 12px; color: var(--ink-secondary); margin-top: 1px; }
+    .rule-menu-preview {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12px;
+    }
+    .rule-menu-preview-label {
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .mini-tok {
+      display: inline-block;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--cat-region-bg);
+      color: var(--cat-region-ink);
+      border: 1px solid var(--cat-region-border);
+      font-weight: 600;
+      margin: 0 1px;
+    }
+
+    /* Dual pane preview (#24) */
+    .dual-pane {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 290px;
+    }
+    @media (max-width: 860px) {
+      .dual-pane { grid-template-columns: 1fr; }
+    }
+    .pane {
+      display: flex;
+      flex-direction: column;
+    }
+    .pane + .pane {
+      border-left: 1px solid var(--border-hairline);
+    }
+    .pane-head {
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pane-textarea {
+      width: 100%;
+      flex: 1;
+      min-height: 240px;
+      border: none;
+      resize: vertical;
+      padding: 14px 16px;
+      font-family: var(--font-ui);
+      font-size: 14.5px;
+      line-height: 1.85;
+      color: var(--ink-primary);
+      background: var(--bg-surface);
+      outline: none;
+    }
+    .pane-preview {
+      flex: 1;
+      min-height: 240px;
+      padding: 14px 16px;
+      font-size: 14.5px;
+      line-height: 1.85;
+      background: var(--bg-surface);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .tok-region {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--cat-region-bg);
+      color: var(--cat-region-ink);
+      border: 1px solid var(--cat-region-border);
+      font-weight: 600;
+      font-size: 13.5px;
+      margin: 0 1px;
+      cursor: help;
+    }
+    .tok-org {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--cat-org-bg);
+      color: var(--cat-org-ink);
+      border: 1px solid var(--accent-border);
+      font-weight: 600;
+      font-size: 13.5px;
+      margin: 0 1px;
+      cursor: help;
+    }
+    .sample-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .sample-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .sample-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .mapping-strip {
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .map-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      padding: 3px 8px;
+    }
+    .map-src {
+      font-size: 11px;
+      color: var(--ink-muted);
+      background: var(--bg-subtle);
+      padding: 0 5px;
+      border-radius: 4px;
+    }
+
+    /* Disclaimer modal + Settings simulation (#25) */
+    .modal-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow-popover);
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .modal-body {
+      padding: 16px 18px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .offline-note {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      color: var(--ink-primary);
+    }
+    .warn-box {
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-ink);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-top: 12px;
+      font-size: 12.5px;
+    }
+    .modal-footer {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .startup-opt-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 380px;
+    }
+    .startup-opt-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      cursor: pointer;
+    }
+    .startup-opt-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      padding-left: 22px;
+      line-height: 1.45;
+      transition: all 0.2s ease;
+    }
+    .startup-opt-hint.alert-on {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-left: 20px;
+    }
+    .link-btn {
+      border: none;
+      background: none;
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    /* Settings pane simulation */
+    .settings-shell {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      min-height: 360px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .settings-nav {
+      background: var(--bg-subtle);
+      border-right: 1px solid var(--border-hairline);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .settings-nav-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .settings-nav-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .settings-content {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      transition: all 0.25s ease;
+    }
+    .setting-row.flash-focus {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 3px var(--accent-border);
+    }
+    .setting-title { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
+    .setting-desc { font-size: 12px; color: var(--ink-secondary); line-height: 1.5; }
+    .setting-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="review-header">
+    <div class="review-brand">
+      <div class="brand-dot">悟</div>
+      <div>
+        <h1 class="review-title">悟鸣文档脱敏专家 · 反馈 #22–#25 设计方案与交互原型</h1>
+        <div class="review-sub">基准版本：v0.3.32 → 规划版本：v0.3.33 ｜ 红色虚线框标注为本次新增/变更项，可一键切换纯净预览</div>
+      </div>
+    </div>
+    <div class="header-controls">
+      <button class="btn btn-sm" id="toggle-anno-btn" type="button">🏷️ 隐藏变更标注</button>
+      <button class="btn btn-sm" id="toggle-theme-btn" type="button">🌙 切换深色主题</button>
+    </div>
+  </header>
+
+  <nav class="tab-bar" role="tablist">
+    <button class="tab-btn active" data-tab="tab-22-23" role="tab">
+      #22 / #23 词库文案统一分析
+      <span class="badge badge-ok">建议采纳</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-24" role="tab">
+      #24 行政区域识别（词表+正则）
+      <span class="badge badge-accent">可交互实测</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-25" role="tab">
+      #25 免责声明关闭引导与重开
+      <span class="badge badge-accent">双向联动</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-summary" role="tab">
+      改动范围与核对清单
+      <span class="badge badge-amber">4 项汇总</span>
+    </button>
+  </nav>
+
+  <main class="main">
+    <!-- TAB 1: #22 & #23 -->
+    <section class="panel active" id="tab-22-23">
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">#22 / #23 合理性全面分析：「共用词库」→「自定义词库」</h2>
+          <span class="badge badge-ok">结论：完全合理，建议统一改名（保留旧目录/旧文件兼容）</span>
+        </div>
+
+        <div class="verdict-banner">
+          <strong>核心判断：</strong>「共用词库」是早期「处室共享词库」演进遗留下的历史称呼。如今软件已引入「自定义必脱词库」和「通用（基础词库包）」，继续保留「共用词库」会造成<strong>同页割裂</strong>与<strong>“通用/共用”一字混淆</strong>。改为「自定义词库 (.toml)」不仅更符合个人与团队两类用户的直觉，也能和「词库包 (.json)」形成清晰分层。
+        </div>
+
+        <div class="grid-3">
+          <div class="analysis-box">
+            <h4>1. 痛点实证：为什么现在确实让人困惑？</h4>
+            <ul>
+              <li><strong>同页术语分裂：</strong>词库页左栏叫「<strong>自定义</strong>必脱词库」，但同一行「更多 ▾」菜单里突然叫「导入/导出<strong>共用词库</strong>」，用户会怀疑是不是两套不同的词库。</li>
+              <li><strong>“通用”与“共用”极易混淆：</strong>左上角默认显示「词库：<strong>通用</strong>（基础词库）」，用户切到项目词库后，点「导出共用词库」分不清导出的究竟是当前词库还是通用词库。</li>
+              <li><strong>「共用」只是用途，不是归属：</strong>个人用户换电脑备份同样用 `.toml`，写「自定义词库」既覆盖个人备份，也涵盖发同事共用。</li>
+            </ul>
+          </div>
+          <div class="analysis-box">
+            <h4>2. 反向审视：有没有潜在副作用？</h4>
+            <ul>
+              <li><strong>`.toml` 同时含「必脱词库 + 白名单」：</strong>改叫「自定义词库」后，仍需在设置页说明与 Toast 中写清包含必脱词库与白名单（已有说明，保留并微调即可）。</li>
+              <li><strong>与「词库包 (.json)」的区分：</strong>右上角「管理词库包」导入导出的是单场景 <code>.json</code> 包；「更多 ▾」与设置页导入导出的是文本格式 <code>.toml</code>，建议在菜单项显式带上 <code>(.toml)</code> 后缀，一眼区分两者。</li>
+            </ul>
+          </div>
+          <div class="analysis-box">
+            <h4>3. 向后兼容边界（零破坏）</h4>
+            <ul>
+              <li><strong>旧磁盘目录只读兼容：</strong><code>wmap_discovery.rs</code> 中扫描历史 <code>共用词库与配置</code> / <code>映射与词库</code> 目录的逻辑<strong>完全保留</strong>，老用户历史 <code>.wmap</code> 照常自动发现。</li>
+              <li><strong>旧备份文件照常导入：</strong>导入只按 <code>.toml</code> 格式解析，老的 <code>共用词库_2026xxxx.toml</code> 可直接导入。</li>
+              <li><strong>新导出默认文件名：</strong>改为 <code>自定义词库_YYYYMMDD_HHMMSS.toml</code>。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Mock 1: DictView -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3 class="section-title">#22 词库页 ·「更多 ▾」菜单改造效果</h3>
+            <span class="badge badge-chg chg-tag">新变动</span>
+          </div>
+          <div class="app-frame">
+            <div class="app-topbar">
+              <div class="app-topbar-left">
+                <span class="pill-profile">词库：<strong>通用</strong> ▾</span>
+                <span class="muted">当前为「通用」基础词库（所有项目场景默认叠加生效）</span>
+              </div>
+              <button class="btn btn-sm" type="button">管理词库包</button>
+            </div>
+            <div class="app-subbar">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong>自定义必脱词库</strong>
+                <span class="pill-saved">✓ 已自动保存</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="btn btn-sm" type="button">批量粘贴导入</button>
+                <button class="btn btn-sm" type="button">文本模式</button>
+                <button class="btn btn-sm btn-primary" type="button">更多 ▾</button>
+              </div>
+            </div>
+            <div style="padding:14px 16px; display:flex; justify-content:flex-end; background:var(--bg-window);">
+              <div class="dropdown-menu-static chg-ring">
+                <button class="dropdown-item" type="button">
+                  <span>导入自定义词库 (.toml)</span>
+                  <span class="badge-chg chg-tag">改名</span>
+                </button>
+                <button class="dropdown-item" type="button">
+                  <span>导出自定义词库 (.toml)</span>
+                  <span class="badge-chg chg-tag">改名</span>
+                </button>
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item danger" type="button">清空当前词库 (167)</button>
+                <button class="dropdown-item danger" type="button">恢复默认示例</button>
+              </div>
+            </div>
+          </div>
+          <div class="chg-callout">
+            <span>📌</span>
+            <div><strong>变动标注：</strong>原「导入共用词库 / 导出共用词库」统一改为「<strong>导入自定义词库 (.toml) / 导出自定义词库 (.toml)</strong>」，与左侧「自定义必脱词库」呼应，并与右上角「管理词库包 (.json)」清晰区分。</div>
+          </div>
+        </div>
+
+        <!-- Mock 2: Settings Security -->
+        <div class="section-card">
+          <div class="section-head">
+            <h3 class="section-title">#23 偏好设置 → 安全与数据 · 导出项改造效果</h3>
+            <span class="badge badge-chg chg-tag">新变动</span>
+          </div>
+          <div class="settings-shell" style="min-height: 245px;">
+            <div class="settings-nav">
+              <div class="settings-nav-item">离线模型</div>
+              <div class="settings-nav-item">脱敏与还原</div>
+              <div class="settings-nav-item active">安全与数据</div>
+            </div>
+            <div class="settings-content">
+              <div class="setting-row" style="opacity:0.72;">
+                <div>
+                  <div class="setting-title">导出后自动打开所在文件夹</div>
+                  <div class="setting-desc">默认导出目录与 30 天旧任务清理（提示语同步改为「绝不影响自定义词库与配置」）</div>
+                </div>
+                <input type="checkbox" checked disabled />
+              </div>
+
+              <div class="setting-row chg-ring">
+                <div>
+                  <div class="setting-title">
+                    导出自定义词库 (.toml)
+                    <span class="badge-chg chg-tag" style="margin-left:6px;">改名</span>
+                  </div>
+                  <div class="setting-desc">
+                    软件内自定义必脱词库与白名单修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
+                  </div>
+                </div>
+                <div class="setting-actions">
+                  <button class="btn btn-sm" type="button">另存为自定义词库 (.toml)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="chg-callout">
+            <span>📌</span>
+            <div><strong>变动标注：</strong>标题「导出共用词库 (.toml)」→「<strong>导出自定义词库 (.toml)</strong>」，按钮「另存为共用词库 (.toml)」→「<strong>另存为自定义词库 (.toml)</strong>」，默认导出文件名由 <code>共用词库_*.toml</code> 改为 <code>自定义词库_*.toml</code>。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <h3 class="section-title">全链路文案统一对照表</h3>
+        </div>
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th style="width:20%;">位置</th>
+              <th style="width:32%;">当前文案 (v0.3.32)</th>
+              <th style="width:32%;">改造后文案 (v0.3.33)</th>
+              <th style="width:16%;">兼容性说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>词库页「更多 ▾」</td>
+              <td><span class="strike">导入共用词库 / 导出共用词库</span></td>
+              <td><span class="new-val">导入自定义词库 (.toml) / 导出自定义词库 (.toml)</span></td>
+              <td>兼容读取所有历史 <code>.toml</code></td>
+            </tr>
+            <tr>
+              <td>偏好设置 → 安全与数据</td>
+              <td><span class="strike">导出共用词库 (.toml) / 另存为共用词库 (.toml)</span></td>
+              <td><span class="new-val">导出自定义词库 (.toml) / 另存为自定义词库 (.toml)</span></td>
+              <td>仅 UI 文案与默认文件名</td>
+            </tr>
+            <tr>
+              <td>系统文件弹窗 & 报错</td>
+              <td><span class="strike">悟鸣共用词库配置 / 解析共用词库 TOML 失败</span></td>
+              <td><span class="new-val">悟鸣自定义词库配置 / 解析自定义词库 TOML 失败</span></td>
+              <td>协议字段完全不变</td>
+            </tr>
+            <tr>
+              <td>默认导出文件名</td>
+              <td><span class="strike">共用词库_20261218_190525.toml</span></td>
+              <td><span class="new-val">自定义词库_20261218_190525.toml</span></td>
+              <td>保留时间戳防覆盖</td>
+            </tr>
+            <tr>
+              <td>词库包 (.json) Toast</td>
+              <td><span class="strike">已导出共用词库包…</span></td>
+              <td><span class="new-val">已导出词库包…</span></td>
+              <td>与「管理词库包」统一</td>
+            </tr>
+            <tr>
+              <td>历史磁盘目录自动发现</td>
+              <td><code>共用词库与配置</code> / <code>映射与词库</code></td>
+              <td><strong>保留只读扫描兼容，不破坏老路径</strong></td>
+              <td>零破坏向后兼容</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: #24 -->
+    <section class="panel" id="tab-24">
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">#24 行政区域识别方案：全国标准词表（县及以上）+ 正则兜底（新变化 / 乡镇街道）</h2>
+          <span class="badge badge-chg chg-tag">新增规则组：地域 2/2 ▾</span>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div class="analysis-box">
+            <h4>第一层：全国县级及以上标准行政区划词表</h4>
+            <ul>
+              <li>内置民政部最新全国 <strong>34 省 + 333 地级市/州/盟 + 2,844+ 县/市辖区/县级市/旗/林区/特区</strong>（共约 3,200+ 条，Rust 编译期内嵌，Aho-Corasick 毫秒级匹配，零模型体积开销）。</li>
+              <li>含全部民族自治州、自治县、近期撤县设市/设区条目（如 <code>楚雄彝族自治州</code>、<code>禄丰市</code>、<code>南华县</code>、<code>攀枝花市</code>）。</li>
+            </ul>
+          </div>
+          <div class="analysis-box">
+            <h4>第二层：正则匹配「新变化」与「乡镇/街道」</h4>
+            <ul>
+              <li><strong>县级以上新变化兜底：</strong>支持尚未入表的新设 <code>XX市 / XX县 / XX自治州 / XX自治县 / XX新区 / XX经开区 / XX高新区 / XX示范区</code>。</li>
+              <li><strong>基层乡镇/街道正则：</strong>支持 <code>XX镇 / XX乡 / XX民族乡 / XX街道 / XX街道办事处 / XX苏木</code>（直接命中 <code>栋川镇 / 团结乡 / 彝海街道</code>）。</li>
+            </ul>
+          </div>
+          <div class="analysis-box">
+            <h4>第三层：强防误杀与单位协同保护</h4>
+            <ul>
+              <li><strong>前置动词/介词裁切：</strong>自动剥离句中黏连的 <code>赴/在/到/自/于/往/经/由/与/和/设立/撤销</code> 等，确保 <code>赴禄丰市调研</code> 只脱敏 <code>禄丰市</code>。</li>
+              <li><strong>通用词黑名单：</strong>严格排除 <code>全市/本市/超市/股市/楼市/城市/工作区/评论区/乡镇/故乡/家乡/街道</code> 等非地名误报。</li>
+              <li><strong>机构名优先不割裂：</strong><code>楚雄市财政局</code> 命中完整单位时按长度优先脱敏为 <code>〔企01〕</code>，不拆成 <code>〔区01〕财政局</code>。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="sample-pills">
+          <button class="sample-pill active" data-sample="feedback24" type="button">样例 1：反馈 #24 原文档（8 项全检）</button>
+          <button class="sample-pill" data-sample="newchanges" type="button">样例 2：撤县设市 / 新区 / 民族乡新变化</button>
+          <button class="sample-pill" data-sample="antifp" type="button">样例 3：防误杀 &amp; 单位名协同测试</button>
+        </div>
+
+        <div class="app-frame">
+          <div class="rule-bar">
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>人名</span></label>
+            <label class="rule-chip"><input type="checkbox" checked id="sim-rule-org" /><span>单位</span></label>
+            <div class="rule-group">
+              <label class="rule-chip"><input type="checkbox" checked disabled /><span>证件联系</span></label>
+              <button class="rule-group-trigger" type="button" disabled>7/7 ▾</button>
+            </div>
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>金额</span></label>
+            <label class="rule-chip"><input type="checkbox" checked disabled /><span>文号</span></label>
+            <div class="rule-group">
+              <label class="rule-chip"><input type="checkbox" checked disabled /><span>日期</span></label>
+              <button class="rule-group-trigger" type="button" disabled>3/3 ▾</button>
+            </div>
+
+            <!-- NEW REGION RULE GROUP -->
+            <div class="rule-group highlighted chg-ring" id="region-rule-group">
+              <label class="rule-chip">
+                <input type="checkbox" id="rule-region-all" checked />
+                <span><strong>地域</strong></span>
+              </label>
+              <button class="rule-group-trigger" id="region-menu-toggle" type="button">
+                <span id="region-count-label">2/2</span> ▾
+              </button>
+              <div class="rule-menu-popover" id="region-menu-popover">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;padding:0 4px;">
+                  <strong style="font-size:12.5px;">地域 / 行政区划识别</strong>
+                  <span class="badge-chg chg-tag">新增开关组</span>
+                </div>
+                <label class="rule-menu-item">
+                  <input type="checkbox" id="rule-region-admin" checked />
+                  <div>
+                    <div class="rule-menu-item-title">省 / 市 / 州 / 县 / 区（县级及以上）</div>
+                    <div class="rule-menu-item-hint">内置全国标准区划词表 + 撤县设市/新区/自治州县正则</div>
+                  </div>
+                </label>
+                <label class="rule-menu-item">
+                  <input type="checkbox" id="rule-region-town" checked />
+                  <div>
+                    <div class="rule-menu-item-title">乡镇 / 街道 / 苏木（基层区划）</div>
+                    <div class="rule-menu-item-hint">正则匹配镇、乡、民族乡、街道、街道办事处、苏木</div>
+                  </div>
+                </label>
+                <div class="rule-menu-preview">
+                  <div class="rule-menu-preview-label">当前效果实时预览</div>
+                  <div id="region-popover-preview"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="rule-group">
+              <label class="rule-chip"><input type="checkbox" checked disabled /><span>网址技术</span></label>
+              <button class="rule-group-trigger" type="button" disabled>4/4 ▾</button>
+            </div>
+          </div>
+
+          <div class="dual-pane">
+            <div class="pane">
+              <div class="pane-head">
+                <span>原文（可直接自由编辑测试）</span>
+                <span class="muted" id="sim-char-count">37 字</span>
+              </div>
+              <textarea class="pane-textarea" id="sim-source-input"></textarea>
+            </div>
+            <div class="pane">
+              <div class="pane-head">
+                <span>脱敏预览（悬停标签查看原文与命中层级）</span>
+                <span class="badge badge-ok" id="sim-hit-badge">命中 8 处</span>
+              </div>
+              <div class="pane-preview" id="sim-preview-output"></div>
+            </div>
+          </div>
+          <div class="mapping-strip" id="sim-mapping-strip"></div>
+        </div>
+
+        <div class="chg-callout">
+          <span>📌</span>
+          <div><strong>变动标注：</strong>规则栏新增「<strong>地域 2/2 ▾</strong>」分组开关（含「省/市/州/县/区」与「乡镇/街道/苏木」两项独立子开关及下拉实时预览），默认开启；用户在「自定义词库」中手加的 <code>区</code> 词条与白名单优先级始终高于内置规则。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: #25 -->
+    <section class="panel" id="tab-25">
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">#25 免责声明关闭后的重新开启引导（双向联动演示）</h2>
+          <span class="badge badge-ok">设置里已有开关，重点补齐「关闭即引导」闭环</span>
+        </div>
+        <p class="muted" style="margin:0 0 14px;">
+          实测互动：请尝试<strong>取消勾选</strong>左侧免责声明左下角的「随软件启动自动打开」，观察即时引导提示变化，并点击提示中的「前往设置」或直接切换右侧设置项，体验两端实时同步。
+        </p>
+
+        <div class="grid-2">
+          <!-- Left: Disclaimer Modal -->
+          <div>
+            <div class="modal-card">
+              <div class="modal-head">
+                <span>安全合规与免责声明</span>
+                <span style="color:var(--ink-muted);cursor:pointer;">✕</span>
+              </div>
+              <div class="modal-body">
+                <div class="offline-note">
+                  <strong>纯本机离线说明：</strong>本软件所有文档脱敏与还原均在本机离线完成，不会向任何外部服务器上传您的文档内容。
+                </div>
+                <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+                  <li><strong>辅助脱敏定位：</strong>本软件为纯本机离线运行的辅助脱敏工具，无法保证 100% 识别所有敏感信息。</li>
+                  <li><strong>人工复核义务：</strong>外发或提交至外部 AI 平台前，必须逐项人工复核确认。</li>
+                  <li><strong>涉密红线禁区：</strong>涉密文件不推荐使用本工具，严禁上传至任何外部网络或第三方 AI 服务。</li>
+                  <li><strong>文件名与非文本内容核对：</strong>外发前请一并核对导出文件名与图片、截图内容。</li>
+                </ol>
+                <div class="warn-box chg-ring">
+                  <strong>特别提醒：</strong>任何文件，无论是脱敏还是还原，使用、提交或外发前，均须由使用者自行逐项核对并确认处理结果。因使用本软件或其处理结果产生的任何问题及后果，由使用者自行承担，<strong style="text-decoration:underline;">软件开发者不承担任何责任</strong>。
+                  <span class="badge-chg chg-tag" style="margin-left:6px;">文案调整</span>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <div class="startup-opt-wrap chg-ring" style="padding:6px 8px;">
+                  <label class="startup-opt-label">
+                    <input type="checkbox" id="sync-disclaimer-modal" checked />
+                    <span>随软件启动自动打开</span>
+                    <span class="badge-chg chg-tag">新增引导</span>
+                  </label>
+                  <div class="startup-opt-hint" id="modal-reopen-hint">
+                    关闭后可随时在「偏好设置 → 安全与数据」重新开启
+                  </div>
+                </div>
+                <button class="btn btn-primary" type="button">我已知晓，进入工作区</button>
+              </div>
+            </div>
+            <div class="chg-callout">
+              <span>📌</span>
+              <div><strong>变动标注（弹窗正文 &amp; 底部）：</strong>① 特别提醒尾句由「软件提供者在法律允许的范围内不承担责任」修改为「<strong>软件开发者不承担任何责任</strong>」；② 在「随软件启动自动打开」下方新增常驻轻量提示，取消勾选时变为蓝色高亮并支持一键跳转设置。</div>
+            </div>
+          </div>
+
+          <!-- Right: Settings Security -->
+          <div>
+            <div class="settings-shell">
+              <div class="settings-nav">
+                <div class="settings-nav-item">离线模型</div>
+                <div class="settings-nav-item">脱敏与还原</div>
+                <div class="settings-nav-item active">安全与数据</div>
+              </div>
+              <div class="settings-content">
+                <div class="setting-row" style="opacity:0.7;">
+                  <div>
+                    <div class="setting-title">严格纯离线模式</div>
+                    <div class="setting-desc">开启后不能在线下载模型、自动更新和提交问题反馈，软件零网络请求。</div>
+                  </div>
+                  <input type="checkbox" disabled />
+                </div>
+
+                <div class="setting-row chg-ring" id="settings-disclaimer-row">
+                  <div>
+                    <div class="setting-title">
+                      启动软件时自动打开免责声明
+                      <span class="badge-chg chg-tag" style="margin-left:6px;">文案对齐 + 立即查看</span>
+                    </div>
+                    <div class="setting-desc">
+                      默认开启。若在弹窗中取消了「随软件启动自动打开」，可随时在此重新开启；也可点击主界面右下角「免责声明」手动查看。
+                    </div>
+                  </div>
+                  <div class="setting-actions">
+                    <button class="btn btn-sm" id="btn-preview-disclaimer" type="button">立即查看</button>
+                    <input type="checkbox" id="sync-disclaimer-settings" checked />
+                  </div>
+                </div>
+
+                <div class="setting-row" style="opacity:0.7;">
+                  <div>
+                    <div class="setting-title">软件更新 · 当前版本 v0.3.33</div>
+                    <div class="setting-desc">启动后静默检查并后台下载经 Ed25519 签名校验的新版本。</div>
+                  </div>
+                  <button class="btn btn-sm" type="button" disabled>检查更新</button>
+                </div>
+              </div>
+            </div>
+            <div class="chg-callout">
+              <span>📌</span>
+              <div><strong>变动标注（偏好设置 → 安全与数据）：</strong>将标题微调为「<strong>启动软件时自动打开免责声明</strong>」与弹窗措辞保持一致，说明文字明确点出「若在弹窗中取消了勾选，可随时在此重新开启」，并补充「<strong>立即查看</strong>」按钮方便直接回看条款。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Summary -->
+    <section class="panel" id="tab-summary">
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">实施范围、测试验证与待确认项</h2>
+          <span class="badge badge-amber">确认后将自动执行：开发 → 单测 &amp; E2E 截图报告 → 合并 main &amp; 推送 → 打包发布 &amp; 官网部署 → 反馈标记已解决</span>
+        </div>
+
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th style="width:12%;">反馈编号</th>
+              <th style="width:20%;">判定结论</th>
+              <th style="width:38%;">主要改动文件与内容</th>
+              <th style="width:30%;">自动化测试覆盖</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>#22 / #23</strong></td>
+              <td><span class="badge badge-ok">合理 · 采纳</span></td>
+              <td>
+                前端 <code>DictView.tsx</code>、<code>Modals.tsx</code>、<code>App.tsx</code>、<code>api.ts</code>、<code>exportFilename.ts</code>；后端 <code>commands.rs</code>、<code>dictionary.rs</code>；更新 <code>GLOSSARY.md</code>。保留旧目录 <code>共用词库与配置</code> 只读扫描兼容。
+              </td>
+              <td>
+                Rust 单元测试 + E2E 截图验证词库菜单、设置页导出按钮、导出文件名带时间戳（<code>自定义词库_*.toml</code>）与旧 TOML 兼容导入。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>#24</strong></td>
+              <td><span class="badge badge-ok">合理 · 词表+正则双层实现</span></td>
+              <td>
+                新增后端 <code>src-tauri/src/redactor/regions.rs</code>（内嵌全国县级及以上行政区划词表 + 撤县设市/新区/民族自治/乡镇街道正则 + 前置虚词裁切与防误杀黑名单）；同步前端预览 <code>src/utils/regionRules.ts</code>；在 <code>RuleConfig</code> &amp; <code>RuleSwitches.tsx</code> 新增 <code>regionAdmin</code> / <code>regionTown</code> 规则组开关（<code>地域 2/2 ▾</code>）。
+              </td>
+              <td>
+                Rust 专项测试覆盖 #24 全部 8 条地名、撤县设市/新区/民族乡新变化、30+ 常见易误杀词（全市/超市/股市/工作区/故乡等）、单位名不割裂与白名单放行；E2E 实测预览开关联动与截图。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>#25</strong></td>
+              <td><span class="badge badge-ok">合理 · 补齐引导闭环</span></td>
+              <td>
+                优化 <code>Modals.tsx</code>：① 特别提醒尾句改为「<strong>软件开发者不承担任何责任</strong>」（同步更新 <code>e2e/verify.mjs</code> 断言）；② 弹窗左下角新增「关闭后可在偏好设置 → 安全与数据重新开启」动态提示（取消勾选时高亮并支持直达设置）；③ 设置页开关文案与弹窗对齐，并新增「立即查看」按钮。
+              </td>
+              <td>
+                E2E 实测取消勾选后提示高亮、点击直达设置高亮定位、设置页重新开启与弹窗双向同步并截图留证。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Theme toggle
+    const themeBtn = document.getElementById("toggle-theme-btn");
+    themeBtn.addEventListener("click", () => {
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+      themeBtn.textContent = dark ? "🌙 切换深色主题" : "☀️ 切换浅色主题";
+    });
+
+    // Annotations toggle
+    const annoBtn = document.getElementById("toggle-anno-btn");
+    annoBtn.addEventListener("click", () => {
+      const hidden = document.body.classList.toggle("hide-annotations");
+      annoBtn.textContent = hidden ? "🏷️ 显示变更标注" : "🏷️ 隐藏变更标注";
+    });
+
+    // Tabs
+    const tabBtns = [...document.querySelectorAll(".tab-btn")];
+    const panels = [...document.querySelectorAll(".panel")];
+    function activateTab(id) {
+      tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
+      panels.forEach((p) => p.classList.toggle("active", p.id === id));
+    }
+    tabBtns.forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.tab)));
+
+    // ========== #24 Interactive Region Recognition Simulator ==========
+    const SAMPLES = {
+      feedback24: `攀枝花市\n楚雄彝族自治州\n楚雄市\n禄丰市\n南华县\n栋川镇\n团结乡\n彝海街道`,
+      newchanges: `调研组将于下周赴雄安新区、新设云岭市及天府新区高新技术产业开发区考察，随后前往楚雄彝族自治州禄丰市、白族民族乡、东川街道办事处和乌拉特前旗苏木走访。`,
+      antifp: `一、防误杀校验：\n会议围绕全市经济形势展开，严查超市、股市、楼市、集市及评论区、工作区、缓冲区的违规现象；推动城乡融合，留住故乡与家乡记忆。\n\n二、单位名协同校验：\n楚雄市财政局、攀枝花市人民政府与南华县人民医院联合印发通知，抄送楚雄市、南华县及栋川镇。`,
+    };
+
+    // Subset of builtin China admin divisions for prototype demo (production embeds full 3200+ table)
+    const BUILTIN_ADMIN = new Set([
+      "云南省", "四川省", "北京市", "上海市", "浙江省", "广东省", "江苏省",
+      "攀枝花市", "楚雄彝族自治州", "楚雄市", "禄丰市", "南华县", "昆明市", "曲靖市",
+      "玉溪市", "昭通市", "保山市", "丽江市", "普洱市", "临沧市", "红河哈尼族彝族自治州",
+      "大理白族自治州", "西双版纳傣族自治州", "雄安新区", "天府新区", "海淀区", "西湖区",
+      "浦东新区", "兰山区", "呈贡区", "乌拉特前旗"
+    ]);
+
+    const STOP_ADMIN = new Set([
+      "全市", "本市", "该市", "我市", "各市", "地市", "省市", "市县", "城市", "超市", "股市",
+      "楼市", "集市", "夜市", "早市", "上市", "退市", "入市", "开市", "闭市", "门市", "黑市",
+      "牛市", "熊市", "车市", "债市", "汇市", "地级市", "县级市", "直辖市",
+      "全省", "本省", "该省", "我省", "各省", "外省", "邻省", "跨省", "多省",
+      "全县", "本县", "该县", "我县", "各县", "区县", "强县", "大县", "小县", "知县", "贫困县", "百强县",
+      "联盟", "加盟", "同盟", "结盟", "新区", "地区", "山区", "林区", "辖区", "城区", "郊区",
+      "小区", "社区", "园区", "景区", "校区", "厂区", "病区", "盲区", "误区", "禁区", "灾区",
+      "工作区", "评论区", "缓冲区", "缓存区", "舒适区", "核心区", "示范区", "开发区", "片区"
+    ]);
+
+    const STOP_TOWN = new Set([
+      "乡镇", "城镇", "村镇", "古镇", "名镇", "重镇", "小镇", "市镇", "本镇", "全镇", "各镇", "集镇",
+      "故乡", "家乡", "老乡", "他乡", "异乡", "城乡", "下乡", "回乡", "返乡", "水乡", "梦乡", "本乡", "全乡", "各乡",
+      "主街道", "老街道", "商业街道", "步行街道", "主要街道", "背街街道"
+    ]);
+
+    const LEAD_CUES = [
+      "新设", "设立", "撤销", "划归", "位于", "设在", "地处", "下辖", "管辖", "前往", "抄送", "报送",
+      "赴", "在", "到", "从", "自", "于", "往", "经", "由", "及", "与", "和", "对", "向", "至"
+    ];
+
+    function trimLead(str) {
+      let cur = str;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const cue of LEAD_CUES) {
+          if (cur.startsWith(cue) && cur.length - cue.length >= 3) {
+            cur = cur.slice(cue.length);
+            changed = true;
+            break;
+          }
+        }
+      }
+      return cur;
+    }
+
+    function simulateRedact(text, opts) {
+      const candidates = [];
+
+      // 0. Simulated org names (so we demonstrate org-vs-region non-splitting!)
+      if (opts.org) {
+        const orgRe = /[\u4e00-\u9fa5]{2,12}(?:人民政府|财政局|人民医院|有限公司|委员会)/g;
+        let m;
+        while ((m = orgRe.exec(text)) !== null) {
+          const trimmed = trimLead(m[0]);
+          const offset = m[0].length - trimmed.length;
+          candidates.push({
+            start: m.index + offset,
+            end: m.index + m[0].length,
+            text: trimmed,
+            code: "企",
+            source: "单位识别",
+            prio: 3,
+          });
+        }
+      }
+
+      // 1. Built-in standard admin division dictionary (longest match)
+      if (opts.regionAdmin) {
+        const sortedDict = [...BUILTIN_ADMIN].sort((a, b) => b.length - a.length);
+        for (const term of sortedDict) {
+          let idx = 0;
+          while ((idx = text.indexOf(term, idx)) !== -1) {
+            candidates.push({
+              start: idx,
+              end: idx + term.length,
+              text: term,
+              code: "区",
+              source: "标准区划词表",
+              prio: 2,
+            });
+            idx += term.length;
+          }
+        }
+
+        // 2a. Regex for new changes: autonomous prefectures/counties, dev zones, newly upgraded cities/counties
+        const devZoneRe = /[\u4e00-\u9fa5]{2,8}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|新区)/g;
+        let m;
+        while ((m = devZoneRe.exec(text)) !== null) {
+          const trimmed = trimLead(m[0]);
+          const offset = m[0].length - trimmed.length;
+          if (!STOP_ADMIN.has(trimmed) && trimmed.length >= 4) {
+            candidates.push({
+              start: m.index + offset,
+              end: m.index + m[0].length,
+              text: trimmed,
+              code: "区",
+              source: "新变化正则(新区/开发区)",
+              prio: 1,
+            });
+          }
+        }
+
+        const adminRe = /[\u4e00-\u9fa5]{2,8}(?:自治州|自治县|自治旗|林区|市|县|盟)/g;
+        while ((m = adminRe.exec(text)) !== null) {
+          const trimmed = trimLead(m[0]);
+          const offset = m[0].length - trimmed.length;
+          if (trimmed.length >= 3 && !STOP_ADMIN.has(trimmed)) {
+            candidates.push({
+              start: m.index + offset,
+              end: m.index + m[0].length,
+              text: trimmed,
+              code: "区",
+              source: "新变化正则(市/县/州)",
+              prio: 1,
+            });
+          }
+        }
+      }
+
+      // 2b. Town / Township / Subdistrict regex
+      if (opts.regionTown) {
+        const townRe = /[\u4e00-\u9fa5]{2,6}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)/g;
+        let m;
+        while ((m = townRe.exec(text)) !== null) {
+          const trimmed = trimLead(m[0]);
+          const offset = m[0].length - trimmed.length;
+          if (trimmed.length >= 3 && !STOP_TOWN.has(trimmed)) {
+            candidates.push({
+              start: m.index + offset,
+              end: m.index + m[0].length,
+              text: trimmed,
+              code: "区",
+              source: "基层区划正则(乡镇/街道)",
+              prio: 1,
+            });
+          }
+        }
+      }
+
+      // Resolve overlaps: longer match wins first when org covers region; otherwise higher prio then longer
+      candidates.sort((a, b) => {
+        const lenDiff = (b.end - b.start) - (a.end - a.start);
+        if (lenDiff !== 0) return lenDiff;
+        if (b.prio !== a.prio) return b.prio - a.prio;
+        return a.start - b.start;
+      });
+
+      const accepted = [];
+      for (const c of candidates) {
+        const overlaps = accepted.some((a) => !(c.end <= a.start || c.start >= a.end));
+        if (!overlaps) accepted.push(c);
+      }
+      accepted.sort((a, b) => a.start - b.start);
+
+      const counters = new Map();
+      const termToToken = new Map();
+      const mappings = [];
+      for (const a of accepted) {
+        const key = `${a.code}:${a.text}`;
+        if (!termToToken.has(key)) {
+          const n = (counters.get(a.code) || 0) + 1;
+          counters.set(a.code, n);
+          const tok = `〔${a.code}${String(n).padStart(2, "0")}〕`;
+          termToToken.set(key, tok);
+          mappings.push({ token: tok, text: a.text, code: a.code, source: a.source });
+        }
+        a.token = termToToken.get(key);
+      }
+      return { accepted, mappings };
+    }
+
+    const sourceEl = document.getElementById("sim-source-input");
+    const previewEl = document.getElementById("sim-preview-output");
+    const mapStripEl = document.getElementById("sim-mapping-strip");
+    const charCountEl = document.getElementById("sim-char-count");
+    const hitBadgeEl = document.getElementById("sim-hit-badge");
+    const chkAll = document.getElementById("rule-region-all");
+    const chkAdmin = document.getElementById("rule-region-admin");
+    const chkTown = document.getElementById("rule-region-town");
+    const chkOrg = document.getElementById("sim-rule-org");
+    const countLabel = document.getElementById("region-count-label");
+    const popoverEl = document.getElementById("region-menu-popover");
+    const popoverToggle = document.getElementById("region-menu-toggle");
+    const popoverPreview = document.getElementById("region-popover-preview");
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderPopoverPreview() {
+      const sample = "攀枝花市 ｜ 禄丰市 ｜ 栋川镇 ｜ 彝海街道";
+      const res = simulateRedact(sample, {
+        org: false,
+        regionAdmin: chkAdmin.checked,
+        regionTown: chkTown.checked,
+      });
+      let html = "";
+      let cur = 0;
+      for (const a of res.accepted) {
+        if (a.start > cur) html += escapeHtml(sample.slice(cur, a.start));
+        html += `<span class="mini-tok">${a.token}</span>`;
+        cur = a.end;
+      }
+      if (cur < sample.length) html += escapeHtml(sample.slice(cur));
+      popoverPreview.innerHTML = html;
+    }
+
+    function syncRegionHeader() {
+      const on = (chkAdmin.checked ? 1 : 0) + (chkTown.checked ? 1 : 0);
+      countLabel.textContent = `${on}/2`;
+      chkAll.checked = on === 2;
+      chkAll.indeterminate = on === 1;
+      renderPopoverPreview();
+    }
+
+    function renderSim() {
+      const text = sourceEl.value;
+      charCountEl.textContent = `${text.replace(/\s/g, "").length} 字`;
+      const res = simulateRedact(text, {
+        org: chkOrg.checked,
+        regionAdmin: chkAdmin.checked,
+        regionTown: chkTown.checked,
+      });
+      hitBadgeEl.textContent = `命中 ${res.accepted.length} 处`;
+
+      let html = "";
+      let cur = 0;
+      for (const a of res.accepted) {
+        if (a.start > cur) html += escapeHtml(text.slice(cur, a.start));
+        const cls = a.code === "企" ? "tok-org" : "tok-region";
+        html += `<span class="${cls}" title="原文：${escapeHtml(a.text)}｜来源：${escapeHtml(a.source)}">${a.token}</span>`;
+        cur = a.end;
+      }
+      if (cur < text.length) html += escapeHtml(text.slice(cur));
+      previewEl.innerHTML = html;
+
+      mapStripEl.innerHTML = res.mappings.length
+        ? res.mappings
+            .map(
+              (m) =>
+                `<span class="map-chip"><strong>${m.token}</strong> = ${escapeHtml(m.text)} <span class="map-src">${escapeHtml(m.source)}</span></span>`
+            )
+            .join("")
+        : `<span class="muted">当前未命中任何地域或单位（可尝试开启上方「地域」开关）</span>`;
+    }
+
+    chkAll.addEventListener("change", () => {
+      chkAdmin.checked = chkAll.checked;
+      chkTown.checked = chkAll.checked;
+      syncRegionHeader();
+      renderSim();
+    });
+    chkAdmin.addEventListener("change", () => { syncRegionHeader(); renderSim(); });
+    chkTown.addEventListener("change", () => { syncRegionHeader(); renderSim(); });
+    chkOrg.addEventListener("change", renderSim);
+    sourceEl.addEventListener("input", renderSim);
+
+    popoverToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      popoverEl.style.display = popoverEl.style.display === "none" ? "block" : "none";
+    });
+
+    const sampleBtns = [...document.querySelectorAll(".sample-pill")];
+    sampleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sampleBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        sourceEl.value = SAMPLES[btn.dataset.sample];
+        renderSim();
+      });
+    });
+
+    // Init #24
+    sourceEl.value = SAMPLES.feedback24;
+    syncRegionHeader();
+    renderSim();
+
+    // ========== #25 Two-way Sync Disclaimer & Settings ==========
+    const modalChk = document.getElementById("sync-disclaimer-modal");
+    const settingsChk = document.getElementById("sync-disclaimer-settings");
+    const modalHint = document.getElementById("modal-reopen-hint");
+    const settingsRow = document.getElementById("settings-disclaimer-row");
+    const previewBtn = document.getElementById("btn-preview-disclaimer");
+
+    function updateDisclaimerSync(val) {
+      modalChk.checked = val;
+      settingsChk.checked = val;
+      if (val) {
+        modalHint.classList.remove("alert-on");
+        modalHint.innerHTML = `关闭后可随时在「偏好设置 → 安全与数据」重新开启`;
+      } else {
+        modalHint.classList.add("alert-on");
+        modalHint.innerHTML = `已关闭启动自动弹出；后续可在 <button type="button" class="link-btn" id="jump-to-settings-btn">偏好设置 → 安全与数据</button> 重新开启，或点击主界面右下角「免责声明」查看。`;
+        const jumpBtn = document.getElementById("jump-to-settings-btn");
+        if (jumpBtn) {
+          jumpBtn.addEventListener("click", () => {
+            settingsRow.classList.remove("flash-focus");
+            void settingsRow.offsetWidth;
+            settingsRow.classList.add("flash-focus");
+            setTimeout(() => settingsRow.classList.remove("flash-focus"), 1800);
+          });
+        }
+      }
+    }
+
+    modalChk.addEventListener("change", () => updateDisclaimerSync(modalChk.checked));
+    settingsChk.addEventListener("change", () => updateDisclaimerSync(settingsChk.checked));
+    previewBtn.addEventListener("click", () => {
+      const modalCard = document.querySelector("#tab-25 .modal-card");
+      modalCard.style.boxShadow = "0 0 0 3px var(--accent)";
+      setTimeout(() => { modalCard.style.boxShadow = ""; }, 900);
+    });
+  </script>
+</body>
+</html>

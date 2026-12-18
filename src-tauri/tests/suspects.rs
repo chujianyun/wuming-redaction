@@ -60,7 +60,13 @@ fn shared_fixture_cases() {
             (case[0].as_str().unwrap(), case[1].as_str().unwrap(), case[2].as_str().unwrap());
         let res = run(text, &[], &RuleConfig::default(), false);
         let got = suspects(&res);
-        if got != vec![(want.to_string(), cat.to_string())] || res.redacted_text != text {
+        // Non-region tokens should not trigger on suspect-only cases; leading cities/districts in addresses
+        // are deterministically redacted while the street/building tail stays highlighted as suspect.
+        let non_region_redacted = res
+            .mappings
+            .iter()
+            .any(|m| m.category != EntityCategory::Region);
+        if got != vec![(want.to_string(), cat.to_string())] || non_region_redacted {
             failures.push(format!("{text} -> {got:?} / {}", res.redacted_text));
         }
     }

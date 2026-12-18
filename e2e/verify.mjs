@@ -655,18 +655,18 @@ async function run() {
       await page.locator('[data-testid="dict-tab-btn"]').click();
       await page.waitForSelector(".dict-grid");
 
-      // Verify 导入共用词库, 导出共用词库, 已自动保存 & 恢复默认示例 exist
+      // Verify 导入自定义词库 (.toml), 导出自定义词库 (.toml), 已自动保存 & 恢复默认示例 exist
       assert.ok(
         await page.locator('[data-testid="dict-autosave-badge"]').isVisible(),
         "dict autosave badge must be visible"
       );
       assert.ok(
-        await page.locator(".dict-grid button", { hasText: "导入共用词库" }).isVisible(),
-        "导入共用词库 button must be visible"
+        await page.locator(".dict-grid button", { hasText: "导入自定义词库" }).isVisible(),
+        "导入自定义词库 button must be visible"
       );
       assert.ok(
         await page.locator('[data-testid="dict-export-toml-btn"]').isVisible(),
-        "导出共用词库 button must be visible"
+        "导出自定义词库 button must be visible"
       );
       assert.ok(
         await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
@@ -768,7 +768,7 @@ async function run() {
       const warning = sheet.locator(".sheet-body > ol + .disclaimer-final-warning:has(+ .disclaimer-checkbox-row)");
       assert.ok(await warning.isVisible(), "final warning must appear immediately before the agreement checkbox");
       assert.match(await warning.locator("strong").innerText(), /任何文件.*使用者自行逐项核对并确认/);
-      assert.match(await warning.innerText(), /任何问题及后果.*使用者自行承担.*软件提供者在法律允许的范围内不承担责任/);
+      assert.match(await warning.innerText(), /任何问题及后果.*使用者自行承担.*软件开发者不承担任何责任/);
 
       // Primary accept button must be disabled until checkbox is ticked
       const acceptBtn = gatePage.locator('[data-testid="disclaimer-accept-btn"]');
@@ -1918,7 +1918,7 @@ async function run() {
       await tourPage.locator('[data-testid="dict-export-toml-btn"]').click();
       const toastText = await tourPage.locator(".toast").innerText();
       assert.ok(
-        toastText.includes("共用词库") && toastText.includes("不影响本机词库"),
+        toastText.includes("自定义词库") && toastText.includes("不影响本机词库"),
         `expected reassuring export toast, got: ${toastText}`
       );
       await tourPage.screenshot({ path: path.join(OUT_DIR, "38a-dict-autosave.png") });
