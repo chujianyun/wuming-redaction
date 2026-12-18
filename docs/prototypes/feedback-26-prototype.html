@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 悟鸣文档脱敏专家 反馈 #26（待确认支持脱敏并加入词库）</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+      --amber-wave: #d98200;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f5c2c0;
+      --red-ink: #b42318;
+
+      --tok-dict-bg: #ebf2ff;
+      --tok-dict-border: #bfd4ff;
+      --tok-dict-ink: #1849a9;
+
+      --tok-session-bg: #f3f0ff;
+      --tok-session-border: #d9d0ff;
+      --tok-session-ink: #5925dc;
+
+      --chg-bg: #fff1f2;
+      --chg-border: #fb7185;
+      --chg-ink: #be123c;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+      --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.16);
+      --accent-border: rgba(91, 142, 245, 0.42);
+
+      --amber-bg: rgba(240, 180, 90, 0.14);
+      --amber-border: rgba(240, 180, 90, 0.38);
+      --amber-ink: #f0b45a;
+      --amber-wave: #e5a03c;
+
+      --green-bg: rgba(94, 196, 134, 0.14);
+      --green-border: rgba(94, 196, 134, 0.36);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.36);
+      --red-ink: #f87171;
+
+      --tok-dict-bg: rgba(91, 142, 245, 0.18);
+      --tok-dict-border: rgba(91, 142, 245, 0.42);
+      --tok-dict-ink: #93b8ff;
+
+      --tok-session-bg: rgba(167, 139, 250, 0.18);
+      --tok-session-border: rgba(167, 139, 250, 0.42);
+      --tok-session-ink: #c4b5fd;
+
+      --chg-bg: rgba(244, 63, 94, 0.16);
+      --chg-border: rgba(251, 113, 133, 0.55);
+      --chg-ink: #fda4af;
+
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--border-hairline);
+      --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-strong);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      background: var(--bg-window);
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Top review header */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .review-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .review-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .review-subtitle {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .review-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Change badges */
+    .chg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--chg-bg);
+      color: var(--chg-ink);
+      border: 1px solid var(--chg-border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .chg-ring {
+      position: relative;
+      outline: 1.5px dashed var(--chg-border);
+      outline-offset: 2px;
+      border-radius: 7px;
+    }
+    body.hide-annotations .chg-badge,
+    body.hide-annotations .chg-callout {
+      display: none !important;
+    }
+    body.hide-annotations .chg-ring {
+      outline: none;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { height: 27px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-accent-soft {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .btn-accent-soft:hover { filter: brightness(0.96); }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+    .btn-ghost:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+    /* Layout container */
+    .page-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 22px 24px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .section-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-desc {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+    .section-body {
+      padding: 18px;
+    }
+
+    /* Comparison grid */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .compare-col {
+      background: var(--bg-window);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .compare-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .tag-old {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-hover);
+      color: var(--ink-secondary);
+      font-size: 11px;
+    }
+    .tag-new {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      font-size: 11px;
+    }
+
+    /* App mock window */
+    .app-shell {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-surface);
+      position: relative;
+    }
+    .app-topbar {
+      height: 44px;
+      padding: 0 14px;
+      background: var(--bg-titlebar);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 8px;
+      background: var(--bg-hover);
+      gap: 2px;
+    }
+    .seg-item {
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+    .seg-item.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .app-rulebar {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      flex-wrap: wrap;
+    }
+    .profile-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 12px;
+      color: var(--ink-primary);
+    }
+
+    .split-panes {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      min-height: 360px;
+    }
+    @media (max-width: 820px) {
+      .split-panes { grid-template-columns: 1fr; }
+    }
+    .pane {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .pane + .pane {
+      border-left: 1px solid var(--border-hairline);
+    }
+    .pane-header {
+      height: 38px;
+      padding: 0 14px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .pane-title { font-weight: 600; color: var(--ink-primary); }
+    .pane-body {
+      padding: 18px 16px;
+      font-size: 14px;
+      line-height: 1.9;
+      flex: 1;
+      position: relative;
+    }
+
+    /* Tokens & suspects */
+    .suspect {
+      display: inline;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      text-decoration: underline wavy var(--amber-wave);
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .suspect.selected {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .tok {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      vertical-align: baseline;
+    }
+    .tok.source-dict {
+      background: var(--tok-dict-bg);
+      border: 1px solid var(--tok-dict-border);
+      color: var(--tok-dict-ink);
+    }
+    .tok.source-session {
+      background: var(--tok-session-bg);
+      border: 1px solid var(--tok-session-border);
+      color: var(--tok-session-ink);
+    }
+    .tok.selected {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    .pill-suspect {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--amber-bg);
+      color: var(--amber-ink);
+      border: 1px solid var(--amber-border);
+    }
+
+    /* Token / Suspect Inspector Popover */
+    .token-inspector {
+      width: 344px;
+      max-width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: var(--shadow-popover);
+      padding: 12px 14px;
+    }
+    .token-inspector.floating {
+      position: absolute;
+      left: 16px;
+      top: 96px;
+      z-index: 20;
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .inspector-orig {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 3px;
+      word-break: break-all;
+    }
+    .inspector-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+    .inspector-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .inspector-primary-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .inspector-secondary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .inspector-secondary-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.36);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 452px;
+      max-width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow-modal);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-title {
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+    .modal-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .input, .select {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .preview-strip {
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .preview-dsl {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-primary);
+    }
+
+    /* Dict live store strip */
+    .dict-strip {
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .dict-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .dict-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+    }
+    .dict-chip code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+
+    /* Callout notes */
+    .chg-callout {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--chg-bg);
+      border: 1px solid var(--chg-border);
+      color: var(--chg-ink);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    /* Notes table */
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .spec-table th, .spec-table td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+    .spec-table th {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      font-weight: 600;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-popover);
+      transition: opacity 0.16s, transform 0.16s;
+      z-index: 120;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+    .toast-undo {
+      border: 1px solid rgba(255,255,255,0.28);
+      background: transparent;
+      color: inherit;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    :root[data-theme="dark"] .toast-undo {
+      border-color: rgba(0,0,0,0.25);
+    }
+  </style>
+</head>
+<body>
+  <header class="review-header">
+    <div class="review-title-wrap">
+      <span class="review-title">原型评审 · 反馈 #26：待确认项支持「脱敏并加入词库」</span>
+      <span class="chg-badge">v0.3.33 → v0.3.34 拟定改动</span>
+      <span class="review-subtitle">直接可交互体验 · 红色虚线/标签标出全部新增与变更点</span>
+    </div>
+    <div class="review-controls">
+      <button class="btn btn-sm" id="toggleAnnotationsBtn">隐藏变更标注</button>
+      <button class="btn btn-sm" id="toggleThemeBtn">切换深色主题</button>
+      <button class="btn btn-sm" id="resetDemoBtn">重置演示状态</button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- Section 1: Before vs After -->
+    <section class="section-card">
+      <div class="section-head">
+        <div>
+          <h2>1. 待确认浮层改动对比（Before vs After）</h2>
+          <div class="section-desc">保留 1-click「仅本次脱敏」以不打断批量核对节奏，同时把「脱敏并加入词库」并列放到主操作行，形成上下 2×2 的临时/永久对称结构。</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="compare-grid">
+          <!-- BEFORE -->
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>改动前（v0.3.33 现状）</span>
+              <span class="tag-old">仅支持会话内临时脱敏</span>
+            </div>
+            <div class="token-inspector">
+              <div class="inspector-head">
+                <span class="pill-suspect">待确认</span>
+                <button class="btn btn-sm btn-ghost" type="button">✕</button>
+              </div>
+              <div class="inspector-orig">莫停之科技有限公司</div>
+              <div class="inspector-meta">像单位名称，当前未脱敏</div>
+              <div class="inspector-actions">
+                <button class="btn btn-sm btn-primary" type="button">脱敏</button>
+                <button class="btn btn-sm" type="button">本次忽略</button>
+                <button class="btn btn-sm" type="button">永不脱敏</button>
+              </div>
+            </div>
+            <div class="section-desc">
+              痛点：①「脱敏」未注明仅本次生效，用户误以为已永久记住；② 点完后变为普通 <code>[企1]</code>，无法补存词库，被迫切去「词库」页手动重录；③ 下方放行已区分「本次忽略 / 永不脱敏」，脱敏方向却缺永久入库入口。
+            </div>
+          </div>
+
+          <!-- AFTER -->
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>改动后（v0.3.34 推荐方案）</span>
+              <span class="tag-new">临时 / 永久双轨对称</span>
+            </div>
+            <div class="token-inspector">
+              <div class="inspector-head">
+                <span class="pill-suspect">待确认</span>
+                <button class="btn btn-sm btn-ghost" type="button">✕</button>
+              </div>
+              <div class="inspector-orig">莫停之科技有限公司</div>
+              <div class="inspector-meta">像单位名称，当前未脱敏</div>
+              <div class="inspector-primary-row chg-ring" style="padding: 4px;">
+                <button class="btn btn-sm btn-primary" type="button" onclick="openModalDemo('莫停之科技有限公司', 'org', 'suspect')">
+                  脱敏并加入词库…
+                </button>
+                <button class="btn btn-sm btn-accent-soft" type="button">
+                  仅本次脱敏
+                </button>
+                <span class="chg-badge">新增 + 明确语义</span>
+              </div>
+              <div class="inspector-secondary-row">
+                <div class="inspector-secondary-left">
+                  <button class="btn btn-sm" type="button">本次忽略</button>
+                  <button class="btn btn-sm" type="button">永不脱敏</button>
+                </div>
+                <span class="field-hint">放行操作</span>
+              </div>
+            </div>
+            <div class="chg-callout">
+              <strong>核实项（按钮主次权重）</strong>：此处将「脱敏并加入词库…」设为蓝底主按钮、「仅本次脱敏」设为浅蓝次按钮（一键立即脱敏、无弹窗）。如果你希望「仅本次脱敏」继续做蓝底主按钮、「脱敏并加入词库…」做浅蓝按钮，确认时告知我即可对调。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Live Demo -->
+    <section class="section-card">
+      <div class="section-head">
+        <div>
+          <h2>2. 完整交互演示（请直接点击预览区高亮词体验）</h2>
+          <div class="section-desc">
+            可完整试玩三条路径：① 点黄色待确认词 →「脱敏并加入词库…」→ 填简称（如 <code>莫停之科技</code>）→ 全文主词与简称共用 <code>[企1]</code>；② 点「仅本次脱敏」→ 再点紫色 <code>[企1]</code> 体验「后悔补入词库」闭环；③ 点击 Toast 中的「撤销」。
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label style="font-size:12px;color:var(--ink-secondary);display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="multiProfileCheck" checked />
+            模拟多词库包（通用 + 客户A项目）
+          </label>
+        </div>
+      </div>
+      <div class="section-body" style="padding: 14px;">
+        <div class="app-shell">
+          <div class="app-topbar">
+            <div class="segmented">
+              <span class="seg-item active">批量脱敏 1 份</span>
+              <span class="seg-item">批量还原</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <span class="btn btn-sm" style="pointer-events:none;">剪贴板速脱</span>
+              <span class="btn btn-sm" style="pointer-events:none;">词库 (<span id="topDictCount" class="tabular-nums">0</span>)</span>
+            </div>
+          </div>
+          <div class="app-rulebar">
+            <div>规则：☑ 单位 · ☑ 人名 · ☑ 金额 · ☑ 文号 · ☑ 日期</div>
+            <div class="profile-pill">
+              词库：<strong id="activeProfileLabel">客户A项目</strong>
+            </div>
+          </div>
+          <div class="split-panes">
+            <div class="pane">
+              <div class="pane-header">
+                <span class="pane-title">原文 · 新建 Microsoft Word 文档.docx</span>
+                <span class="field-hint tabular-nums">52 字</span>
+              </div>
+              <div class="pane-body" id="sourcePaneBody"></div>
+            </div>
+            <div class="pane" id="previewPane">
+              <div class="pane-header">
+                <span class="pane-title">脱敏预览（点击标记核对 · 划选漏词入库）</span>
+                <button class="btn btn-sm" id="nextPendingBtn" style="background:var(--amber-bg);border-color:var(--amber-border);color:var(--amber-ink);">
+                  下一处待确认 (<span id="pendingCount" class="tabular-nums">2</span>)
+                </button>
+              </div>
+              <div class="pane-body" id="previewPaneBody"></div>
+              <div id="popoverHost"></div>
+            </div>
+          </div>
+          <div class="dict-strip">
+            <div class="dict-chips" id="dictChips">
+              <span style="color:var(--ink-muted);">当前永久词库为空（通过上方「脱敏并加入词库」添加后将实时出现在此处）</span>
+            </div>
+            <span class="field-hint" id="sessionStripHint">仅本次会话脱敏：0 条</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Static preview of Modal + Session-only Token Inspector -->
+    <section class="section-card">
+      <div class="section-head">
+        <div>
+          <h2>3. 配套界面静态总览：词库添加框 &amp; 「仅本次脱敏」反悔补入库</h2>
+          <div class="section-desc">两处入口复用同一个紧凑「加入词库」弹窗组件，键盘回车直接保存、Esc 取消。</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="compare-grid">
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>新增弹窗：加入必脱词库 <span class="chg-badge">新增</span></span>
+              <button class="btn btn-sm btn-accent-soft" onclick="openModalDemo('莫停之科技有限公司', 'org', 'suspect')">弹窗预览</button>
+            </div>
+            <div class="modal" style="width:100%;box-shadow:var(--shadow-popover);">
+              <div class="modal-head">
+                <span class="modal-title">脱敏并加入词库</span>
+                <button class="btn btn-sm btn-ghost" type="button">✕</button>
+              </div>
+              <div class="modal-body">
+                <div class="field">
+                  <div class="field-label">
+                    <span>主词（全称）</span>
+                    <span class="field-hint">可微调识别边界</span>
+                  </div>
+                  <input class="input" value="莫停之科技有限公司" readonly />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <div class="field-label"><span>实体分类</span></div>
+                    <select class="select" disabled><option>单位（企）</option></select>
+                  </div>
+                  <div class="field">
+                    <div class="field-label"><span>存入词库包</span></div>
+                    <select class="select" disabled><option>客户A项目（当前）</option></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="field-label">
+                    <span>简称 / 别称（选填）</span>
+                    <span class="field-hint">逗号、顿号或 | 隔开</span>
+                  </div>
+                  <input class="input" value="莫停之科技, 莫停之" readonly />
+                </div>
+                <div class="preview-strip">
+                  <span>写入预览：</span>
+                  <span class="preview-dsl">莫停之科技有限公司 | 莫停之科技 | 莫停之 =&gt; 企</span>
+                </div>
+              </div>
+              <div class="modal-foot">
+                <span class="field-hint">Enter 快捷保存 · 实时持久化</span>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-sm" type="button">取消</button>
+                  <button class="btn btn-sm btn-primary" type="button">脱敏并加入词库</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>顺手闭环：点开「仅本次脱敏」的占位符 <span class="chg-badge">新增</span></span>
+              <span class="tag-new">解决点错无法转入库</span>
+            </div>
+            <div class="token-inspector" style="width:100%;">
+              <div class="inspector-head">
+                <span class="tok source-session">[企1]</span>
+                <span class="field-hint chg-ring" style="padding:1px 5px;">仅本次会话 <span class="chg-badge">修正误标</span></span>
+              </div>
+              <div class="inspector-orig">莫停之科技有限公司</div>
+              <div class="inspector-meta">仅在本次会话脱敏，关闭软件后不会保留</div>
+              <div class="inspector-primary-row chg-ring" style="padding:4px;">
+                <button class="btn btn-sm btn-primary" type="button" onclick="openModalDemo('莫停之科技有限公司', 'org', 'session')">
+                  加入词库…
+                </button>
+                <span class="field-hint">打开同一添加框，可补简称</span>
+              </div>
+              <div class="inspector-secondary-row">
+                <div class="inspector-secondary-left">
+                  <button class="btn btn-sm" type="button">本次忽略</button>
+                  <button class="btn btn-sm" type="button">加入白名单</button>
+                </div>
+                <button class="btn btn-sm btn-ghost" type="button">关闭</button>
+              </div>
+            </div>
+            <div class="section-desc">
+              现状中「仅本次脱敏」后该占位符被错误标为「自定义词库」且无法转永久词库。补齐后：不仅文案诚实标注「仅本次会话」，还能一键打开同一添加框升级为永久词库词条。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Spec & Trade-offs -->
+    <section class="section-card">
+      <div class="section-head">
+        <div>
+          <h2>4. 边界与异常细节清单（供确认）</h2>
+        </div>
+      </div>
+      <div class="section-body" style="padding: 0;">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th style="width: 190px;">场景</th>
+              <th>确定性处理行为</th>
+              <th style="width: 220px;">备注 / 取舍</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>主词已存在于目标词库</td>
+              <td>弹窗内实时提示「该词已在词库中，保存将更新分类并合并简称」，不产生重复行。</td>
+              <td>扩展 <code>upsertDictRawTerm</code> 支持别称去重合并。</td>
+            </tr>
+            <tr>
+              <td>主词或简称原在白名单</td>
+              <td>保存时自动从目标词库白名单移出，并在 Toast 明确说明（支持一键撤销）。</td>
+              <td>与划选补脱保持完全一致，避免入库不生效。</td>
+            </tr>
+            <tr>
+              <td>对应规则大类未开启</td>
+              <td>如选了「单位（企）」但「单位」开关未勾，自动开启并在 Toast 提示。</td>
+              <td>避免用户入库后疑惑为何预览没变。</td>
+            </tr>
+            <tr>
+              <td>单词库包 vs 多词库包</td>
+              <td>仅 1 个词库（「通用」）时只读显示 <code>存入：通用词库</code>；有自定义词库包时提供下拉切换（默认当前词库包，可选「通用」）。</td>
+              <td>单包用户零多余下拉；多包用户可直接决定放通用还是项目专属。</td>
+            </tr>
+            <tr>
+              <td>连续核对流（下一处待确认）</td>
+              <td>保存成功并关闭弹窗后，自动前进到下一处待确认；点取消则回到原浮层，不丢失进度。</td>
+              <td>不打断批量审查体验。</td>
+            </tr>
+            <tr>
+              <td>本期坚决不做</td>
+              <td>① 不改动「剪贴板速脱」的一键点击行为；② 弹窗内不做正则/新建词库包；③ 不自动 AI 猜测简称。</td>
+              <td>克制边界，零误杀风险。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Interactive Add-to-Dict Modal -->
+  <div class="modal-backdrop" id="dictModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="dictModalTitle">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <span class="modal-title" id="dictModalTitle">脱敏并加入词库</span>
+        <button class="btn btn-sm btn-ghost" type="button" id="closeModalBtn" aria-label="关闭">✕</button>
+      </div>
+      <form id="dictModalForm">
+        <div class="modal-body">
+          <div class="field">
+            <div class="field-label">
+              <span>主词（全称）</span>
+              <span class="field-hint">可现场微调文字边界</span>
+            </div>
+            <input class="input" id="modalPrimaryInput" placeholder="输入全称或姓名" required />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <div class="field-label"><span>实体分类</span></div>
+              <select class="select" id="modalCatSelect">
+                <option value="企">单位（企）</option>
+                <option value="人">人员（人）</option>
+                <option value="项">项目（项）</option>
+                <option value="区">地域（区）</option>
+                <option value="址">地址（址）</option>
+                <option value="域">域名（域）</option>
+                <option value="敏">敏感词（敏）</option>
+                <option value="词">专词/其他（词）</option>
+              </select>
+            </div>
+            <div class="field" id="modalProfileField">
+              <div class="field-label"><span>存入词库包</span></div>
+              <select class="select" id="modalProfileSelect">
+                <option value="客户A项目">客户A项目（当前）</option>
+                <option value="通用">通用（基础词库）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-label">
+              <span>简称 / 别称（选填）</span>
+              <span class="field-hint">逗号、顿号或 | 隔开</span>
+            </div>
+            <input class="input" id="modalAliasesInput" placeholder="如：莫停之科技, 莫停之（与主词共用同一占位符）" />
+          </div>
+          <div class="preview-strip">
+            <span id="modalExistHint">词库规则预览：</span>
+            <span class="preview-dsl" id="modalDslPreview">莫停之科技有限公司 =&gt; 企</span>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <span class="field-hint">Enter 快捷保存 · Esc 取消</span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" type="button" id="cancelModalBtn">取消</button>
+            <button class="btn btn-sm btn-primary" type="submit" id="confirmModalBtn">脱敏并加入词库</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toastEl">
+    <span id="toastText"></span>
+    <button class="toast-undo" id="toastUndoBtn" type="button" style="display:none;">撤销</button>
+  </div>
+
+  <script>
+    const CAT_MAP = { org: "企", person: "人", address: "址", term: "词" };
+    const DOC_TEXT =
+      "甲方为莫停之科技有限公司（下称“莫停之科技”），经办人林砚舟确认于本周五完成材料交接。";
+
+    const INITIAL_SUSPECTS = [
+      { text: "莫停之科技有限公司", category: "org", reason: "像单位名称" },
+      { text: "林砚舟", category: "person", reason: "像人名" },
+    ];
+
+    let state = {
+      dictEntries: [], // { primary, aliases, code, profile }
+      sessionTerms: [], // { primary, code }
+      ignoredTerms: new Set(),
+      whitelist: new Set(),
+      activePopover: null, // { kind: 'suspect' | 'token', term, category, reason, token, source }
+      modalContext: null,
+      undoSnapshot: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function cloneState() {
+      return {
+        dictEntries: state.dictEntries.map((e) => ({ ...e, aliases: [...e.aliases] })),
+        sessionTerms: state.sessionTerms.map((e) => ({ ...e })),
+        ignoredTerms: new Set(state.ignoredTerms),
+        whitelist: new Set(state.whitelist),
+      };
+    }
+
+    function restoreSnapshot(snap) {
+      state.dictEntries = snap.dictEntries;
+      state.sessionTerms = snap.sessionTerms;
+      state.ignoredTerms = snap.ignoredTerms;
+      state.whitelist = snap.whitelist;
+      state.activePopover = null;
+      renderAll();
+    }
+
+    let toastTimer = null;
+    function showToast(msg, undoSnap = null) {
+      $("toastText").textContent = msg;
+      state.undoSnapshot = undoSnap;
+      $("toastUndoBtn").style.display = undoSnap ? "inline-flex" : "none";
+      $("toastEl").classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toastEl").classList.remove("show"), 4500);
+    }
+
+    $("toastUndoBtn").addEventListener("click", () => {
+      if (state.undoSnapshot) {
+        restoreSnapshot(state.undoSnapshot);
+        state.undoSnapshot = null;
+        $("toastEl").classList.remove("show");
+        showToast("已撤销上一步操作");
+      }
+    });
+
+    function buildSegments() {
+      // Collect matches from dictEntries (including aliases) and sessionTerms
+      const matches = [];
+      const tokenMap = new Map();
+      const codeCounter = {};
+      function getTokenForGroup(groupKey, code) {
+        if (tokenMap.has(groupKey)) return tokenMap.get(groupKey);
+        codeCounter[code] = (codeCounter[code] || 0) + 1;
+        const tok = `[${code}${codeCounter[code]}]`;
+        tokenMap.set(groupKey, tok);
+        return tok;
+      }
+
+      const candidates = [];
+      state.dictEntries.forEach((entry, idx) => {
+        const terms = [entry.primary, ...entry.aliases].filter(Boolean);
+        terms.forEach((t) => {
+          candidates.push({
+            term: t,
+            primary: entry.primary,
+            code: entry.code,
+            source: "dict",
+            groupKey: `dict:${idx}`,
+            profile: entry.profile,
+          });
+        });
+      });
+      state.sessionTerms.forEach((entry, idx) => {
+        candidates.push({
+          term: entry.primary,
+          primary: entry.primary,
+          code: entry.code,
+          source: "session",
+          groupKey: `session:${idx}`,
+        });
+      });
+
+      // Longest match first
+      candidates.sort((a, b) => b.term.length - a.term.length);
+      const used = new Array(DOC_TEXT.length).fill(false);
+
+      for (const c of candidates) {
+        if (state.whitelist.has(c.term) || state.ignoredTerms.has(c.term)) continue;
+        let pos = 0;
+        while ((pos = DOC_TEXT.indexOf(c.term, pos)) !== -1) {
+          const end = pos + c.term.length;
+          if (!used.slice(pos, end).some(Boolean)) {
+            for (let i = pos; i < end; i++) used[i] = true;
+            matches.push({
+              start: pos,
+              end,
+              kind: "token",
+              orig: c.term,
+              primary: c.primary,
+              code: c.code,
+              token: getTokenForGroup(c.groupKey, c.code),
+              source: c.source,
+              profile: c.profile,
+            });
+          }
+          pos = end;
+        }
+      }
+
+      // Add remaining suspects
+      for (const s of INITIAL_SUSPECTS) {
+        if (state.whitelist.has(s.text) || state.ignoredTerms.has(s.text)) continue;
+        const pos = DOC_TEXT.indexOf(s.text);
+        if (pos === -1) continue;
+        const end = pos + s.text.length;
+        if (!used.slice(pos, end).some(Boolean)) {
+          for (let i = pos; i < end; i++) used[i] = true;
+          matches.push({
+            start: pos,
+            end,
+            kind: "suspect",
+            text: s.text,
+            category: s.category,
+            reason: s.reason,
+          });
+        }
+      }
+
+      matches.sort((a, b) => a.start - b.start);
+      const segs = [];
+      let cursor = 0;
+      for (const m of matches) {
+        if (m.start > cursor) segs.push({ kind: "plain", text: DOC_TEXT.slice(cursor, m.start) });
+        segs.push(m);
+        cursor = m.end;
+      }
+      if (cursor < DOC_TEXT.length) segs.push({ kind: "plain", text: DOC_TEXT.slice(cursor) });
+      return segs;
+    }
+
+    function renderAll() {
+      const segs = buildSegments();
+      const pendingSuspects = segs.filter((s) => s.kind === "suspect");
+      $("pendingCount").textContent = String(pendingSuspects.length);
+      $("topDictCount").textContent = String(state.dictEntries.length);
+      $("activeProfileLabel").textContent = $("multiProfileCheck").checked ? "客户A项目" : "通用";
+
+      // Source pane
+      const srcEl = $("sourcePaneBody");
+      srcEl.innerHTML = "";
+      segs.forEach((seg) => {
+        if (seg.kind === "plain") {
+          srcEl.appendChild(document.createTextNode(seg.text));
+        } else if (seg.kind === "suspect") {
+          const sp = document.createElement("span");
+          sp.className = "suspect";
+          sp.textContent = seg.text;
+          srcEl.appendChild(sp);
+        } else {
+          const sp = document.createElement("span");
+          sp.className = `tok source-${seg.source}`;
+          sp.textContent = seg.orig;
+          srcEl.appendChild(sp);
+        }
+      });
+
+      // Preview pane
+      const prevEl = $("previewPaneBody");
+      prevEl.innerHTML = "";
+      segs.forEach((seg) => {
+        if (seg.kind === "plain") {
+          prevEl.appendChild(document.createTextNode(seg.text));
+        } else if (seg.kind === "suspect") {
+          const sp = document.createElement("span");
+          const isSel = state.activePopover?.kind === "suspect" && state.activePopover.term === seg.text;
+          sp.className = `suspect${isSel ? " selected" : ""}`;
+          sp.textContent = seg.text;
+          sp.title = `待确认：${seg.reason}`;
+          sp.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.activePopover = {
+              kind: "suspect",
+              term: seg.text,
+              category: seg.category,
+              reason: seg.reason,
+            };
+            renderAll();
+          });
+          prevEl.appendChild(sp);
+        } else {
+          const sp = document.createElement("span");
+          const isSel = state.activePopover?.kind === "token" && state.activePopover.orig === seg.orig;
+          sp.className = `tok source-${seg.source}${isSel ? " selected" : ""}`;
+          sp.textContent = seg.token;
+          sp.title = `原文：${seg.orig}`;
+          sp.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.activePopover = {
+              kind: "token",
+              orig: seg.orig,
+              primary: seg.primary,
+              code: seg.code,
+              token: seg.token,
+              source: seg.source,
+              profile: seg.profile,
+            };
+            renderAll();
+          });
+          prevEl.appendChild(sp);
+        }
+      });
+
+      // Popover
+      const host = $("popoverHost");
+      host.innerHTML = "";
+      if (state.activePopover?.kind === "suspect") {
+        const p = state.activePopover;
+        const card = document.createElement("div");
+        card.className = "token-inspector floating";
+        card.innerHTML = `
+          <div class="inspector-head">
+            <span class="pill-suspect">待确认</span>
+            <button class="btn btn-sm btn-ghost" type="button" id="popClose">✕</button>
+          </div>
+          <div class="inspector-orig">${p.term}</div>
+          <div class="inspector-meta">${p.reason}，当前未脱敏</div>
+          <div class="inspector-primary-row">
+            <button class="btn btn-sm btn-primary" type="button" id="popAddDict">脱敏并加入词库…</button>
+            <button class="btn btn-sm btn-accent-soft" type="button" id="popSessionOnly">仅本次脱敏</button>
+          </div>
+          <div class="inspector-secondary-row">
+            <div class="inspector-secondary-left">
+              <button class="btn btn-sm" type="button" id="popIgnore">本次忽略</button>
+              <button class="btn btn-sm" type="button" id="popWhitelist">永不脱敏</button>
+            </div>
+          </div>
+        `;
+        card.addEventListener("click", (e) => e.stopPropagation());
+        host.appendChild(card);
+
+        $("popClose").onclick = () => { state.activePopover = null; renderAll(); };
+        $("popAddDict").onclick = () => openModalDemo(p.term, p.category, "suspect");
+        $("popSessionOnly").onclick = () => {
+          const snap = cloneState();
+          state.sessionTerms.push({ primary: p.term, code: CAT_MAP[p.category] || "词" });
+          state.activePopover = null;
+          renderAll();
+          showToast(`已仅在本次会话脱敏「${p.term}」（点占位符可补入词库）`, snap);
+        };
+        $("popIgnore").onclick = () => {
+          const snap = cloneState();
+          state.ignoredTerms.add(p.term);
+          state.activePopover = null;
+          renderAll();
+          showToast(`本次不再提示「${p.term}」`, snap);
+        };
+        $("popWhitelist").onclick = () => {
+          const snap = cloneState();
+          state.whitelist.add(p.term);
+          state.activePopover = null;
+          renderAll();
+          showToast(`已将「${p.term}」加入永不脱敏白名单`, snap);
+        };
+      } else if (state.activePopover?.kind === "token") {
+        const p = state.activePopover;
+        const isSession = p.source === "session";
+        const card = document.createElement("div");
+        card.className = "token-inspector floating";
+        card.innerHTML = `
+          <div class="inspector-head">
+            <span class="tok source-${p.source}">${p.token}</span>
+            <span class="field-hint">${isSession ? "仅本次会话" : `自定义词库 · ${p.profile || "通用"}`}</span>
+          </div>
+          <div class="inspector-orig">${p.orig}</div>
+          <div class="inspector-meta">${isSession ? "仅在本次会话生效，关闭软件后不保留" : "已写入永久必脱词库，下次自动脱敏"}</div>
+          ${isSession ? `
+            <div class="inspector-primary-row">
+              <button class="btn btn-sm btn-primary" type="button" id="popUpgradeDict">加入词库…</button>
+            </div>` : ""}
+          <div class="inspector-secondary-row">
+            <div class="inspector-secondary-left">
+              <button class="btn btn-sm" type="button" id="tokIgnore">本次忽略</button>
+              <button class="btn btn-sm" type="button" id="tokWhitelist">加入白名单</button>
+            </div>
+            <button class="btn btn-sm btn-ghost" type="button" id="tokClose">关闭</button>
+          </div>
+        `;
+        card.addEventListener("click", (e) => e.stopPropagation());
+        host.appendChild(card);
+        $("tokClose").onclick = () => { state.activePopover = null; renderAll(); };
+        if (isSession) {
+          $("popUpgradeDict").onclick = () => openModalDemo(p.orig, Object.keys(CAT_MAP).find((k) => CAT_MAP[k] === p.code) || "term", "session");
+        }
+        $("tokIgnore").onclick = () => {
+          const snap = cloneState();
+          state.ignoredTerms.add(p.orig);
+          state.activePopover = null;
+          renderAll();
+          showToast(`已本次忽略「${p.orig}」`, snap);
+        };
+        $("tokWhitelist").onclick = () => {
+          const snap = cloneState();
+          state.whitelist.add(p.orig);
+          state.activePopover = null;
+          renderAll();
+          showToast(`已将「${p.orig}」加入白名单`, snap);
+        };
+      }
+
+      // Dict strip
+      const chips = $("dictChips");
+      if (state.dictEntries.length === 0) {
+        chips.innerHTML = `<span style="color:var(--ink-muted);">当前永久词库为空（点击预览区黄色词条 →「脱敏并加入词库…」即可实时写入）</span>`;
+      } else {
+        chips.innerHTML = `<span style="font-weight:600;color:var(--ink-secondary);">永久词库：</span>`;
+        state.dictEntries.forEach((e) => {
+          const div = document.createElement("span");
+          div.className = "dict-chip";
+          const terms = [e.primary, ...e.aliases].join(" | ");
+          div.innerHTML = `<code>[${e.code}]</code> <span>${terms}</span> <span class="field-hint">(${e.profile})</span>`;
+          chips.appendChild(div);
+        });
+      }
+      $("sessionStripHint").textContent = `仅本次会话脱敏：${state.sessionTerms.length} 条`;
+    }
+
+    function updateModalPreview() {
+      const primary = $("modalPrimaryInput").value.trim();
+      const code = $("modalCatSelect").value;
+      const aliases = $("modalAliasesInput").value
+        .split(/[,，|、]/)
+        .map((s) => s.trim())
+        .filter((s) => s && s !== primary);
+      const uniqueAliases = [...new Set(aliases)];
+      const left = [primary || "（请输入主词）", ...uniqueAliases].join(" | ");
+      $("modalDslPreview").textContent = `${left} => ${code}`;
+      const exists = primary && state.dictEntries.some((e) => e.primary === primary);
+      $("modalExistHint").textContent = exists
+        ? "该词已在词库中，保存将更新分类并合并简称："
+        : "词库规则预览：";
+      $("confirmModalBtn").disabled = !primary;
+    }
+
+    function openModalDemo(term, category, from) {
+      state.modalContext = { term, category, from };
+      const multi = $("multiProfileCheck").checked;
+      $("modalPrimaryInput").value = term;
+      $("modalCatSelect").value = CAT_MAP[category] || "企";
+      $("modalAliasesInput").value = term === "莫停之科技有限公司" ? "" : "";
+      $("modalProfileField").innerHTML = multi
+        ? `<div class="field-label"><span>存入词库包</span></div>
+           <select class="select" id="modalProfileSelect">
+             <option value="客户A项目">客户A项目（当前）</option>
+             <option value="通用">通用（基础词库）</option>
+           </select>`
+        : `<div class="field-label"><span>存入词库包</span></div>
+           <input class="input" id="modalProfileSelect" value="通用" readonly style="color:var(--ink-secondary);background:var(--bg-subtle);" />`;
+      $("dictModalTitle").textContent = from === "session" ? "转入永久词库" : "脱敏并加入词库";
+      $("confirmModalBtn").textContent = from === "session" ? "保存到词库" : "脱敏并加入词库";
+      updateModalPreview();
+      $("dictModalBackdrop").classList.add("open");
+      setTimeout(() => {
+        $("modalAliasesInput").focus();
+      }, 30);
+    }
+
+    function closeModal() {
+      $("dictModalBackdrop").classList.remove("open");
+    }
+
+    $("modalPrimaryInput").addEventListener("input", updateModalPreview);
+    $("modalCatSelect").addEventListener("change", updateModalPreview);
+    $("modalAliasesInput").addEventListener("input", updateModalPreview);
+    $("closeModalBtn").addEventListener("click", closeModal);
+    $("cancelModalBtn").addEventListener("click", closeModal);
+    $("dictModalBackdrop").addEventListener("click", closeModal);
+
+    $("dictModalForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const primary = $("modalPrimaryInput").value.trim();
+      if (!primary) return;
+      const code = $("modalCatSelect").value;
+      const profile = $("modalProfileSelect").value || "通用";
+      const aliases = [...new Set(
+        $("modalAliasesInput").value
+          .split(/[,，|、]/)
+          .map((s) => s.trim())
+          .filter((s) => s && s !== primary)
+      )];
+
+      const snap = cloneState();
+      // Remove from sessionTerms / whitelist / ignored if present
+      state.sessionTerms = state.sessionTerms.filter((t) => t.primary !== primary);
+      state.whitelist.delete(primary);
+      state.ignoredTerms.delete(primary);
+      aliases.forEach((a) => { state.whitelist.delete(a); state.ignoredTerms.delete(a); });
+
+      const existing = state.dictEntries.find((item) => item.primary === primary);
+      if (existing) {
+        existing.code = code;
+        existing.profile = profile;
+        existing.aliases = [...new Set([...existing.aliases, ...aliases])];
+      } else {
+        state.dictEntries.unshift({ primary, aliases, code, profile });
+      }
+
+      state.activePopover = null;
+      closeModal();
+      renderAll();
+      const aliasMsg = aliases.length > 0 ? `（含 ${aliases.length} 个简称）` : "";
+      showToast(`已将「${primary}」${aliasMsg}按 [${code}] 加入「${profile}」词库并脱敏`, snap);
+    });
+
+    $("nextPendingBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const segs = buildSegments();
+      const first = segs.find((s) => s.kind === "suspect");
+      if (!first) {
+        showToast("当前文档已无待确认项");
+        return;
+      }
+      state.activePopover = {
+        kind: "suspect",
+        term: first.text,
+        category: first.category,
+        reason: first.reason,
+      };
+      renderAll();
+    });
+
+    document.addEventListener("click", () => {
+      if (state.activePopover) {
+        state.activePopover = null;
+        renderAll();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if ($("dictModalBackdrop").classList.contains("open")) {
+          closeModal();
+        } else if (state.activePopover) {
+          state.activePopover = null;
+          renderAll();
+        }
+      }
+    });
+
+    $("toggleThemeBtn").addEventListener("click", () => {
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+      $("toggleThemeBtn").textContent = dark ? "切换深色主题" : "切换浅色主题";
+    });
+    $("toggleAnnotationsBtn").addEventListener("click", () => {
+      const hidden = document.body.classList.toggle("hide-annotations");
+      $("toggleAnnotationsBtn").textContent = hidden ? "显示变更标注" : "隐藏变更标注";
+    });
+    $("multiProfileCheck").addEventListener("change", renderAll);
+    $("resetDemoBtn").addEventListener("click", () => {
+      state = {
+        dictEntries: [],
+        sessionTerms: [],
+        ignoredTerms: new Set(),
+        whitelist: new Set(),
+        activePopover: {
+          kind: "suspect",
+          term: "莫停之科技有限公司",
+          category: "org",
+          reason: "像单位名称",
+        },
+        modalContext: null,
+        undoSnapshot: null,
+      };
+      renderAll();
+      showToast("演示状态已重置");
+    });
+
+    // Open default popover on load so reviewer sees it immediately
+    state.activePopover = {
+      kind: "suspect",
+      term: "莫停之科技有限公司",
+      category: "org",
+      reason: "像单位名称",
+    };
+    renderAll();
+  </script>
+</body>
+</html>
