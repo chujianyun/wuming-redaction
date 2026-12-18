@@ -1268,6 +1268,53 @@ pub async fn cmd_open_redacted_dir() -> Result<String, String> {
 
 const WEBSITE_URL: &str = "https://redaction.wumingai.xyz/";
 const OFFLINE_MODELS_PAGE_URL: &str = "https://redaction.wumingai.xyz/docs/models/";
+const RELEASES_PAGE_URL: &str = "https://redaction.wumingai.xyz/releases/";
+
+fn normalize_release_version(version: &str) -> Option<&str> {
+    let trimmed = version.trim();
+    let clean = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    if clean.is_empty() || clean.len() > 32 {
+        return None;
+    }
+    let (core, pre) = match clean.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (clean, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
+    if !(2..=4).contains(&parts.len()) {
+        return None;
+    }
+    if !parts
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    if let Some(pre) = pre {
+        if pre.is_empty()
+            || pre.starts_with('.')
+            || pre.ends_with('.')
+            || pre.starts_with('-')
+            || pre.ends_with('-')
+            || !pre
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        {
+            return None;
+        }
+    }
+    Some(clean)
+}
+
+fn build_release_notes_url(version: Option<&str>) -> String {
+    match version.and_then(normalize_release_version) {
+        Some(clean) => format!("{RELEASES_PAGE_URL}#v{clean}"),
+        None => RELEASES_PAGE_URL.to_string(),
+    }
+}
 
 fn open_url_in_system_browser(url: &str, err_prefix: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -1299,6 +1346,15 @@ pub fn cmd_open_website() -> Result<(), String> {
 #[tauri::command]
 pub fn cmd_open_offline_models_page() -> Result<(), String> {
     open_url_in_system_browser(OFFLINE_MODELS_PAGE_URL, "打开离线模型下载页失败")
+}
+
+/// Opens the official release notes page (anchored to `#v<version>` when valid) in the system
+/// browser. Strictly validates the version fragment so no arbitrary URL or fragment injection is
+/// possible, and performs zero in-app network requests.
+#[tauri::command]
+pub fn cmd_open_release_notes(version: Option<String>) -> Result<(), String> {
+    let url = build_release_notes_url(version.as_deref());
+    open_url_in_system_browser(&url, "打开版本发行说明失败")
 }
 
 #[tauri::command]
@@ -1743,6 +1799,42 @@ mod tests {
         assert_eq!(
             resolve_restored_output_stem("普通纪要_已脱敏.docx", &restore_fn),
             "普通纪要"
+        );
+    }
+
+    #[test]
+    fn release_notes_url_normalizes_version_and_rejects_injection() {
+        assert_eq!(
+            build_release_notes_url(Some("0.3.32")),
+            "https://redaction.wumingai.xyz/releases/#v0.3.32"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("  v0.3.32  ")),
+            "https://redaction.wumingai.xyz/releases/#v0.3.32"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("V1.2.0-beta.1")),
+            "https://redaction.wumingai.xyz/releases/#v1.2.0-beta.1"
+        );
+        assert_eq!(
+            build_release_notes_url(None),
+            "https://redaction.wumingai.xyz/releases/"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("")),
+            "https://redaction.wumingai.xyz/releases/"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("0.3.32?foo=bar")),
+            "https://redaction.wumingai.xyz/releases/"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("../../evil")),
+            "https://redaction.wumingai.xyz/releases/"
+        );
+        assert_eq!(
+            build_release_notes_url(Some("0.3.32\" onclick=\"alert(1)")),
+            "https://redaction.wumingai.xyz/releases/"
         );
     }
 }

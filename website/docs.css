@@ -691,6 +691,11 @@
   border-color: color-mix(in srgb, var(--ink) 32%, var(--line));
 }
 
+.release-entry:target .release-body {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
 .release-title {
   margin: 0 0 8px;
   font-size: 19px;

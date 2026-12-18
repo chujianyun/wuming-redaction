@@ -1811,6 +1811,21 @@ export const WEBSITE_URL = "https://redaction.wumingai.xyz/";
 /** Mirror of `OFFLINE_MODELS_PAGE_URL` in `src-tauri/src/commands.rs`. */
 export const OFFLINE_MODELS_PAGE_URL = "https://redaction.wumingai.xyz/docs/models/";
 
+/** Mirror of `RELEASES_PAGE_URL` in `src-tauri/src/commands.rs`. */
+export const RELEASES_PAGE_URL = "https://redaction.wumingai.xyz/releases/";
+
+const SEMVER_ANCHOR_RE = /^\d+(?:\.\d+){1,3}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
+
+/** Builds the official releases URL anchored to `#v<version>` when valid, or falls back to `/releases/`. */
+export function buildReleaseNotesUrl(version?: string | null): string {
+  const trimmed = (version ?? "").trim();
+  const clean = trimmed.replace(/^[vV]/, "");
+  if (!clean || clean.length > 32 || !SEMVER_ANCHOR_RE.test(clean)) {
+    return RELEASES_PAGE_URL;
+  }
+  return `${RELEASES_PAGE_URL}#v${clean}`;
+}
+
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,
   strictOfflineMode: false,
@@ -2303,6 +2318,18 @@ export async function openOfflineModelsPageApi(): Promise<void> {
   window.open(OFFLINE_MODELS_PAGE_URL, "_blank", "noopener,noreferrer");
 }
 
+/** Opens the official release notes page anchored to `#v<version>` in the system browser. */
+export async function openReleaseNotesApi(version?: string | null): Promise<string> {
+  const url = buildReleaseNotesUrl(version);
+  if (isTauriRuntime()) {
+    await invoke("cmd_open_release_notes", { version: version ?? null });
+    return url;
+  }
+  browserMockOpenedReleaseNotesUrls.push(url);
+  window.open(url, "_blank", "noopener,noreferrer");
+  return url;
+}
+
 export async function pickExportDirApi(currentDir?: string): Promise<string | null> {
   if (isTauriRuntime()) {
     const selected = await open({
@@ -2579,8 +2606,11 @@ export interface BrowserUpdaterMockController {
   emitStatus: (status: UpdateStatus) => void;
   setCheckResult: (status: UpdateStatus | null) => void;
   getInstallCount: () => number;
+  getOpenedReleaseNotesUrls: () => string[];
   reset: () => void;
 }
+
+const browserMockOpenedReleaseNotesUrls: string[] = [];
 
 declare global {
   interface Window {
@@ -2599,9 +2629,13 @@ if (typeof window !== "undefined" && !isTauriRuntime()) {
     getInstallCount() {
       return browserMockInstallCount;
     },
+    getOpenedReleaseNotesUrls() {
+      return [...browserMockOpenedReleaseNotesUrls];
+    },
     reset() {
       browserMockCheckResult = null;
       browserMockInstallCount = 0;
+      browserMockOpenedReleaseNotesUrls.length = 0;
       setBrowserUpdateStatus({ kind: "idle" });
     },
   };

@@ -618,8 +618,16 @@ async function run() {
         bannerText.includes("发现新版本 v0.3.0 并已下载就绪"),
         `banner text mismatch: ${bannerText}`
       );
+      assert.ok(bannerText.includes("查看发行说明"), "banner must have release notes link");
       assert.ok(bannerText.includes("立即重启更新"), "banner must have install button");
       assert.ok(bannerText.includes("稍后"), "banner must have dismiss button");
+
+      const notesBtn = page.locator('[data-testid="update-banner-release-notes-btn"]');
+      assert.equal(
+        await notesBtn.getAttribute("data-release-url"),
+        "https://redaction.wumingai.xyz/releases/#v0.3.0",
+        "release notes button must target matching version anchor"
+      );
 
       // Click 立即重启更新 and verify API invocation
       await page.locator('[data-testid="update-banner-install-btn"]').click();
