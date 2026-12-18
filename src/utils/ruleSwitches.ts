@@ -44,6 +44,14 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     ],
   },
   {
+    id: "region",
+    label: "地域",
+    items: [
+      { key: "regionAdmin", label: "省市县区", hint: "全国标准区划 + 新设市县/新区" },
+      { key: "regionTown", label: "乡镇街道", hint: "镇/乡/民族乡/街道/苏木" },
+    ],
+  },
+  {
     id: "tech",
     label: "网址技术",
     items: [
@@ -76,6 +84,7 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
 /** Projects, addresses and custom terms have no switch of their own, so they are always on. */
 export function ruleAllows(rules: RuleConfig, category: EntityCategory): boolean {
   if (category === "date") return anyDate(rules);
+  if (category === "region") return anyRegion(rules);
   const key = CATEGORY_RULE[category];
   return key === undefined || rules[key];
 }
@@ -101,6 +110,10 @@ export function anyDate(rules: RuleConfig): boolean {
   return rules.dateYear || rules.dateYearMonth || rules.dateFull;
 }
 
+export function anyRegion(rules: RuleConfig): boolean {
+  return rules.regionAdmin || rules.regionTown;
+}
+
 export const DEFAULT_RULE_CONFIG: RuleConfig = {
   person: true,
   org: true,
@@ -116,6 +129,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   dateYear: true,
   dateYearMonth: true,
   dateFull: true,
+  regionAdmin: true,
+  regionTown: true,
   secret: true,
   ip: true,
   domain: true,
@@ -130,6 +145,7 @@ interface LegacyRules {
   orgPerson?: boolean;
   contact?: boolean;
   date?: boolean;
+  region?: boolean;
   tech?: boolean;
 }
 
@@ -149,6 +165,8 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     dateYear: raw.dateYear ?? raw.date ?? true,
     dateYearMonth: raw.dateYearMonth ?? raw.date ?? true,
     dateFull: raw.dateFull ?? raw.date ?? true,
+    regionAdmin: raw.regionAdmin ?? raw.region ?? true,
+    regionTown: raw.regionTown ?? raw.region ?? true,
     secret: raw.secret ?? raw.tech ?? true,
     ip: raw.ip ?? raw.tech ?? true,
     domain: raw.domain ?? raw.tech ?? true,

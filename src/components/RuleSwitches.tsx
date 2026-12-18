@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
 import { findContactExtraRanges } from "../utils/contactRules";
 import { findDateRanges } from "../utils/dateRules";
+import { findRegionRanges } from "../utils/regionRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
 import { findUrlAndDomainRanges } from "../utils/urlRules";
 
@@ -106,6 +107,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
           ))}
           {group.id === "contact" && <ContactMenuPreview rules={rules} />}
           {group.id === "date" && <DateMenuPreview rules={rules} />}
+          {group.id === "region" && <RegionMenuPreview rules={rules} />}
           {group.id === "tech" && <TechMenuPreview rules={rules} />}
         </div>
       )}
@@ -223,6 +225,68 @@ const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
       <div className="rule-menu-divider" />
       <div className="rule-menu-preview" data-testid="date-menu-preview">
         <div className="rule-menu-preview-label">当前效果</div>
+        <div className="rule-menu-preview-text">
+          {parts.map((p) =>
+            p.isToken ? (
+              <span key={p.key} className="rule-menu-mini-tok">
+                {p.text}
+              </span>
+            ) : (
+              <React.Fragment key={p.key}>{p.text}</React.Fragment>
+            )
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+const REGION_PREVIEW_SAMPLE = "攀枝花市 ｜ 禄丰市 ｜ 栋川镇 ｜ 彝海街道";
+
+const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
+  const parts = useMemo(() => {
+    const ranges = findRegionRanges(
+      REGION_PREVIEW_SAMPLE,
+      {
+        admin: rules.regionAdmin,
+        town: rules.regionTown,
+      },
+      EMPTY_WHITELIST
+    ).sort((a, b) => a.start - b.start);
+    const out: Array<{ key: string; text: string; isToken: boolean }> = [];
+    let cursor = 0;
+    let count = 0;
+    for (const r of ranges) {
+      if (r.start > cursor) {
+        out.push({
+          key: `p-${cursor}`,
+          text: REGION_PREVIEW_SAMPLE.slice(cursor, r.start),
+          isToken: false,
+        });
+      }
+      count += 1;
+      const token =
+        rules.placeholderStyle === "lenticular"
+          ? `【区${String(count).padStart(2, "0")}】`
+          : `〔区${String(count).padStart(2, "0")}〕`;
+      out.push({ key: `t-${r.start}`, text: token, isToken: true });
+      cursor = r.end;
+    }
+    if (cursor < REGION_PREVIEW_SAMPLE.length) {
+      out.push({
+        key: `p-${cursor}`,
+        text: REGION_PREVIEW_SAMPLE.slice(cursor),
+        isToken: false,
+      });
+    }
+    return out;
+  }, [rules.regionAdmin, rules.regionTown, rules.placeholderStyle]);
+
+  return (
+    <>
+      <div className="rule-menu-divider" />
+      <div className="rule-menu-preview" data-testid="region-menu-preview">
+        <div className="rule-menu-preview-label">当前效果（行政区划 / 乡镇街道）</div>
         <div className="rule-menu-preview-text">
           {parts.map((p) =>
             p.isToken ? (

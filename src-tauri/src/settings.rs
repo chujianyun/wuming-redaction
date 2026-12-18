@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(loaded.compute_preference, ComputePreference::CpuOnly);
         assert!(!loaded.auto_check_updates);
         assert_eq!(loaded.accepted_disclaimer_version, 0);
-        assert!(loaded.show_disclaimer_on_startup);
+        assert!(!loaded.show_disclaimer_on_startup);
         assert!(!loaded.onboarding_completed);
         assert_eq!(loaded.rules, crate::domain::RuleConfig::default());
         assert!(loaded.append_guard_prompt);

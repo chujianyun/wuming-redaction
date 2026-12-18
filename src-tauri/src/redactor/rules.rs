@@ -1,6 +1,7 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
 use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
+use crate::redactor::regions::{find_region_spans, RegionRuleOptions};
 use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
 use std::collections::HashSet;
@@ -481,6 +482,17 @@ pub fn find_regex_spans(
         ));
     }
 
+    if config.any_region() {
+        spans.extend(find_region_spans(
+            text,
+            RegionRuleOptions {
+                admin: config.region_admin,
+                town: config.region_town,
+            },
+            whitelist,
+        ));
+    }
+
     if config.secret {
         push_capture_spans(&r.api_key, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
     }
@@ -520,6 +532,8 @@ mod tests {
             date_year: false,
             date_year_month: false,
             date_full: false,
+            region_admin: false,
+            region_town: false,
             secret: false,
             ip: false,
             domain: false,

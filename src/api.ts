@@ -6,6 +6,7 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
+import { findRegionRanges } from "./utils/regionRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   buildDepartmentTomlFilename,
@@ -426,6 +427,18 @@ function browserFallbackRedactBatch(
         cands.push({ ...r, category: "date", source: "regex" });
       }
     }
+    if (rules.regionAdmin || rules.regionTown) {
+      for (const r of findRegionRanges(
+        doc.content,
+        {
+          admin: rules.regionAdmin,
+          town: rules.regionTown,
+        },
+        wl
+      )) {
+        cands.push({ ...r, source: "regex" });
+      }
+    }
     if (rules.secret) {
       addRegex(/(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g, "secret", 1);
     }
@@ -441,12 +454,29 @@ function browserFallbackRedactBatch(
       }
     }
 
+    const orgRanges = cands
+      .filter((c) => c.category === "org")
+      .map((c) => [c.start, c.end] as const);
+    const filteredCands =
+      orgRanges.length === 0
+        ? cands
+        : cands.filter(
+            (c) =>
+              !(
+                c.category === "region" &&
+                c.source === "regex" &&
+                orgRanges.some(
+                  ([os, oe]) => os <= c.start && c.end <= oe && oe - os > c.end - c.start
+                )
+              )
+          );
+
     const prio: Record<MatchSource, number> = { dict: 3, regex: 2, model: 1 };
-    cands.sort(
+    filteredCands.sort(
       (a, b) => prio[b.source] - prio[a.source] || b.text.length - a.text.length || a.start - b.start
     );
     const accepted: Cand[] = [];
-    for (const c of cands) {
+    for (const c of filteredCands) {
       if (!accepted.some((s) => !(c.end <= s.start || c.start >= s.end))) {
         accepted.push(c);
       }
@@ -463,7 +493,23 @@ function browserFallbackRedactBatch(
       }
     }
     const openSuspects: SuspectRange[] = [];
-    for (const s of [...suspects, ...repeats]) {
+    for (const rawS of [...suspects, ...repeats]) {
+      let s = rawS;
+      if (s.category === "address") {
+        let start = s.start;
+        while (true) {
+          const hit = accepted.find(
+            (a) => a.category === "region" && a.start <= start && a.end > start && a.end < s.end
+          );
+          if (!hit) break;
+          start = hit.end;
+        }
+        if (start !== s.start) {
+          const tail = doc.content.slice(start, s.end);
+          if (tail.length < 4) continue;
+          s = { ...s, start, text: tail };
+        }
+      }
       if (![...accepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)) {
         openSuspects.push(s);
       }
@@ -609,6 +655,18 @@ function browserFallbackRedactBatch(
           full: rules.dateFull,
         })) {
           stemCands.push({ start: d.start, end: d.end, text: d.text, category: "date", source: "regex" });
+        }
+      }
+      if (rules.regionAdmin || rules.regionTown) {
+        for (const r of findRegionRanges(
+          origStem,
+          {
+            admin: rules.regionAdmin,
+            town: rules.regionTown,
+          },
+          wl
+        )) {
+          stemCands.push({ start: r.start, end: r.end, text: r.text, category: "region", source: "regex" });
         }
       }
       if (rules.person && offlineModelEnabled) {
@@ -1405,9 +1463,9 @@ export async function exportDepartmentTomlApi(params: {
     const sep = baseDir.includes("\\") ? "\\" : "/";
     const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
     const chosen = await save({
-      title: "导出共用词库 (.toml)",
+      title: "导出自定义词库 (.toml)",
       defaultPath,
-      filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
+      filters: [{ name: "悟鸣自定义词库配置", extensions: ["toml"] }],
     });
     if (!chosen) return null;
     rememberSharedDir(chosen);
@@ -1597,7 +1655,7 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
 
     const eqIdx = trimmed.indexOf("=");
     if (eqIdx === -1) {
-      throw new Error(`解析共用词库 TOML 失败：无法识别的行「${trimmed}」`);
+      throw new Error(`解析自定义词库 TOML 失败：无法识别的行「${trimmed}」`);
     }
     const key = trimmed.slice(0, eqIdx).trim();
     const val = trimmed.slice(eqIdx + 1).trim();
@@ -1610,7 +1668,7 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
   }
 
   if (pendingKey) {
-    throw new Error("解析共用词库 TOML 失败：数组未闭合");
+    throw new Error("解析自定义词库 TOML 失败：数组未闭合");
   }
   flushCurrentGroup();
 
@@ -1627,9 +1685,9 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
     const defaultPath = (await resolveSharedTransferDir()) || undefined;
     const selected = await open({
       multiple: false,
-      title: "导入共用词库 (.toml)",
+      title: "导入自定义词库 (.toml)",
       defaultPath,
-      filters: [{ name: "悟鸣共用词库配置", extensions: ["toml"] }],
+      filters: [{ name: "悟鸣自定义词库配置", extensions: ["toml"] }],
     });
     if (!selected || Array.isArray(selected)) return null;
     rememberSharedDir(selected);
@@ -1763,7 +1821,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   computePreference: "auto",
   autoCheckUpdates: true,
   acceptedDisclaimerVersion: 0,
-  showDisclaimerOnStartup: true,
+  showDisclaimerOnStartup: false,
   onboardingCompleted: false,
   rules: { ...DEFAULT_RULE_CONFIG },
   appendGuardPrompt: true,
@@ -1839,7 +1897,7 @@ function loadBrowserSettings(): AppSettings {
         parsed.acceptedDisclaimerVersion >= 0
           ? Math.floor(parsed.acceptedDisclaimerVersion)
           : 0,
-      showDisclaimerOnStartup: parsed.showDisclaimerOnStartup ?? true,
+      showDisclaimerOnStartup: Boolean(parsed.showDisclaimerOnStartup),
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       rules: normalizeRules(parsed.rules),
       appendGuardPrompt: parsed.appendGuardPrompt ?? true,
@@ -3067,7 +3125,7 @@ export async function exportProfileJsonApi(
     const sep = baseDir.includes("\\") ? "\\" : "/";
     const defaultPath = baseDir ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${filename}` : filename;
     const chosen = await save({
-      title: "导出共用词库包 (.json)",
+      title: "导出词库包 (.json)",
       defaultPath,
       filters: [{ name: "词库包 JSON", extensions: ["json"] }],
     });

@@ -910,7 +910,7 @@ fn redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models()
     assert_eq!(xinghe.source, MatchSource::Dict);
     assert_eq!(xinghe.category, EntityCategory::Org);
 
-    // Regex > Model priority: 13812345678 must come from Regex
+    // Regex > Model priority: 13812345678 and built-in region 杭州市 must come from Regex
     let phone = out
         .global_mappings
         .iter()
@@ -918,11 +918,18 @@ fn redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models()
         .expect("phone must be mapped");
     assert_eq!(phone.source, MatchSource::Regex);
 
+    let hangzhou = out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "杭州市")
+        .expect("杭州市 must be mapped");
+    assert_eq!(hangzhou.source, MatchSource::Regex);
+    assert_eq!(hangzhou.category, EntityCategory::Region);
+
     // Built-in heuristic baseline + ONNX model 1 + ONNX model 2 all fused as MatchSource::Model
     for (term, expected_cat) in [
         ("李明华", EntityCategory::Person),
         ("张三丰", EntityCategory::Person),
-        ("杭州市", EntityCategory::Address),
         ("天穹计划", EntityCategory::Project),
         ("欧阳锋", EntityCategory::Person),
         ("昆仑实验室", EntityCategory::Org),

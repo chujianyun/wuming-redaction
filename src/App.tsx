@@ -281,9 +281,6 @@ export const App: React.FC = () => {
   const [acceptedDisclaimerVersion, setAcceptedDisclaimerVersion] = useState<number>(
     DEFAULT_APP_SETTINGS.acceptedDisclaimerVersion
   );
-  const [showDisclaimerOnStartup, setShowDisclaimerOnStartup] = useState<boolean>(
-    DEFAULT_APP_SETTINGS.showDisclaimerOnStartup
-  );
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(
     DEFAULT_APP_SETTINGS.onboardingCompleted
   );
@@ -380,7 +377,7 @@ export const App: React.FC = () => {
       computePreference,
       autoCheckUpdates,
       acceptedDisclaimerVersion,
-      showDisclaimerOnStartup,
+      showDisclaimerOnStartup: false,
       onboardingCompleted,
       rules,
       appendGuardPrompt,
@@ -405,7 +402,6 @@ export const App: React.FC = () => {
     autoCheckUpdates,
     models,
     acceptedDisclaimerVersion,
-    showDisclaimerOnStartup,
     onboardingCompleted,
     rules,
     appendGuardPrompt,
@@ -492,7 +488,6 @@ export const App: React.FC = () => {
     return submitFeedbackApi(submission);
   }, []);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
-  const [startupDisclaimerOpen, setStartupDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [trustOpen, setTrustOpen] = useState(false);
@@ -696,7 +691,7 @@ export const App: React.FC = () => {
       const targetProfile = profiles.find((p) => p.id === profileId);
       const path = await exportProfileJsonApi(profileId, autoOpenFolder, targetProfile?.name);
       if (!path) return;
-      showToast(`已导出共用词库包（发给同事后可随时删除，不影响本机词库）：${path}`);
+      showToast(`已导出词库包（发给同事后可随时删除，不影响本机词库）：${path}`);
     },
     [autoOpenFolder, profiles, showToast]
   );
@@ -936,14 +931,6 @@ export const App: React.FC = () => {
         setComputePreference(loadedSettings.computePreference);
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
-        const showOnStartup = loadedSettings.showDisclaimerOnStartup ?? true;
-        setShowDisclaimerOnStartup(showOnStartup);
-        if (
-          loadedSettings.acceptedDisclaimerVersion >= CURRENT_DISCLAIMER_VERSION &&
-          showOnStartup
-        ) {
-          setStartupDisclaimerOpen(true);
-        }
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
         if (!loadedSettings.onboardingCompleted) {
           setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
@@ -2448,7 +2435,6 @@ export const App: React.FC = () => {
 
   const anyModalOpen =
     disclaimerGateOpen ||
-    startupDisclaimerOpen ||
     disclaimerOpen ||
     settingsOpen ||
     exportOpen ||
@@ -2543,7 +2529,6 @@ export const App: React.FC = () => {
     setExportOpen(false);
     setDiscoverOpen(false);
     setDisclaimerOpen(false);
-    setStartupDisclaimerOpen(false);
     setContactOpen(false);
     setTrustOpen(false);
     setQuickClipOpen(false);
@@ -3172,12 +3157,12 @@ export const App: React.FC = () => {
               whitelist,
               dictRaw,
               autoDictTerms: Array.from(autoDictTerms),
-              filename: "共用词库.toml",
+              filename: "自定义词库.toml",
               defaultDir: exportDirInfo.sharedDir,
               autoOpenFolder,
             });
             if (!path) return;
-            showToast(`已导出共用词库（副本发完可随时删除，不影响本机词库）：${path}`);
+            showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
           }}
           onImportToml={async () => {
             try {
@@ -3200,11 +3185,11 @@ export const App: React.FC = () => {
               if (merged.addedWhitelist > 0) parts.push(`新增 ${merged.addedWhitelist} 条白名单`);
               showToast(
                 parts.length > 0
-                  ? `已导入共用词库：${parts.join("，")}`
+                  ? `已导入自定义词库：${parts.join("，")}`
                   : "配置中的词条与白名单均已存在"
               );
             } catch (e) {
-              showToast(`导入共用词库失败：${e instanceof Error ? e.message : String(e)}`);
+              showToast(`导入自定义词库失败：${e instanceof Error ? e.message : String(e)}`);
             }
           }}
           onResetDefault={() => {
@@ -3287,7 +3272,6 @@ export const App: React.FC = () => {
         open={settingsOpen}
         initialTab={settingsTab}
         strictOfflineMode={strictOfflineMode}
-        showDisclaimerOnStartup={showDisclaimerOnStartup}
         customModelSourceUrl={customModelSourceUrl}
         offlineModelEnabled={offlineModelEnabled}
         modelSelectMode={modelSelectMode}
@@ -3329,10 +3313,9 @@ export const App: React.FC = () => {
           }
           showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
         }}
-        onToggleShowDisclaimerOnStartup={(enabled) => {
-          setShowDisclaimerOnStartup(enabled);
-          void persistSettings({ showDisclaimerOnStartup: enabled });
-          showToast(enabled ? "已开启启动时自动显示免责声明" : "已关闭启动时自动显示免责声明");
+        onOpenDisclaimer={() => {
+          setSettingsOpen(false);
+          setDisclaimerOpen(true);
         }}
         onToggleAutoCheckUpdates={(enabled) => {
           setAutoCheckUpdates(enabled);
@@ -3611,12 +3594,12 @@ export const App: React.FC = () => {
             whitelist,
             dictRaw,
             autoDictTerms: Array.from(autoDictTerms),
-            filename: "共用词库.toml",
+            filename: "自定义词库.toml",
             defaultDir: exportDirInfo.sharedDir,
             autoOpenFolder,
           });
           if (!path) return;
-          showToast(`已导出共用词库（副本发完可随时删除，不影响本机词库）：${path}`);
+          showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
         }}
       />
 
@@ -3705,15 +3688,9 @@ export const App: React.FC = () => {
       />
 
       <DisclaimerSheet
-        open={disclaimerGateOpen || startupDisclaimerOpen || disclaimerOpen}
-        mode={disclaimerGateOpen ? "gate" : startupDisclaimerOpen ? "startup" : "view"}
-        showDisclaimerOnStartup={showDisclaimerOnStartup}
-        onChangeShowDisclaimerOnStartup={(enabled) => {
-          setShowDisclaimerOnStartup(enabled);
-          void persistSettings({ showDisclaimerOnStartup: enabled });
-        }}
+        open={disclaimerGateOpen || disclaimerOpen}
+        mode={disclaimerGateOpen ? "gate" : "view"}
         onClose={() => {
-          setStartupDisclaimerOpen(false);
           setDisclaimerOpen(false);
         }}
         onAccept={handleDisclaimerAccepted}

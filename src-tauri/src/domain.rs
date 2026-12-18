@@ -145,6 +145,8 @@ pub struct RuleConfig {
     pub date_year: bool,
     pub date_year_month: bool,
     pub date_full: bool,
+    pub region_admin: bool,
+    pub region_town: bool,
     pub secret: bool,
     pub ip: bool,
     pub domain: bool,
@@ -170,6 +172,7 @@ impl RuleConfig {
             EntityCategory::Amount => self.amount,
             EntityCategory::DocNo => self.doc_no,
             EntityCategory::Date => self.any_date(),
+            EntityCategory::Region => self.any_region(),
             EntityCategory::Secret => self.secret,
             EntityCategory::Ip => self.ip,
             EntityCategory::Domain => self.domain,
@@ -177,7 +180,6 @@ impl RuleConfig {
             EntityCategory::Project
             | EntityCategory::Term
             | EntityCategory::Address
-            | EntityCategory::Region
             | EntityCategory::Sensitive => true,
         }
     }
@@ -200,6 +202,10 @@ impl RuleConfig {
 
     pub fn any_date(&self) -> bool {
         self.date_year || self.date_year_month || self.date_full
+    }
+
+    pub fn any_region(&self) -> bool {
+        self.region_admin || self.region_town
     }
 
     /// The local models look for people and organisations.
@@ -231,6 +237,9 @@ struct StoredRuleConfig {
     date_year: Option<bool>,
     date_year_month: Option<bool>,
     date_full: Option<bool>,
+    region: Option<bool>,
+    region_admin: Option<bool>,
+    region_town: Option<bool>,
     secret: Option<bool>,
     ip: Option<bool>,
     domain: Option<bool>,
@@ -258,6 +267,8 @@ impl From<StoredRuleConfig> for RuleConfig {
             date_year: pick(s.date_year, s.date),
             date_year_month: pick(s.date_year_month, s.date),
             date_full: pick(s.date_full, s.date),
+            region_admin: pick(s.region_admin, s.region),
+            region_town: pick(s.region_town, s.region),
             secret: pick(s.secret, s.tech),
             ip: pick(s.ip, s.tech),
             domain: pick(s.domain, s.tech),
@@ -286,6 +297,8 @@ impl Default for RuleConfig {
             date_year: true,
             date_year_month: true,
             date_full: true,
+            region_admin: true,
+            region_town: true,
             secret: true,
             ip: true,
             domain: true,
@@ -662,7 +675,7 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default)]
     pub accepted_disclaimer_version: u32,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub show_disclaimer_on_startup: bool,
     #[serde(default)]
     pub onboarding_completed: bool,
@@ -706,7 +719,7 @@ impl Default for AppSettings {
             compute_preference: ComputePreference::Auto,
             auto_check_updates: true,
             accepted_disclaimer_version: 0,
-            show_disclaimer_on_startup: true,
+            show_disclaimer_on_startup: false,
             onboarding_completed: false,
             rules: RuleConfig::default(),
             append_guard_prompt: true,

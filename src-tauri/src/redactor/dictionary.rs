@@ -45,7 +45,7 @@ impl DepartmentConfig {
 
 pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, String> {
     let cfg = DepartmentConfig::from_toml(raw)
-        .map_err(|e| format!("解析共用词库 TOML 失败: {e}"))?;
+        .map_err(|e| format!("解析自定义词库 TOML 失败: {e}"))?;
     let whitelist: Vec<String> = cfg
         .whitelist
         .into_iter()

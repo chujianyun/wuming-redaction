@@ -101,6 +101,24 @@ fn detect_with_review_cached(
 }
 
 fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
+    // Keep full organization names intact when a regex-matched region falls strictly inside an Org span.
+    let org_ranges: Vec<(usize, usize)> = candidates
+        .iter()
+        .filter(|s| s.category == EntityCategory::Org)
+        .map(|s| (s.start, s.end))
+        .collect();
+    if !org_ranges.is_empty() {
+        candidates.retain(|s| {
+            if s.category == EntityCategory::Region && s.source == MatchSource::Regex {
+                !org_ranges
+                    .iter()
+                    .any(|&(os, oe)| os <= s.start && s.end <= oe && (oe - os) > (s.end - s.start))
+            } else {
+                true
+            }
+        });
+    }
+
     candidates.sort_by(|a, b| {
         b.source
             .priority()
@@ -141,7 +159,28 @@ fn open_suspects(content: &str, mut found: Vec<SuspectSpan>, accepted: &[Span]) 
     found.extend(repeats);
 
     let mut open: Vec<SuspectSpan> = Vec::new();
-    for s in found {
+    for mut s in found {
+        // When a street address suspect starts with already-redacted Region tokens (e.g. `杭州市西湖区文三路388号`),
+        // trim the redacted region prefix so the street/building tail (`文三路388号`) still surfaces for review.
+        if s.category == EntityCategory::Address {
+            loop {
+                let mut trimmed = false;
+                for a in accepted {
+                    if a.category == EntityCategory::Region && a.start <= s.start && a.end > s.start && a.end < s.end {
+                        s.start = a.end;
+                        s.text = content[s.start..s.end].to_string();
+                        trimmed = true;
+                        break;
+                    }
+                }
+                if !trimmed {
+                    break;
+                }
+            }
+            if s.text.chars().count() < 4 {
+                continue;
+            }
+        }
         if !accepted.iter().any(|a| s.start < a.end && a.start < s.end)
             && !open.iter().any(|o| s.start < o.end && o.start < s.end)
         {
