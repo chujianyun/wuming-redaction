@@ -585,13 +585,42 @@ fn prefecture_level_cities() -> &'static HashSet<&'static str> {
     })
 }
 
-fn region_admin_level(val: &str) -> u8 {
+fn province_short_names() -> &'static HashSet<&'static str> {
+    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    SET.get_or_init(|| {
+        [
+            "北京", "天津", "上海", "重庆", "河北", "山西", "辽宁", "吉林", "黑龙江", "江苏",
+            "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北", "湖南", "广东", "海南",
+            "四川", "贵州", "云南", "陕西", "甘肃", "青海", "台湾", "内蒙古", "广西", "西藏",
+            "宁夏", "新疆", "香港", "澳门",
+        ]
+        .into_iter()
+        .collect()
+    })
+}
+
+fn single_region_admin_level(val: &str) -> Option<u8> {
+    let val = val.trim();
+    if val.chars().count() < 2 {
+        return None;
+    }
     if matches!(val, "北京市" | "天津市" | "上海市" | "重庆市")
+        || province_short_names().contains(val)
         || val.ends_with('省')
         || val.ends_with("自治区")
         || val.ends_with("特别行政区")
     {
-        return 1;
+        return Some(1);
+    }
+    if val.ends_with("村民委员会")
+        || val.ends_with("居民委员会")
+        || val.ends_with("村委会")
+        || val.ends_with("居委会")
+        || val.ends_with("社区")
+        || val.ends_with('村')
+        || val.ends_with("嘎查")
+    {
+        return Some(5);
     }
     if val.ends_with("街道办事处")
         || val.ends_with("街道")
@@ -601,7 +630,7 @@ fn region_admin_level(val: &str) -> u8 {
         || val.ends_with('乡')
         || val.ends_with("苏木")
     {
-        return 4;
+        return Some(4);
     }
     if prefecture_level_cities().contains(val)
         || val.ends_with("自治州")
@@ -609,30 +638,143 @@ fn region_admin_level(val: &str) -> u8 {
         || val.ends_with("地区")
         || val.ends_with('盟')
     {
-        return 2;
+        return Some(2);
     }
-    3
+    if val.ends_with("自治县")
+        || val.ends_with("自治旗")
+        || val.ends_with("高新技术产业开发区")
+        || val.ends_with("经济技术开发区")
+        || val.ends_with("深度合作区")
+        || val.ends_with("高新区")
+        || val.ends_with("经开区")
+        || val.ends_with("示范区")
+        || val.ends_with("保税区")
+        || val.ends_with("自贸区")
+        || val.ends_with("新片区")
+        || val.ends_with("开发区")
+        || val.ends_with("新区")
+        || val.ends_with("特区")
+        || val.ends_with("林区")
+        || val.ends_with('县')
+        || val.ends_with('区')
+        || val.ends_with('旗')
+        || val.ends_with('市')
+    {
+        return Some(3);
+    }
+    None
 }
 
-fn merge_adjacent_region_spans(text: &str, spans: Vec<Span>) -> Vec<Span> {
+fn split_descending_region_bounds(val: &str, min_level: u8) -> Option<(u8, u8)> {
+    let char_offsets: Vec<usize> = val.char_indices().map(|(i, _)| i).collect();
+    let char_len = char_offsets.len();
+    if char_len < 4 {
+        return None;
+    }
+    for split_char_idx in 2..=(char_len - 2) {
+        let cut = char_offsets[split_char_idx];
+        let head = &val[..cut];
+        let tail = &val[cut..];
+        // Do not slice a province/municipality/autonomous-region name away from its own suffix
+        // (e.g. `云南` + `省昆明市` or `内蒙古` + `自治区呼和浩特市` or `北京` + `市朝阳区`).
+        if province_short_names().contains(head)
+            && (tail.starts_with('省')
+                || tail.starts_with('市')
+                || tail.starts_with("自治区")
+                || tail.starts_with("特别行政区"))
+        {
+            continue;
+        }
+        let Some(hl) = single_region_admin_level(head) else {
+            continue;
+        };
+        if hl < min_level || hl >= 5 {
+            continue;
+        }
+        if let Some((_, deep_tail)) = split_descending_region_bounds(tail, hl + 1) {
+            return Some((hl, deep_tail));
+        }
+        if let Some(tl) = single_region_admin_level(tail) {
+            if hl < tl {
+                return Some((hl, tl));
+            }
+        }
+    }
+    None
+}
+
+/// Returns `(head_level, tail_level)` for single or compound administrative regions:
+/// L1 province/municipality -> L2 prefecture/city/autonomous prefecture -> L3 county/district ->
+/// L4 town/township/subdistrict -> L5 village/community (when explicitly listed in dictionary).
+pub(crate) fn region_admin_level_bounds(val: &str) -> Option<(u8, u8)> {
+    let val = val.trim();
+    if matches!(val, "北京市" | "天津市" | "上海市" | "重庆市")
+        || province_short_names().contains(val)
+    {
+        return Some((1, 1));
+    }
+    if prefecture_level_cities().contains(val) {
+        return Some((2, 2));
+    }
+    if let Some(bounds) = split_descending_region_bounds(val, 1) {
+        return Some(bounds);
+    }
+    single_region_admin_level(val).map(|lv| (lv, lv))
+}
+
+/// Merges strictly adjacent, strictly descending `EntityCategory::Region` spans across all sources
+/// (Dict, Regex, Model) after overlap resolution. Preserves non-region spans, distinct custom codes,
+/// whitespace/punctuation/whitelist gaps, parallel same-level regions, and reverse orders.
+pub fn merge_adjacent_region_spans(text: &str, spans: Vec<Span>) -> Vec<Span> {
     if spans.len() < 2 {
         return spans;
     }
     let mut iter = spans.into_iter();
-    let mut merged = Vec::new();
+    let mut merged = Vec::with_capacity(iter.len() + 1);
     let mut current = iter.next().unwrap();
-    let mut tail_level = region_admin_level(&current.text);
+    let mut current_bounds = if current.category == EntityCategory::Region {
+        region_admin_level_bounds(&current.text)
+    } else {
+        None
+    };
 
     for next in iter {
-        let next_level = region_admin_level(&next.text);
-        if current.end == next.start && tail_level < next_level {
+        let next_bounds = if next.category == EntityCategory::Region {
+            region_admin_level_bounds(&next.text)
+        } else {
+            None
+        };
+        let can_merge = current.category == EntityCategory::Region
+            && next.category == EntityCategory::Region
+            && current.custom_code == next.custom_code
+            && current.end == next.start
+            && matches!(
+                (current_bounds, next_bounds),
+                (Some((_, cur_tail)), Some((next_head, _))) if cur_tail < next_head
+            );
+
+        if can_merge {
             current.end = next.end;
             current.text = text[current.start..current.end].to_string();
-            tail_level = next_level;
+            if next.source.priority() > current.source.priority() {
+                current.source = next.source;
+            }
+            current.confidence = if current.source == MatchSource::Model {
+                match (current.confidence, next.confidence) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (Some(a), None) | (None, Some(a)) => Some(a),
+                    (None, None) => None,
+                }
+            } else {
+                None
+            };
+            if let (Some((cur_head, _)), Some((_, next_tail))) = (current_bounds, next_bounds) {
+                current_bounds = Some((cur_head, next_tail));
+            }
         } else {
             merged.push(current);
             current = next;
-            tail_level = next_level;
+            current_bounds = next_bounds;
         }
     }
     merged.push(current);
@@ -795,6 +937,15 @@ mod tests {
         assert_eq!(hits("莲池乡永仁县", true, true), vec!["莲池乡", "永仁县"]);
         // Punctuation-separated must NOT merge
         assert_eq!(hits("昆明市、官渡区", true, true), vec!["昆明市", "官渡区"]);
+        // Prefecture-level city (L2) + county/district starting with 镇/市/乡 (e.g. 镇雄县, 市中区)
+        assert_eq!(
+            hits("云南省昭通市镇雄县、山东省济南市市中区、山西省临汾市乡宁县", true, true),
+            vec!["云南省昭通市镇雄县", "山东省济南市市中区", "山西省临汾市乡宁县"]
+        );
+        // Compound region bounds check
+        assert_eq!(region_admin_level_bounds("云南省昆明市"), Some((1, 2)));
+        assert_eq!(region_admin_level_bounds("楚雄彝族自治州永仁县"), Some((2, 3)));
+        assert_eq!(region_admin_level_bounds("华东"), None);
         // Partial whitelist prevents merging with whitelisted parent
         let mut wl = HashSet::new();
         wl.insert("永仁县".to_string());
