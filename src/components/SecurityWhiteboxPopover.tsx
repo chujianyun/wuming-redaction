@@ -152,7 +152,7 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
                   color: securityStatus.lastExportAudit.passed
                     ? "var(--green-ink)"
                     : "var(--red-ink)",
-                  fontWeight: 600,
+                  fontWeight: "var(--fw-semibold)",
                 }}
                 onClick={() => {
                   onClose();

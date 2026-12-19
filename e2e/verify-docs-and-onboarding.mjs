@@ -107,7 +107,7 @@ async function assertStepLayout(page, expectedIndicator, expectedTextFragments) 
       `button "${b.text}" overflows onboarding card at ${expectedIndicator}: btn=${JSON.stringify(b.rect)}, card=${JSON.stringify(cBox)}`
     );
   }
-  if (expectedIndicator === "5 / 5") {
+  if (expectedIndicator === "9 / 9") {
     assert.equal(await card.locator('[data-testid="onboarding-skip"]').count(), 0, "last step should hide 跳过引导");
   }
 }
@@ -130,7 +130,7 @@ async function run() {
       args: ["--no-sandbox", "--disable-gpu"],
     });
 
-    // 1. Verify 5-step onboarding tour & keyboard navigation (Light)
+    // 1. Verify 9-step onboarding tour & keyboard navigation (Light)
     const ctx = await browser.newContext({ viewport: { width: 1320, height: 840 }, colorScheme: "light" });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(`app pageerror: ${e}`));
@@ -142,27 +142,27 @@ async function run() {
     await page.locator('[data-testid="disclaimer-accept-checkbox"]').check();
     await page.locator('[data-testid="disclaimer-accept-btn"]').click();
 
-    await assertStepLayout(page, "1 / 5", [".wps/.et", ".docx/.doc", ".xlsx/.xls", "加入悟鸣脱敏队列"]);
+    await assertStepLayout(page, "1 / 9", [".wps/.et", ".docx/.doc", ".xlsx/.xls", "加入悟鸣脱敏队列"]);
     await page.screenshot({ path: path.join(REPORT_DIR, "01-onboarding-step1-light.png") });
 
     // Test ArrowRight keyboard navigation to step 2
     await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "2 / 5", ["证件联系", "技术内网", "Profile"]);
+    await assertStepLayout(page, "2 / 9", ["证件联系", "Profile"]);
 
     // Test ArrowLeft back to step 1, then ArrowRight to step 2 & 3
     await page.keyboard.press("ArrowLeft");
-    await assertStepLayout(page, "1 / 5", [".wps/.et"]);
+    await assertStepLayout(page, "1 / 9", [".wps/.et"]);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "3 / 5", ["同步滚动", "同色标记", "待确认"]);
+    await assertStepLayout(page, "3 / 9", ["同步滚动", "同色标记", "待确认"]);
     await page.screenshot({ path: path.join(REPORT_DIR, "02-onboarding-step3-light.png") });
 
     await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "4 / 5", ["文本框", "修订文字", "已脱敏文件"]);
+    await assertStepLayout(page, "4 / 9", ["批量脱敏导出", ".wmap", "口令"]);
 
-    await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "5 / 5", ["批量还原", "词库与白名单", "剪贴板速脱"]);
-    await page.screenshot({ path: path.join(REPORT_DIR, "03-onboarding-step5-light.png") });
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+    await assertStepLayout(page, "9 / 9", ["速还", "词库与白名单", "剪贴板速脱"]);
+    await page.screenshot({ path: path.join(REPORT_DIR, "03-onboarding-step9-light.png") });
 
     // ArrowRight on last step completes tour
     await page.keyboard.press("ArrowRight");
@@ -172,7 +172,7 @@ async function run() {
     await page.locator('[data-testid="dict-tab-btn"]').click();
     await page.locator('[data-testid="help-menu-btn"]').click();
     await page.locator('[data-testid="onboarding-replay-btn"]').click();
-    await assertStepLayout(page, "1 / 5", [".wps/.et"]);
+    await assertStepLayout(page, "1 / 9", [".wps/.et"]);
 
     // Open 10-second walkthrough from tour and test ArrowRight/ArrowLeft
     await page.locator('[data-testid="onboarding-open-walkthrough"]').click();
@@ -187,7 +187,7 @@ async function run() {
     await page.locator('[data-testid="walkthrough-modal"]').waitFor({ state: "detached" });
     await ctx.close();
 
-    // 2. Verify Dark mode onboarding step 5 (centered nav tabs)
+    // 2. Verify Dark mode onboarding step 5 (centered nav tabs, restore chapter)
     const darkCtx = await browser.newContext({ viewport: { width: 1320, height: 840 }, colorScheme: "dark" });
     const darkPage = await darkCtx.newPage();
     await darkPage.addInitScript(() => {
@@ -197,7 +197,7 @@ async function run() {
     await darkPage.locator('[data-testid="help-menu-btn"]').click();
     await darkPage.locator('[data-testid="onboarding-replay-btn"]').click();
     for (let i = 0; i < 4; i++) await darkPage.keyboard.press("ArrowRight");
-    await assertStepLayout(darkPage, "5 / 5", ["剪贴板速脱"]);
+    await assertStepLayout(darkPage, "5 / 9", ["批量还原"]);
     await darkPage.screenshot({ path: path.join(REPORT_DIR, "04-onboarding-step5-dark.png") });
     await darkCtx.close();
 
@@ -210,7 +210,7 @@ async function run() {
     });
 
     const pagesToCheck = [
-      { path: "/docs/", mustHave: ["底部状态栏", "同色标记", "待确认", "已脱敏文件", "词库与白名单"] },
+      { path: "/docs/", mustHave: ["9 步聚光灯新手引导", "还原引导", "底部状态栏", "同色标记", "待确认", "已脱敏文件", "词库与白名单"] },
       { path: "/docs/features/", mustHave: ["已删除的修订：", "文本框：", "同色标记与同步滚动", "黄底「待确认」提示", "已脱敏文件"], shot: "05-docs-features.png" },
       { path: "/docs/privacy/", mustHave: ["WPS", "底部状态栏"] },
       { path: "/docs/faq/", mustHave: ["已删除的修订：", "文本框：", "待确认", "已脱敏文件", "词库与白名单"], shot: "06-docs-faq.png" },

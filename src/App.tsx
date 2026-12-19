@@ -168,9 +168,13 @@ const IS_WIN_UI =
   (typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("os") === "win");
 
-const ONBOARDING_STEPS: TourStep[] = [
+type AppTourStep = TourStep & { tab: "redact" | "restore" };
+
+const ONBOARDING_STEPS: AppTourStep[] = [
   {
     id: "import",
+    chapter: "redact",
+    tab: "redact",
     targetSelector: '[data-tour="import"]',
     title: "导入待脱敏文档",
     description:
@@ -179,14 +183,18 @@ const ONBOARDING_STEPS: TourStep[] = [
   },
   {
     id: "rules-model",
+    chapter: "redact",
+    tab: "redact",
     targetSelector: '[data-tour="rules-model"]',
     title: "逐项规则、项目配置与离线模型",
     description:
-      "人名、单位、金额、文号、日期可直接勾选，「证件联系」与「技术内网」可展开逐项开关；右侧支持按项目切换独立配置（Profile）与管理本机离线模型，全程离线运行。",
+      "人名、单位、金额、文号、日期可直接勾选，「证件联系」等可展开逐项开关；右侧支持按项目切换独立配置（Profile）与管理本机离线模型，全程离线运行。",
     preferredPlacement: "bottom",
   },
   {
     id: "preview",
+    chapter: "redact",
+    tab: "redact",
     targetSelector: '[data-tour="preview"]',
     title: "同色对照、划词补脱与待确认核对",
     description:
@@ -195,21 +203,88 @@ const ONBOARDING_STEPS: TourStep[] = [
   },
   {
     id: "export",
+    chapter: "redact",
+    tab: "redact",
     targetSelector: '[data-tour="export"]',
-    title: "批量脱敏导出与一键复制",
+    title: "导出脱敏稿，自动附带还原钥匙",
     description:
-      "勾选后点「批量脱敏导出」保留原格式输出（含超链接、批注、文本框与修订文字），导完可点右上角「已脱敏文件」直达文件夹；或点右侧「复制当前份」附带防改写提示发给外部 AI。",
+      "勾选后点「批量脱敏导出」保留原格式输出，同一文件夹会自动生成加密的 .wmap「还原钥匙」，请记住导出时设置的口令，AI 改完后靠它还原。也可点右侧「复制当前份」直接发给外部 AI。",
     preferredPlacement: "right",
   },
   {
     id: "nav-tabs",
+    chapter: "restore",
+    tab: "restore",
     targetSelector: '[data-tour="nav-tabs"]',
-    title: "批量还原、词库与剪贴板速脱",
+    title: "AI 改完了？切到「批量还原」",
     description:
-      "AI 处理完切到「批量还原」同步对照并一键无损还原、拦截残留；在「词库」管理自定义词库与白名单。零散文字可点右上角「剪贴板速脱」，随时点右上角「?」重看引导。",
+      "把脱敏稿交给外部 AI 处理后，回到软件点「批量还原」，把 AI 返回的内容换回原词。还原全程在本机完成，原词不会离开电脑。",
+    preferredPlacement: "bottom",
+  },
+  {
+    id: "restore-queue",
+    chapter: "restore",
+    tab: "restore",
+    targetSelector: '[data-tour="restore-queue"]',
+    title: "导入 AI 返回稿与还原钥匙",
+    description:
+      "拖入 AI 改好的文档，或直接把 AI 回复粘贴到中间栏。当天没关软件可直接还原；跨天还原时，同目录的 .wmap 钥匙会自动匹配，输入导出时设置的口令即可载入。",
+    preferredPlacement: "right",
+  },
+  {
+    id: "restore-result",
+    chapter: "restore",
+    tab: "restore",
+    targetSelector: '[data-tour="restore-result"]',
+    title: "核对还原结果，AI 改写也能认出",
+    description:
+      "绿色为已回填的原词。AI 把〔人01〕改写成 [人01]、人01 等形式时会被智能召回并标黄，逐个确认或一键全部确认即可。",
+    preferredPlacement: "left",
+  },
+  {
+    id: "restore-export",
+    chapter: "restore",
+    tab: "restore",
+    targetSelector: '[data-tour="restore-export"]',
+    title: "导出还原终稿，零残留再发",
+    description:
+      "按原格式批量导出还原终稿。顶部校验条显示「全部零残留」再放心发稿；若还有未还原的标记，会提示导入对应批次的还原钥匙。",
+    preferredPlacement: "right",
+  },
+  {
+    id: "titlebar-tools",
+    chapter: "more",
+    tab: "redact",
+    targetSelector: '[data-tour="titlebar-tools"]',
+    title: "剪贴板速脱 / 速还、词库与帮助",
+    description:
+      "零散文字点「剪贴板速脱」，AI 回复贴回来切到「速还」一键还原；「词库」管理自定义词库与白名单；随时点「?」重看完整引导或只看还原部分。",
     preferredPlacement: "bottom",
   },
 ];
+
+const RESTORE_ONBOARDING_STEPS: AppTourStep[] = ONBOARDING_STEPS.filter(
+  (step) => step.chapter === "restore"
+);
+
+/** Per-device hint flag: shows a one-time dot on the help button after the restore tour shipped. */
+const RESTORE_TOUR_HINT_KEY = "wuming_redaction_restore_tour_seen_v1";
+
+function readRestoreTourHintSeen(): boolean {
+  try {
+    return window.localStorage.getItem(RESTORE_TOUR_HINT_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function markRestoreTourHintSeen() {
+  try {
+    window.localStorage.setItem(RESTORE_TOUR_HINT_KEY, "1");
+  } catch {
+    // Storage unavailable: the hint simply shows again next launch.
+  }
+}
 
 function mergeModelsWithEnabled(
   catalog: OfflineModelInfo[],
@@ -526,6 +601,10 @@ export const App: React.FC = () => {
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
+  const [onboardingMode, setOnboardingMode] = useState<"full" | "restore">("full");
+  const [restoreTourHintVisible, setRestoreTourHintVisible] = useState(false);
+  const activeOnboardingSteps =
+    onboardingMode === "restore" ? RESTORE_ONBOARDING_STEPS : ONBOARDING_STEPS;
   const [trustOpen, setTrustOpen] = useState(false);
   const trustDismissArmedRef = useRef(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -1284,6 +1363,9 @@ export const App: React.FC = () => {
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
+        if (loadedSettings.onboardingCompleted && !readRestoreTourHintSeen()) {
+          setRestoreTourHintVisible(true);
+        }
         if (!loadedSettings.onboardingCompleted) {
           setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
           setActiveDocId(INITIAL_DOCS[0].id);
@@ -2946,7 +3028,21 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  const startOnboardingTour = useCallback(() => {
+  const applyOnboardingStep = useCallback(
+    (steps: AppTourStep[], index: number) => {
+      const step = steps[index];
+      if (!step) return;
+      setTab(step.tab);
+      // Give the restore chapter something to point at: reuse the same demo the tab switch builds.
+      if (step.tab === "restore" && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
+        buildRestoreDemoFromSelected();
+      }
+      setOnboardingStep(index);
+    },
+    [restoreDocs.length, docs, buildRestoreDemoFromSelected]
+  );
+
+  const startOnboardingTour = useCallback((mode: "full" | "restore" = "full") => {
     setSettingsOpen(false);
     setExportOpen(false);
     setDiscoverOpen(false);
@@ -2958,13 +3054,17 @@ export const App: React.FC = () => {
     setProfileModalMode(null);
     setWalkthroughOpen(false);
     setSelectedMapping(null);
-    setTab("redact");
-    setOnboardingStep(0);
+    const steps = mode === "restore" ? RESTORE_ONBOARDING_STEPS : ONBOARDING_STEPS;
+    setOnboardingMode(mode);
+    applyOnboardingStep(steps, 0);
     setOnboardingOpen(true);
-  }, []);
+    setRestoreTourHintVisible(false);
+    markRestoreTourHintSeen();
+  }, [applyOnboardingStep]);
 
   const finishOnboardingTour = useCallback(() => {
     setOnboardingOpen(false);
+    setOnboardingMode("full");
     if (!settingsRef.current.onboardingCompleted) {
       setOnboardingCompleted(true);
       void persistSettings({ onboardingCompleted: true });
@@ -3104,7 +3204,7 @@ export const App: React.FC = () => {
           </button>
         </nav>
 
-        <div className="titlebar-right" data-tauri-drag-region>
+        <div className="titlebar-right" data-tauri-drag-region data-tour="titlebar-tools">
           <button
             className="btn"
             data-testid="quick-clipboard-btn"
@@ -3137,12 +3237,21 @@ export const App: React.FC = () => {
               type="button"
               className={`btn btn-ghost titlebar-icon-btn${helpMenuOpen ? " btn-active" : ""}`}
               data-testid="help-menu-btn"
-              aria-label="帮助与反馈"
+              aria-label={restoreTourHintVisible ? "帮助与反馈（新增还原引导）" : "帮助与反馈"}
               aria-expanded={helpMenuOpen}
               aria-haspopup="menu"
-              title="问题反馈、用户群与新手引导"
-              onClick={() => setHelpMenuOpen((v) => !v)}
+              title={restoreTourHintVisible ? "新增还原引导：点开看看" : "问题反馈、用户群与新手引导"}
+              onClick={() => {
+                setHelpMenuOpen((v) => !v);
+                if (restoreTourHintVisible) {
+                  setRestoreTourHintVisible(false);
+                  markRestoreTourHintSeen();
+                }
+              }}
             >
+              {restoreTourHintVisible && (
+                <span className="titlebar-hint-dot" data-testid="restore-tour-hint-dot" aria-hidden="true" />
+              )}
               <svg
                 width="15"
                 height="15"
@@ -3196,11 +3305,24 @@ export const App: React.FC = () => {
                   data-testid="onboarding-replay-btn"
                   onClick={() => {
                     setHelpMenuOpen(false);
-                    startOnboardingTour();
+                    startOnboardingTour("full");
                   }}
                 >
                   <span>新手引导</span>
-                  <span className="dropdown-item-hint">重看 5 步教程</span>
+                  <span className="dropdown-item-hint">完整 {ONBOARDING_STEPS.length} 步</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="onboarding-restore-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    startOnboardingTour("restore");
+                  }}
+                >
+                  <span>还原引导</span>
+                  <span className="dropdown-item-hint">只看还原 {RESTORE_ONBOARDING_STEPS.length} 步</span>
                 </button>
               </div>
             )}
@@ -4356,9 +4478,9 @@ export const App: React.FC = () => {
 
       <OnboardingTour
         open={onboardingOpen && !disclaimerGateOpen}
-        steps={ONBOARDING_STEPS}
+        steps={activeOnboardingSteps}
         stepIndex={onboardingStep}
-        onStepChange={setOnboardingStep}
+        onStepChange={(next) => applyOnboardingStep(activeOnboardingSteps, next)}
         onComplete={finishOnboardingTour}
         onSkip={finishOnboardingTour}
         onOpenWalkthrough={() => {

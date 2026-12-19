@@ -2,12 +2,34 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 
 export type TourPlacement = "right" | "left" | "bottom" | "top";
 
+export type TourChapter = "redact" | "restore" | "more";
+
+export const TOUR_CHAPTER_LABELS: Record<TourChapter, string> = {
+  redact: "脱敏",
+  restore: "还原",
+  more: "更多",
+};
+
 export interface TourStep {
   id: string;
   targetSelector: string;
   title: string;
   description: string;
   preferredPlacement?: TourPlacement;
+  /** Chapter the step belongs to; drives the chip and grouped progress dots. */
+  chapter?: TourChapter;
+}
+
+function chapterProgress(steps: TourStep[], index: number) {
+  const chapter = steps[index]?.chapter;
+  if (!chapter) return null;
+  const members = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.chapter === chapter);
+  return {
+    chapter,
+    label: TOUR_CHAPTER_LABELS[chapter],
+    position: members.findIndex(({ i }) => i === index) + 1,
+    total: members.length,
+  };
 }
 
 export interface OnboardingTourProps {
@@ -243,6 +265,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   const effectiveCardWidth = Math.min(DEFAULT_CARD_WIDTH, viewport.width - VIEWPORT_MARGIN * 2);
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === steps.length - 1;
+  const progress = chapterProgress(steps, stepIndex);
 
   const cardPos = spotlightRect
     ? computeCardPosition(
@@ -296,17 +319,33 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
         }}
       >
         <div className="onboarding-card-head">
-          <span className="onboarding-step-badge" data-testid="onboarding-step-indicator">
-            {stepIndex + 1} / {steps.length}
-          </span>
+          <div className="onboarding-head-left">
+            {progress && (
+              <span
+                className={`onboarding-chapter-chip chapter-${progress.chapter}`}
+                data-testid="onboarding-chapter"
+              >
+                {progress.total > 1
+                  ? `${progress.label} ${progress.position}/${progress.total}`
+                  : progress.label}
+              </span>
+            )}
+            <span className="onboarding-step-badge" data-testid="onboarding-step-indicator">
+              {stepIndex + 1} / {steps.length}
+            </span>
+          </div>
           <div className="onboarding-dots" aria-hidden="true">
             {steps.map((s, idx) => (
-              <span
-                key={s.id}
-                className={`onboarding-dot ${idx === stepIndex ? "active" : ""} ${
-                  idx < stepIndex ? "done" : ""
-                }`}
-              />
+              <React.Fragment key={s.id}>
+                {idx > 0 && s.chapter && steps[idx - 1].chapter !== s.chapter && (
+                  <span className="onboarding-dot-sep" />
+                )}
+                <span
+                  className={`onboarding-dot ${idx === stepIndex ? "active" : ""} ${
+                    idx < stepIndex ? "done" : ""
+                  }`}
+                />
+              </React.Fragment>
             ))}
           </div>
         </div>
