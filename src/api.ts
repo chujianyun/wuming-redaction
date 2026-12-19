@@ -433,6 +433,7 @@ function browserFallbackRedactBatch(
         {
           admin: rules.regionAdmin,
           town: rules.regionTown,
+          mergeAdjacent: rules.regionMergeAdjacent,
         },
         wl
       )) {
@@ -663,6 +664,7 @@ function browserFallbackRedactBatch(
           {
             admin: rules.regionAdmin,
             town: rules.regionTown,
+            mergeAdjacent: rules.regionMergeAdjacent,
           },
           wl
         )) {

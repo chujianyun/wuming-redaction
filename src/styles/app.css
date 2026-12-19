@@ -1598,6 +1598,49 @@ textarea {
   margin-bottom: 10px;
 }
 
+.suspect-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.suspect-actions-grid .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.suspect-actions-divider {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 10px 0;
+}
+
+.setting-whitebox-example {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.setting-whitebox-tok {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--tok-regex-bg, var(--accent-soft));
+  border: 1px solid var(--tok-regex-border, var(--accent-border));
+  color: var(--tok-regex-ink, var(--accent));
+}
+
 .inspector-cat-select {
   flex: 1;
   min-width: 0;

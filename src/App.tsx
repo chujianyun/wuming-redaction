@@ -81,7 +81,11 @@ const EMPTY_FEEDBACK_SCREENSHOTS: string[] = [];
 import { ProfileModal } from "./components/ProfileSwitcher";
 import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
 import { WalkthroughModal } from "./components/WalkthroughModal";
-import { upsertDictRawTerm } from "./utils/dictUpsert";
+import {
+  removeDictRawEntry,
+  replaceDictRawEntry,
+  upsertDictRawTerm,
+} from "./utils/dictUpsert";
 import { countSuspects } from "./utils/review";
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
@@ -447,7 +451,7 @@ export const App: React.FC = () => {
   const autoUnlockAttemptedRef = useRef<Set<string>>(new Set());
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security">("models");
+  const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security" | "general">("models");
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -1001,6 +1005,148 @@ export const App: React.FC = () => {
       sessionOnlyTerms,
       showToast,
     ]
+  );
+
+  const handleEditEntryInDict = useCallback(
+    (originalTerm: string, payload: AddToDictConfirmPayload) => {
+      const nextPrimary = payload.primary.trim();
+      if (!nextPrimary) return;
+      const aliases = payload.aliases;
+      const catCode = payload.catCode;
+      const allTerms = [nextPrimary, ...aliases];
+      const allTermSet = new Set(allTerms);
+
+      const isEditingDefaultWhileCustomActive =
+        payload.targetProfileId === DEFAULT_PROFILE_ID &&
+        activeProfileIdRef.current !== DEFAULT_PROFILE_ID;
+
+      const prevActiveDictRaw = dictRawRef.current;
+      const prevActiveWhitelist = [...whitelistRef.current];
+      const prevDefaultDictRaw = defaultDictRawRef.current;
+      const prevDefaultWhitelist = [...defaultWhitelistRef.current];
+
+      const baseDictRaw = isEditingDefaultWhileCustomActive
+        ? prevDefaultDictRaw
+        : prevActiveDictRaw;
+      const { nextDictRaw, changed } = replaceDictRawEntry(
+        baseDictRaw,
+        originalTerm,
+        nextPrimary,
+        catCode,
+        aliases
+      );
+
+      setSelectedMapping(null);
+      if (!changed) {
+        showToast("词库词条未发生变化");
+        return;
+      }
+
+      const nextActiveWhitelist = prevActiveWhitelist.filter((w) => !allTermSet.has(w));
+      const activeWlChanged = nextActiveWhitelist.length !== prevActiveWhitelist.length;
+      const nextDefaultWhitelist = prevDefaultWhitelist.filter((w) => !allTermSet.has(w));
+      const defaultWlChanged = nextDefaultWhitelist.length !== prevDefaultWhitelist.length;
+
+      if (isEditingDefaultWhileCustomActive) {
+        void persistDefaultProfileImmediate(nextDictRaw, nextDefaultWhitelist);
+        if (activeWlChanged) {
+          whitelistRef.current = nextActiveWhitelist;
+          setWhitelist(nextActiveWhitelist);
+          void persistDictionaryImmediate(prevActiveDictRaw, nextActiveWhitelist);
+        }
+      } else {
+        dictRawRef.current = nextDictRaw;
+        whitelistRef.current = nextActiveWhitelist;
+        setDictRaw(nextDictRaw);
+        if (activeWlChanged) {
+          setWhitelist(nextActiveWhitelist);
+        }
+        void persistDictionaryImmediate(nextDictRaw, nextActiveWhitelist);
+        if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+          void persistDefaultProfileImmediate(prevDefaultDictRaw, nextDefaultWhitelist);
+        }
+      }
+
+      const msg =
+        originalTerm === nextPrimary
+          ? `已更新词库词条「${nextPrimary}」（[${catCode}]）`
+          : `已修改词库词条：「${originalTerm}」→「${nextPrimary}」（[${catCode}]）`;
+
+      showToast(msg, {
+        actionLabel: "撤销",
+        durationMs: 5000,
+        onAction: () => {
+          if (isEditingDefaultWhileCustomActive) {
+            void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+            if (activeWlChanged) {
+              whitelistRef.current = prevActiveWhitelist;
+              setWhitelist(prevActiveWhitelist);
+              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+            }
+          } else {
+            dictRawRef.current = prevActiveDictRaw;
+            whitelistRef.current = prevActiveWhitelist;
+            setDictRaw(prevActiveDictRaw);
+            setWhitelist(prevActiveWhitelist);
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+            if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+              void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+            }
+          }
+          showToast(`已撤销对「${originalTerm}」的词库修改`);
+        },
+      });
+    },
+    [persistDefaultProfileImmediate, persistDictionaryImmediate, showToast]
+  );
+
+  const handleRemoveEntryFromDict = useCallback(
+    (originalTerm: string, targetProfileId: string) => {
+      const isEditingDefaultWhileCustomActive =
+        targetProfileId === DEFAULT_PROFILE_ID &&
+        activeProfileIdRef.current !== DEFAULT_PROFILE_ID;
+
+      const prevActiveDictRaw = dictRawRef.current;
+      const prevActiveWhitelist = [...whitelistRef.current];
+      const prevDefaultDictRaw = defaultDictRawRef.current;
+      const prevDefaultWhitelist = [...defaultWhitelistRef.current];
+
+      const baseDictRaw = isEditingDefaultWhileCustomActive
+        ? prevDefaultDictRaw
+        : prevActiveDictRaw;
+      const { nextDictRaw, removed, removedPrimary } = removeDictRawEntry(baseDictRaw, originalTerm);
+
+      setSelectedMapping(null);
+      if (!removed) {
+        showToast(`未在词库中找到「${originalTerm}」`);
+        return;
+      }
+
+      if (isEditingDefaultWhileCustomActive) {
+        void persistDefaultProfileImmediate(nextDictRaw, prevDefaultWhitelist);
+      } else {
+        dictRawRef.current = nextDictRaw;
+        setDictRaw(nextDictRaw);
+        void persistDictionaryImmediate(nextDictRaw, prevActiveWhitelist);
+      }
+
+      const displayTerm = removedPrimary ?? originalTerm;
+      showToast(`已将「${displayTerm}」移出自定义词库`, {
+        actionLabel: "撤销",
+        durationMs: 5000,
+        onAction: () => {
+          if (isEditingDefaultWhileCustomActive) {
+            void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+          } else {
+            dictRawRef.current = prevActiveDictRaw;
+            setDictRaw(prevActiveDictRaw);
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+          }
+          showToast(`已恢复词库词条「${displayTerm}」`);
+        },
+      });
+    },
+    [persistDefaultProfileImmediate, persistDictionaryImmediate, showToast]
   );
 
   useEffect(() => {
@@ -3259,6 +3405,8 @@ export const App: React.FC = () => {
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
           onAddEntryToDict={handleAddEntryToDict}
+          onEditEntryInDict={handleEditEntryInDict}
+          onRemoveEntryFromDict={handleRemoveEntryFromDict}
           customTags={customTags}
           onOpenCustomTagSettings={() => {
             setSettingsTab("rules");
@@ -3504,6 +3652,7 @@ export const App: React.FC = () => {
         activeInferenceBackends={activeInferenceBackends}
         downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
+        regionMergeAdjacent={rules.regionMergeAdjacent}
         customTags={customTags}
         autoAddModelTerms={autoAddModelTerms}
         appendGuardPrompt={appendGuardPrompt}
@@ -3707,6 +3856,18 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
+        }}
+        onToggleRegionMergeAdjacent={(enabled) => {
+          setRules((prev) => {
+            const next = { ...prev, regionMergeAdjacent: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            enabled
+              ? "已开启连续多级地域名合并（如「永仁县莲池乡」合为一个标记）"
+              : "已关闭连续多级地域名合并（按行政层级独立编号）"
+          );
         }}
         onChangeCustomTags={(next) => {
           setCustomTags(next);

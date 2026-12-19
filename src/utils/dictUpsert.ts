@@ -183,3 +183,117 @@ export function upsertDictRawTerm(
     action: "added",
   };
 }
+
+export interface DictReplaceResult {
+  nextDictRaw: string;
+  changed: boolean;
+}
+
+export function replaceDictRawEntry(
+  dictRaw: string,
+  originalTerm: string,
+  rawNextPrimary: string,
+  nextCatCode: string,
+  rawNextAliases: string[] = []
+): DictReplaceResult {
+  const orig = originalTerm.trim();
+  const nextPrimary = rawNextPrimary.trim();
+  if (!orig || !nextPrimary) {
+    return { nextDictRaw: dictRaw, changed: false };
+  }
+
+  const cleanAliases: string[] = [];
+  const seen = new Set<string>([nextPrimary]);
+  for (const raw of rawNextAliases) {
+    const a = raw.trim();
+    if (!a || seen.has(a)) continue;
+    seen.add(a);
+    cleanAliases.push(a);
+  }
+  const formatted = `${[nextPrimary, ...cleanAliases].join(" | ")} => ${nextCatCode}`;
+
+  const lines = dictRaw ? dictRaw.split(/\r?\n/) : [];
+  const nextLines: string[] = [];
+  let replaced = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      nextLines.push(line);
+      continue;
+    }
+    const arrowIdx = trimmed.indexOf("=>");
+    const leftPart = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
+    const existingTerms = leftPart
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (existingTerms.includes(orig)) {
+      if (!replaced) {
+        nextLines.push(formatted);
+        replaced = true;
+      }
+      continue;
+    }
+    nextLines.push(line);
+  }
+
+  if (!replaced) {
+    const upserted = upsertDictRawTerm(dictRaw, nextPrimary, nextCatCode, cleanAliases);
+    return { nextDictRaw: upserted.nextDictRaw, changed: upserted.action !== "unchanged" };
+  }
+
+  const nextDictRaw = nextLines.join("\n");
+  return { nextDictRaw, changed: nextDictRaw !== dictRaw };
+}
+
+export interface DictRemoveResult {
+  nextDictRaw: string;
+  removed: boolean;
+  removedPrimary: string | null;
+}
+
+export function removeDictRawEntry(dictRaw: string, originalTerm: string): DictRemoveResult {
+  const orig = originalTerm.trim();
+  if (!orig || !dictRaw) {
+    return { nextDictRaw: dictRaw, removed: false, removedPrimary: null };
+  }
+
+  const lines = dictRaw.split(/\r?\n/);
+  const nextLines: string[] = [];
+  let removed = false;
+  let removedPrimary: string | null = null;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      nextLines.push(line);
+      continue;
+    }
+    const arrowIdx = trimmed.indexOf("=>");
+    const leftPart = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
+    const existingTerms = leftPart
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (existingTerms.includes(orig)) {
+      removed = true;
+      if (!removedPrimary) {
+        removedPrimary = existingTerms[0] ?? orig;
+      }
+      continue;
+    }
+    nextLines.push(line);
+  }
+
+  if (!removed) {
+    return { nextDictRaw: dictRaw, removed: false, removedPrimary: null };
+  }
+  return {
+    nextDictRaw: nextLines.join("\n"),
+    removed: true,
+    removedPrimary,
+  };
+}

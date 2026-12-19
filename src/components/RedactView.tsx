@@ -17,13 +17,14 @@ import {
   isOfficeExt,
   isPresentationExt,
 } from "../types";
+import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
-import { validatePreviewSelectionText } from "../utils/dictUpsert";
+import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
 
@@ -91,6 +92,8 @@ interface RedactViewProps {
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onQuickSessionRedactTerm: (term: string, category?: EntityCategory) => void;
   onAddEntryToDict: (payload: AddToDictConfirmPayload) => void;
+  onEditEntryInDict: (originalTerm: string, payload: AddToDictConfirmPayload) => void;
+  onRemoveEntryFromDict: (originalTerm: string, targetProfileId: string) => void;
   customTags: CustomTag[];
   onOpenCustomTagSettings: () => void;
   reviewedTerms: ReadonlySet<string>;
@@ -198,6 +201,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
   onAddEntryToDict,
+  onEditEntryInDict,
+  onRemoveEntryFromDict,
   customTags,
   onOpenCustomTagSettings,
   reviewedTerms,
@@ -230,9 +235,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [reviewing, setReviewing] = useState(false);
   const [activeSuspect, setActiveSuspect] = useState<SuspectItem | null>(null);
   const [addDictDraft, setAddDictDraft] = useState<{
-    mode: "suspect" | "session";
+    mode: "suspect" | "session" | "edit";
     term: string;
+    originalTerm?: string;
     catCode: string;
+    aliases?: string[];
+    profileId?: string;
     suspectKey?: string;
   } | null>(null);
   const [inspectorAnchorSegIdx, setInspectorAnchorSegIdx] = useState<number | null>(null);
@@ -1297,7 +1305,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </div>
               <div className="inspector-orig">{activeSuspect.text}</div>
               <div className="inspector-meta">{activeSuspect.reason}，当前未脱敏</div>
-              <div className="inspector-primary-row">
+              <div className="suspect-actions-grid" data-testid="suspect-primary-row">
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
@@ -1328,39 +1336,75 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   仅本次脱敏
                 </button>
               </div>
-              <div className="inspector-secondary-row">
-                <div className="inspector-secondary-left">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    data-testid="suspect-ignore-btn"
-                    title="保留原文，关闭软件前不再提示"
-                    onClick={() =>
-                      decide(activeSuspect.text, () =>
-                        onMarkReviewed(activeSuspect.text, `本次不再提示「${activeSuspect.text}」`)
-                      )
-                    }
-                  >
-                    本次忽略
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    data-testid="suspect-whitelist-btn"
-                    title="加入白名单，以后都不脱敏也不提示"
-                    onClick={() =>
-                      decide(activeSuspect.text, () => onAddToWhitelist(activeSuspect.text))
-                    }
-                  >
-                    永不脱敏
-                  </button>
-                </div>
+              <div className="suspect-actions-divider" aria-hidden="true" />
+              <div className="suspect-actions-grid" data-testid="suspect-secondary-row">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="suspect-whitelist-btn"
+                  title="加入白名单，以后都不脱敏也不提示"
+                  onClick={() =>
+                    decide(activeSuspect.text, () => onAddToWhitelist(activeSuspect.text))
+                  }
+                >
+                  永不脱敏
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="suspect-ignore-btn"
+                  title="保留原文，关闭软件前不再提示"
+                  onClick={() =>
+                    decide(activeSuspect.text, () =>
+                      onMarkReviewed(activeSuspect.text, `本次不再提示「${activeSuspect.text}」`)
+                    )
+                  }
+                >
+                  本次忽略
+                </button>
               </div>
             </div>
           )}
 
           {selectedMapping && (() => {
             const isSelectedSessionOnly = sessionOnlyTermSet.has(selectedMapping.orig);
+            const isCustomDictHit = !isSelectedSessionOnly && selectedMapping.source === "dict";
+            const openEditCustomDict = () => {
+              const activeHit = findDictTermMatch(activeDictRaw, selectedMapping.orig);
+              if (activeHit) {
+                setAddDictDraft({
+                  mode: "edit",
+                  term: activeHit.primary,
+                  originalTerm: selectedMapping.orig,
+                  catCode: activeHit.catCode,
+                  aliases: activeHit.aliases,
+                  profileId: activeProfileId,
+                });
+                return;
+              }
+              if (activeProfileId !== DEFAULT_PROFILE_ID) {
+                const defaultHit = findDictTermMatch(defaultDictRaw, selectedMapping.orig);
+                if (defaultHit) {
+                  setAddDictDraft({
+                    mode: "edit",
+                    term: defaultHit.primary,
+                    originalTerm: selectedMapping.orig,
+                    catCode: defaultHit.catCode,
+                    aliases: defaultHit.aliases,
+                    profileId: DEFAULT_PROFILE_ID,
+                  });
+                  return;
+                }
+              }
+              setAddDictDraft({
+                mode: "edit",
+                term: selectedMapping.orig,
+                originalTerm: selectedMapping.orig,
+                catCode: defaultDictCodeForCategory(selectedMapping.category),
+                aliases: [],
+                profileId: activeProfileId,
+              });
+            };
             return (
               <div
                 ref={inspectorRef}
@@ -1459,6 +1503,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         确认无误
                       </button>
                     )}
+                    {isCustomDictHit && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        data-testid="inspector-edit-dict-btn"
+                        title="修正词库中的错词、分类、简称，或将该词移出自定义词库"
+                        onClick={openEditCustomDict}
+                      >
+                        修改词库…
+                      </button>
+                    )}
                     <button
                       className="btn btn-sm"
                       data-testid="inspector-ignore-once-btn"
@@ -1469,14 +1524,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     >
                       本次忽略
                     </button>
-                    <button
-                      className="btn btn-sm"
-                      data-testid="inspector-whitelist-btn"
-                      title="永久写入永不脱敏白名单，以后均不再脱敏"
-                      onClick={() => onAddToWhitelist(selectedMapping.orig)}
-                    >
-                      加入白名单
-                    </button>
+                    {!isCustomDictHit && !isSelectedSessionOnly && (
+                      <button
+                        className="btn btn-sm"
+                        data-testid="inspector-whitelist-btn"
+                        title="永久写入永不脱敏白名单，以后均不再脱敏"
+                        onClick={() => onAddToWhitelist(selectedMapping.orig)}
+                      >
+                        加入白名单
+                      </button>
+                    )}
                   </div>
                   <div className="inspector-secondary-right">
                     <button
@@ -1539,16 +1596,29 @@ export const RedactView: React.FC<RedactViewProps> = ({
           mode={addDictDraft.mode}
           initialTerm={addDictDraft.term}
           initialCatCode={addDictDraft.catCode}
+          initialAliases={addDictDraft.aliases}
+          initialProfileId={addDictDraft.profileId}
           customTags={customTags}
           profiles={profiles}
           activeProfileId={activeProfileId}
           activeDictRaw={activeDictRaw}
           defaultDictRaw={defaultDictRaw}
           onClose={() => setAddDictDraft(null)}
+          onRemove={
+            addDictDraft.mode === "edit"
+              ? (targetProfileId) => {
+                  const orig = addDictDraft.originalTerm ?? addDictDraft.term;
+                  setAddDictDraft(null);
+                  onRemoveEntryFromDict(orig, targetProfileId);
+                }
+              : undefined
+          }
           onConfirm={(payload) => {
             const draft = addDictDraft;
             setAddDictDraft(null);
-            if (draft.mode === "suspect" && draft.suspectKey) {
+            if (draft.mode === "edit") {
+              onEditEntryInDict(draft.originalTerm ?? draft.term, payload);
+            } else if (draft.mode === "suspect" && draft.suspectKey) {
               decide(draft.suspectKey, () => onAddEntryToDict(payload));
             } else {
               onAddEntryToDict(payload);

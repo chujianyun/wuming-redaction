@@ -138,6 +138,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   sharedMapping: true,
   placeholderStyle: "hex",
   keepAmountUnit: true,
+  regionMergeAdjacent: true,
 };
 
 /** Switches saved up to v0.3.4/v0.3.16 covered several kinds at once; each kind inherits its old switch. */
@@ -174,5 +175,6 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     sharedMapping: raw.sharedMapping ?? true,
     placeholderStyle: raw.placeholderStyle === "lenticular" ? "lenticular" : "hex",
     keepAmountUnit: raw.keepAmountUnit ?? true,
+    regionMergeAdjacent: raw.regionMergeAdjacent ?? true,
   };
 }

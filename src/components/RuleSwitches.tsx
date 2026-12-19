@@ -250,6 +250,7 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
       {
         admin: rules.regionAdmin,
         town: rules.regionTown,
+        mergeAdjacent: rules.regionMergeAdjacent,
       },
       EMPTY_WHITELIST
     ).sort((a, b) => a.start - b.start);
@@ -280,7 +281,7 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
       });
     }
     return out;
-  }, [rules.regionAdmin, rules.regionTown, rules.placeholderStyle]);
+  }, [rules.regionAdmin, rules.regionTown, rules.regionMergeAdjacent, rules.placeholderStyle]);
 
   return (
     <>

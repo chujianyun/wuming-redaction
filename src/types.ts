@@ -122,6 +122,7 @@ export interface RuleConfig extends Record<RuleKey, boolean> {
   sharedMapping: boolean;
   placeholderStyle: PlaceholderStyle;
   keepAmountUnit: boolean;
+  regionMergeAdjacent: boolean;
 }
 
 export interface DictGroup {
