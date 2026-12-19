@@ -6,7 +6,11 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
-import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
+import {
+  findRegionRanges,
+  mergeAdjacentRegionSpans,
+  mergeRegionOrgSuffixSpans,
+} from "./utils/regionRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseScaleFactor,
@@ -689,9 +693,13 @@ function browserFallbackRedactBatch(
       }
     }
     accepted.sort((a, b) => a.start - b.start);
-    const finalAccepted = rules.regionMergeAdjacent
+    const mergedRegionAccepted = rules.regionMergeAdjacent
       ? mergeAdjacentRegionSpans(doc.content, accepted)
       : accepted;
+    const finalAccepted =
+      rules.regionMergeOrgSuffix && rules.org
+        ? mergeRegionOrgSuffixSpans(doc.content, mergedRegionAccepted, wl)
+        : mergedRegionAccepted;
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const repeats: SuspectRange[] = [];
@@ -911,9 +919,13 @@ function browserFallbackRedactBatch(
         }
       }
       stemAccepted.sort((a, b) => a.start - b.start);
-      const finalStemAccepted = rules.regionMergeAdjacent
+      const mergedStemAccepted = rules.regionMergeAdjacent
         ? mergeAdjacentRegionSpans(origStem, stemAccepted)
         : stemAccepted;
+      const finalStemAccepted =
+        rules.regionMergeOrgSuffix && rules.org
+          ? mergeRegionOrgSuffixSpans(origStem, mergedStemAccepted, wl)
+          : mergedStemAccepted;
       if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;

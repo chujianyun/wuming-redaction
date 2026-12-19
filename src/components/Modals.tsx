@@ -117,6 +117,8 @@ interface SettingsSheetProps {
   amountProportionalScale: boolean;
   linkAliasTokens: boolean;
   regionMergeAdjacent: boolean;
+  regionMergeOrgSuffix: boolean;
+  orgRuleEnabled: boolean;
   customTags: CustomTag[];
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
@@ -151,6 +153,7 @@ interface SettingsSheetProps {
   onToggleAmountProportionalScale: (enabled: boolean) => void;
   onToggleLinkAliasTokens: (enabled: boolean) => void;
   onToggleRegionMergeAdjacent: (enabled: boolean) => void;
+  onToggleRegionMergeOrgSuffix: (enabled: boolean) => void;
   onChangeCustomTags: (next: CustomTag[]) => void;
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
   onToggleAppendGuard: (enabled: boolean) => void;
@@ -192,6 +195,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   amountProportionalScale,
   linkAliasTokens,
   regionMergeAdjacent,
+  regionMergeOrgSuffix,
+  orgRuleEnabled,
   customTags,
   autoAddModelTerms,
   appendGuardPrompt,
@@ -226,6 +231,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onToggleAmountProportionalScale,
   onToggleLinkAliasTokens,
   onToggleRegionMergeAdjacent,
+  onToggleRegionMergeOrgSuffix,
   onChangeCustomTags,
   onToggleAutoAddModelTerms,
   onToggleAppendGuard,
@@ -1190,6 +1196,51 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     data-testid="region-merge-adjacent-toggle"
                     checked={regionMergeAdjacent}
                     onChange={(e) => onToggleRegionMergeAdjacent(e.target.checked)}
+                  />
+                </div>
+
+                <div className="setting-row" data-testid="region-merge-org-suffix-setting">
+                  <div>
+                    <div className="setting-title">合并地域与紧随的机关单位后缀</div>
+                    <div className="setting-desc">
+                      仅在顶部「单位」规则开启时生效。将已脱敏地域紧随的高置信度党政/基层机关及职能部门后缀（如人民政府、人民法院、财政局、村委会等，可带办公厅/办公室）整体升级为一个单位标记；关闭后保留「地域标记 + 明文后缀」，更利于外部 AI 理解机构角色及同地域指代。
+                    </div>
+                    <div
+                      className="setting-whitebox-example"
+                      data-testid="region-merge-org-whitebox-example"
+                    >
+                      <span>示例：云南省楚雄彝族自治州永仁县莲池乡人民政府 →</span>
+                      {regionMergeOrgSuffix && orgRuleEnabled ? (
+                        <>
+                          <span className="setting-whitebox-tok setting-whitebox-tok-org">
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span>（整词升级为单位标记）</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
+                          </span>
+                          <span>人民政府</span>
+                          <span>（保留机关后缀与地域关联）</span>
+                        </>
+                      )}
+                    </div>
+                    {regionMergeOrgSuffix && !orgRuleEnabled && (
+                      <div
+                        className="setting-inline-warn"
+                        data-testid="region-merge-org-paused-hint"
+                      >
+                        顶部「单位」规则已关闭，本合并策略当前暂停生效，开启「单位」规则后自动恢复。
+                      </div>
+                    )}
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="region-merge-org-suffix-toggle"
+                    checked={regionMergeOrgSuffix}
+                    onChange={(e) => onToggleRegionMergeOrgSuffix(e.target.checked)}
                   />
                 </div>
 

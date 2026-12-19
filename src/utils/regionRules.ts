@@ -652,3 +652,196 @@ export function mergeAdjacentRegionSpans<T extends MergeableSpan>(text: string, 
   merged.push(cur);
   return merged;
 }
+
+/**
+ * Mirror of Rust's `REGION_ORG_SUFFIXES_RAW` (119 high-confidence suffixes).
+ * Broad words like 公司/银行/医院/大学/中心 are intentionally excluded.
+ */
+const REGION_ORG_SUFFIXES_RAW: readonly string[] = [
+  // ① 核心党政与政权机关（23 项）
+  "人民代表大会常务委员会",
+  "纪律检查委员会",
+  "高级人民法院",
+  "中级人民法院",
+  "人民代表大会",
+  "人大常委会",
+  "政协委员会",
+  "监察委员会",
+  "管理委员会",
+  "村民委员会",
+  "居民委员会",
+  "人民政府",
+  "人民法院",
+  "人民检察院",
+  "行政公署",
+  "纪委监委",
+  "街道办事处",
+  "管委会",
+  "办事处",
+  "村委会",
+  "居委会",
+  "政府",
+  "政协",
+  // ② 标准政府职能部门与基层机构（77 项）
+  "发展和改革委员会",
+  "人力资源和社会保障局",
+  "国有资产监督管理委员会",
+  "综合行政执法局",
+  "市场监督管理局",
+  "工业和信息化厅",
+  "工业和信息化局",
+  "文化和旅游厅",
+  "文化和旅游局",
+  "自然资源和规划局",
+  "卫生健康委员会",
+  "卫生健康局",
+  "住房和城乡建设局",
+  "退役军人事务局",
+  "地方金融监督管理局",
+  "政务服务管理局",
+  "机关事务管理局",
+  "发展和改革局",
+  "林业和草原局",
+  "交通运输厅",
+  "交通运输局",
+  "农业农村厅",
+  "农业农村局",
+  "生态环境厅",
+  "生态环境局",
+  "应急管理厅",
+  "应急管理局",
+  "科学技术厅",
+  "科学技术局",
+  "自然资源厅",
+  "自然资源局",
+  "行政审批局",
+  "市场监管局",
+  "医疗保障局",
+  "烟草专卖局",
+  "邮政管理局",
+  "金融监管局",
+  "公安厅",
+  "公安局",
+  "财政厅",
+  "财政局",
+  "教育厅",
+  "教育局",
+  "民政厅",
+  "民政局",
+  "司法厅",
+  "司法局",
+  "审计厅",
+  "审计局",
+  "商务厅",
+  "商务局",
+  "发改委",
+  "发改局",
+  "卫健委",
+  "卫健局",
+  "住建局",
+  "人社局",
+  "医保局",
+  "工信厅",
+  "工信局",
+  "科技厅",
+  "科技局",
+  "文旅厅",
+  "文旅局",
+  "林草局",
+  "城管局",
+  "国资委",
+  "税务局",
+  "统计局",
+  "水利局",
+  "水务局",
+  "数据局",
+  "信访局",
+  "气象局",
+  "地震局",
+  "司法所",
+  "派出所",
+  // ③ 群团组织与常见公共事业单位（19 项）
+  "疾病预防控制中心",
+  "公共资源交易中心",
+  "政务服务中心",
+  "融媒体中心",
+  "红十字会",
+  "行政学院",
+  "疾控中心",
+  "档案馆",
+  "总工会",
+  "工商联",
+  "社科联",
+  "团委",
+  "妇联",
+  "残联",
+  "科协",
+  "文联",
+  "作协",
+  "侨联",
+  "党校",
+];
+
+const REGION_ORG_TAIL_EXTENSIONS: readonly string[] = ["办公厅", "办公室"];
+
+const SORTED_REGION_ORG_SUFFIXES: readonly string[] = Array.from(new Set(REGION_ORG_SUFFIXES_RAW)).sort(
+  (a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0)
+);
+
+function matchRegionOrgSuffixLen(rest: string): number | null {
+  const matched = SORTED_REGION_ORG_SUFFIXES.find((suf) => rest.startsWith(suf));
+  if (!matched) return null;
+  let extLen = matched.length;
+  const tail = rest.slice(extLen);
+  for (const ext of REGION_ORG_TAIL_EXTENSIONS) {
+    if (tail.startsWith(ext)) {
+      extLen += ext.length;
+      break;
+    }
+  }
+  return extLen;
+}
+
+/**
+ * Mirror of Rust's `merge_region_org_suffix_spans`.
+ * Upgrades a `region` span followed immediately by a high-confidence government/institution suffix
+ * (plus optional `办公厅`/`办公室`) into a single `org` span.
+ */
+export function mergeRegionOrgSuffixSpans<T extends MergeableSpan>(
+  text: string,
+  spans: T[],
+  whitelist: ReadonlySet<string>
+): T[] {
+  if (spans.length === 0) return spans;
+  const wlRanges = findWhitelistRanges(text, whitelist);
+  const out = spans.map((s) => ({ ...s }));
+  for (let i = 0; i < out.length; i += 1) {
+    const cur = out[i];
+    if (
+      cur.category !== "region" ||
+      cur.customCode !== undefined ||
+      regionAdminLevelBounds(cur.text) === null
+    ) {
+      continue;
+    }
+    const nextStart = i + 1 < out.length ? out[i + 1].start : text.length;
+    const extLen = matchRegionOrgSuffixLen(text.slice(cur.end));
+    if (extLen === null) continue;
+    const newEnd = cur.end + extLen;
+    if (newEnd > nextStart) continue;
+    const fullText = text.slice(cur.start, newEnd);
+    if (whitelist.has(fullText) || wlRanges.some(([ws, we]) => ws < newEnd && cur.start < we)) {
+      continue;
+    }
+    out[i] = {
+      ...cur,
+      end: newEnd,
+      text: fullText,
+      category: "org",
+      customCode: undefined,
+      source: cur.source === "model" ? "regex" : cur.source,
+      confidence: cur.source === "model" ? undefined : cur.confidence,
+    };
+  }
+  return out;
+}

@@ -9,7 +9,7 @@ use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
-use crate::redactor::regions::merge_adjacent_region_spans;
+use crate::redactor::regions::{merge_adjacent_region_spans, merge_region_org_suffix_spans};
 use crate::redactor::rules::{
     detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
 };
@@ -659,6 +659,11 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let accepted = if config.region_merge_org_suffix && config.org {
+            merge_region_org_suffix_spans(&doc.content, accepted, &whitelist_set)
+        } else {
+            accepted
+        };
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
@@ -785,6 +790,11 @@ fn redact_batch_internal(
             let stem_accepted = resolve_overlaps(stem_candidates);
             let stem_accepted = if config.region_merge_adjacent {
                 merge_adjacent_region_spans(orig_stem, stem_accepted)
+            } else {
+                stem_accepted
+            };
+            let stem_accepted = if config.region_merge_org_suffix && config.org {
+                merge_region_org_suffix_spans(orig_stem, stem_accepted, &whitelist_set)
             } else {
                 stem_accepted
             };
