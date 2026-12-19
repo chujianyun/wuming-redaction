@@ -178,10 +178,10 @@ try {
       });
     });
 
-    // Open Settings -> 安全与数据
+    // Open Settings -> 通用与关于
     await page.locator('[data-testid="settings-btn"]').click();
     await page.waitForSelector(".settings-sheet");
-    await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+    await page.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
 
     const readyBox = page.locator('[data-testid="update-ready-box"]');
     await readyBox.waitFor({ state: "visible" });

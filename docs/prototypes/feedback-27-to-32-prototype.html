@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原型评审 · 悟鸣文档脱敏专家 反馈 #27–#32</title>
+  <style>
+    :root {
+      --bg-window: #f7f8fa;
+      --bg-titlebar: #f2f3f6;
+      --bg-sidebar: #f5f6f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f3f4f7;
+      --bg-hover: #eaecef;
+      --bg-selected: #e6eef9;
+
+      --ink-primary: #181a1f;
+      --ink-secondary: #525866;
+      --ink-muted: #868d9c;
+
+      --border-hairline: #e2e5ec;
+      --border-strong: #cfd4de;
+
+      --accent: #1f5fd6;
+      --accent-hover: #1950b8;
+      --accent-soft: #ebf2ff;
+      --accent-border: #c4d8ff;
+
+      --amber-bg: #fef6e4;
+      --amber-border: #f2d28b;
+      --amber-ink: #8c5300;
+      --amber-wave: #d98200;
+
+      --green-bg: #ecf8f2;
+      --green-border: #b7e4ce;
+      --green-ink: #156f44;
+
+      --red-bg: #fdf0f0;
+      --red-border: #f5c2c0;
+      --red-ink: #b42318;
+
+      --tok-dict-bg: #ebf2ff;
+      --tok-dict-border: #bfd4ff;
+      --tok-dict-ink: #1849a9;
+
+      --tok-regex-bg: #eef7f3;
+      --tok-regex-border: #b8e0cc;
+      --tok-regex-ink: #116443;
+
+      --tok-session-bg: #f3f0ff;
+      --tok-session-border: #d9d0ff;
+      --tok-session-ink: #5925dc;
+
+      --chg-bg: #fff1f2;
+      --chg-border: #fb7185;
+      --chg-ink: #be123c;
+
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+      --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    :root[data-theme="dark"] {
+      --bg-window: #121215;
+      --bg-titlebar: #18181c;
+      --bg-sidebar: #16161b;
+      --bg-surface: #1c1c21;
+      --bg-subtle: #222228;
+      --bg-hover: #2a2a33;
+      --bg-selected: #242d3f;
+
+      --ink-primary: #ededf1;
+      --ink-secondary: #b4b5be;
+      --ink-muted: #7f818d;
+
+      --border-hairline: #2b2b34;
+      --border-strong: #3b3c47;
+
+      --accent: #5b8ef5;
+      --accent-hover: #74a0f8;
+      --accent-soft: rgba(91, 142, 245, 0.16);
+      --accent-border: rgba(91, 142, 245, 0.42);
+
+      --amber-bg: rgba(240, 180, 90, 0.14);
+      --amber-border: rgba(240, 180, 90, 0.38);
+      --amber-ink: #f0b45a;
+      --amber-wave: #e5a03c;
+
+      --green-bg: rgba(94, 196, 134, 0.14);
+      --green-border: rgba(94, 196, 134, 0.36);
+      --green-ink: #5ec486;
+
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-border: rgba(248, 113, 113, 0.36);
+      --red-ink: #f87171;
+
+      --tok-dict-bg: rgba(91, 142, 245, 0.18);
+      --tok-dict-border: rgba(91, 142, 245, 0.42);
+      --tok-dict-ink: #93b8ff;
+
+      --tok-regex-bg: rgba(52, 211, 153, 0.15);
+      --tok-regex-border: rgba(52, 211, 153, 0.38);
+      --tok-regex-ink: #6ee7b7;
+
+      --tok-session-bg: rgba(167, 139, 250, 0.18);
+      --tok-session-border: rgba(167, 139, 250, 0.42);
+      --tok-session-ink: #c4b5fd;
+
+      --chg-bg: rgba(244, 63, 94, 0.16);
+      --chg-border: rgba(251, 113, 133, 0.58);
+      --chg-ink: #fda4af;
+
+      --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--border-hairline);
+      --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-strong);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      background: var(--bg-window);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      background: var(--bg-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    /* Sticky Review Header */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .review-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .review-title {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .review-subtitle {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .review-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .review-nav a {
+      text-decoration: none;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .review-nav a:hover {
+      background: var(--bg-hover);
+      color: var(--ink-primary);
+    }
+    .review-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Change annotations */
+    .chg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--chg-bg);
+      color: var(--chg-ink);
+      border: 1px solid var(--chg-border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .chg-ring {
+      position: relative;
+      outline: 1.5px dashed var(--chg-border);
+      outline-offset: 2px;
+      border-radius: 7px;
+    }
+    .chg-callout {
+      padding: 10px 13px;
+      border-radius: 8px;
+      background: var(--chg-bg);
+      border: 1px dashed var(--chg-border);
+      color: var(--chg-ink);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    body.hide-annotations .chg-badge,
+    body.hide-annotations .chg-callout {
+      display: none !important;
+    }
+    body.hide-annotations .chg-ring {
+      outline: none !important;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-accent-soft {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .btn-accent-soft:hover { filter: brightness(0.96); }
+    .btn-danger-ghost {
+      border-color: var(--red-border);
+      background: transparent;
+      color: var(--red-ink);
+    }
+    .btn-danger-ghost:hover { background: var(--red-bg); }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+    .btn-ghost:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+    .input, .select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      width: 100%;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    /* Main wrap */
+    .page-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 24px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+      scroll-margin-top: 66px;
+    }
+    .section-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .section-desc {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+    }
+    .section-body {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Summary Table */
+    .triage-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .triage-table th, .triage-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+    .triage-table th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+    }
+    .triage-table tr:last-child td { border-bottom: none; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill-accept { background: var(--green-bg); color: var(--green-ink); border: 1px solid var(--green-border); }
+    .pill-partial { background: var(--amber-bg); color: var(--amber-ink); border: 1px solid var(--amber-border); }
+    .pill-reject { background: var(--red-bg); color: var(--red-ink); border: 1px solid var(--red-border); }
+    .pill-neutral { background: var(--bg-subtle); color: var(--ink-secondary); border: 1px solid var(--border-hairline); }
+
+    /* Compare Grid */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 840px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .compare-col {
+      background: var(--bg-window);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .compare-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .tag-old {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-hover);
+      color: var(--ink-secondary);
+      font-size: 11px;
+    }
+    .tag-new {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+    }
+
+    /* Settings Sheet Mock */
+    .settings-mock {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--bg-surface);
+      overflow: hidden;
+      box-shadow: var(--shadow-popover);
+    }
+    .settings-mock-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .settings-mock-layout {
+      display: grid;
+      grid-template-columns: 176px 1fr;
+      min-height: 390px;
+    }
+    @media (max-width: 720px) {
+      .settings-mock-layout { grid-template-columns: 1fr; }
+    }
+    .settings-mock-nav {
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-hairline);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .settings-nav-btn {
+      border: none;
+      background: transparent;
+      text-align: left;
+      padding: 8px 11px;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .settings-nav-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+    .settings-nav-btn.active {
+      background: var(--bg-selected);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .settings-mock-content {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .setting-desc {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+      line-height: 1.5;
+    }
+    .update-box {
+      margin: 10px 0;
+      padding: 12px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-window);
+    }
+    .update-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .update-ok {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: var(--green-bg);
+      border: 1px solid var(--green-border);
+      color: var(--green-ink);
+    }
+    .whitebox-example {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .whitebox-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Tokens & Suspect */
+    .tok {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.08s, box-shadow 0.12s;
+      margin: 0 1px;
+    }
+    .tok-dict {
+      background: var(--tok-dict-bg);
+      border: 1px solid var(--tok-dict-border);
+      color: var(--tok-dict-ink);
+    }
+    .tok-regex {
+      background: var(--tok-regex-bg);
+      border: 1px solid var(--tok-regex-border);
+      color: var(--tok-regex-ink);
+    }
+    .tok-session {
+      background: var(--tok-session-bg);
+      border: 1px solid var(--tok-session-border);
+      color: var(--tok-session-ink);
+    }
+    .tok.selected {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    .suspect-chip {
+      display: inline-block;
+      padding: 0 3px;
+      border-radius: 4px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      text-decoration: underline wavy var(--amber-wave);
+      text-underline-offset: 3px;
+      font-weight: 500;
+    }
+
+    /* Inspector Popover */
+    .inspector-card {
+      width: 100%;
+      max-width: 344px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      padding: 13px 14px;
+      box-shadow: var(--shadow-popover);
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .pill-suspect {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--amber-bg);
+      color: var(--amber-ink);
+      border: 1px solid var(--amber-border);
+    }
+    .inspector-orig {
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--ink-primary);
+      margin-bottom: 3px;
+    }
+    .inspector-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 11px;
+    }
+    .inspector-row-old {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+    .inspector-row-old-sec {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    /* New 2x2 aligned suspect grid */
+    .suspect-grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .suspect-col-heads {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .suspect-divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 9px 0;
+    }
+    .inspector-sec-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .inspector-sec-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    /* Interactive Split Workspace Mock */
+    .split-demo {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-surface);
+    }
+    @media (max-width: 820px) {
+      .split-demo { grid-template-columns: 1fr; }
+    }
+    .pane-box {
+      display: flex;
+      flex-direction: column;
+      min-height: 290px;
+    }
+    .pane-box + .pane-box {
+      border-left: 1px solid var(--border-hairline);
+    }
+    .pane-bar {
+      padding: 8px 13px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      font-weight: 600;
+    }
+    .readonly-strip {
+      padding: 6px 13px;
+      font-size: 11.5px;
+      background: var(--bg-window);
+      border-bottom: 1px solid var(--border-hairline);
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pane-surface {
+      padding: 14px 16px;
+      font-size: 14px;
+      line-height: 2.05;
+      flex: 1;
+      position: relative;
+    }
+
+    /* Decision / Boundary Cards */
+    .decision-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .decision-grid { grid-template-columns: 1fr; }
+    }
+    .decision-box {
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      padding: 12px 14px;
+      background: var(--bg-window);
+      font-size: 12.5px;
+    }
+    .decision-box h4 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .decision-box p {
+      margin: 0;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    /* Region Merge Table */
+    .region-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .region-table th, .region-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      text-align: left;
+      vertical-align: middle;
+    }
+    .region-table th {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+    }
+    .region-table tr:last-child td { border-bottom: none; }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 23, 42, 0.44);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 476px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow-modal);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 650;
+      font-size: 14px;
+    }
+    .modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .field-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .dsl-preview {
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .modal-foot {
+      padding: 11px 16px;
+      border-top: 1px solid var(--border-hairline);
+      background: var(--bg-window);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Toast */
+    .toast-bar {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 120;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-modal);
+      transition: opacity 0.16s, transform 0.16s;
+    }
+    .toast-bar.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+    .toast-undo {
+      border: none;
+      background: rgba(255, 255, 255, 0.18);
+      color: inherit;
+      padding: 3px 9px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seg-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--bg-subtle);
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header class="review-header">
+    <div class="review-title-wrap">
+      <span class="review-title">悟鸣文档脱敏专家 · 反馈 #27–#32 方案与交互原型</span>
+      <span class="review-subtitle">基于 v0.3.35 · 共 6 条反馈（#29/#30 重复，归纳为 4 项改动）</span>
+    </div>
+    <nav class="review-nav" aria-label="章节跳转">
+      <a href="#triage">总览与甄别</a>
+      <a href="#fb27">#27 设置分类</a>
+      <a href="#fb28">#28 待确认对齐</a>
+      <a href="#fb29">#29–#31 修改词库</a>
+      <a href="#fb32">#32 地域合并</a>
+    </nav>
+    <div class="review-controls">
+      <button type="button" class="btn btn-sm" id="toggle-annotations-btn">隐藏改动标注</button>
+      <button type="button" class="btn btn-sm" id="toggle-theme-btn">切换深色</button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- 0. Triage Overview -->
+    <section class="section-card" id="triage">
+      <div class="section-head">
+        <div>
+          <h2>反馈甄别结论（含合理性判断与产品边界）</h2>
+          <div class="section-desc">遵循「高频毛刺切入 + 克制产品边界」原则：先剔除会破坏产品通用性或核心边界的诉求，再把真痛点一步打穿。</div>
+        </div>
+      </div>
+      <div class="section-body" style="padding: 0;">
+        <table class="triage-table">
+          <thead>
+            <tr>
+              <th style="width: 96px;">反馈编号</th>
+              <th style="width: 24%;">用户原反馈</th>
+              <th style="width: 112px;">甄别结论</th>
+              <th>设计方案与核心取舍（Trade-off）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="tabular-nums"><strong>#27</strong></td>
+              <td>将「免责声明」「软件更新」「外观主题」从「安全与数据」移除，单独分类</td>
+              <td><span class="pill pill-accept">采纳并收敛</span></td>
+              <td>偏好设置左侧导航由 3 栏调整为 <strong>4 栏</strong>：新增 <strong>「通用与关于」</strong> 收纳这 3 项，纯化「安全与数据」（仅留离线模式、内存零落盘、本地目录与词库备份）。<em>取舍：不拆成 6 个稀疏标签页，避免导航碎片化。</em></td>
+            </tr>
+            <tr>
+              <td class="tabular-nums"><strong>#28</strong></td>
+              <td>待确认浮层中「本次忽略」与「永不脱敏」互换位置，与第一行上下呼应</td>
+              <td><span class="pill pill-accept">完全采纳</span></td>
+              <td>改为 <strong>2×2 垂直对齐网格</strong>：左列统一为「永久配置」（脱敏并加入词库… ↓ 永不脱敏），右列统一为「仅本次会话」（仅本次脱敏 ↓ 本次忽略），中置发丝线分隔脱敏/不脱敏，消除对角误点。</td>
+            </tr>
+            <tr>
+              <td class="tabular-nums"><strong>#29 / #30</strong><br><span style="font-size:11.5px;color:var(--ink-muted);">（重复提交）</span><br><strong>#31</strong></td>
+              <td>1) 地区是永久敏感词不能加白名单；<br>2) 词库录错（如<code>昆明市关度区</code>）应支持「修改词库」；<br>3) 追问是否同时修改原文和词库</td>
+              <td><span class="pill pill-partial">部分采纳</span></td>
+              <td>
+                <strong>✅ 采纳核心痛点</strong>：命中来源为<code>自定义词库</code>时，浮层<strong>移除「加入白名单」</strong>（消除必脱与白名单自相矛盾），替换为 <strong>「修改词库…」</strong>（复用弹窗编辑主词/分类/简称，并支持「移出词库」），保留「本次忽略」。<br>
+                <strong>❌ 不采纳 1</strong>：不按“地域”类型禁止白名单（内置正则/模型命中的地域仍可加白名单，以免误伤公开文件中的常见地名）。<br>
+                <strong>❌ 不采纳 2</strong>：不在脱敏浮层里修改只读 DOCX 原文（守住原 XML 无损还原承诺；需编辑文本沿用「转为纯文本副本编辑」）。
+              </td>
+            </tr>
+            <tr>
+              <td class="tabular-nums"><strong>#32</strong></td>
+              <td><code>永仁县</code>+<code>莲池乡</code>被拆成<code>〔区04〕〔区05〕</code>，询问是否合并为一个地域名</td>
+              <td><span class="pill pill-accept">采纳+开关</span></td>
+              <td><strong>默认开启「合并连续多级地域名」</strong>：仅当相邻正则地域零间隔且行政层级严格递降（<code>省 → 市/州/盟 → 区/县/县级市/旗 → 乡/镇/街道</code>）时合为单个标记；同级并列/逆序/含标点/跨自定义词库绝不合并。同时在「偏好设置 → 脱敏与还原」保留带输入输出白盒示例的开关，供需要父子地名共指的文档切回。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 1. Feedback #27 -->
+    <section class="section-card" id="fb27">
+      <div class="section-head">
+        <div>
+          <h2>#27 偏好设置导航重构：纯化「安全与数据」，新增「通用与关于」 <span class="chg-badge">改动 1 · 可点击切换标签</span></h2>
+          <div class="section-desc">点击下方左侧 4 个导航项体验新分类；同时在「脱敏与还原」中查看配合 #32 新增的「合并连续多级地域名」白盒开关。</div>
+        </div>
+        <div class="seg-toggle" role="group" aria-label="对比版本">
+          <button type="button" class="seg-btn active" data-settings-ver="new">新版（4 栏收敛）</button>
+          <button type="button" class="seg-btn" data-settings-ver="old">现状（3 栏混杂）</button>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="chg-callout">
+          <strong>改动清单：</strong>① 左侧导航新增「通用与关于」（原「外观主题」「软件更新」「安全合规与免责声明」全部迁入此栏）；②「安全与数据」仅保留「严格纯离线模式」「内存零落盘保障」「本地离线模型目录」「导出目录与旧任务清理」「导出自定义词库 (.toml)」；③「脱敏与还原」新增「合并连续多级地域名」开关（默认开启，附白盒对比）。
+        </div>
+
+        <div class="settings-mock" id="settings-mock-container">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Feedback #28 -->
+    <section class="section-card" id="fb28">
+      <div class="section-head">
+        <div>
+          <h2>#28 待确认浮层按钮对齐：纵列按作用域呼应 <span class="chg-badge">改动 2 · 旧/新对照</span></h2>
+          <div class="section-desc">左列统一「永久写入词库/白名单」，右列统一「仅本次会话生效」；上排「脱敏」，下排「不脱敏」。点击新版按钮可预览交互反馈。</div>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="compare-grid">
+          <!-- Old -->
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>现状（v0.3.35）：永久 / 本次对角交叉</span>
+              <span class="tag-old">旧版</span>
+            </div>
+            <div class="inspector-card">
+              <div class="inspector-head">
+                <span class="pill-suspect">待确认</span>
+                <button class="btn btn-sm btn-ghost" type="button">✕</button>
+              </div>
+              <div class="inspector-orig">莫停之科技有限公司</div>
+              <div class="inspector-meta">像单位名称，当前未脱敏</div>
+              <div class="inspector-row-old">
+                <button class="btn btn-sm btn-primary" type="button">脱敏并加入词库…</button>
+                <button class="btn btn-sm btn-accent-soft" type="button">仅本次脱敏</button>
+              </div>
+              <div class="inspector-row-old-sec">
+                <button class="btn btn-sm" type="button">本次忽略</button>
+                <button class="btn btn-sm" type="button">永不脱敏</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--ink-secondary);">
+              问题：左上「永久脱敏」正下方是「本次忽略」，右上「本次脱敏」正下方是「永久不脱」，且按钮宽度不一，视觉不对齐。
+            </div>
+          </div>
+
+          <!-- New -->
+          <div class="compare-col">
+            <div class="compare-label">
+              <span>新版：2×2 垂直对齐网格（左列永久 / 右列本次）</span>
+              <span class="tag-new">新版</span>
+            </div>
+            <div class="inspector-card chg-ring">
+              <div class="inspector-head">
+                <span class="pill-suspect">待确认</span>
+                <button class="btn btn-sm btn-ghost" type="button">✕</button>
+              </div>
+              <div class="inspector-orig">莫停之科技有限公司</div>
+              <div class="inspector-meta">像单位名称，当前未脱敏</div>
+              <div class="suspect-col-heads">
+                <span>永久生效 <span class="chg-badge">左列呼应</span></span>
+                <span>仅本次会话 <span class="chg-badge">右列呼应</span></span>
+              </div>
+              <div class="suspect-grid-2x2">
+                <button class="btn btn-sm btn-primary" type="button" onclick="showToast('打开「脱敏并加入词库」弹窗（永久写入词库）')">脱敏并加入词库…</button>
+                <button class="btn btn-sm btn-accent-soft" type="button" onclick="showToast('已仅本次脱敏「莫停之科技有限公司」')">仅本次脱敏</button>
+              </div>
+              <div class="suspect-divider"></div>
+              <div class="suspect-grid-2x2 chg-ring" style="padding:2px;">
+                <button class="btn btn-sm" type="button" onclick="showToast('已将「莫停之科技有限公司」加入永不脱敏白名单', true)">永不脱敏</button>
+                <button class="btn btn-sm" type="button" onclick="showToast('本次不再提示「莫停之科技有限公司」')">本次忽略</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--ink-secondary);">
+              改进：2×2 等宽列网格 + 1px 发丝线区隔「脱敏 / 不脱敏」，纵列语义严格一致，无需思考就能按对。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Feedback #29 / #30 / #31 -->
+    <section class="section-card" id="fb29">
+      <div class="section-head">
+        <div>
+          <h2>#29 / #30 / #31 核对浮层按来源分流：自定义词库支持「修改词库…」而非「加入白名单」 <span class="chg-badge">改动 3 · 可完整交互</span></h2>
+          <div class="section-desc">点击下方右侧脱敏预览里的不同彩色标记（蓝色=自定义词库、绿色=内置正则、紫色=仅本次会话），亲自体验浮层分流与「修改词库…」修错闭环。</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="reset-demo3-btn">重置演示数据</button>
+      </div>
+      <div class="section-body">
+        <div class="decision-grid">
+          <div class="decision-box">
+            <h4><span class="pill pill-accept">采纳</span> 自定义词库 → 修改词库</h4>
+            <p>命中来源为<code>自定义词库</code>时，移除自相矛盾的「加入白名单」，改为 <strong>「修改词库…」</strong>（可现场改主词如 <code>昆明市关度区 → 昆明市官渡区</code>、改分类/简称，或一键「移出词库」），保留「本次忽略」。</p>
+          </div>
+          <div class="decision-box">
+            <h4><span class="pill pill-reject">不采纳</span> 地域永久禁止白名单</h4>
+            <p>内置正则/模型命中的地域仍需保留「加入白名单」。例如公开政策文件或模板里频繁出现「北京市」「上海市」时，用户需要正常放行，不能按实体类型一刀切禁用。</p>
+          </div>
+          <div class="decision-box">
+            <h4><span class="pill pill-reject">本期不做</span> 浮层原地改 DOCX 原文</h4>
+            <p>原格式 DOCX 默认只读，导出按原 XML 结构安全替换。在核对浮层混入改原文会破坏无损还原定位；若确实要改错别字，可直接在 Word 修改或点「转为纯文本副本编辑」。</p>
+          </div>
+        </div>
+
+        <div class="split-demo">
+          <div class="pane-box">
+            <div class="pane-bar">
+              <span>原文 · 新建 Microsoft Word 文档.docx</span>
+              <span style="font-weight:400;color:var(--ink-muted);">原格式只读</span>
+            </div>
+            <div class="readonly-strip">
+              <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+              <button class="btn btn-sm" type="button" onclick="showToast('已存在入口：转为纯文本副本编辑（不侵入核对浮层）')">转为纯文本副本编辑</button>
+            </div>
+            <div class="pane-surface" id="demo3-source">
+              <div><span class="suspect-chip">莫停之科技有限公司</span></div>
+              <div>昆明市官渡区</div>
+              <div>大理州人民政府</div>
+              <div>昆明市关度区 <span style="font-size:11.5px;color:var(--red-ink);">← 模拟词库误录错字</span></div>
+              <div>星辰项目（临时会话词）</div>
+            </div>
+          </div>
+
+          <div class="pane-box">
+            <div class="pane-bar">
+              <span>脱敏预览（请点击下方标记测试浮层）</span>
+              <span style="font-size:11.5px;font-weight:400;color:var(--ink-muted);">蓝=词库 · 绿=正则 · 紫=仅本次</span>
+            </div>
+            <div class="pane-surface" id="demo3-preview">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Feedback #32 -->
+    <section class="section-card" id="fb32">
+      <div class="section-head">
+        <div>
+          <h2>#32 连续多级地域名智能合并（严格层级递降 + 可配置白盒开关） <span class="chg-badge">改动 4 · 实时切换对比</span></h2>
+          <div class="section-desc">切换下方「合并模式」与「拆分模式」，逐行验证合并规则、防误合边界与同文共指差异。</div>
+        </div>
+        <div class="seg-toggle" role="group" aria-label="地域合并模式">
+          <button type="button" class="seg-btn active" data-region-mode="merge">合并模式（默认推荐）</button>
+          <button type="button" class="seg-btn" data-region-mode="split">拆分模式（v0.3.35 现状）</button>
+        </div>
+      </div>
+      <div class="section-body">
+        <div class="chg-callout">
+          <strong>确定性合并规则（零正则猜测，Rust &amp; TS 双引擎一致）：</strong><br>
+          仅当相邻两个<strong>内置地域正则命中</strong>满足：① <strong>零字符间隔</strong>（<code>prev.end === next.start</code>）；② <strong>行政层级严格递降</strong>（<code>L1 省/自治区/直辖市/特区</code> &lt; <code>L2 地级市/自治州/地区/盟</code> &lt; <code>L3 区/县/自治县/县级市/旗/开发区</code> &lt; <code>L4 街道/镇/乡/民族乡/苏木</code>）；③ 双方均非白名单跳过项、不跨自定义词库边界时，合并为一个连续地域标记。<br>
+          <strong>核心取舍（Trade-off）：</strong>合并后不暴露行政层级结构、显著降低 AI 改写相邻占位符导致还原失败的风险；代价是同文中后文单独出现父级地名（如单独的<code>昆明市</code>）会分配新编号（<code>〔区02〕</code>），不再与<code>昆明市官渡区</code>（<code>〔区01〕</code>）共享父级编号。若某类文档强依赖父子共指，可在「偏好设置 → 脱敏与还原」关闭此开关。
+        </div>
+
+        <div style="border:1px solid var(--border-hairline);border-radius:10px;overflow:hidden;">
+          <table class="region-table">
+            <thead>
+              <tr>
+                <th style="width:26%;">原文样例</th>
+                <th style="width:24%;">识别层级拆解</th>
+                <th style="width:24%;">脱敏结果（随上方切换实时变）</th>
+                <th>规则说明</th>
+              </tr>
+            </thead>
+            <tbody id="region-demo-tbody">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Custom Dict Modal (Reuses AddToDictModal with mode='edit') -->
+  <div class="modal-backdrop" id="edit-dict-modal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-dict-title">
+      <div class="modal-head">
+        <span id="edit-dict-title">修改词库词条 <span class="chg-badge">复用原弹窗 · edit 模式</span></span>
+        <button class="btn btn-sm btn-ghost" type="button" onclick="closeEditModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <div class="field-label-row">
+            <label for="edit-primary">主词（全称）</label>
+            <span class="field-hint">可直接修正错别字，例如改为「昆明市官渡区」</span>
+          </div>
+          <input id="edit-primary" class="input" type="text" />
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="field-label-row"><label for="edit-cat">实体分类</label></div>
+            <select id="edit-cat" class="select">
+              <option value="企">单位（企）</option>
+              <option value="人">人名（人）</option>
+              <option value="项">项目（项）</option>
+              <option value="区">地域（区）</option>
+              <option value="址">地址（址）</option>
+              <option value="敏">敏感词（敏）</option>
+              <option value="词">专词/其他（词）</option>
+            </select>
+          </div>
+          <div>
+            <div class="field-label-row"><label>所属词库包</label></div>
+            <div class="input" style="display:flex;align-items:center;background:var(--bg-subtle);color:var(--ink-secondary);font-size:12.5px;" id="edit-profile-label">
+              通用（基础词库）
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="field-label-row">
+            <label for="edit-aliases">简称 / 别称（选填）</label>
+            <span class="field-hint">逗号、顿号或 | 隔开</span>
+          </div>
+          <input id="edit-aliases" class="input" type="text" placeholder="如：官渡区" />
+        </div>
+
+        <div class="dsl-preview">
+          <span style="color:var(--ink-secondary);">修改预览（保存后即时落盘并重新脱敏当前文档）：</span>
+          <code id="edit-dsl-preview"></code>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-sm btn-danger-ghost chg-ring" id="edit-remove-btn">移出词库</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-sm" onclick="closeEditModal()">取消</button>
+          <button type="button" class="btn btn-sm btn-primary" id="edit-save-btn">保存修改</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-bar" id="toast-bar">
+    <span id="toast-text"></span>
+    <button type="button" class="toast-undo" id="toast-undo-btn" style="display:none;">撤销</button>
+  </div>
+
+  <script>
+    // ====== Global Controls ======
+    const toggleAnnBtn = document.getElementById("toggle-annotations-btn");
+    toggleAnnBtn.addEventListener("click", () => {
+      const hidden = document.body.classList.toggle("hide-annotations");
+      toggleAnnBtn.textContent = hidden ? "显示改动标注" : "隐藏改动标注";
+    });
+
+    const toggleThemeBtn = document.getElementById("toggle-theme-btn");
+    toggleThemeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      toggleThemeBtn.textContent = isDark ? "切换深色" : "切换浅色";
+    });
+
+    let toastTimer = null;
+    let toastUndoCb = null;
+    function showToast(msg, undoCallback) {
+      const bar = document.getElementById("toast-bar");
+      const text = document.getElementById("toast-text");
+      const undoBtn = document.getElementById("toast-undo-btn");
+      text.textContent = msg;
+      toastUndoCb = typeof undoCallback === "function" ? undoCallback : null;
+      undoBtn.style.display = undoCallback ? "inline-flex" : "none";
+      undoBtn.onclick = () => {
+        if (toastUndoCb) toastUndoCb();
+        bar.classList.remove("show");
+      };
+      bar.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => bar.classList.remove("show"), 3600);
+    }
+
+    // ====== #27 Settings Mock ======
+    let settingsVersion = "new";
+    let settingsTab = "general";
+    let mergeRegionsToggle = true;
+
+    function renderSettingsMock() {
+      const container = document.getElementById("settings-mock-container");
+      const isNew = settingsVersion === "new";
+      if (!isNew && settingsTab === "general") settingsTab = "security";
+
+      const navItems = isNew
+        ? [
+            { id: "models", label: "离线模型", changed: false },
+            { id: "rules", label: "脱敏与还原", changed: true, badge: "+1 项" },
+            { id: "security", label: "安全与数据", changed: true, badge: "已纯化" },
+            { id: "general", label: "通用与关于", changed: true, badge: "新增分类" },
+          ]
+        : [
+            { id: "models", label: "离线模型", changed: false },
+            { id: "rules", label: "脱敏与还原", changed: false },
+            { id: "security", label: "安全与数据", changed: false, badge: "混杂 8 项" },
+          ];
+
+      let contentHtml = "";
+      if (settingsTab === "models") {
+        contentHtml = `
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">启用本地离线模型补漏（L3）</div>
+              <div class="setting-desc">关闭后退化为纯词库 + 确定性正则 0 延迟模式，不占用额外内存。</div>
+            </div>
+            <input type="checkbox" checked disabled />
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">推理加速策略（GPU / CPU）</div>
+              <div class="setting-desc">自动优先使用本机 GPU，不可用时无缝回退 CPU，零 Python/CUDA 依赖。</div>
+            </div>
+            <span class="pill pill-neutral">自动（优先 GPU）</span>
+          </div>
+          <div style="padding:14px 0;font-size:12px;color:var(--ink-muted);">（本页保持 v0.3.35 现状不变）</div>
+        `;
+      } else if (settingsTab === "rules") {
+        contentHtml = `
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">占位符括号样式</div>
+              <div class="setting-desc">默认六角括号抗 AI 改写能力更强，可按使用习惯切换方头括号。</div>
+            </div>
+            <span class="pill pill-neutral">〔企01〕（推荐）</span>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">金额仅脱数字、保留“万元/亿元”量词</div>
+              <div class="setting-desc">防止 AI 改写后还原出现“4850万元万元”叠词，默认强制开启。</div>
+            </div>
+            <input type="checkbox" checked disabled />
+          </div>
+          ${isNew ? `
+          <div class="setting-row chg-ring" style="padding:12px;margin:6px -12px;align-items:flex-start;">
+            <div style="flex:1;">
+              <div class="setting-title">
+                合并连续多级地域名
+                <span class="chg-badge">配合 #32 新增 · 默认开启</span>
+              </div>
+              <div class="setting-desc">
+                将紧邻且行政层级严格递降的内置地域（省 → 市/州 → 区/县 → 乡/镇/街道）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+              </div>
+              <div class="whitebox-example">
+                <div class="whitebox-line">
+                  <span style="color:var(--ink-muted);">示例：永仁县莲池乡 →</span>
+                  ${mergeRegionsToggle
+                    ? `<span class="tok tok-regex">〔区01〕</span><span style="color:var(--green-ink);font-size:11.5px;">（当前：合并为完整地名）</span>`
+                    : `<span class="tok tok-regex">〔区01〕</span><span class="tok tok-regex">〔区02〕</span><span style="color:var(--amber-ink);font-size:11.5px;">（当前：分拆独立编号）</span>`
+                  }
+                </div>
+              </div>
+            </div>
+            <input type="checkbox" ${mergeRegionsToggle ? "checked" : ""} onchange="mergeRegionsToggle = this.checked; renderSettingsMock();" style="margin-top:4px;cursor:pointer;" />
+          </div>` : ""}
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">自定义脱敏标签 / 自动入库 / 复制防改写 / 全局快捷键</div>
+              <div class="setting-desc">其余原有规则设置保持原位不变。</div>
+            </div>
+          </div>
+        `;
+      } else if (settingsTab === "security") {
+        contentHtml = `
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">严格纯离线模式</div>
+              <div class="setting-desc">开启后不能在线下载模型、自动更新和提交问题反馈，软件零网络请求。</div>
+            </div>
+            <input type="checkbox" disabled />
+          </div>
+          ${!isNew ? `
+          <div class="setting-row" style="opacity:0.72;">
+            <div>
+              <div class="setting-title">安全合规与免责声明 <span class="pill pill-reject">待移出</span></div>
+              <div class="setting-desc">原混在安全与数据中。</div>
+            </div>
+            <button class="btn btn-sm" type="button">查看免责声明</button>
+          </div>
+          <div class="update-box" style="opacity:0.72;">
+            <div class="update-box-head">
+              <div class="setting-title">软件更新 <code>v0.3.35</code> <span class="pill pill-reject">待移出</span></div>
+              <button class="btn btn-sm" type="button">检查更新</button>
+            </div>
+            <div class="setting-desc">原混在安全与数据中，占据大块视觉空间。</div>
+          </div>
+          <div class="setting-row" style="opacity:0.72;">
+            <div>
+              <div class="setting-title">外观主题 <span class="pill pill-reject">待移出</span></div>
+              <div class="setting-desc">原混在安全与数据中，找起来很反直觉。</div>
+            </div>
+            <span class="pill pill-neutral">跟随系统 / 浅色 / 深色</span>
+          </div>` : ""}
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">内存零落盘保障</div>
+              <div class="setting-desc">文档队列与还原映射仅驻留当前会话内存，关闭软件即自动销毁。</div>
+            </div>
+            <span class="pill pill-accept">默认生效</span>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">本地离线模型目录</div>
+              <div class="setting-desc">~/.wredaction/models（可将内网 U 盘离线包放入该目录）</div>
+            </div>
+            <button class="btn btn-sm" type="button">打开目录</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">导出后自动打开所在文件夹 &amp; 默认导出目录 / 30 天清理</div>
+              <div class="setting-desc">管理任务文件夹与一键移入回收站。</div>
+            </div>
+            <button class="btn btn-sm" type="button">打开目录</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">导出自定义词库 (.toml)</div>
+              <div class="setting-desc">换电脑备份或发给同事时点击另存为。</div>
+            </div>
+            <button class="btn btn-sm" type="button">另存为 (.toml)</button>
+          </div>
+        `;
+      } else if (settingsTab === "general") {
+        contentHtml = `
+          <div class="setting-row chg-ring" style="padding:12px;margin:4px -12px;">
+            <div>
+              <div class="setting-title">外观主题 <span class="chg-badge">迁入</span></div>
+              <div class="setting-desc">默认跟随系统深浅色，支持无闪烁即时切换。</div>
+            </div>
+            <div style="display:flex;gap:10px;font-size:12.5px;">
+              <label><input type="radio" name="mock-theme" checked /> 跟随系统</label>
+              <label><input type="radio" name="mock-theme" /> 浅色</label>
+              <label><input type="radio" name="mock-theme" /> 深色</label>
+            </div>
+          </div>
+          <div class="update-box chg-ring" style="margin:12px -12px;">
+            <div class="update-box-head">
+              <div class="setting-title">软件更新 <code>当前版本 v0.3.35</code> <span class="chg-badge">迁入</span></div>
+              <button class="btn btn-sm" type="button" onclick="showToast('当前已是最新版本（v0.3.35）')">检查更新</button>
+            </div>
+            <div class="setting-row" style="padding:8px 0 4px;border:none;">
+              <div>
+                <div class="setting-title" style="font-size:13px;">启动时自动检测更新</div>
+                <div class="setting-desc">启动后静默检查并后台下载经 Ed25519 签名校验的新版本，不打断当前脱敏会话。</div>
+              </div>
+              <input type="checkbox" checked />
+            </div>
+            <div class="update-ok">当前已是最新版本（v0.3.35）</div>
+          </div>
+          <div class="setting-row chg-ring" style="padding:12px;margin:4px -12px;">
+            <div>
+              <div class="setting-title">安全合规与免责声明 <span class="chg-badge">迁入</span></div>
+              <div class="setting-desc">仅首次使用或声明条款更新时需确认，日常启动与常规更新不再重复弹出；可随时在此或主界面右下角点击查看。</div>
+            </div>
+            <button class="btn btn-sm" type="button" onclick="showToast('已打开安全合规与免责声明窗口')">查看免责声明</button>
+          </div>
+        `;
+      }
+
+      container.innerHTML = `
+        <div class="settings-mock-head">
+          <span>偏好设置</span>
+          <span style="font-size:12px;font-weight:400;color:var(--ink-muted);">${isNew ? "新版：4 栏职责清晰" : "现状：安全与数据共 8 项混杂"}</span>
+        </div>
+        <div class="settings-mock-layout">
+          <nav class="settings-mock-nav">
+            ${navItems.map(it => `
+              <button type="button" class="settings-nav-btn ${settingsTab === it.id ? "active" : ""} ${it.changed && isNew ? "chg-ring" : ""}" onclick="settingsTab='${it.id}'; renderSettingsMock();">
+                <span>${it.label}</span>
+                ${it.badge ? `<span class="${isNew ? "chg-badge" : "tag-old"}" style="font-size:10px;padding:0 5px;">${it.badge}</span>` : ""}
+              </button>
+            `).join("")}
+          </nav>
+          <div class="settings-mock-content">${contentHtml}</div>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll("[data-settings-ver]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-settings-ver]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        settingsVersion = btn.dataset.settingsVer;
+        settingsTab = settingsVersion === "new" ? "general" : "security";
+        renderSettingsMock();
+      });
+    });
+
+    // ====== #29 / #30 / #31 Interactive Inspector Demo ======
+    function createInitialDemo3State() {
+      return {
+        selectedId: "t3", // default select the typo custom-dict token so user sees it immediately!
+        dictEntries: {
+          t1: { primary: "昆明市官渡区", catCode: "区", aliases: [], token: "〔区01〕", source: "dict", ignored: false, removed: false, profile: "通用（基础词库）" },
+          t2: { primary: "大理州", catCode: "区", aliases: [], token: "〔区02〕", source: "regex", ignored: false, whitelisted: false, suffix: "人民政府" },
+          t3: { primary: "昆明市关度区", catCode: "区", aliases: [], token: "〔区03〕", source: "dict", ignored: false, removed: false, profile: "通用（基础词库）" },
+          t4: { primary: "星辰项目", catCode: "项", aliases: [], token: "〔项01〕", source: "session", ignored: false, removed: false, suffix: "（临时会话词）" },
+        }
+      };
+    }
+    let demo3 = createInitialDemo3State();
+
+    function renderDemo3() {
+      const box = document.getElementById("demo3-preview");
+      const e1 = demo3.dictEntries.t1;
+      const e2 = demo3.dictEntries.t2;
+      const e3 = demo3.dictEntries.t3;
+      const e4 = demo3.dictEntries.t4;
+
+      const renderTokenLine = (id, entry, origText) => {
+        const suffix = entry.suffix || "";
+        if (entry.removed || entry.ignored || entry.whitelisted) {
+          const note = entry.removed
+            ? "（已从词库移出，恢复原文）"
+            : entry.whitelisted
+            ? "（已加入白名单）"
+            : "（本次忽略）";
+          return `<div>${origText}${suffix} <span style="font-size:11.5px;color:var(--ink-muted);">${note}</span></div>`;
+        }
+        // If t3 was edited from 昆明市关度区 -> 昆明市官渡区, it no longer matches "昆明市关度区" in the text!
+        if (id === "t3" && entry.primary !== "昆明市关度区") {
+          return `<div><span class="tok tok-regex" onclick="showToast('词库已修正为「${entry.primary}」；原文错字里的「昆明市」由内置地域正则正常匹配，错字部分不再误入词库')">〔区01〕</span>关度区 <span style="font-size:11.5px;color:var(--green-ink);">✓ 词库已修正为「${entry.primary}」</span></div>`;
+        }
+        const cls = entry.source === "dict" ? "tok-dict" : entry.source === "regex" ? "tok-regex" : "tok-session";
+        const sel = demo3.selectedId === id ? "selected" : "";
+        return `<div><span class="tok ${cls} ${sel}" onclick="demo3.selectedId='${id}'; renderDemo3();">${entry.token}</span>${suffix}</div>`;
+      };
+
+      const selEntry = demo3.selectedId ? demo3.dictEntries[demo3.selectedId] : null;
+      let popoverHtml = "";
+      if (selEntry && !selEntry.removed && !selEntry.ignored && !selEntry.whitelisted && !(demo3.selectedId === "t3" && selEntry.primary !== "昆明市关度区")) {
+        const srcBadge = selEntry.source === "dict" ? "自定义词库" : selEntry.source === "regex" ? "确定性正则" : "仅本次会话";
+        const tokCls = selEntry.source === "dict" ? "tok-dict" : selEntry.source === "regex" ? "tok-regex" : "tok-session";
+
+        let actionsHtml = "";
+        if (selEntry.source === "dict") {
+          actionsHtml = `
+            <div class="inspector-sec-left">
+              <button class="btn btn-sm btn-primary chg-ring" type="button" onclick="openEditModal('${demo3.selectedId}')">修改词库…</button>
+              <button class="btn btn-sm" type="button" onclick="ignoreDemo3('${demo3.selectedId}')">本次忽略</button>
+              <span class="chg-badge">已移除「加入白名单」</span>
+            </div>
+          `;
+        } else if (selEntry.source === "regex") {
+          actionsHtml = `
+            <div class="inspector-sec-left">
+              <button class="btn btn-sm" type="button" onclick="ignoreDemo3('${demo3.selectedId}')">本次忽略</button>
+              <button class="btn btn-sm" type="button" onclick="whitelistDemo3('${demo3.selectedId}')">加入白名单</button>
+              <span class="chg-badge">内置正则保留白名单</span>
+            </div>
+          `;
+        } else {
+          actionsHtml = `
+            <div class="inspector-sec-left">
+              <button class="btn btn-sm btn-primary" type="button" onclick="showToast('打开「转入永久词库」弹窗')">加入词库…</button>
+              <button class="btn btn-sm" type="button" onclick="ignoreDemo3('${demo3.selectedId}')">本次忽略</button>
+              <span class="chg-badge">临时词不进白名单</span>
+            </div>
+          `;
+        }
+
+        popoverHtml = `
+          <div class="inspector-card chg-ring" style="margin-top:14px;max-width:100%;">
+            <div class="inspector-head">
+              <span class="tok ${tokCls}">${selEntry.token}</span>
+              <span style="font-size:12px;color:var(--ink-muted);">${srcBadge}</span>
+            </div>
+            <div class="inspector-orig">${selEntry.primary}</div>
+            <div class="inspector-meta">
+              ${selEntry.source === "session" ? "仅在本次会话脱敏，关闭软件后不会保留" : `作用域：跨文档共享映射${selEntry.source === "dict" ? ` · 来自 ${selEntry.profile}` : ""}`}
+            </div>
+            <div class="inspector-sec-bar">
+              ${actionsHtml}
+              <button class="btn btn-sm btn-ghost" type="button" onclick="demo3.selectedId=null; renderDemo3();">关闭</button>
+            </div>
+          </div>
+        `;
+      }
+
+      box.innerHTML = `
+        <div><span class="suspect-chip">莫停之科技有限公司</span></div>
+        ${renderTokenLine("t1", e1, "昆明市官渡区")}
+        ${renderTokenLine("t2", e2, "大理州")}
+        ${renderTokenLine("t3", e3, "昆明市关度区")}
+        ${renderTokenLine("t4", e4, "星辰项目")}
+        ${popoverHtml}
+      `;
+    }
+
+    function ignoreDemo3(id) {
+      demo3.dictEntries[id].ignored = true;
+      demo3.selectedId = null;
+      renderDemo3();
+      showToast(`本次会话已忽略「${demo3.dictEntries[id].primary}」`, () => {
+        demo3.dictEntries[id].ignored = false;
+        demo3.selectedId = id;
+        renderDemo3();
+      });
+    }
+
+    function whitelistDemo3(id) {
+      demo3.dictEntries[id].whitelisted = true;
+      demo3.selectedId = null;
+      renderDemo3();
+      showToast(`已将内置正则词「${demo3.dictEntries[id].primary}」加入永不脱敏白名单`, () => {
+        demo3.dictEntries[id].whitelisted = false;
+        demo3.selectedId = id;
+        renderDemo3();
+      });
+    }
+
+    document.getElementById("reset-demo3-btn").addEventListener("click", () => {
+      demo3 = createInitialDemo3State();
+      renderDemo3();
+      showToast("已重置演示数据");
+    });
+
+    // ====== Edit Custom Dict Modal ======
+    let editingId = null;
+    const editModal = document.getElementById("edit-dict-modal");
+    const editPrimary = document.getElementById("edit-primary");
+    const editCat = document.getElementById("edit-cat");
+    const editAliases = document.getElementById("edit-aliases");
+    const editDslPreview = document.getElementById("edit-dsl-preview");
+
+    function updateEditDsl() {
+      const p = editPrimary.value.trim() || "（请输入主词）";
+      const als = editAliases.value.split(/[,，|、]+/).map(s => s.trim()).filter(s => s && s !== p);
+      editDslPreview.textContent = `${[p, ...als].join(" | ")} => ${editCat.value}`;
+    }
+    editPrimary.addEventListener("input", updateEditDsl);
+    editCat.addEventListener("change", updateEditDsl);
+    editAliases.addEventListener("input", updateEditDsl);
+
+    function openEditModal(id) {
+      editingId = id;
+      const entry = demo3.dictEntries[id];
+      editPrimary.value = entry.primary;
+      editCat.value = entry.catCode;
+      editAliases.value = entry.aliases.join(", ");
+      document.getElementById("edit-profile-label").textContent = entry.profile;
+      updateEditDsl();
+      editModal.classList.add("open");
+      editPrimary.focus();
+      editPrimary.select();
+    }
+
+    function closeEditModal() {
+      editModal.classList.remove("open");
+      editingId = null;
+    }
+
+    document.getElementById("edit-save-btn").addEventListener("click", () => {
+      if (!editingId) return;
+      const nextPrimary = editPrimary.value.trim();
+      if (!nextPrimary) return;
+      const entry = demo3.dictEntries[editingId];
+      const prevSnapshot = { ...entry, aliases: [...entry.aliases] };
+      entry.primary = nextPrimary;
+      entry.catCode = editCat.value;
+      entry.aliases = editAliases.value.split(/[,，|、]+/).map(s => s.trim()).filter(s => s && s !== nextPrimary);
+      const idCopy = editingId;
+      closeEditModal();
+      demo3.selectedId = null;
+      renderDemo3();
+      showToast(`已修改词库词条：「${prevSnapshot.primary}」→「${nextPrimary}」`, () => {
+        demo3.dictEntries[idCopy] = prevSnapshot;
+        demo3.selectedId = idCopy;
+        renderDemo3();
+      });
+    });
+
+    document.getElementById("edit-remove-btn").addEventListener("click", () => {
+      if (!editingId) return;
+      const entry = demo3.dictEntries[editingId];
+      const idCopy = editingId;
+      entry.removed = true;
+      closeEditModal();
+      demo3.selectedId = null;
+      renderDemo3();
+      showToast(`已将「${entry.primary}」移出自定义词库`, () => {
+        demo3.dictEntries[idCopy].removed = false;
+        demo3.selectedId = idCopy;
+        renderDemo3();
+      });
+    });
+
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeEditModal();
+    });
+
+    // ====== #32 Region Merge Demo ======
+    let regionMode = "merge";
+    const REGION_CASES = [
+      {
+        orig: "永仁县莲池乡",
+        levels: "永仁县(L3) + 莲池乡(L4)",
+        mergeTokens: ["〔区01〕"],
+        splitTokens: ["〔区01〕", "〔区02〕"],
+        merged: true,
+        note: "L3 < L4 零间隔紧邻 → 合并为一个完整地域名（反馈 #32 原例）",
+      },
+      {
+        orig: "昆明市官渡区",
+        levels: "昆明市(L2) + 官渡区(L3)",
+        mergeTokens: ["〔区01〕"],
+        splitTokens: ["〔区01〕", "〔区02〕"],
+        merged: true,
+        note: "L2 < L3 零间隔紧邻 → 合并为一个完整地域名",
+      },
+      {
+        orig: "云南省楚雄彝族自治州永仁县莲池乡",
+        levels: "云南省(L1)+楚雄彝族自治州(L2)+永仁县(L3)+莲池乡(L4)",
+        mergeTokens: ["〔区01〕"],
+        splitTokens: ["〔区01〕", "〔区02〕", "〔区03〕", "〔区04〕"],
+        merged: true,
+        note: "四级严格递降合并为单个标记，彻底避免四连占位符被 AI 改写",
+      },
+      {
+        orig: "北京市朝阳区三里屯街道",
+        levels: "北京市(L1 直辖市)+朝阳区(L3)+三里屯街道(L4)",
+        mergeTokens: ["〔区01〕"],
+        splitTokens: ["〔区01〕", "〔区02〕", "〔区03〕"],
+        merged: true,
+        note: "L1 < L3 < L4 跳级递降同样准确合并",
+      },
+      {
+        orig: "江苏省苏州市昆山市玉山镇",
+        levels: "江苏省(L1)+苏州市(L2 地级市)+昆山市(L3 县级市)+玉山镇(L4)",
+        mergeTokens: ["〔区01〕"],
+        splitTokens: ["〔区01〕", "〔区02〕", "〔区03〕", "〔区04〕"],
+        merged: true,
+        note: "内置地级市表精准区分「地级市 L2」与「县级市 L3」",
+      },
+      {
+        orig: "永仁县南华县",
+        levels: "永仁县(L3) + 南华县(L3)",
+        mergeTokens: ["〔区01〕", "〔区02〕"],
+        splitTokens: ["〔区01〕", "〔区02〕"],
+        merged: false,
+        note: "同级并列（L3 == L3）→ 严格不合并",
+      },
+      {
+        orig: "昆明市、官渡区",
+        levels: "昆明市(L2) 、 官渡区(L3)",
+        mergeTokens: ["〔区01〕", "、", "〔区02〕"],
+        splitTokens: ["〔区01〕", "、", "〔区02〕"],
+        merged: false,
+        note: "中间存在顿号分隔 → 严格不合并",
+      },
+      {
+        orig: "昆明市官渡区 …（后文）昆明市关度区",
+        levels: "同文共指对照",
+        mergeTokens: ["〔区01〕", " … ", "〔区02〕", "关度区"],
+        splitTokens: ["〔区01〕", "〔区02〕", " … ", "〔区01〕", "关度区"],
+        merged: true,
+        note: "Trade-off 透明展示：合并模式下后文单独「昆明市」分配新号〔区02〕；如需父子共指可关闭开关",
+      },
+    ];
+
+    function renderRegionDemo() {
+      const tbody = document.getElementById("region-demo-tbody");
+      tbody.innerHTML = REGION_CASES.map(c => {
+        const list = regionMode === "merge" ? c.mergeTokens : c.splitTokens;
+        const rendered = list.map(t => t.startsWith("〔")
+          ? `<span class="tok tok-regex">${t}</span>`
+          : `<span>${t}</span>`
+        ).join("");
+        const pill = c.merged
+          ? (regionMode === "merge" ? `<span class="chg-badge">已合并</span>` : `<span class="tag-old">拆分</span>`)
+          : `<span class="pill pill-neutral">防误合边界</span>`;
+        return `
+          <tr>
+            <td><strong>${c.orig}</strong></td>
+            <td style="font-size:12px;color:var(--ink-secondary);">${c.levels}</td>
+            <td>${rendered} ${pill}</td>
+            <td style="font-size:12px;color:var(--ink-secondary);">${c.note}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.querySelectorAll("[data-region-mode]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-region-mode]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        regionMode = btn.dataset.regionMode;
+        renderRegionDemo();
+      });
+    });
+
+    // Initial render
+    renderSettingsMock();
+    renderDemo3();
+    renderRegionDemo();
+  </script>
+</body>
+</html>

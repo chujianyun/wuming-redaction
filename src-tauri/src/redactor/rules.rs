@@ -488,6 +488,7 @@ pub fn find_regex_spans(
             RegionRuleOptions {
                 admin: config.region_admin,
                 town: config.region_town,
+                merge_adjacent: config.region_merge_adjacent,
             },
             whitelist,
         ));

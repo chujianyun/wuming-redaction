@@ -37,15 +37,18 @@ export interface AddToDictConfirmPayload {
 
 interface AddToDictModalProps {
   open: boolean;
-  mode: "suspect" | "session";
+  mode: "suspect" | "session" | "edit";
   initialTerm: string;
   initialCatCode: string;
+  initialAliases?: string[];
+  initialProfileId?: string;
   customTags: CustomTag[];
   profiles: RedactionProfileSummary[];
   activeProfileId: string;
   activeDictRaw: string;
   defaultDictRaw: string;
   onConfirm: (payload: AddToDictConfirmPayload) => void;
+  onRemove?: (targetProfileId: string) => void;
   onClose: () => void;
 }
 
@@ -54,12 +57,15 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
   mode,
   initialTerm,
   initialCatCode,
+  initialAliases = [],
+  initialProfileId,
   customTags,
   profiles,
   activeProfileId,
   activeDictRaw,
   defaultDictRaw,
   onConfirm,
+  onRemove,
   onClose,
 }) => {
   const catOptions = useMemo(() => {
@@ -83,8 +89,9 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
 
   const [primary, setPrimary] = useState(initialTerm);
   const [catCode, setCatCode] = useState(() => resolveInitialCatCode(initialCatCode));
-  const [aliasesInput, setAliasesInput] = useState("");
-  const [targetProfileId, setTargetProfileId] = useState(activeProfileId);
+  const [aliasesInput, setAliasesInput] = useState(() => initialAliases.join(", "));
+  const [targetProfileId, setTargetProfileId] = useState(initialProfileId ?? activeProfileId);
+  const primaryRef = useRef<HTMLInputElement | null>(null);
   const aliasesRef = useRef<HTMLInputElement | null>(null);
   const backdropDismiss = useBackdropDismiss(onClose);
 
@@ -101,19 +108,34 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
     [profiles, activeProfileId]
   );
 
-  const canChooseProfile = activeProfileId !== DEFAULT_PROFILE_ID;
+  const resolvedProfileId = initialProfileId ?? activeProfileId;
+  const resolvedProfileName = useMemo(() => {
+    if (resolvedProfileId === DEFAULT_PROFILE_ID) {
+      return `${DEFAULT_PROFILE_NAME}（基础词库）`;
+    }
+    const found = profiles.find((p) => p.id === resolvedProfileId);
+    return found ? `${found.name}（当前）` : `${activeProfile.name}（当前）`;
+  }, [resolvedProfileId, profiles, activeProfile.name]);
+
+  const canChooseProfile = mode !== "edit" && activeProfileId !== DEFAULT_PROFILE_ID;
+  const initialAliasesKey = initialAliases.join("\u0000");
 
   useEffect(() => {
     if (!open) return;
     setPrimary(initialTerm);
     setCatCode(resolveInitialCatCode(initialCatCode));
-    setAliasesInput("");
-    setTargetProfileId(activeProfileId);
+    setAliasesInput(initialAliases.join(", "));
+    setTargetProfileId(initialProfileId ?? activeProfileId);
     const timer = window.setTimeout(() => {
-      aliasesRef.current?.focus();
+      if (mode === "edit") {
+        primaryRef.current?.focus();
+        primaryRef.current?.select();
+      } else {
+        aliasesRef.current?.focus();
+      }
     }, 20);
     return () => window.clearTimeout(timer);
-  }, [open, initialTerm, initialCatCode, activeProfileId, catOptions]);
+  }, [open, mode, initialTerm, initialCatCode, initialAliasesKey, initialProfileId, activeProfileId, catOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -158,7 +180,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
       primary: trimmedPrimary,
       catCode,
       aliases: parsedAliases,
-      targetProfileId: canChooseProfile ? targetProfileId : activeProfileId,
+      targetProfileId: canChooseProfile ? targetProfileId : resolvedProfileId,
     });
   };
 
@@ -177,7 +199,11 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
       >
         <div className="sheet-header">
           <span id="add-dict-modal-title">
-            {mode === "session" ? "转入永久词库" : "脱敏并加入词库"}
+            {mode === "edit"
+              ? "修改词库词条"
+              : mode === "session"
+                ? "转入永久词库"
+                : "脱敏并加入词库"}
           </span>
           <button
             type="button"
@@ -197,9 +223,12 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 <label className="add-dict-label" htmlFor="add-dict-primary-input">
                   主词（全称）
                 </label>
-                <span className="add-dict-hint">可现场微调识别边界</span>
+                <span className="add-dict-hint">
+                  {mode === "edit" ? "可直接修正错别字或识别边界" : "可现场微调识别边界"}
+                </span>
               </div>
               <input
+                ref={primaryRef}
                 id="add-dict-primary-input"
                 data-testid="add-dict-primary-input"
                 className="input"
@@ -231,7 +260,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
 
               <div className="add-dict-field">
                 <label className="add-dict-label" htmlFor="add-dict-profile-select">
-                  存入词库包
+                  {mode === "edit" ? "所属词库包" : "存入词库包"}
                 </label>
                 {canChooseProfile ? (
                   <select
@@ -250,7 +279,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                     data-testid="add-dict-profile-readonly"
                     className="add-dict-readonly-pill"
                   >
-                    {DEFAULT_PROFILE_NAME}（基础词库）
+                    {resolvedProfileName}
                   </div>
                 )}
               </div>
@@ -275,20 +304,34 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
             </div>
 
             <div
-              className={`add-dict-preview${existingMatch ? " has-existing" : ""}`}
+              className={`add-dict-preview${mode !== "edit" && existingMatch ? " has-existing" : ""}`}
               data-testid="add-dict-preview"
             >
               <span className="add-dict-preview-label">
-                {existingMatch
-                  ? `该词已在目标词库中（[${existingMatch.catCode}]），保存将更新分类并合并简称：`
-                  : "写入预览："}
+                {mode === "edit"
+                  ? "修改预览（保存后立即生效并重新脱敏当前文档）："
+                  : existingMatch
+                    ? `该词已在目标词库中（[${existingMatch.catCode}]），保存将更新分类并合并简称：`
+                    : "写入预览："}
               </span>
               <code className="add-dict-preview-dsl">{previewDsl}</code>
             </div>
           </div>
 
           <div className="sheet-footer add-dict-footer">
-            <span className="add-dict-hint">Enter 快捷保存 · 实时生效并自动持久化</span>
+            {mode === "edit" && onRemove ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-danger-ghost"
+                data-testid="edit-dict-remove-btn"
+                title="从自定义词库删除该词条（支持撤销）"
+                onClick={() => onRemove(resolvedProfileId)}
+              >
+                移出词库
+              </button>
+            ) : (
+              <span className="add-dict-hint">Enter 快捷保存 · 实时生效并自动持久化</span>
+            )}
             <div className="add-dict-footer-actions">
               <button
                 type="button"
@@ -304,7 +347,11 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 data-testid="add-dict-confirm-btn"
                 disabled={!trimmedPrimary}
               >
-                {mode === "session" ? "保存到词库" : "脱敏并加入词库"}
+                {mode === "edit"
+                  ? "保存修改"
+                  : mode === "session"
+                    ? "保存到词库"
+                    : "脱敏并加入词库"}
               </button>
             </div>
           </div>

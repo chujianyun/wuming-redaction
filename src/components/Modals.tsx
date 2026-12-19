@@ -98,7 +98,7 @@ function originLabel(origin: OfflineModelInfo["installOrigin"]): string | null {
 
 interface SettingsSheetProps {
   open: boolean;
-  initialTab?: "models" | "rules" | "security";
+  initialTab?: "models" | "rules" | "security" | "general";
   strictOfflineMode: boolean;
   customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
@@ -109,6 +109,7 @@ interface SettingsSheetProps {
   activeInferenceBackends: ActiveModelBackendInfo[];
   downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
+  regionMergeAdjacent: boolean;
   customTags: CustomTag[];
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
@@ -139,6 +140,7 @@ interface SettingsSheetProps {
   onInstallModelOffline: (id: string) => void;
   onUninstallModel: (id: string) => void;
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
+  onToggleRegionMergeAdjacent: (enabled: boolean) => void;
   onChangeCustomTags: (next: CustomTag[]) => void;
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
   onToggleAppendGuard: (enabled: boolean) => void;
@@ -170,6 +172,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   activeInferenceBackends,
   downloadProgressMap,
   placeholderStyle,
+  regionMergeAdjacent,
   customTags,
   autoAddModelTerms,
   appendGuardPrompt,
@@ -200,6 +203,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onInstallModelOffline,
   onUninstallModel,
   onChangePlaceholderStyle,
+  onToggleRegionMergeAdjacent,
   onChangeCustomTags,
   onToggleAutoAddModelTerms,
   onToggleAppendGuard,
@@ -217,7 +221,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onCopyOfflineModelsUrl,
   onExportDepartmentToml,
 }) => {
-  const [tab, setTab] = useState<"models" | "rules" | "security">(initialTab);
+  const [tab, setTab] = useState<"models" | "rules" | "security" | "general">(initialTab);
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [sourceDraft, setSourceDraft] = useState(customModelSourceUrl ?? "");
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -344,21 +348,31 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           <nav className="settings-nav">
             <button
               className={`settings-nav-btn ${tab === "models" ? "active" : ""}`}
+              data-testid="settings-nav-models"
               onClick={() => setTab("models")}
             >
               离线模型
             </button>
             <button
               className={`settings-nav-btn ${tab === "rules" ? "active" : ""}`}
+              data-testid="settings-nav-rules"
               onClick={() => setTab("rules")}
             >
               脱敏与还原
             </button>
             <button
               className={`settings-nav-btn ${tab === "security" ? "active" : ""}`}
+              data-testid="settings-nav-security"
               onClick={() => setTab("security")}
             >
               安全与数据
+            </button>
+            <button
+              className={`settings-nav-btn ${tab === "general" ? "active" : ""}`}
+              data-testid="settings-nav-general"
+              onClick={() => setTab("general")}
+            >
+              通用与关于
             </button>
           </nav>
 
@@ -1017,6 +1031,42 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <input type="checkbox" checked disabled />
                 </div>
 
+                <div className="setting-row" data-testid="region-merge-adjacent-setting">
+                  <div>
+                    <div className="setting-title">合并连续多级地域名</div>
+                    <div className="setting-desc">
+                      将紧邻且行政层级严格递降的内置地域（省 → 市/州 → 区/县 → 乡/镇/街道）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+                    </div>
+                    <div className="setting-whitebox-example" data-testid="region-merge-whitebox-example">
+                      <span>示例：永仁县莲池乡 →</span>
+                      {regionMergeAdjacent ? (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
+                          </span>
+                          <span>（合并为完整地名）</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区02】" : "〔区02〕"}
+                          </span>
+                          <span>（按层级独立编号）</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="region-merge-adjacent-toggle"
+                    checked={regionMergeAdjacent}
+                    onChange={(e) => onToggleRegionMergeAdjacent(e.target.checked)}
+                  />
+                </div>
+
                 <div className="setting-row">
                   <div>
                     <div className="setting-title">将本地模型新发现词自动加入词库</div>
@@ -1085,21 +1135,171 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
 
-                <div className="setting-row" data-testid="settings-disclaimer-row">
+                <div className="setting-row">
                   <div>
-                    <div className="setting-title">安全合规与免责声明</div>
+                    <div className="setting-title">内存零落盘保障</div>
                     <div className="setting-desc">
-                      仅首次使用或声明条款更新时需确认，日常启动与常规更新不再重复弹出；可随时在此或主界面右下角点击查看。
+                      文档队列与还原映射仅驻留当前会话内存，关闭软件即自动销毁，不在磁盘留存明文历史。
                     </div>
                   </div>
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    data-testid="settings-view-disclaimer-btn"
-                    onClick={onOpenDisclaimer}
-                  >
-                    查看免责声明
+                  <span className="pill-ok">默认生效</span>
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">本地离线模型目录</div>
+                    <div className="setting-desc">
+                      ~/.wredaction/models（可将内网 U 盘离线包放入该目录）
+                    </div>
+                  </div>
+                  <button className="btn btn-sm" onClick={onOpenModelsDir}>
+                    打开目录
                   </button>
+                </div>
+
+                <div className="setting-row setting-row-stacked" data-testid="export-folder-setting">
+                  <div className="setting-row-head">
+                    <div>
+                      <div className="setting-title">导出后自动打开所在文件夹</div>
+                      <div className="setting-desc">
+                        在 macOS Finder 或 Windows 资源管理器中高亮选中导出文件，方便直接拖拽分享。
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={autoOpenFolder}
+                      onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
+                    />
+                  </div>
+
+                  <div className="export-dir-panel">
+                    <div className="export-dir-top">
+                      <div className="export-dir-label-row">
+                        <span className="export-dir-label">默认导出目录</span>
+                        {exportDirInfo.isCustom && (
+                          <span className="export-dir-badge" data-testid="export-dir-custom-badge">
+                            已自定义
+                          </span>
+                        )}
+                      </div>
+                      <div className="export-dir-actions">
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={onOpenExportDir}
+                          data-testid="open-export-dir-btn"
+                        >
+                          打开目录
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          type="button"
+                          onClick={onChangeExportDir}
+                          data-testid="change-export-dir-btn"
+                        >
+                          更换目录
+                        </button>
+                        {exportDirInfo.isCustom && (
+                          <button
+                            className="btn btn-sm btn-ghost"
+                            type="button"
+                            onClick={onResetExportDir}
+                            data-testid="reset-export-dir-btn"
+                          >
+                            恢复默认
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className="export-dir-path"
+                      title={exportDirInfo.effectiveDir}
+                      data-testid="export-dir-path"
+                    >
+                      {exportDirInfo.effectiveDir}
+                    </div>
+                    <div className="export-dir-subdirs">
+                      本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
+                      <code>已还原</code>、<code>还原钥匙.wmap</code>
+                      ），可放心全选清空或整包删除；剪贴板脱敏的还原映射自动保存在软件内置历史中（最近 50 条 / 30 天自动滚动清理），词库修改自动保存在软件内。
+                    </div>
+                    <div className="export-storage-row" data-testid="export-storage-row">
+                      <span className="export-storage-meta">
+                        {exportStorageStats
+                          ? `当前共 ${exportStorageStats.batchCount} 个任务文件夹（${
+                              exportStorageStats.totalBytes >= 1024 * 1024
+                                ? `${(exportStorageStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                                : `${Math.max(1, Math.round(exportStorageStats.totalBytes / 1024))} KB`
+                            }）`
+                          : "任务文件夹可随时整包删除，不影响本机词库"}
+                        {exportStorageStats && exportStorageStats.oldBatchCount > 0
+                          ? ` · 其中 ${exportStorageStats.oldBatchCount} 个超过 ${exportStorageStats.olderThanDays} 天`
+                          : ""}
+                      </span>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={
+                          cleaningOldBatches ||
+                          !exportStorageStats ||
+                          exportStorageStats.oldBatchCount === 0
+                        }
+                        onClick={onCleanupOldBatches}
+                        data-testid="cleanup-old-batches-btn"
+                        title="将超过 30 天的旧任务文件夹移入系统回收站，绝不影响自定义词库与配置"
+                      >
+                        {cleaningOldBatches
+                          ? "清理中…"
+                          : exportStorageStats && exportStorageStats.oldBatchCount > 0
+                            ? `清理 ${exportStorageStats.olderThanDays} 天前任务（移入回收站）`
+                            : "暂无 30 天前旧任务"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">导出自定义词库 (.toml)</div>
+                    <div className="setting-desc">
+                      软件内自定义必脱词库与白名单修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
+                    </div>
+                  </div>
+                  <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
+                    另存为自定义词库 (.toml)
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === "general" && (
+              <>
+                <div className="setting-row" data-testid="theme-mode-setting">
+                  <div>
+                    <div className="setting-title">外观主题</div>
+                    <div className="setting-desc">
+                      默认跟随系统深浅色，支持无闪烁即时切换。
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
+                    {(
+                      [
+                        { value: "system", label: "跟随系统" },
+                        { value: "light", label: "浅色" },
+                        { value: "dark", label: "深色" },
+                      ] as const
+                    ).map((opt) => (
+                      <label key={opt.value} className="checkbox-row">
+                        <input
+                          type="radio"
+                          data-testid={`theme-mode-${opt.value}`}
+                          checked={themeMode === opt.value}
+                          onChange={() => onChangeThemeMode(opt.value)}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="update-section" data-testid="software-update-section">
@@ -1273,166 +1473,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   )}
                 </div>
 
-                <div className="setting-row" data-testid="theme-mode-setting">
+                <div className="setting-row" data-testid="settings-disclaimer-row">
                   <div>
-                    <div className="setting-title">外观主题</div>
+                    <div className="setting-title">安全合规与免责声明</div>
                     <div className="setting-desc">
-                      默认跟随系统深浅色，支持无闪烁即时切换。
+                      仅首次使用或声明条款更新时需确认，日常启动与常规更新不再重复弹出；可随时在此或主界面右下角点击查看。
                     </div>
                   </div>
-                  <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
-                    {(
-                      [
-                        { value: "system", label: "跟随系统" },
-                        { value: "light", label: "浅色" },
-                        { value: "dark", label: "深色" },
-                      ] as const
-                    ).map((opt) => (
-                      <label key={opt.value} className="checkbox-row">
-                        <input
-                          type="radio"
-                          data-testid={`theme-mode-${opt.value}`}
-                          checked={themeMode === opt.value}
-                          onChange={() => onChangeThemeMode(opt.value)}
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">内存零落盘保障</div>
-                    <div className="setting-desc">
-                      文档队列与还原映射仅驻留当前会话内存，关闭软件即自动销毁，不在磁盘留存明文历史。
-                    </div>
-                  </div>
-                  <span className="pill-ok">默认生效</span>
-                </div>
-
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">本地离线模型目录</div>
-                    <div className="setting-desc">
-                      ~/.wredaction/models（可将内网 U 盘离线包放入该目录）
-                    </div>
-                  </div>
-                  <button className="btn btn-sm" onClick={onOpenModelsDir}>
-                    打开目录
-                  </button>
-                </div>
-
-                <div className="setting-row setting-row-stacked" data-testid="export-folder-setting">
-                  <div className="setting-row-head">
-                    <div>
-                      <div className="setting-title">导出后自动打开所在文件夹</div>
-                      <div className="setting-desc">
-                        在 macOS Finder 或 Windows 资源管理器中高亮选中导出文件，方便直接拖拽分享。
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={autoOpenFolder}
-                      onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
-                    />
-                  </div>
-
-                  <div className="export-dir-panel">
-                    <div className="export-dir-top">
-                      <div className="export-dir-label-row">
-                        <span className="export-dir-label">默认导出目录</span>
-                        {exportDirInfo.isCustom && (
-                          <span className="export-dir-badge" data-testid="export-dir-custom-badge">
-                            已自定义
-                          </span>
-                        )}
-                      </div>
-                      <div className="export-dir-actions">
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={onOpenExportDir}
-                          data-testid="open-export-dir-btn"
-                        >
-                          打开目录
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          type="button"
-                          onClick={onChangeExportDir}
-                          data-testid="change-export-dir-btn"
-                        >
-                          更换目录
-                        </button>
-                        {exportDirInfo.isCustom && (
-                          <button
-                            className="btn btn-sm btn-ghost"
-                            type="button"
-                            onClick={onResetExportDir}
-                            data-testid="reset-export-dir-btn"
-                          >
-                            恢复默认
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div
-                      className="export-dir-path"
-                      title={exportDirInfo.effectiveDir}
-                      data-testid="export-dir-path"
-                    >
-                      {exportDirInfo.effectiveDir}
-                    </div>
-                    <div className="export-dir-subdirs">
-                      本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
-                      <code>已还原</code>、<code>还原钥匙.wmap</code>
-                      ），可放心全选清空或整包删除；剪贴板脱敏的还原映射自动保存在软件内置历史中（最近 50 条 / 30 天自动滚动清理），词库修改自动保存在软件内。
-                    </div>
-                    <div className="export-storage-row" data-testid="export-storage-row">
-                      <span className="export-storage-meta">
-                        {exportStorageStats
-                          ? `当前共 ${exportStorageStats.batchCount} 个任务文件夹（${
-                              exportStorageStats.totalBytes >= 1024 * 1024
-                                ? `${(exportStorageStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
-                                : `${Math.max(1, Math.round(exportStorageStats.totalBytes / 1024))} KB`
-                            }）`
-                          : "任务文件夹可随时整包删除，不影响本机词库"}
-                        {exportStorageStats && exportStorageStats.oldBatchCount > 0
-                          ? ` · 其中 ${exportStorageStats.oldBatchCount} 个超过 ${exportStorageStats.olderThanDays} 天`
-                          : ""}
-                      </span>
-                      <button
-                        className="btn btn-sm"
-                        type="button"
-                        disabled={
-                          cleaningOldBatches ||
-                          !exportStorageStats ||
-                          exportStorageStats.oldBatchCount === 0
-                        }
-                        onClick={onCleanupOldBatches}
-                        data-testid="cleanup-old-batches-btn"
-                        title="将超过 30 天的旧任务文件夹移入系统回收站，绝不影响自定义词库与配置"
-                      >
-                        {cleaningOldBatches
-                          ? "清理中…"
-                          : exportStorageStats && exportStorageStats.oldBatchCount > 0
-                            ? `清理 ${exportStorageStats.olderThanDays} 天前任务（移入回收站）`
-                            : "暂无 30 天前旧任务"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">导出自定义词库 (.toml)</div>
-                    <div className="setting-desc">
-                      软件内自定义必脱词库与白名单修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
-                    </div>
-                  </div>
-                  <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                    另存为自定义词库 (.toml)
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    data-testid="settings-view-disclaimer-btn"
+                    onClick={onOpenDisclaimer}
+                  >
+                    查看免责声明
                   </button>
                 </div>
               </>
