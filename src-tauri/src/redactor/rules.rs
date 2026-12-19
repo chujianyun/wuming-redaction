@@ -388,6 +388,19 @@ pub fn find_regex_spans(
     config: &RuleConfig,
     whitelist: &HashSet<String>,
 ) -> Vec<Span> {
+    find_regex_spans_with_region_merge(text, config, whitelist, config.region_merge_adjacent)
+}
+
+/// Runs regex/built-in rules with explicit control over whether adjacent regions are merged at the
+/// regex layer. The main redaction engine passes `false` here so overlap resolution operates on
+/// atomic regions (preventing Dict/Org collisions from dropping adjacent Regex regions) and then
+/// runs cross-layer `merge_adjacent_region_spans` after `resolve_overlaps`.
+pub fn find_regex_spans_with_region_merge(
+    text: &str,
+    config: &RuleConfig,
+    whitelist: &HashSet<String>,
+    merge_adjacent_regions: bool,
+) -> Vec<Span> {
     let r = rules();
     let mut spans = Vec::new();
 
@@ -624,7 +637,7 @@ pub fn find_regex_spans(
             RegionRuleOptions {
                 admin: config.region_admin,
                 town: config.region_town,
-                merge_adjacent: config.region_merge_adjacent,
+                merge_adjacent: merge_adjacent_regions,
             },
             whitelist,
         ));

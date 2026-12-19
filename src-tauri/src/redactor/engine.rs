@@ -9,7 +9,10 @@ use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
-use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
+use crate::redactor::regions::merge_adjacent_region_spans;
+use crate::redactor::rules::{
+    detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
+};
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use crate::redactor::synthetic::{
@@ -643,9 +646,19 @@ fn redact_batch_internal(
             suspects.retain(|s| config.allows(s.category));
         }
 
-        candidates.extend(find_regex_spans(&doc.content, config, &whitelist_set));
+        candidates.extend(find_regex_spans_with_region_merge(
+            &doc.content,
+            config,
+            &whitelist_set,
+            false,
+        ));
 
         let accepted = resolve_overlaps(candidates);
+        let accepted = if config.region_merge_adjacent {
+            merge_adjacent_region_spans(&doc.content, accepted)
+        } else {
+            accepted
+        };
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
@@ -762,9 +775,19 @@ fn redact_batch_internal(
                 }
                 stem_candidates.extend(found.into_iter().filter(|s| config.allows(s.category)));
             }
-            stem_candidates.extend(find_regex_spans(orig_stem, config, &whitelist_set));
+            stem_candidates.extend(find_regex_spans_with_region_merge(
+                orig_stem,
+                config,
+                &whitelist_set,
+                false,
+            ));
 
             let stem_accepted = resolve_overlaps(stem_candidates);
+            let stem_accepted = if config.region_merge_adjacent {
+                merge_adjacent_region_spans(orig_stem, stem_accepted)
+            } else {
+                stem_accepted
+            };
             if stem_accepted.is_empty() {
                 orig_stem.to_string()
             } else {

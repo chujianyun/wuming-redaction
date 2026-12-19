@@ -6,7 +6,7 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
-import { findRegionRanges } from "./utils/regionRules";
+import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseScaleFactor,
@@ -577,7 +577,7 @@ function browserFallbackRedactBatch(
         {
           admin: rules.regionAdmin,
           town: rules.regionTown,
-          mergeAdjacent: rules.regionMergeAdjacent,
+          mergeAdjacent: false,
         },
         wl
       )) {
@@ -689,6 +689,9 @@ function browserFallbackRedactBatch(
       }
     }
     accepted.sort((a, b) => a.start - b.start);
+    const finalAccepted = rules.regionMergeAdjacent
+      ? mergeAdjacentRegionSpans(doc.content, accepted)
+      : accepted;
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const repeats: SuspectRange[] = [];
@@ -705,7 +708,7 @@ function browserFallbackRedactBatch(
       if (s.category === "address") {
         let start = s.start;
         while (true) {
-          const hit = accepted.find(
+          const hit = finalAccepted.find(
             (a) => a.category === "region" && a.start <= start && a.end > start && a.end < s.end
           );
           if (!hit) break;
@@ -717,7 +720,7 @@ function browserFallbackRedactBatch(
           s = { ...s, start, text: tail };
         }
       }
-      if (![...accepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)) {
+      if (![...finalAccepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)) {
         openSuspects.push(s);
       }
     }
@@ -745,7 +748,7 @@ function browserFallbackRedactBatch(
 
     const layerStats = { dictCount: 0, regexCount: 0, modelCount: 0, lowConfidenceCount: 0 };
     let cursor = 0;
-    for (const span of accepted) {
+    for (const span of finalAccepted) {
       if (span.start > cursor) {
         redactedText += doc.content.slice(cursor, span.start);
         pushUnredacted(cursor, span.start);
@@ -864,7 +867,7 @@ function browserFallbackRedactBatch(
           {
             admin: rules.regionAdmin,
             town: rules.regionTown,
-            mergeAdjacent: rules.regionMergeAdjacent,
+            mergeAdjacent: false,
           },
           wl
         )) {
@@ -908,10 +911,13 @@ function browserFallbackRedactBatch(
         }
       }
       stemAccepted.sort((a, b) => a.start - b.start);
-      if (stemAccepted.length > 0) {
+      const finalStemAccepted = rules.regionMergeAdjacent
+        ? mergeAdjacentRegionSpans(origStem, stemAccepted)
+        : stemAccepted;
+      if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;
-        for (const span of stemAccepted) {
+        for (const span of finalStemAccepted) {
           if (span.start > stemCursor) outStem += origStem.slice(stemCursor, span.start);
           const entry = allocate(
             span.text,

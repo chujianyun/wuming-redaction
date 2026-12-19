@@ -1155,16 +1155,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">合并连续多级地域名</div>
                     <div className="setting-desc">
-                      将紧邻且行政层级严格递降的内置地域（省 → 市/州 → 区/县 → 乡/镇/街道）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+                      将紧邻且行政层级严格递降的地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
                     </div>
                     <div className="setting-whitebox-example" data-testid="region-merge-whitebox-example">
-                      <span>示例：永仁县莲池乡 →</span>
+                      <span>示例：云南省楚雄彝族自治州永仁县莲池乡 →</span>
                       {regionMergeAdjacent ? (
                         <>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
                           </span>
-                          <span>（合并为完整地名）</span>
+                          <span>（词库与内置规则统一合并为完整地名）</span>
                         </>
                       ) : (
                         <>
@@ -1173,6 +1173,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           </span>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【区02】" : "〔区02〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区03】" : "〔区03〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区04】" : "〔区04〕"}
                           </span>
                           <span>（按层级独立编号）</span>
                         </>

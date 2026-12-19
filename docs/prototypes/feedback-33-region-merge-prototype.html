@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #33 连续多级地域合并修复与优化方案原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5fb;
+      --border: #dfe6f2;
+      --text: #162033;
+      --muted: #5b6880;
+      --primary: #2563eb;
+      --primary-soft: #e8f0ff;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --ok: #059669;
+      --ok-soft: #d1fae5;
+      --tok-bg: #e7f0ff;
+      --tok-border: #bdd4ff;
+      --tok-text: #1d4ed8;
+      --radius: 12px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 22px auto 64px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .section {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .section.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill.danger { background: var(--danger-soft); color: var(--danger); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.primary { background: var(--primary-soft); color: var(--primary); }
+    .pill.change {
+      background: #fff1e6;
+      color: #c2410c;
+      border: 1px solid #fdba74;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1px solid;
+      font-size: 13.5px;
+    }
+    .callout.danger {
+      background: #fff5f5;
+      border-color: #fecaca;
+      color: #7f1d1d;
+    }
+    .callout.ok {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+    .callout.info {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e3a8a;
+    }
+    .callout strong { font-weight: 700; }
+
+    .doc-pane {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .doc-pane-head {
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      gap: 8px;
+    }
+    .doc-pane-body {
+      padding: 16px;
+      font-size: 15px;
+      line-height: 2.05;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .tok {
+      display: inline-block;
+      background: var(--tok-bg);
+      border: 1px solid var(--tok-border);
+      color: var(--tok-text);
+      border-radius: 6px;
+      padding: 0 7px;
+      margin: 0 1px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.65;
+    }
+    .tok.src-dict {
+      background: #e7f0ff;
+      border-color: #93c5fd;
+    }
+    .tok.src-regex {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #047857;
+    }
+    .tok-leak {
+      display: inline-block;
+      background: #fee2e2;
+      border: 1.5px dashed #dc2626;
+      color: #b91c1c;
+      border-radius: 6px;
+      padding: 0 6px;
+      font-weight: 700;
+    }
+    .suspect {
+      background: #fef9c3;
+      text-decoration: underline wavy #d97706;
+      text-underline-offset: 3px;
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+    .orig-hit {
+      color: #1d4ed8;
+      font-weight: 600;
+    }
+    .orig-leak {
+      color: #b91c1c;
+      background: #fee2e2;
+      border-radius: 4px;
+      padding: 0 3px;
+      font-weight: 700;
+    }
+
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .flow-step {
+      flex: 1 1 190px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--surface-soft);
+      font-size: 13px;
+    }
+    .flow-step.bad {
+      background: #fff5f5;
+      border-color: #fca5a5;
+    }
+    .flow-step.good {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+    }
+    .flow-step h4 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .flow-step code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .change-box {
+      border: 1.5px solid #fdba74;
+      background: #fffaf5;
+      border-radius: 10px;
+      padding: 14px 16px;
+      position: relative;
+    }
+    .change-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .change-list li {
+      margin-bottom: 6px;
+    }
+
+    /* Interactive Sandbox */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      padding: 12px 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .controls-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .dict-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .chip-toggle {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .chip-toggle.on {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    textarea.sandbox-input {
+      width: 100%;
+      min-height: 118px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.7;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.sandbox-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Settings diff mockup */
+    .setting-mock {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      background: #fff;
+    }
+    .setting-mock.highlight {
+      border: 2px solid #f97316;
+      background: #fffcf8;
+    }
+    .setting-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .setting-desc {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .diff-del {
+      background: #fee2e2;
+      color: #b91c1c;
+      text-decoration: line-through;
+      padding: 0 4px;
+      border-radius: 4px;
+    }
+    .diff-add {
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 700;
+      padding: 0 4px;
+      border-radius: 4px;
+    }
+    .whitebox-example {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12.5px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: var(--muted);
+    }
+
+    table.matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.matrix th, table.matrix td {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.matrix th {
+      background: var(--surface-soft);
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+    }
+    .badge-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">反馈 #33 原型核实</span>
+      <div>
+        <h1>连续多级地域合并失败 & 混合词库漏脱回归修复方案</h1>
+        <p>悟鸣文档脱敏专家 · 关联版本 v0.3.36 → 拟修复方案（核实确认后再研发发布）</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="diagnosis">1. 根因复盘（含隐藏漏脱）</button>
+      <button class="tab-btn" data-tab="sandbox">2. 交互式对比沙盒</button>
+      <button class="tab-btn" data-tab="ui-diff">3. 设置界面变动标注</button>
+      <button class="tab-btn" data-tab="matrix">4. 边界用例矩阵</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: DIAGNOSIS -->
+    <section class="section active" id="tab-diagnosis">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">一图看懂：为什么 v0.3.36 “地域合并还是没解决”，还顺带把「官渡区」弄漏了？</h2>
+          <div class="badge-row">
+            <span class="pill danger">根因已 100% 定位</span>
+            <span class="pill warn">发现 2 个致命问题（1 显性 + 1 隐性漏脱）</span>
+          </div>
+        </div>
+
+        <div class="callout danger" style="margin-bottom: 16px;">
+          <strong>核心证据链（对照反馈 #32 v0.3.35 与反馈 #33 v0.3.36 截图）：</strong><br />
+          1. 反馈 #32（v0.3.35）右上角命中统计明确显示 <strong>词库 5 · 正则 1</strong>，说明该用户的「通用」词库里已录入云南常用地名（如 <code>昆明市</code>、<code>大理州</code>、<code>云南省</code>、<code>楚雄彝族自治州</code>、<code>永仁县</code>、<code>莲池乡</code> → <code>区</code>），而 <code>官渡区</code> 不在词库中，仅靠内置正则命中。<br />
+          2. v0.3.36 把多级合并写在了 <code>find_region_spans</code>（正则层）内部，且运行在 <code>resolve_overlaps</code>（去重/优先级仲裁，<strong>词库 3 &gt; 正则 2 &gt; 模型 1</strong>）<strong>之前</strong>，直接引发了两个严重后果：
+        </div>
+
+        <div class="grid-2">
+          <div class="doc-pane">
+            <div class="doc-pane-head">
+              <span>v0.3.36 现状（反馈 #33 实际截图复现）</span>
+              <span class="pill danger">2 个 BUG 同时触发</span>
+            </div>
+            <div class="doc-pane-body"><span class="suspect">莫停之科技有限公司</span>
+<span class="tok src-dict">〔区01〕</span><span class="tok-leak" title="v0.3.35 原本脱敏为〔区02〕，v0.3.36 因正则提前合并与词库冲突导致漏脱！">官渡区</span>  <span class="pill danger">隐性漏脱回归</span>
+<span class="tok src-dict">〔区02〕</span>人民政府
+<span class="tok src-dict">〔区01〕</span>关度区
+<span class="tok src-dict">〔区03〕</span><span class="tok src-dict">〔区04〕</span><span class="tok src-dict">〔区05〕</span><span class="tok src-dict">〔区06〕</span>  <span class="pill warn">用户反馈：未合并</span></div>
+          </div>
+
+          <div class="doc-pane">
+            <div class="doc-pane-head">
+              <span>修复后预期效果（跨层统一后置合并）</span>
+              <span class="pill ok">合并生效 + 零漏脱</span>
+            </div>
+            <div class="doc-pane-body"><span class="suspect">莫停之科技有限公司</span>
+<span class="tok src-dict">〔区01〕</span>  <span class="pill ok">昆明市(词库) + 官渡区(正则) 合并</span>
+<span class="tok src-dict">〔区02〕</span>人民政府
+<span class="tok src-dict">〔区03〕</span>关度区  <span class="pill primary">独立昆明市</span>
+<span class="tok src-dict">〔区04〕</span>  <span class="pill ok">云南省楚雄彝族自治州永仁县莲池乡 整段合并</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">管线根因对比：为什么必须在 <code>resolve_overlaps</code> 之后统一合并？</h2>
+          <span class="pill change">核心架构变动</span>
+        </div>
+
+        <div style="margin-bottom: 14px; font-size: 13px; font-weight: 700; color: var(--danger);">旧管线（v0.3.36 — 提前合并导致冲突丢弃 + 词库无法合并）</div>
+        <div class="flow" style="margin-bottom: 18px;">
+          <div class="flow-step">
+            <h4>1. 词库层（Priority=3）</h4>
+            输出独立 span：<br />
+            <code>昆明市</code>（0..9）<br />
+            <code>云南省</code> / <code>楚雄彝族自治州</code> / <code>永仁县</code> / <code>莲池乡</code>
+          </div>
+          <div class="flow-step bad">
+            <h4>2. 正则层（Priority=2）❌ 过早合并</h4>
+            在正则内部把相邻地名提前合并：<br />
+            <code>昆明市官渡区</code>（0..18）<br />
+            <code>云南省楚雄彝族自治州永仁县莲池乡</code>
+          </div>
+          <div class="flow-step bad">
+            <h4>3. resolve_overlaps ❌ 灾难发生</h4>
+            词库 <code>昆明市</code>(0..9) 先胜出；正则 <code>昆明市官渡区</code>(0..18) 因与 0..9 重叠被<strong>整段丢弃</strong> → <strong>官渡区直接明文泄露！</strong><br />
+            4 段词库地域胜出后无人合并 → 保持 4 个标记。
+          </div>
+        </div>
+
+        <div style="margin-bottom: 14px; font-size: 13px; font-weight: 700; color: var(--ok);">新管线（优化方案 — 原子仲裁 + 跨来源统一后置合并）</div>
+        <div class="flow">
+          <div class="flow-step good">
+            <h4>1. 全层产出原子 Span</h4>
+            词库、单次确认词、模型、内置地域正则<strong>均以原子级地名</strong>参与候选（正则层不再提前合并）。
+          </div>
+          <div class="flow-step good">
+            <h4>2. resolve_overlaps 精准仲裁</h4>
+            词库 <code>昆明市</code>(0..9) 胜出；正则 <code>官渡区</code>(9..18) 无重叠也保留！<br />
+            同时机构全称（如 <code>云南省昆明市人民政府</code>）能完整吸收内部地名不被打断。
+          </div>
+          <div class="flow-step good">
+            <h4>3. 后置跨层多级地域合并 ✨</h4>
+            若开启「合并连续多级地域名」，对已通过仲裁的紧邻 <code>Region</code> span 按严格递降行政层级合并（词库+词库 / 词库+正则 / 正则+正则全覆盖）。
+          </div>
+          <div class="flow-step good">
+            <h4>4. 导出与还原一致保障</h4>
+            合并后继承最高 <code>source</code> 优先级（<code>Dict &gt; Regex &gt; Model</code>），保证 DOCX/XLSX/PPTX 的 <code>apply_mappings_safely</code> 优先替换完整合并词条。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">完整改动清单（供核实）</h2>
+          <span class="pill change">NEW / CHANGED 标注</span>
+        </div>
+        <div class="change-box">
+          <ul class="change-list">
+            <li><span class="pill change">核心改动 1</span> <strong>Rust 主引擎（<code>engine.rs</code> + <code>regions.rs</code>）</strong>：<code>redact_batch_internal</code>（正文 + 文件名）在 <code>resolve_overlaps</code> 前关闭正则侧提前合并，在 <code>resolve_overlaps</code> 后统一调用 <code>merge_adjacent_region_spans</code>，同时合并词库 / 单次确认 / 模型 / 正则来源的紧邻递降地域。</li>
+            <li><span class="pill change">核心改动 2</span> <strong>TS 浏览器回退引擎（<code>src/api.ts</code> + <code>src/utils/regionRules.ts</code>）</strong>：与 Rust 主引擎完全对称改造（正文 + 文件名），杜绝 Web 预览模式与桌面端行为不一致。</li>
+            <li><span class="pill change">核心改动 3</span> <strong>行政层级判定升级（<code>region_admin_level_bounds</code>）</strong>：返回 <code>(head_level, tail_level)</code>，覆盖 L1（省/直辖市/自治区/特区及省级简称）→ L2（地级市/自治州/州/地区/盟）→ L3（区/县/旗/县级市/新区/开发区）→ L4（街道/镇/乡/民族乡/苏木）→ L5（词库显式录入的村/社区/居委会/村委会/嘎查）；支持词库多级复合词条续接（如 <code>云南省昆明市</code> + <code>官渡区</code>），并拦截无明确行政层级标签的泛词（如 <code>华东</code>）与不同自定义代号（<code>customCode</code>）误合。</li>
+            <li><span class="pill change">UI 文案改动 4</span> <strong>设置弹窗「合并连续多级地域名」（<code>src/components/Modals.tsx</code>）</strong>：说明文字从“内置地域”修正为“地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）”，示例同步展示 4 级地名效果。</li>
+            <li><span class="pill change">交互闭环改动 5</span> <strong>核对浮层 &amp; 白名单兼容（<code>src/components/RedactView.tsx</code> + <code>engine.rs</code> / <code>api.ts</code>）</strong>：动态合并的复合地域（未在词库单条精确录入）点击后，浮层来源标注为「词库 / 多级地域合并」，隐藏无效的「修改词库…」，改为支持「本次忽略」与「加入白名单」（在后置合并后精确校验白名单，仅忽略该整段复合地名，不影响单段独立脱敏）。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INTERACTIVE SANDBOX -->
+    <section class="section" id="tab-sandbox">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">交互式对比沙盒：实时切换词库条目与开关，对比 v0.3.36 vs 优化方案</h2>
+          <span class="pill primary">实时模拟真实引擎逻辑</span>
+        </div>
+
+        <div class="controls-bar">
+          <label>
+            <input type="checkbox" id="opt-merge" checked />
+            合并连续多级地域名（regionMergeAdjacent）
+          </label>
+          <label>
+            <input type="checkbox" id="opt-admin" checked />
+            内置行政区划规则
+          </label>
+          <label>
+            <input type="checkbox" id="opt-town" checked />
+            内置乡镇街道规则
+          </label>
+          <button class="tab-btn" id="btn-preset-fb33" style="padding:5px 10px;font-size:12px;">载入反馈 #33 原文</button>
+          <button class="tab-btn" id="btn-preset-complex" style="padding:5px 10px;font-size:12px;">载入复合+白名单测试</button>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+          <div style="font-size: 13px; font-weight: 700;">模拟用户「通用」词库中的地域词条（点击切换是否在词库中）：</div>
+          <div class="dict-chips" id="dict-chips"></div>
+        </div>
+
+        <div style="margin-bottom: 14px;">
+          <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px;">测试文稿内容（可直接编辑）：</div>
+          <textarea class="sandbox-input" id="sandbox-text">莫停之科技有限公司
+昆明市官渡区
+大理州人民政府
+昆明市关度区
+云南省楚雄彝族自治州永仁县莲池乡</textarea>
+        </div>
+
+        <div class="grid-2">
+          <div class="doc-pane">
+            <div class="doc-pane-head">
+              <span>v0.3.36 旧引擎结果（提前合并）</span>
+              <span id="old-stats" class="pill danger"></span>
+            </div>
+            <div class="doc-pane-body" id="old-output"></div>
+          </div>
+
+          <div class="doc-pane">
+            <div class="doc-pane-head">
+              <span>优化后新引擎结果（后置跨层合并）</span>
+              <span id="new-stats" class="pill ok"></span>
+            </div>
+            <div class="doc-pane-body" id="new-output"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: UI DIFF -->
+    <section class="section" id="tab-ui-diff">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">设置弹窗界面改动核对（唯一 UI 变动位置：<code>src/components/Modals.tsx</code>）</h2>
+          <span class="pill change">仅文案与示例更新，无新增冗余控件</span>
+        </div>
+
+        <div class="callout info" style="margin-bottom: 16px;">
+          <strong>设计克制原则：</strong>本次 BUG 根因在底层合并时机，不需要增加新的复杂开关。原有「合并连续多级地域名」开关（默认开启）完全承接跨层合并语义，仅将其描述文案和白盒示例修正为准确反映「词库 + 内置规则」统一生效。
+        </div>
+
+        <div style="font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px;">改动前（v0.3.36）：</div>
+        <div class="setting-mock" style="margin-bottom: 18px; opacity: 0.85;">
+          <div>
+            <div class="setting-title">合并连续多级地域名</div>
+            <div class="setting-desc">
+              将紧邻且行政层级严格递降的<span class="diff-del">内置地域（省 → 市/州 → 区/县 → 乡/镇/街道）</span>合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+            </div>
+            <div class="whitebox-example">
+              <span>示例：永仁县莲池乡 →</span>
+              <span class="tok">〔区01〕</span>
+              <span>（合并为完整地名）</span>
+            </div>
+          </div>
+          <input type="checkbox" checked disabled />
+        </div>
+
+        <div style="font-size: 13px; font-weight: 700; color: #c2410c; margin-bottom: 8px;">改动后（请核实，可点击右侧开关预览开/关态）：</div>
+        <div class="setting-mock highlight">
+          <div style="flex: 1;">
+            <div class="setting-title">
+              合并连续多级地域名
+              <span class="pill change" style="margin-left: 6px;">文案更新</span>
+            </div>
+            <div class="setting-desc">
+              将紧邻且行政层级严格递降的<span class="diff-add">地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）</span>合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+            </div>
+            <div class="whitebox-example" id="ui-diff-example"></div>
+          </div>
+          <input type="checkbox" id="ui-diff-toggle" checked style="width: 18px; height: 18px; margin-top: 4px; cursor: pointer;" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">核对浮层（Token Inspector）变动核对（<code>src/components/RedactView.tsx</code>）</h2>
+          <span class="pill change">NEW · 防止「修改词库…」空命中</span>
+        </div>
+        <div class="callout info" style="margin-bottom: 16px;">
+          <strong>为什么需要同步处理核对浮层？</strong><br />
+          当 <code>云南省楚雄彝族自治州永仁县莲池乡</code> 由词库 4 条记录动态合并而来时，词库里并不存在单条 <code>云南省楚雄彝族自治州永仁县莲池乡</code>。若继续按 <code>source === "dict"</code> 展示「修改词库…」，点击后弹窗会空命中、移出无效。改动后仅对词库精确存在的单条词展示「修改词库…」，动态合并词条则直接提供「本次忽略」与「加入白名单」（精确放行该整段组合，不误放行独立出现的 <code>云南省</code>）。
+        </div>
+        <div class="grid-2">
+          <div class="setting-mock" style="flex-direction: column; opacity: 0.85;">
+            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+              <div><span class="tok src-dict">〔区04〕</span> <span style="font-size:12px;color:var(--muted);">自定义词库</span></div>
+              <span class="pill danger">若不改：空命中</span>
+            </div>
+            <div style="font-weight:700;font-size:14px;">云南省楚雄彝族自治州永仁县莲池乡</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <span class="pill danger">修改词库…（词库无此整行，移出无效）</span>
+              <span class="pill primary">本次忽略（未过滤合并后白名单）</span>
+            </div>
+          </div>
+          <div class="setting-mock highlight" style="flex-direction: column;">
+            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+              <div><span class="tok src-dict">〔区04〕</span> <span class="diff-add">词库 · 多级地域合并</span></div>
+              <span class="pill ok">优化后闭环</span>
+            </div>
+            <div style="font-weight:700;font-size:14px;">云南省楚雄彝族自治州永仁县莲池乡</div>
+            <div style="font-size:12px;color:var(--muted);">作用域：跨文档共享映射 · 由相邻词库/规则地域自动合并</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="tab-btn" style="padding:4px 10px;font-size:12px;" disabled>本次忽略（精准生效）</button>
+              <button class="tab-btn" style="padding:4px 10px;font-size:12px;border-color:#059669;color:#059669;" disabled>加入白名单（精准生效）</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: EDGE CASE MATRIX -->
+    <section class="section" id="tab-matrix">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">全量边界用例验收矩阵（将在 Rust 单测 + TS 逻辑 + E2E 同步固化）</h2>
+          <span class="pill ok">11 类核心场景覆盖</span>
+        </div>
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th style="width: 18%;">场景分类</th>
+              <th style="width: 24%;">输入文本 & 词库配置</th>
+              <th style="width: 22%;">v0.3.36 行为</th>
+              <th style="width: 24%;">优化后预期结果</th>
+              <th style="width: 12%;">风险/收益</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Tabs
+    document.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn[data-tab]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".section").forEach((s) => s.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // Settings UI diff interactive preview
+    const uiDiffToggle = document.getElementById("ui-diff-toggle");
+    const uiDiffExample = document.getElementById("ui-diff-example");
+    function renderUiDiffExample() {
+      if (uiDiffToggle.checked) {
+        uiDiffExample.innerHTML =
+          '<span>示例：云南省楚雄彝族自治州永仁县莲池乡 →</span>' +
+          '<span class="tok">〔区01〕</span>' +
+          '<span>（词库与内置规则统一合并为完整地名）</span>';
+      } else {
+        uiDiffExample.innerHTML =
+          '<span>示例：云南省楚雄彝族自治州永仁县莲池乡 →</span>' +
+          '<span class="tok">〔区01〕</span><span class="tok">〔区02〕</span><span class="tok">〔区03〕</span><span class="tok">〔区04〕</span>' +
+          '<span>（按行政层级独立编号）</span>';
+      }
+    }
+    uiDiffToggle.addEventListener("change", renderUiDiffExample);
+    renderUiDiffExample();
+
+    // Mini region simulator matching Rust/TS behavior
+    const DICT_POOL = [
+      { term: "昆明市", on: true },
+      { term: "大理州", on: true },
+      { term: "云南省", on: true },
+      { term: "楚雄彝族自治州", on: true },
+      { term: "永仁县", on: true },
+      { term: "莲池乡", on: true },
+      { term: "官渡区", on: false },
+      { term: "云南省昆明市", on: false },
+      { term: "莲池村", on: false },
+    ];
+
+    const ADMIN_BUILTINS = [
+      "云南省", "江苏省", "四川省", "北京市", "上海市",
+      "楚雄彝族自治州", "大理白族自治州", "大理州",
+      "昆明市", "曲靖市", "苏州市", "杭州市", "成都市", "攀枝花市",
+      "官渡区", "朝阳区", "西湖区", "永仁县", "南华县", "昆山市", "禄丰市", "楚雄市", "雄安新区"
+    ].sort((a, b) => b.length - a.length);
+
+    const TOWN_RE = /[\u4e00-\u9fa5]{2,4}(?:街道办事处|街道|民族乡|民族镇|镇|乡|苏木)/g;
+
+    const MUNICIPALITIES = new Set(["北京市", "天津市", "上海市", "重庆市"]);
+    const PROVINCE_SHORTS = new Set([
+      "北京","天津","上海","重庆","河北","山西","辽宁","吉林","黑龙江","江苏","浙江","安徽","福建","江西","山东","河南","湖北","湖南","广东","海南","四川","贵州","云南","陕西","甘肃","青海","台湾","内蒙古","广西","西藏","宁夏","新疆","香港","澳门"
+    ]);
+    const PREFECTURES = new Set(["昆明市", "曲靖市", "苏州市", "杭州市", "成都市", "攀枝花市"]);
+
+    function singleLevel(val) {
+      if (MUNICIPALITIES.has(val) || PROVINCE_SHORTS.has(val) || val.endsWith("省") || val.endsWith("自治区") || val.endsWith("特别行政区")) return 1;
+      if (val.endsWith("村民委员会") || val.endsWith("居民委员会") || val.endsWith("村委会") || val.endsWith("居委会") || val.endsWith("社区") || val.endsWith("村") || val.endsWith("嘎查")) return 5;
+      if (val.endsWith("街道办事处") || val.endsWith("街道") || val.endsWith("民族乡") || val.endsWith("民族镇") || val.endsWith("镇") || val.endsWith("乡") || val.endsWith("苏木")) return 4;
+      if (PREFECTURES.has(val) || val.endsWith("自治州") || val.endsWith("州") || val.endsWith("地区") || val.endsWith("盟")) return 2;
+      if (val.endsWith("自治县") || val.endsWith("自治旗") || val.endsWith("高新区") || val.endsWith("经开区") || val.endsWith("开发区") || val.endsWith("新区") || val.endsWith("县") || val.endsWith("区") || val.endsWith("旗") || val.endsWith("市")) return 3;
+      return null;
+    }
+
+    function levelBounds(val) {
+      // Split compound administrative strings into segments to detect head & tail levels
+      const segRe = /(?:[\u4e00-\u9fa5]+?(?:特别行政区|自治区|省|自治州|地区|州|盟|自治县|自治旗|高新区|经开区|开发区|新区|市|县|区|旗|街道办事处|街道|民族乡|民族镇|镇|乡|苏木|村民委员会|居民委员会|村委会|居委会|社区|村|嘎查))/g;
+      const parts = [];
+      let m, covered = 0;
+      while ((m = segRe.exec(val)) !== null) {
+        if (m.index !== covered) break;
+        parts.push(m[0]);
+        covered += m[0].length;
+      }
+      if (parts.length >= 2 && covered === val.length) {
+        const first = singleLevel(parts[0]);
+        const last = singleLevel(parts[parts.length - 1]);
+        if (first !== null && last !== null) return [first, last];
+      }
+      const lv = singleLevel(val);
+      return lv === null ? null : [lv, lv];
+    }
+
+    function findDictSpans(text, dictTerms) {
+      const sorted = [...dictTerms].sort((a, b) => b.length - a.length);
+      const out = [];
+      let i = 0;
+      while (i < text.length) {
+        let hit = null;
+        for (const t of sorted) {
+          if (text.startsWith(t, i)) { hit = t; break; }
+        }
+        if (hit) {
+          out.push({ start: i, end: i + hit.length, text: hit, source: "dict" });
+          i += hit.length;
+        } else {
+          i += 1;
+        }
+      }
+      return out;
+    }
+
+    function findRegexSpansAtomic(text, optAdmin, optTown) {
+      const out = [];
+      const claimed = [];
+      const overlaps = (s, e) => claimed.some(([cs, ce]) => !(e <= cs || s >= ce));
+      if (optAdmin) {
+        let i = 0;
+        while (i < text.length) {
+          let hit = null;
+          for (const t of ADMIN_BUILTINS) {
+            if (text.startsWith(t, i)) { hit = t; break; }
+          }
+          if (hit) {
+            claimed.push([i, i + hit.length]);
+            out.push({ start: i, end: i + hit.length, text: hit, source: "regex" });
+            i += hit.length;
+          } else {
+            i += 1;
+          }
+        }
+      }
+      if (optTown) {
+        TOWN_RE.lastIndex = 0;
+        let m;
+        while ((m = TOWN_RE.exec(text)) !== null) {
+          let s = m.index;
+          const e = m.index + m[0].length;
+          for (const [cs, ce] of claimed) {
+            if (cs < e && ce > s && ce < e) s = ce;
+          }
+          if (s >= e || overlaps(s, e)) continue;
+          const val = text.slice(s, e);
+          if (val.length < 3) continue;
+          claimed.push([s, e]);
+          out.push({ start: s, end: e, text: val, source: "regex" });
+        }
+      }
+      out.sort((a, b) => a.start - b.start);
+      return out;
+    }
+
+    function mergeSpans(text, spans, useBounds) {
+      if (spans.length < 2) return spans;
+      const prio = { dict: 3, regex: 2, model: 1 };
+      const merged = [];
+      let cur = { ...spans[0] };
+      let curBounds = useBounds ? levelBounds(cur.text) : [singleLevel(cur.text) ?? 3, singleLevel(cur.text) ?? 3];
+      for (let i = 1; i < spans.length; i++) {
+        const next = spans[i];
+        const nextBounds = useBounds ? levelBounds(next.text) : [singleLevel(next.text) ?? 3, singleLevel(next.text) ?? 3];
+        if (cur.end === next.start && curBounds && nextBounds && curBounds[1] < nextBounds[0]) {
+          cur = {
+            ...cur,
+            end: next.end,
+            text: text.slice(cur.start, next.end),
+            source: prio[next.source] > prio[cur.source] ? next.source : cur.source,
+          };
+          curBounds = [curBounds[0], nextBounds[1]];
+        } else {
+          merged.push(cur);
+          cur = { ...next };
+          curBounds = nextBounds;
+        }
+      }
+      merged.push(cur);
+      return merged;
+    }
+
+    function resolveOverlaps(cands) {
+      const prio = { dict: 3, regex: 2, model: 1 };
+      const sorted = [...cands].sort((a, b) => prio[b.source] - prio[a.source] || b.text.length - a.text.length || a.start - b.start);
+      const acc = [];
+      for (const c of sorted) {
+        if (!acc.some((s) => !(c.end <= s.start || c.start >= s.end))) acc.push(c);
+      }
+      return acc.sort((a, b) => a.start - b.start);
+    }
+
+    function runOld(text, dictTerms, optAdmin, optTown, optMerge) {
+      const dict = findDictSpans(text, dictTerms);
+      let regex = findRegexSpansAtomic(text, optAdmin, optTown);
+      if (optMerge) regex = mergeSpans(text, regex, false); // BUG: premature merge!
+      return resolveOverlaps([...dict, ...regex]);
+    }
+
+    function runNew(text, dictTerms, optAdmin, optTown, optMerge) {
+      const dict = findDictSpans(text, dictTerms);
+      const regex = findRegexSpansAtomic(text, optAdmin, optTown);
+      const accepted = resolveOverlaps([...dict, ...regex]);
+      return optMerge ? mergeSpans(text, accepted, true) : accepted;
+    }
+
+    function renderRedacted(text, spans, compareSpans) {
+      const origToTok = new Map();
+      let idx = 0;
+      let html = "";
+      let cursor = 0;
+      let dictCount = 0, regexCount = 0;
+
+      // detect leaked ranges compared to new engine
+      const leakIntervals = [];
+      if (compareSpans) {
+        for (const ns of compareSpans) {
+          for (let p = ns.start; p < ns.end; p++) {
+            const covered = spans.some((os) => p >= os.start && p < os.end);
+            if (!covered) {
+              if (leakIntervals.length && leakIntervals[leakIntervals.length - 1][1] === p) {
+                leakIntervals[leakIntervals.length - 1][1] = p + 1;
+              } else {
+                leakIntervals.push([p, p + 1]);
+              }
+            }
+          }
+        }
+      }
+
+      function emitPlain(from, to) {
+        let cur = from;
+        for (const [ls, le] of leakIntervals) {
+          if (le <= from || ls >= to) continue;
+          const s = Math.max(from, ls);
+          const e = Math.min(to, le);
+          if (s > cur) html += escapeHtml(text.slice(cur, s));
+          html += `<span class="tok-leak" title="被旧逻辑冲突丢弃，明文漏脱！">${escapeHtml(text.slice(s, e))}</span>`;
+          cur = e;
+        }
+        if (cur < to) html += escapeHtml(text.slice(cur, to));
+      }
+
+      for (const sp of spans) {
+        if (sp.start > cursor) emitPlain(cursor, sp.start);
+        if (!origToTok.has(sp.text)) {
+          idx += 1;
+          origToTok.set(sp.text, `〔区${String(idx).padStart(2, "0")}〕`);
+        }
+        if (sp.source === "dict") dictCount += 1; else regexCount += 1;
+        const tok = origToTok.get(sp.text);
+        const cls = sp.source === "dict" ? "src-dict" : "src-regex";
+        html += `<span class="tok ${cls}" title="原文：${escapeHtml(sp.text)}（来源：${sp.source === "dict" ? "词库" : "内置正则"}）">${tok}</span>`;
+        cursor = sp.end;
+      }
+      if (cursor < text.length) emitPlain(cursor, text.length);
+
+      html = html.replace(/莫停之科技有限公司/g, '<span class="suspect">莫停之科技有限公司</span>');
+      return { html, dictCount, regexCount, leakCount: leakIntervals.length };
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    const dictChipsEl = document.getElementById("dict-chips");
+    function renderChips() {
+      dictChipsEl.innerHTML = "";
+      for (const item of DICT_POOL) {
+        const b = document.createElement("button");
+        b.className = "chip-toggle" + (item.on ? " on" : "");
+        b.textContent = (item.on ? "✓ " : "+ ") + item.term + " => 区";
+        b.addEventListener("click", () => {
+          item.on = !item.on;
+          renderChips();
+          updateSandbox();
+        });
+        dictChipsEl.appendChild(b);
+      }
+    }
+
+    function updateSandbox() {
+      const text = document.getElementById("sandbox-text").value;
+      const optMerge = document.getElementById("opt-merge").checked;
+      const optAdmin = document.getElementById("opt-admin").checked;
+      const optTown = document.getElementById("opt-town").checked;
+      const dictTerms = DICT_POOL.filter((d) => d.on).map((d) => d.term);
+
+      const newSpans = runNew(text, dictTerms, optAdmin, optTown, optMerge);
+      const oldSpans = runOld(text, dictTerms, optAdmin, optTown, optMerge);
+
+      const oldRes = renderRedacted(text, oldSpans, newSpans);
+      const newRes = renderRedacted(text, newSpans, null);
+
+      document.getElementById("old-output").innerHTML = oldRes.html;
+      document.getElementById("new-output").innerHTML = newRes.html;
+      document.getElementById("old-stats").textContent =
+        `词库 ${oldRes.dictCount} · 正则 ${oldRes.regexCount}` + (oldRes.leakCount ? ` · 漏脱 ${oldRes.leakCount} 处！` : "");
+      document.getElementById("new-stats").textContent =
+        `词库 ${newRes.dictCount} · 正则 ${newRes.regexCount} · 零漏脱`;
+    }
+
+    document.getElementById("opt-merge").addEventListener("change", updateSandbox);
+    document.getElementById("opt-admin").addEventListener("change", updateSandbox);
+    document.getElementById("opt-town").addEventListener("change", updateSandbox);
+    document.getElementById("sandbox-text").addEventListener("input", updateSandbox);
+
+    document.getElementById("btn-preset-fb33").addEventListener("click", () => {
+      document.getElementById("sandbox-text").value =
+        "莫停之科技有限公司\n昆明市官渡区\n大理州人民政府\n昆明市关度区\n云南省楚雄彝族自治州永仁县莲池乡";
+      updateSandbox();
+    });
+    document.getElementById("btn-preset-complex").addEventListener("click", () => {
+      document.getElementById("sandbox-text").value =
+        "1. 四级全词库：云南省楚雄彝族自治州永仁县莲池乡\n" +
+        "2. 词库+正则混拼：昆明市官渡区、江苏省苏州市昆山市花桥镇\n" +
+        "3. 同级并列不合：永仁县南华县、昆明市曲靖市、北京市上海市\n" +
+        "4. 逆序与标点不合：莲池乡永仁县、昆明市、官渡区";
+      updateSandbox();
+    });
+
+    renderChips();
+    updateSandbox();
+
+    // Populate Edge Case Matrix
+    const MATRIX_ROWS = [
+      ["反馈 #33 原例（全词库 4 级）", "云南省楚雄彝族自治州永仁县莲池乡<br><span class='mono'>词库含 4 项</span>", "〔区03〕〔区04〕〔区05〕〔区06〕（未合并）", "〔区01〕（整段合并为 1 个标记）", "<span class='pill ok'>修复主诉求</span>"],
+      ["反馈 #33 隐性漏脱（词库+正则）", "昆明市官渡区<br><span class='mono'>词库含 昆明市，官渡区 仅内置正则</span>", "〔区01〕官渡区（<strong>官渡区漏脱！</strong>）", "〔区01〕（整段合并，零漏脱）", "<span class='pill danger'>修复严重漏脱</span>"],
+      ["部分词库 4 级链条", "云南省楚雄彝族自治州永仁县莲池乡<br><span class='mono'>词库仅含 云南省、永仁县</span>", "〔区01〕楚雄彝族自治州〔区02〕莲池乡（<strong>漏 2 段！</strong>）", "〔区01〕（跨词库+正则整段合并）", "<span class='pill danger'>修复严重漏脱</span>"],
+      ["纯内置正则 4 级", "江苏省苏州市昆山市花桥镇<br><span class='mono'>词库为空</span>", "〔区01〕", "〔区01〕（保持一致）", "<span class='pill ok'>兼容</span>"],
+      ["复合词库 + 紧邻下级", "云南省昆明市官渡区<br><span class='mono'>词库含 云南省昆明市</span>", "〔区01〕官渡区（漏脱）", "〔区01〕（tail=L2 &lt; head=L3 合并）", "<span class='pill primary'>增强</span>"],
+      ["跨级倒挂拦截", "昆明市云南省永仁县<br><span class='mono'>词库含 昆明市、云南省永仁县</span>", "异常切分", "〔区01〕〔区02〕（tail=L2 不小于 head=L1，不误合）", "<span class='pill primary'>防误合</span>"],
+      ["五级村/社区续接", "永仁县莲池乡莲池村<br><span class='mono'>词库显式含 莲池村 =&gt; 区</span>", "〔区01〕〔区02〕（未合并）", "〔区01〕（L3→L4→L5 顺滑合并）", "<span class='pill primary'>增强</span>"],
+      ["同级并列 / 逆序 / 标点", "永仁县南华县 / 莲池乡永仁县 / 昆明市、官渡区", "保持独立", "保持独立（严格递降 + 零间隔）", "<span class='pill ok'>防误合</span>"],
+      ["白名单隔断", "楚雄彝族自治州永仁县莲池乡<br><span class='mono'>白名单：永仁县</span>", "〔区01〕永仁县〔区02〕", "〔区01〕永仁县〔区02〕（绝不跨白名单合并）", "<span class='pill ok'>安全边界</span>"],
+      ["不同自定义代号", "昆明市官渡区<br><span class='mono'>昆明市 =&gt; 城，官渡区 =&gt; 区</span>", "〔城01〕官渡区（漏脱）", "〔城01〕〔区01〕（不漏脱且尊重不同代号）", "<span class='pill primary'>防误合</span>"],
+      ["关闭合并开关", "永仁县莲池乡（<code>regionMergeAdjacent=false</code>）", "〔区01〕〔区02〕", "〔区01〕〔区02〕（完整保留独立编号模式）", "<span class='pill ok'>开关有效</span>"],
+      ["DOCX/XLSX 导出一致性", "含 <code>昆明市官渡区</code> 与 <code>昆明市关度区</code> 的 DOCX", "导出漏脱官渡区", "合并词条继承 Dict 优先级 + 最长优先，预览与导出 100% 一致", "<span class='pill ok'>全链路闭环</span>"],
+    ];
+
+    const tbody = document.getElementById("matrix-body");
+    for (const row of MATRIX_ROWS) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = row.map((c) => `<td>${c}</td>`).join("");
+      tbody.appendChild(tr);
+    }
+  </script>
+</body>
+</html>

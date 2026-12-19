@@ -422,6 +422,13 @@ export function findRegionRanges(
 
 const MUNICIPALITY_CITIES = new Set(["北京市", "天津市", "上海市", "重庆市"]);
 
+const PROVINCE_SHORT_NAMES = new Set([
+  "北京", "天津", "上海", "重庆", "河北", "山西", "辽宁", "吉林", "黑龙江", "江苏",
+  "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北", "湖南", "广东", "海南",
+  "四川", "贵州", "云南", "陕西", "甘肃", "青海", "台湾", "内蒙古", "广西", "西藏",
+  "宁夏", "新疆", "香港", "澳门",
+]);
+
 const PREFECTURE_LEVEL_CITIES = new Set([
   "石家庄市", "唐山市", "秦皇岛市", "邯郸市", "邢台市", "保定市", "张家口市", "承德市", "沧州市", "廊坊市", "衡水市",
   "太原市", "大同市", "阳泉市", "长治市", "晋城市", "朔州市", "晋中市", "运城市", "忻州市", "临汾市", "吕梁市",
@@ -452,14 +459,28 @@ const PREFECTURE_LEVEL_CITIES = new Set([
   "乌鲁木齐市", "克拉玛依市", "吐鲁番市", "哈密市",
 ]);
 
-function regionAdminLevel(val: string): number {
+function singleRegionAdminLevel(raw: string): number | null {
+  const val = raw.trim();
+  if (val.length < 2) return null;
   if (
     MUNICIPALITY_CITIES.has(val) ||
+    PROVINCE_SHORT_NAMES.has(val) ||
     val.endsWith("省") ||
     val.endsWith("自治区") ||
     val.endsWith("特别行政区")
   ) {
     return 1;
+  }
+  if (
+    val.endsWith("村民委员会") ||
+    val.endsWith("居民委员会") ||
+    val.endsWith("村委会") ||
+    val.endsWith("居委会") ||
+    val.endsWith("社区") ||
+    val.endsWith("村") ||
+    val.endsWith("嘎查")
+  ) {
+    return 5;
   }
   if (
     val.endsWith("街道办事处") ||
@@ -481,29 +502,151 @@ function regionAdminLevel(val: string): number {
   ) {
     return 2;
   }
-  return 3;
+  if (
+    val.endsWith("自治县") ||
+    val.endsWith("自治旗") ||
+    val.endsWith("高新技术产业开发区") ||
+    val.endsWith("经济技术开发区") ||
+    val.endsWith("深度合作区") ||
+    val.endsWith("高新区") ||
+    val.endsWith("经开区") ||
+    val.endsWith("示范区") ||
+    val.endsWith("保税区") ||
+    val.endsWith("自贸区") ||
+    val.endsWith("新片区") ||
+    val.endsWith("开发区") ||
+    val.endsWith("新区") ||
+    val.endsWith("特区") ||
+    val.endsWith("林区") ||
+    val.endsWith("县") ||
+    val.endsWith("区") ||
+    val.endsWith("旗") ||
+    val.endsWith("市")
+  ) {
+    return 3;
+  }
+  return null;
+}
+
+function splitDescendingRegionBounds(val: string, minLevel: number): [number, number] | null {
+  if (val.length < 4) return null;
+  for (let cut = 2; cut <= val.length - 2; cut += 1) {
+    const head = val.slice(0, cut);
+    const tail = val.slice(cut);
+    if (
+      PROVINCE_SHORT_NAMES.has(head) &&
+      (tail.startsWith("省") ||
+        tail.startsWith("市") ||
+        tail.startsWith("自治区") ||
+        tail.startsWith("特别行政区"))
+    ) {
+      continue;
+    }
+    const hl = singleRegionAdminLevel(head);
+    if (hl === null || hl < minLevel || hl >= 5) continue;
+    const deep = splitDescendingRegionBounds(tail, hl + 1);
+    if (deep) return [hl, deep[1]];
+    const tl = singleRegionAdminLevel(tail);
+    if (tl !== null && hl < tl) return [hl, tl];
+  }
+  return null;
+}
+
+export function regionAdminLevelBounds(raw: string): [number, number] | null {
+  const val = raw.trim();
+  if (MUNICIPALITY_CITIES.has(val) || PROVINCE_SHORT_NAMES.has(val)) {
+    return [1, 1];
+  }
+  if (PREFECTURE_LEVEL_CITIES.has(val)) {
+    return [2, 2];
+  }
+  const split = splitDescendingRegionBounds(val, 1);
+  if (split) return split;
+  const lv = singleRegionAdminLevel(val);
+  return lv === null ? null : [lv, lv];
 }
 
 function mergeAdjacentRegions(text: string, ranges: RegionRange[]): RegionRange[] {
   if (ranges.length < 2) return ranges;
   const merged: RegionRange[] = [];
   let cur: RegionRange = { ...ranges[0] };
-  let tailLevel = regionAdminLevel(cur.text);
+  let curBounds = regionAdminLevelBounds(cur.text);
 
   for (let i = 1; i < ranges.length; i += 1) {
     const next = ranges[i];
-    const nextLevel = regionAdminLevel(next.text);
-    if (cur.end === next.start && tailLevel < nextLevel) {
+    const nextBounds = regionAdminLevelBounds(next.text);
+    if (cur.end === next.start && curBounds && nextBounds && curBounds[1] < nextBounds[0]) {
       cur = {
         ...cur,
         end: next.end,
         text: text.slice(cur.start, next.end),
       };
-      tailLevel = nextLevel;
+      curBounds = [curBounds[0], nextBounds[1]];
     } else {
       merged.push(cur);
       cur = { ...next };
-      tailLevel = nextLevel;
+      curBounds = nextBounds;
+    }
+  }
+  merged.push(cur);
+  return merged;
+}
+
+const SOURCE_PRIO: Record<string, number> = { dict: 3, regex: 2, model: 1 };
+
+export interface MergeableSpan {
+  start: number;
+  end: number;
+  text: string;
+  category: string;
+  source: "dict" | "regex" | "model";
+  customCode?: string;
+  confidence?: number;
+}
+
+/**
+ * Merges strictly adjacent, strictly descending `region` spans across all sources (dict/regex/model)
+ * after overlap resolution, matching Rust's `merge_adjacent_region_spans`.
+ */
+export function mergeAdjacentRegionSpans<T extends MergeableSpan>(text: string, spans: T[]): T[] {
+  if (spans.length < 2) return spans;
+  const merged: T[] = [];
+  let cur: T = { ...spans[0] };
+  let curBounds = cur.category === "region" ? regionAdminLevelBounds(cur.text) : null;
+
+  for (let i = 1; i < spans.length; i += 1) {
+    const next = spans[i];
+    const nextBounds = next.category === "region" ? regionAdminLevelBounds(next.text) : null;
+    const canMerge =
+      cur.category === "region" &&
+      next.category === "region" &&
+      (cur.customCode ?? undefined) === (next.customCode ?? undefined) &&
+      cur.end === next.start &&
+      curBounds !== null &&
+      nextBounds !== null &&
+      curBounds[1] < nextBounds[0];
+
+    if (canMerge && curBounds && nextBounds) {
+      const winnerSource =
+        (SOURCE_PRIO[next.source] ?? 0) > (SOURCE_PRIO[cur.source] ?? 0) ? next.source : cur.source;
+      const confidence =
+        winnerSource === "model"
+          ? cur.confidence !== undefined && next.confidence !== undefined
+            ? Math.min(cur.confidence, next.confidence)
+            : cur.confidence ?? next.confidence
+          : undefined;
+      cur = {
+        ...cur,
+        end: next.end,
+        text: text.slice(cur.start, next.end),
+        source: winnerSource,
+        confidence,
+      };
+      curBounds = [curBounds[0], nextBounds[1]];
+    } else {
+      merged.push(cur);
+      cur = { ...next };
+      curBounds = nextBounds;
     }
   }
   merged.push(cur);

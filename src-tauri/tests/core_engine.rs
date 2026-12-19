@@ -327,13 +327,141 @@ fn region_and_domain_tags_are_distinct() {
     let dict = parse_dict_dsl("云南省 | 云南 => 区\n大理州 => 区\n内部系统 => 域", &HashSet::new());
     let content = "涉事地域为云南省大理州，内部查证入口为 oa.cxz.gov.cn。";
     let docs = [DocInput { id: "d".into(), name: "region.txt".into(), content: content.into() }];
+    // Default (`region_merge_adjacent = true`): adjacent descending dict regions merge into one `区` token.
     let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
     assert_eq!(
         out.results[0].redacted_text,
-        "涉事地域为〔区01〕〔区02〕，内部查证入口为 〔域01〕。"
+        "涉事地域为〔区01〕，内部查证入口为 〔域01〕。"
     );
     let restored = restore_document("d", &out.results[0].redacted_text, &out.global_mappings, true);
     assert_eq!(restored.restored_text, content);
+
+    // Turning off `region_merge_adjacent` keeps parent/child dict regions split as distinct `区` tokens.
+    let split_cfg = RuleConfig { region_merge_adjacent: false, ..RuleConfig::default() };
+    let split_out = redact_batch(&docs, &[], &dict, &split_cfg, false);
+    assert_eq!(
+        split_out.results[0].redacted_text,
+        "涉事地域为〔区01〕〔区02〕，内部查证入口为 〔域01〕。"
+    );
+    let split_restored = restore_document("d", &split_out.results[0].redacted_text, &split_out.global_mappings, true);
+    assert_eq!(split_restored.restored_text, content);
+}
+
+#[test]
+fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
+    use wuming_redaction_lib::redactor::engine::apply_mappings_safely;
+
+    // 1. Exact reproduction of Feedback #33:
+    // User's dict has Yunnan regions (`昆明市`, `大理州`, `云南省`, `楚雄彝族自治州`, `永仁县`, `莲池乡`),
+    // while `官渡区` is NOT in dict (built-in region regex only).
+    let dict = parse_dict_dsl(
+        "昆明市 => 区\n大理州 => 区\n云南省 => 区\n楚雄彝族自治州 => 区\n永仁县 => 区\n莲池乡 => 区",
+        &HashSet::new(),
+    );
+    let content = concat!(
+        "莫停之科技有限公司\n",
+        "昆明市官渡区\n",
+        "大理州人民政府\n",
+        "昆明市关度区\n",
+        "云南省楚雄彝族自治州永仁县莲池乡"
+    );
+    let docs = [DocInput {
+        id: "fb33".into(),
+        name: "云南省楚雄彝族自治州永仁县莲池乡测试文稿.docx".into(),
+        content: content.into(),
+    }];
+    let cfg = RuleConfig::default();
+    let out = redact_batch(&docs, &[], &dict, &cfg, false);
+    let res = &out.results[0];
+    let lines: Vec<&str> = res.redacted_text.lines().collect();
+
+    // `昆明市`(Dict) + `官渡区`(Regex) must merge into ONE token with ZERO plaintext leak!
+    assert_eq!(lines[1], "〔区01〕", "mixed dict+regex must merge without leaking 官渡区: {:?}", lines);
+    assert!(!res.redacted_text.contains("官渡区"), "官渡区 must never leak: {}", res.redacted_text);
+    // `大理州` + `人民政府`
+    assert_eq!(lines[2], "〔区02〕人民政府");
+    // `昆明市` + typo `关度区`
+    assert_eq!(lines[3], "〔区03〕关度区");
+    // All-dict 4-level chain must merge into ONE token!
+    assert_eq!(lines[4], "〔区04〕", "all-dict 4-level region must merge: {:?}", lines);
+    // Filename stem must also merge!
+    assert_eq!(res.redacted_name_stem, "〔区04〕测试文稿");
+
+    // Round-trip restore must be 100% lossless.
+    let restored = restore_document("fb33", &res.redacted_text, &out.global_mappings, true);
+    assert_eq!(restored.restored_text, content);
+
+    // Office export (`apply_mappings_safely`) must replace the longer merged `昆明市官渡区` intact
+    // even when shorter `昆明市` is also in `global_mappings` (from `昆明市关度区`).
+    let exported = apply_mappings_safely(content, &out.global_mappings, &cfg, &HashSet::new());
+    let exported_lines: Vec<&str> = exported.lines().collect();
+    assert_eq!(exported_lines[1], "〔区01〕", "DOCX export must not leak 官渡区: {:?}", exported_lines);
+    assert_eq!(exported_lines[3], "〔区03〕关度区");
+    assert_eq!(exported_lines[4], "〔区04〕");
+
+    // 2. Partial dict in a 4-level chain (only `云南省` and `永仁县` in dict; `楚雄彝族自治州` and `莲池乡` via regex).
+    let partial_dict = parse_dict_dsl("云南省 => 区\n永仁县 => 区", &HashSet::new());
+    let partial_docs = [DocInput {
+        id: "partial".into(),
+        name: "partial.txt".into(),
+        content: "云南省楚雄彝族自治州永仁县莲池乡".into(),
+    }];
+    let partial_out = redact_batch(&partial_docs, &[], &partial_dict, &cfg, false);
+    assert_eq!(partial_out.results[0].redacted_text, "〔区01〕");
+    assert_eq!(partial_out.global_mappings[0].orig, "云南省楚雄彝族自治州永仁县莲池乡");
+
+    // 3. Compound multi-level dict entry + adjacent lower-level region, plus reverse compound guard,
+    // plus 5th-level village/community in dict, plus distinct custom_code guard, plus generic word guard.
+    let adv_dict = parse_dict_dsl(
+        "云南省昆明市 => 区\n云南省永仁县 => 区\n昆明市 => 城\n莲池村 => 区\n华东 => 区",
+        &HashSet::new(),
+    );
+    let adv_content = concat!(
+        "A: 云南省昆明市官渡区\n",
+        "B: 永仁县莲池乡莲池村\n",
+        "C: 昆明市官渡区\n",
+        "D: 昆明市云南省永仁县\n",
+        "E: 华东官渡区\n",
+        "F: 永仁县南华县\n",
+        "G: 昆明市、官渡区"
+    );
+    let adv_docs = [DocInput { id: "adv".into(), name: "adv.txt".into(), content: adv_content.into() }];
+    let adv_out = redact_batch(&adv_docs, &[], &adv_dict, &cfg, false);
+    let adv_lines: Vec<&str> = adv_out.results[0].redacted_text.lines().collect();
+    // A: compound L1..L2 (`云南省昆明市`) + L3 (`官渡区`) -> single merged token!
+    assert_eq!(adv_lines[0], "A: 〔区01〕", "compound dict + regex should merge: {:?}", adv_lines);
+    // B: L3 (`永仁县`) + L4 (`莲池乡`) + L5 (`莲池村` in dict) -> single merged token!
+    assert_eq!(adv_lines[1], "B: 〔区02〕", "5-level village chain should merge: {:?}", adv_lines);
+    // C: `昆明市` has custom_code `城`, `官渡区` has default `区` -> do NOT merge, and do NOT leak `官渡区`!
+    assert_eq!(adv_lines[2], "C: 〔城01〕〔区03〕", "different custom_code must not merge or leak: {:?}", adv_lines);
+    // D: `昆明市` (custom `城`, L2) + `云南省永仁县` (head L1) -> do NOT merge!
+    assert_eq!(adv_lines[3], "D: 〔城01〕〔区04〕", "ascending head must not merge: {:?}", adv_lines);
+    // E: generic dict region `华东` (no admin level) + `官渡区` -> do NOT merge!
+    assert_eq!(adv_lines[4], "E: 〔区05〕〔区03〕", "generic region without admin level must not merge: {:?}", adv_lines);
+    // F: same-level parallel counties -> do NOT merge!
+    assert_eq!(adv_lines[5], "F: 〔区06〕〔区07〕", "parallel counties must not merge: {:?}", adv_lines);
+    // G: punctuation-separated -> do NOT merge!
+    assert_eq!(adv_lines[6], "G: 〔城01〕、〔区03〕", "punctuation-separated must not merge: {:?}", adv_lines);
+
+    // 4. Org protection: `云南省昆明市人民政府` with Org `昆明市人民政府` in dict must NOT corrupt Org.
+    let org_dict = parse_dict_dsl("昆明市人民政府 => 企", &HashSet::new());
+    let org_docs = [DocInput {
+        id: "org".into(),
+        name: "org.txt".into(),
+        content: "云南省昆明市人民政府".into(),
+    }];
+    let org_out = redact_batch(&org_docs, &[], &org_dict, &cfg, false);
+    assert_eq!(org_out.results[0].redacted_text, "〔区01〕〔企01〕");
+
+    // 5. Whitelist gap: whitelisted middle region must NOT be merged across.
+    let wl = vec!["永仁县".to_string()];
+    let wl_docs = [DocInput {
+        id: "wl".into(),
+        name: "wl.txt".into(),
+        content: "楚雄彝族自治州永仁县莲池乡".into(),
+    }];
+    let wl_out = redact_batch(&wl_docs, &wl, &dict, &cfg, false);
+    assert_eq!(wl_out.results[0].redacted_text, "〔区01〕永仁县〔区02〕");
 }
 
 #[test]
