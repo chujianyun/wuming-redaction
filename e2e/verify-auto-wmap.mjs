@@ -103,8 +103,12 @@ async function run() {
     await page.locator(".sheet").waitFor({ state: "visible" });
     const batchNote = await page.locator(".sheet").innerText();
     assert.ok(
-      batchNote.includes("独立批次子文件夹"),
-      "ExportSheet should explain per-batch subfolder export"
+      batchNote.includes("独立批次文件夹") && batchNote.includes("脱敏稿/"),
+      "ExportSheet should explain per-batch folder export"
+    );
+    assert.ok(
+      await page.locator('.sheet [data-testid="export-batch-dir-preview"]').isVisible(),
+      "ExportSheet should preview the batch folder layout"
     );
 
     await page.locator('.sheet input[type="password"]').fill("wmap-test-2026");

@@ -109,7 +109,7 @@ async function run() {
       assert.ok(previewText.includes("〔企01〕"), "dict entity must be redacted");
       assert.ok(previewText.includes("〔金01〕 万元") || previewText.includes("〔金01〕万元"), "amount unit must be preserved");
       assert.ok(!previewText.includes("华东能源集团有限公司"), "org name must be redacted");
-      assert.ok(await page.locator(".disclaimer-bar").isVisible(), "disclaimer bar must be visible");
+      assert.ok(await page.locator('[data-testid="disclaimer-trigger-btn"]').isVisible(), "status bar disclaimer entry must be visible");
       assert.ok(await page.locator(".trust-trigger").isVisible(), "offline trust badge must be visible");
     });
 
@@ -120,7 +120,8 @@ async function run() {
       const text = await inspector.innerText();
       assert.ok(text.includes("华东能源集团有限公司"), "inspector should reveal original text");
       assert.ok(text.includes("自定义词库"), "inspector should show source label");
-      assert.ok(text.includes("加入白名单"), "inspector should provide whitelist action");
+      assert.ok(text.includes("修改词库"), "custom-dict hit should offer in-place dictionary edit");
+      assert.ok(text.includes("本次忽略"), "inspector should provide ignore-once action");
     });
 
     await check("E2E-03", "密级红线拦截提示与默认移出勾选", "03-secret-redline.png", async () => {
@@ -203,7 +204,7 @@ async function run() {
 
     await check("E2E-08", "完整安全合规与免责声明弹窗", "08-disclaimer-modal.png", async () => {
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
-      await page.locator(".disclaimer-bar button", { hasText: "查看完整声明" }).click();
+      await page.locator('[data-testid="disclaimer-trigger-btn"]').click();
       await page.waitForSelector(".sheet");
       const modalText = await page.locator(".sheet").innerText();
       assert.ok(modalText.includes("安全合规与免责声明"));
@@ -516,7 +517,7 @@ async function run() {
     await check("E2E-15", "设置页软件更新管理、自动检测持久化与严格纯离线禁用联动", "15-settings-updater.png", async () => {
       await page.locator(".titlebar button", { hasText: "设置" }).click();
       await page.waitForSelector(".settings-sheet");
-      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
 
       const updateSection = page.locator('[data-testid="software-update-section"]');
       await updateSection.waitFor({ state: "visible" });
@@ -533,7 +534,7 @@ async function run() {
       await page.waitForSelector(".titlebar");
       await page.locator(".titlebar button", { hasText: "设置" }).click();
       await page.waitForSelector(".settings-sheet");
-      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
       await page.locator('[data-testid="software-update-section"]').waitFor({ state: "visible" });
       assert.equal(
         await page.locator('[data-testid="auto-check-updates-toggle"]').isChecked(),
@@ -550,8 +551,13 @@ async function run() {
       );
 
       // 2) Strict offline mode disables autoCheckUpdates toggle & check-update button with clear hint
+      // strict offline toggle lives under 安全与数据; update controls under 通用与关于
+      const securityNav = page.locator(".settings-nav-btn", { hasText: "安全与数据" });
+      const generalNav = page.locator(".settings-nav-btn", { hasText: "通用与关于" });
       const strictToggle = page.locator('[data-testid="strict-offline-toggle"]');
+      await securityNav.click();
       await strictToggle.check();
+      await generalNav.click();
       assert.equal(
         await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
         true,
@@ -565,7 +571,9 @@ async function run() {
       await page.locator('[data-testid="update-offline-hint"]').waitFor({ state: "visible" });
 
       // Turn strict offline mode back OFF and verify controls re-enable
+      await securityNav.click();
       await strictToggle.uncheck();
+      await generalNav.click();
       assert.equal(
         await page.locator('[data-testid="auto-check-updates-toggle"]').isDisabled(),
         false,
@@ -651,10 +659,10 @@ async function run() {
       );
       assert.ok(await page.locator(".preview-surface").isVisible(), "main workspace must remain undisturbed");
 
-      // Re-open Settings -> 安全与数据 to confirm ready_to_install button is still accessible
+      // Re-open Settings -> 通用与关于 to confirm ready_to_install button is still accessible
       await page.locator(".titlebar button", { hasText: "设置" }).click();
       await page.waitForSelector(".settings-sheet");
-      await page.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await page.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
       await page.locator('[data-testid="settings-install-update-btn"]').waitFor({ state: "visible" });
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
     });
@@ -668,6 +676,9 @@ async function run() {
         await page.locator('[data-testid="dict-autosave-badge"]').isVisible(),
         "dict autosave badge must be visible"
       );
+      // import/export/reset live in the 「更多 ▾」 dropdown
+      const moreMenuBtn = page.locator('[data-testid="dict-more-menu-btn"]');
+      await moreMenuBtn.click();
       assert.ok(
         await page.locator(".dict-grid button", { hasText: "导入自定义词库" }).isVisible(),
         "导入自定义词库 button must be visible"
@@ -680,6 +691,7 @@ async function run() {
         await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
         "恢复默认示例 button must be visible"
       );
+      await moreMenuBtn.click();
 
       // Add a new organization and a new whitelist entry
       const primaryInput = page.locator('input[placeholder*="输入全称或姓名"]');
@@ -864,8 +876,8 @@ async function run() {
       await gatePage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').waitFor({ state: "detached" });
 
-      // Open view mode from bottom disclaimer bar
-      const openViewBtn = gatePage.locator(".disclaimer-bar button", { hasText: "查看完整声明" });
+      // Open view mode from the status bar disclaimer entry
+      const openViewBtn = gatePage.locator('[data-testid="disclaimer-trigger-btn"]');
       const viewSheet = gatePage.locator('[data-testid="disclaimer-sheet"][data-mode="view"]');
 
       // 1) Dismiss via "我已知晓" button
@@ -964,7 +976,7 @@ async function run() {
       assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedStepText}: card=${JSON.stringify(cBox)} spotlight=${JSON.stringify(sBox)}`);
     }
 
-    await checkTour("E2E-24", "首次同意免责门禁后自动启动 5 步聚光灯新手引导并完整走完", "24d-onboarding-completed.png", async () => {
+    await checkTour("E2E-24", "首次同意免责门禁后自动启动 9 步聚光灯新手引导并完整走完", "24d-onboarding-completed.png", async () => {
       await tourPage.goto(URL, { waitUntil: "networkidle" });
       // Accept disclaimer gate on fresh launch
       const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
@@ -973,8 +985,8 @@ async function run() {
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gateSheet.waitFor({ state: "detached" });
 
-      // Tour must auto-start at 1 / 5
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      // Tour must auto-start at 1 / 9
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
       assert.equal(
         await tourPage.locator('[data-testid="onboarding-prev"]').count(),
         0,
@@ -982,33 +994,29 @@ async function run() {
       );
       await tourPage.screenshot({ path: path.join(OUT_DIR, "24-onboarding-step1.png"), fullPage: false });
 
-      // Step 2 / 5
+      // Step 2 / 9
       await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "2 / 9");
       assert.ok(await tourPage.locator('[data-testid="onboarding-prev"]').isVisible(), "prev button visible on step 2");
 
-      // Verify "上一步" goes back to 1 / 5, then forward to 2 / 5 again
+      // Verify "上一步" goes back to 1 / 9, then forward to 2 / 9 again
       await tourPage.locator('[data-testid="onboarding-prev"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
       await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "2 / 9");
       await tourPage.screenshot({ path: path.join(OUT_DIR, "24a-onboarding-step2.png"), fullPage: false });
 
-      // Step 3 / 5
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "3 / 5");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
-
-      // Step 4 / 5
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "4 / 5");
-
-      // Step 5 / 5
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "5 / 5");
+      // Steps 3 / 9 … 9 / 9 (redact chapter, restore chapter, then 更多)
+      for (let step = 3; step <= 9; step++) {
+        await tourPage.locator('[data-testid="onboarding-next"]').click();
+        await assertSpotlightAndCardInViewport(tourPage, `${step} / 9`);
+        if (step === 3) {
+          await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
+        }
+      }
       assert.ok(
         (await tourPage.locator('[data-testid="onboarding-next"]').innerText()).includes("完成体验"),
-        "step 5 primary button should say 完成体验"
+        "last step primary button should say 完成体验"
       );
       await tourPage.screenshot({ path: path.join(OUT_DIR, "24c-onboarding-step5.png"), fullPage: false });
 
@@ -1034,24 +1042,27 @@ async function run() {
       // Switch to 批量还原 and replay tour
       await tourPage.locator(".seg-btn", { hasText: "批量还原" }).click();
       await tourPage.waitForSelector(".restore-shell, .gate-bar, .pane");
+      // 新手引导 replay entry lives in the titlebar help menu
+      const helpMenuBtn = tourPage.locator('[data-testid="help-menu-btn"]');
       const replayBtn = tourPage.locator('[data-testid="onboarding-replay-btn"]');
+      await helpMenuBtn.click();
       await replayBtn.waitFor({ state: "visible" });
       await replayBtn.click();
 
-      // Must switch back to 批量脱敏 and open step 1 / 5
+      // Must switch back to 批量脱敏 and open step 1 / 9
       assert.ok(
         (await tourPage.locator(".seg-btn.active").innerText()).includes("批量脱敏"),
         "replay must switch active tab back to 批量脱敏"
       );
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
 
       // Resize viewport and verify spotlight/card stay clamped and non-overlapping
       await tourPage.setViewportSize({ width: 1060, height: 700 });
       await tourPage.waitForTimeout(250);
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
       await tourPage.setViewportSize({ width: 1320, height: 840 });
       await tourPage.waitForTimeout(250);
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
 
       // Escape key dismisses tour
       await tourPage.keyboard.press("Escape");
@@ -1060,12 +1071,13 @@ async function run() {
       // Switch to 词库与白名单 and replay again, then dismiss via 跳过引导
       await tourPage.locator('[data-testid="dict-tab-btn"]').click();
       await tourPage.waitForSelector(".dict-list");
+      await helpMenuBtn.click();
       await replayBtn.click();
       assert.ok(
         (await tourPage.locator(".seg-btn.active").innerText()).includes("批量脱敏"),
         "replay from 词库与白名单 must switch active tab back to 批量脱敏"
       );
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
       await tourPage.screenshot({ path: path.join(OUT_DIR, "25-onboarding-replay.png"), fullPage: false });
 
       await tourPage.locator('[data-testid="onboarding-skip"]').click();
@@ -1091,7 +1103,7 @@ async function run() {
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gateSheet.waitFor({ state: "detached" });
 
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 5");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
       await tourPage.locator('[data-testid="onboarding-skip"]').click();
       await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
@@ -1135,9 +1147,11 @@ async function run() {
         "separate user-group-btn must be merged into unified contact-us-btn"
       );
 
+      // 用户交流群 entry lives in the titlebar help menu
+      await tourPage.locator('[data-testid="help-menu-btn"]').click();
       const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
       await contactBtn.waitFor({ state: "visible" });
-      assert.equal((await contactBtn.innerText()).trim(), "用户群");
+      assert.ok((await contactBtn.innerText()).includes("用户交流群"), "help menu should expose 用户交流群 entry");
       await contactBtn.click();
 
       const sheet = tourPage.locator('[data-testid="contact-sheet"]');
@@ -1199,12 +1213,14 @@ async function run() {
       await tourPage.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
 
+      await tourPage.locator('[data-testid="help-menu-btn"]').click();
       await contactBtn.click();
       await sheet.waitFor({ state: "visible" });
       await sheet.locator('[data-testid="contact-close-btn"]').click();
       await sheet.waitFor({ state: "detached" });
 
       // Leave open for the checkTour screenshot
+      await tourPage.locator('[data-testid="help-menu-btn"]').click();
       await contactBtn.click();
       await sheet.waitFor({ state: "visible" });
     });
@@ -1467,17 +1483,18 @@ async function run() {
       assert.ok(await tourPage.locator(".toast").innerText().then((t) => t.includes("天枢智造实验室") && t.includes("撤销")));
 
       // Toggle a rule switch and verify persistence across reload
-      const techCheckbox = tourPage.locator(".rule-chip", { hasText: "技术内网" }).locator('input[type="checkbox"]');
-      assert.equal(await techCheckbox.isChecked(), true);
-      await techCheckbox.uncheck();
+      // (single-key 文号 chip: the 网址技术 group is partially on by default because 公网 IPv4 is opt-in)
+      const docNoCheckbox = tourPage.locator('[data-testid="rule-docNo"] input[type="checkbox"]');
+      assert.equal(await docNoCheckbox.isChecked(), true);
+      await docNoCheckbox.uncheck();
       await tourPage.waitForTimeout(150);
 
       await tourPage.reload({ waitUntil: "networkidle" });
       await tourPage.waitForSelector(".titlebar");
-      const techAfterReload = tourPage.locator(".rule-chip", { hasText: "技术内网" }).locator('input[type="checkbox"]');
-      assert.equal(await techAfterReload.isChecked(), false, "rule switch state must persist across reload");
-      // Restore tech switch to checked for clean baseline
-      await techAfterReload.check();
+      const docNoAfterReload = tourPage.locator('[data-testid="rule-docNo"] input[type="checkbox"]');
+      assert.equal(await docNoAfterReload.isChecked(), false, "rule switch state must persist across reload");
+      // Restore 文号 switch to checked for clean baseline
+      await docNoAfterReload.check();
       await tourPage.waitForTimeout(150);
     });
 
@@ -1487,7 +1504,7 @@ async function run() {
       const editor = tourPage.locator("textarea.editor-textarea");
       const longChunk = "这是一段超过四十个字符的超长说明文本用于验证预览区划选超过上限时不会误弹出脱敏词浮层";
       await editor.fill(
-        `华东能源与国务院在滨海新区能源港召开星辰计划会议。\n第二行内容用于测试跨行选区。\n${longChunk}`
+        `华东能源与国务院在云栖能源港召开星辰计划会议。\n第二行内容用于测试跨行选区。\n${longChunk}`
       );
       await tourPage.waitForTimeout(250);
       const popover = tourPage.locator('[data-testid="preview-selection-popover"]');
@@ -1535,11 +1552,12 @@ async function run() {
       await tourPage.waitForTimeout(100);
       assert.equal(await popover.isVisible(), false, "selection > 40 chars must not open popover");
 
-      // 4) Q3: Quick bar promotes 址 & 域 and merges 词 into More menu (keeping 敏 on quick bar)
-      await selectPreviewPlainText(tourPage, "滨海新区能源港");
+      // (address sample avoids 区/县/市 suffixes, which the 地域 rule now redacts automatically)
+      // 4) Q3: Quick bar promotes 区 & 址 (keeping 敏); 域 and 词 live in the More menu
+      await selectPreviewPlainText(tourPage, "云栖能源港");
       await popover.waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-区"]').waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-址"]').waitFor({ state: "visible" });
-      await tourPage.locator('[data-testid="selection-cat-域"]').waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-敏"]').waitFor({ state: "visible" });
       assert.equal(
         await tourPage.locator('[data-testid="selection-cat-词"]').count(),
@@ -1551,12 +1569,15 @@ async function run() {
       await tourPage
         .locator('[data-testid="selection-more-menu"] [data-testid="selection-cat-词"]')
         .waitFor({ state: "visible" });
+      await tourPage
+        .locator('[data-testid="selection-more-menu"] [data-testid="selection-cat-域"]')
+        .waitFor({ state: "visible" });
       await tourPage.screenshot({ path: path.join(OUT_DIR, "33a-preview-selection-more-menu.png"), fullPage: false });
       // Click promoted 址 directly on the primary quick bar
       await tourPage.locator('[data-testid="selection-cat-址"]').click();
       await tourPage.waitForTimeout(250);
       const afterAddrPreview = await tourPage.locator(".preview-surface").innerText();
-      assert.ok(!afterAddrPreview.includes("滨海新区能源港"), "address term should be redacted via quick bar");
+      assert.ok(!afterAddrPreview.includes("云栖能源港"), "address term should be redacted via quick bar");
       assert.ok(afterAddrPreview.includes("〔址"), "address token should use 址 prefix");
 
       // 5) Q4: Whitelist conflict ("国务院") auto-removal + Undo restores whitelist
@@ -1614,11 +1635,15 @@ async function run() {
       await tourPage.waitForSelector(".settings-sheet");
       await tourPage.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
 
-      // Verify dead placebo burnOnClose checkbox is replaced by honest memory-only statement
+      // Verify dead placebo burnOnClose checkbox is replaced by honest mapping-history storage choice (memory-only option)
       const settingsText = await tourPage.locator(".settings-sheet").innerText();
-      assert.ok(settingsText.includes("内存零落盘保障"), "settings should show honest memory-only statement");
+      assert.ok(
+        await tourPage.locator('[data-testid="history-mode-memory-only"]').isVisible(),
+        "settings should offer honest memory-only mapping history option"
+      );
       assert.ok(!settingsText.includes("关闭窗口时自动阅后即焚"), "placebo burnOnClose toggle must be removed");
 
+      await tourPage.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
       await tourPage.locator('[data-testid="theme-mode-light"]').check();
       await tourPage.keyboard.press("Escape"); // Verify SettingsSheet closes via Esc
       await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
@@ -1628,7 +1653,7 @@ async function run() {
       // Switch to Dark Mode via Settings and verify persistence across reload
       await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
       await tourPage.waitForSelector(".settings-sheet");
-      await tourPage.locator(".settings-nav-btn", { hasText: "安全与数据" }).click();
+      await tourPage.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
       await tourPage.locator('[data-testid="theme-mode-dark"]').check();
       await tourPage.keyboard.press("Escape");
       await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
@@ -1860,17 +1885,18 @@ async function run() {
         "must not render separate user-group-btn"
       );
 
-      const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
-      await contactBtn.waitFor({ state: "visible" });
-      assert.equal((await contactBtn.innerText()).trim(), "用户群");
-
       // Verify titlebar right controls do not overflow horizontally
       const titlebarOverflow = await tourPage.evaluate(() => {
         const tb = document.querySelector(".titlebar");
         return tb ? tb.scrollWidth > tb.clientWidth + 1 : true;
       });
-      assert.equal(titlebarOverflow, false, "titlebar must not overflow horizontally with merged 用户群 / 联系我们 button");
+      assert.equal(titlebarOverflow, false, "titlebar must not overflow horizontally");
 
+      // 用户交流群 entry lives in the titlebar help menu
+      await tourPage.locator('[data-testid="help-menu-btn"]').click();
+      const contactBtn = tourPage.locator('[data-testid="contact-us-btn"]');
+      await contactBtn.waitFor({ state: "visible" });
+      assert.ok((await contactBtn.innerText()).includes("用户交流群"), "help menu should expose 用户交流群 entry");
       await contactBtn.click();
       const sheet = tourPage.locator('[data-testid="contact-sheet"]');
       await sheet.waitFor({ state: "visible" });
@@ -1886,6 +1912,7 @@ async function run() {
       await sheet.waitFor({ state: "detached" });
 
       // Reopen for dark-mode and light-mode verification screenshots
+      await tourPage.locator('[data-testid="help-menu-btn"]').click();
       await contactBtn.click();
       await sheet.waitFor({ state: "visible" });
       await tourPage.evaluate(() => {
@@ -1923,6 +1950,7 @@ async function run() {
         (await tourPage.locator('[data-testid="dict-autosave-badge"]').innerText()).includes("已自动保存"),
         "expected 已自动保存 badge"
       );
+      await tourPage.locator('[data-testid="dict-more-menu-btn"]').click(); // export lives in 「更多 ▾」
       await tourPage.locator('[data-testid="dict-export-toml-btn"]').click();
       const toastText = await tourPage.locator(".toast").innerText();
       assert.ok(
@@ -1937,7 +1965,7 @@ async function run() {
       await tourPage.locator(".settings-nav button", { hasText: "安全与数据" }).click();
       const subdirsText = await tourPage.locator(".export-dir-subdirs").innerText();
       assert.ok(
-        subdirsText.includes("独立任务文件夹") && subdirsText.includes("内置历史"),
+        subdirsText.includes("独立任务文件夹") && subdirsText.includes("自定义词库自动保存在软件内"),
         `expected clean export dir explanation, got: ${subdirsText}`
       );
       const storageRow = tourPage.locator('[data-testid="export-storage-row"]');
