@@ -92,14 +92,22 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   let totalExact = 0;
   let totalFuzzy = 0;
   let totalUnmatched = 0;
+  let anySynthetic = false;
   for (const d of restoreDocs) {
     const r = restoreResultsMap[d.id];
     if (r) {
       totalExact += r.exactCount;
       totalFuzzy += r.fuzzyCount;
       totalUnmatched += r.unmatchedCount;
+      if (r.syntheticMode) anySynthetic = true;
     }
   }
+  const activeFuzzyItems = useMemo(() => {
+    if (!activeRes) return [];
+    return activeRes.segments.filter(
+      (s): s is Extract<typeof s, { kind: "fuzzy" }> => s.kind === "fuzzy"
+    );
+  }, [activeRes]);
 
   return (
     <div className="main-area">
@@ -153,6 +161,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         ) : (
           <>
             <span>
+              {anySynthetic ? "【拟真还原模式】" : ""}
               共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 全部零残留 · 可放心批量发稿
             </span>
             <div className="gate-actions">
@@ -433,7 +442,14 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
 
         <section className="pane">
           <div className="pane-header">
-            <span className="pane-title">还原终稿（绿色为已回填原词）</span>
+            <span className="pane-title">
+              还原终稿（绿色为已回填原词）
+              {activeRes?.syntheticMode && (
+                <span className="restore-synthetic-pill" data-testid="restore-synthetic-badge">
+                  拟真还原模式
+                </span>
+              )}
+            </span>
             <label className="checkbox-row">
               <input
                 type="checkbox"
@@ -443,6 +459,34 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <span>高亮原词</span>
             </label>
           </div>
+          {activeFuzzyItems.length > 0 && (
+            <div className="restore-fuzzy-summary" data-testid="restore-fuzzy-summary">
+              <div className="restore-fuzzy-summary-head">
+                <span>AI 改写智能识别（{activeFuzzyItems.length} 处待确认）</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  data-testid="restore-fuzzy-summary-confirm-btn"
+                  onClick={onConfirmCurrentFuzzy}
+                >
+                  确认本份改写
+                </button>
+              </div>
+              <div className="restore-fuzzy-chips">
+                {activeFuzzyItems.slice(0, 8).map((item, i) => (
+                  <span key={i} className="restore-fuzzy-chip" data-testid="restore-fuzzy-chip">
+                    <code>{item.raw}</code>
+                    {item.reason && <span className="restore-fuzzy-reason">{item.reason}</span>}
+                    <span className="restore-fuzzy-arrow">→</span>
+                    <strong>{item.orig}</strong>
+                  </span>
+                ))}
+                {activeFuzzyItems.length > 8 && (
+                  <span className="pane-meta">另有 {activeFuzzyItems.length - 8} 处…</span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="pane-body" ref={restoredScrollerRef}>
             <div className="preview-surface" ref={restoredSurfaceRef}>
               {activeRes ? (
@@ -468,7 +512,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       <span
                         key={idx}
                         className="tok-fuzzy"
-                        title={`疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
+                        data-testid="restore-tok-fuzzy"
+                        title={`${seg.reason ? `[${seg.reason}] ` : ""}疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
                       >
                         {seg.raw}
                       </span>

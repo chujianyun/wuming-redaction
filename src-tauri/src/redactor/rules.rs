@@ -5,12 +5,20 @@ use crate::redactor::regions::{find_region_spans, RegionRuleOptions};
 use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
 use std::collections::HashSet;
+use std::net::{Ipv4Addr, Ipv6Addr};
+use std::str::FromStr;
 use std::sync::OnceLock;
 
 struct CompiledRules {
     cn_mobile: Regex,
+    cn_mobile_sep: Regex,
+    cn_landline: Regex,
     cn_id: Regex,
+    cn_id_15: Regex,
+    passport_general: Regex,
+    passport_labelled: Regex,
     bank_card: Regex,
+    corp_bank_account: Regex,
     uscc: Regex,
     email: Regex,
     amount_prefix_symbol: Regex,
@@ -25,7 +33,13 @@ struct CompiledRules {
     amount_cn_upper_bracketed_with_prefix: Regex,
     doc_no: Regex,
     api_key: Regex,
+    jwt_token: Regex,
+    db_conn_url: Regex,
+    webhook_url: Regex,
+    pem_private_key: Regex,
     private_ip: Regex,
+    ipv4_any: Regex,
+    ipv6: Regex,
     secret_marker: Regex,
 }
 
@@ -33,8 +47,26 @@ fn rules() -> &'static CompiledRules {
     static RULES: OnceLock<CompiledRules> = OnceLock::new();
     RULES.get_or_init(|| CompiledRules {
         cn_mobile: Regex::new(r"(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?:[^0-9]|$)").unwrap(),
+        cn_mobile_sep: Regex::new(r"(?:^|[^0-9])(1[3-9]\d(?:-\d{4}-\d{4}| \d{4} \d{4}))(?:[^0-9]|$)").unwrap(),
+        cn_landline: Regex::new(
+            r"(?:^|[^0-9])((?:(?:010|02\d|0[3-9]\d{2})-|\((?:010|02\d|0[3-9]\d{2})\)[ \t]*|（(?:010|02\d|0[3-9]\d{2})）[ \t]*)\d{7,8}(?:-\d{1,4})?|[48]00-\d{3}-\d{4})(?:[^0-9]|$)",
+        )
+        .unwrap(),
         cn_id: Regex::new(r"(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?:[^0-9A-Za-z]|$)").unwrap(),
+        cn_id_15: Regex::new(r"(?:^|[^0-9A-Za-z])([1-9]\d{5}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3})(?:[^0-9A-Za-z]|$)").unwrap(),
+        passport_general: Regex::new(
+            r"(?:^|[^0-9A-Za-z_-])((?:[EG]\d{8}|E[A-HJ-NP-Z]\d{7}|[HM]\d{8}(?:\d{2})?))(?:[^0-9A-Za-z_-]|$)",
+        )
+        .unwrap(),
+        passport_labelled: Regex::new(
+            r"(?:护照号?|护照编号|台胞证号?|港澳通行证号?|通行证号?|台湾居民来往大陆通行证)[ \t]*[：:=为]?[ \t]*([A-Za-z]{0,2}\d{7,10})(?:[^0-9A-Za-z]|$)",
+        )
+        .unwrap(),
         bank_card: Regex::new(r"(?:^|[^0-9])(\d{16,19})(?:[^0-9]|$)").unwrap(),
+        corp_bank_account: Regex::new(
+            r"(?:对公账号|对公账户|开户行账号|银行账号|收款账号|基本户账号|结算账号|公司账号|汇款账号)[ \t]*[：:=为]?[ \t]*(\d{12,25})(?:[^0-9]|$)",
+        )
+        .unwrap(),
         uscc: Regex::new(r"(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?:[^0-9A-Z]|$)").unwrap(),
         email: Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap(),
         amount_prefix_symbol: Regex::new(
@@ -81,10 +113,90 @@ fn rules() -> &'static CompiledRules {
             r"[\u4e00-\u9fa5]{1,10}[ \t\u{3000}]*(?:〔(?:19|20)\d{2}〕|\[(?:19|20)\d{2}\]|【(?:19|20)\d{2}】|（(?:19|20)\d{2}）|\((?:19|20)\d{2}\)|﹝(?:19|20)\d{2}﹞)[ \t\u{3000}]*(?:第[ \t\u{3000}]*)?\d{1,6}[ \t\u{3000}]*号",
         )
         .unwrap(),
-        api_key: Regex::new(r"(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?:[^0-9A-Za-z_-]|$)").unwrap(),
+        api_key: Regex::new(
+            r"(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|LTAI[0-9A-Za-z]{16,24}|AKID[0-9A-Za-z]{30,36}|github_pat_[A-Za-z0-9_]{22,}|gh[pousr]_[a-zA-Z0-9]{20,})(?:[^0-9A-Za-z_-]|$)",
+        )
+        .unwrap(),
+        jwt_token: Regex::new(
+            r"(?:^|[^0-9A-Za-z_.-])(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?:[^0-9A-Za-z_.-]|$)",
+        )
+        .unwrap(),
+        db_conn_url: Regex::new(
+            r#"(?i)((?:mysql|postgres|postgresql|redis|rediss|mongodb(?:\+srv)?|amqp|amqps)://[^/\s:@"'<>]+:[^/\s@"'<>]+@[^\s"'<>，。；、）)】〕]+)"#,
+        )
+        .unwrap(),
+        webhook_url: Regex::new(
+            r#"(?i)(https?://(?:qyapi\.weixin\.qq\.com/cgi-bin/webhook/send\?[^\s"'<>，。；、）)】〕]+|open\.feishu\.cn/open-apis/bot/v2/hook/[A-Za-z0-9-]+|oapi\.dingtalk\.com/robot/send\?[^\s"'<>，。；、）)】〕]+|hooks\.slack\.com/services/[A-Za-z0-9/_-]+))"#,
+        )
+        .unwrap(),
+        pem_private_key: Regex::new(
+            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----",
+        )
+        .unwrap(),
         private_ip: Regex::new(r"(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?:[^0-9.]|$)").unwrap(),
+        ipv4_any: Regex::new(r"(?:^|[^0-9.])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?:[^0-9.]|$)").unwrap(),
+        ipv6: Regex::new(
+            r"(?:^|[^0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{1,4}){0,5}|::(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})(?:[^0-9A-Fa-f:]|$)",
+        )
+        .unwrap(),
         secret_marker: Regex::new(r"(绝密|机密|秘密|内部资料|工作秘密)").unwrap(),
     })
+}
+
+fn is_valid_cn_province_prefix(id: &str) -> bool {
+    if id.len() < 2 {
+        return false;
+    }
+    let Ok(code) = id[..2].parse::<u32>() else {
+        return false;
+    };
+    matches!(
+        code,
+        11..=15 | 21..=23 | 31..=37 | 41..=46 | 50..=54 | 61..=65 | 71 | 81 | 82
+    )
+}
+
+fn is_valid_ipv6_addr(val: &str) -> bool {
+    if val == "::1" || val == "::" {
+        return false;
+    }
+    Ipv6Addr::from_str(val).is_ok()
+}
+
+fn is_public_ipv4_candidate(text: &str, start: usize, val: &str) -> bool {
+    let Ok(ip) = Ipv4Addr::from_str(val) else {
+        return false;
+    };
+    if ip.is_private()
+        || ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_link_local()
+        || ip.is_multicast()
+        || ip.is_broadcast()
+    {
+        return false;
+    }
+    // Exclude software version strings like `v2.1.0.3`, `ver 2.1.0.3`, `版本 2.1.0.3`, `v.2.1.0.3`.
+    let before = text[..start].trim_end();
+    if before.ends_with('v')
+        || before.ends_with('V')
+        || before.ends_with("v.")
+        || before.ends_with("V.")
+        || before.ends_with("版本")
+        || before.ends_with("版本号")
+        || before.to_ascii_lowercase().ends_with("ver")
+        || before.to_ascii_lowercase().ends_with("version")
+        || before.to_ascii_lowercase().ends_with("release")
+    {
+        return false;
+    }
+    // Also reject when immediately preceded by a letter (e.g. `v2.1.0.3` with no space).
+    if let Some(prev) = text[..start].chars().next_back() {
+        if prev.is_ascii_alphabetic() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Below the app's low-confidence threshold (0.85), so the user is asked to check it.
@@ -281,6 +393,8 @@ pub fn find_regex_spans(
 
     if config.phone {
         push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_mobile_sep, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_landline, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
     }
     if config.id_card {
         let ids = spans.len();
@@ -292,6 +406,19 @@ pub fn find_regex_spans(
                 span.confidence = Some(BAD_CHECK_DIGIT_CONFIDENCE);
             }
         }
+        push_capture_spans(
+            &r.cn_id_15,
+            text,
+            1,
+            EntityCategory::IdCard,
+            whitelist,
+            is_valid_cn_province_prefix,
+            &mut spans,
+        );
+    }
+    if config.passport {
+        push_capture_spans(&r.passport_general, text, 1, EntityCategory::IdCard, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.passport_labelled, text, 1, EntityCategory::IdCard, whitelist, |_| true, &mut spans);
     }
     let codes = spans.len();
     if config.bank_card {
@@ -330,6 +457,15 @@ pub fn find_regex_spans(
                 }
             }
         }
+        push_capture_spans(
+            &r.corp_bank_account,
+            text,
+            1,
+            EntityCategory::BankCard,
+            whitelist,
+            |_| true,
+            &mut spans,
+        );
     }
     if config.credit_code {
         push_capture_spans(&r.uscc, text, 1, EntityCategory::CreditCode, whitelist, is_valid_uscc, &mut spans);
@@ -495,10 +631,38 @@ pub fn find_regex_spans(
     }
 
     if config.secret {
+        push_capture_spans(&r.pem_private_key, text, 0, EntityCategory::Secret, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.db_conn_url, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.webhook_url, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.jwt_token, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
         push_capture_spans(&r.api_key, text, 1, EntityCategory::Secret, whitelist, |_| true, &mut spans);
     }
     if config.ip {
         push_capture_spans(&r.private_ip, text, 1, EntityCategory::Ip, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.ipv6, text, 1, EntityCategory::Ip, whitelist, is_valid_ipv6_addr, &mut spans);
+    }
+    if config.public_ip {
+        let mut pos = 0;
+        while let Some(caps) = r.ipv4_any.captures_at(text, pos) {
+            pos = caps.get(1).or_else(|| caps.get(0)).map_or(text.len(), |m| m.end());
+            if let Some(m) = caps.get(1) {
+                let val = m.as_str();
+                if whitelist.contains(val) {
+                    continue;
+                }
+                if is_public_ipv4_candidate(text, m.start(), val) {
+                    spans.push(Span {
+                        start: m.start(),
+                        end: m.end(),
+                        text: val.to_string(),
+                        category: EntityCategory::Ip,
+                        custom_code: None,
+                        source: MatchSource::Regex,
+                        confidence: None,
+                    });
+                }
+            }
+        }
     }
     if config.url || config.domain {
         spans.extend(find_url_and_domain_spans(

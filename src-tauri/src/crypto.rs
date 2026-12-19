@@ -1,5 +1,5 @@
-use crate::domain::MappingEntry;
-use crate::restore::strip_brackets;
+use crate::domain::{MappingEntry, RedactionMode};
+use crate::restore::{is_standard_placeholder_token, strip_brackets};
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
@@ -45,6 +45,8 @@ pub struct WmapMeta {
     pub created_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_dir_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redaction_mode: Option<RedactionMode>,
 }
 
 /// Computes a privacy-preserving 16-hex-char SHA-256 fingerprint for a normalized filename stem.
@@ -130,6 +132,18 @@ fn build_wmap_meta(
             Some(trimmed)
         }
     });
+    let has_synthetic = mappings.iter().any(|m| {
+        !m.token.trim().is_empty()
+            && !is_standard_placeholder_token(&m.token)
+            && !m.token
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == '.' || c == ',' || c == '¥' || c == '￥' || c == '$')
+    });
+    let redaction_mode = if has_synthetic {
+        Some(RedactionMode::Synthetic)
+    } else {
+        Some(RedactionMode::Placeholder)
+    };
     WmapMeta {
         token_count: tokens.len(),
         tokens,
@@ -137,6 +151,7 @@ fn build_wmap_meta(
         stem_hashes: stem_hashes.into_iter().collect(),
         created_at_ms: now_unix_ms(),
         batch_dir_name: safe_batch_dir_name,
+        redaction_mode,
     }
 }
 

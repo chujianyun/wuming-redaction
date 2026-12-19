@@ -27,7 +27,7 @@ fn whitelist_blocks_dict_and_regex_matches() {
     assert!(redacted.contains("国资委"), "whitelisted term must stay intact");
     assert!(!redacted.contains("华东能源"));
     assert!(redacted.contains("〔企01〕"));
-    assert!(redacted.contains("〔企02〕"));
+    assert!(redacted.contains("〔企01a〕"));
 }
 
 #[test]
@@ -39,10 +39,24 @@ fn aho_corasick_longest_match_beats_shorter_alias() {
         content: "甲方：华东能源集团有限公司，简称华东能源。".into(),
     }];
 
+    // Default link_alias_tokens = true binds the alias group to shared base index `01`.
     let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
-    assert_eq!(out.results[0].redacted_text, "甲方：〔企01〕，简称〔企02〕。");
+    assert_eq!(out.results[0].redacted_text, "甲方：〔企01a〕，简称〔企01〕。");
     assert_eq!(out.global_mappings[0].orig, "华东能源集团有限公司");
     assert_eq!(out.global_mappings[1].orig, "华东能源");
+
+    // With link_alias_tokens = false, legacy independent numbering is preserved.
+    let unlinked = redact_batch(
+        &docs,
+        &[],
+        &dict,
+        &RuleConfig {
+            link_alias_tokens: false,
+            ..RuleConfig::default()
+        },
+        false,
+    );
+    assert_eq!(unlinked.results[0].redacted_text, "甲方：〔企01〕，简称〔企02〕。");
 }
 
 #[test]

@@ -1,13 +1,59 @@
 use crate::domain::{DocRestoreResult, MappingEntry, RestoreSegment};
+use aho_corasick::{AhoCorasickBuilder, MatchKind};
 use regex::Regex;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
-fn token_scanner() -> &'static Regex {
+/// Bracketed Chinese placeholder scanner supporting:
+/// - Hex/lenticular/square/round brackets (`〔〕`, `【】`, `[]`, `()`, `（）`)
+/// - Optional Markdown emphasis inside brackets (`**`, `*`, `_`, `` ` ``, `~~`)
+/// - Stripped leading zeros (`〔企1〕`) and optional alias letter suffix (`〔企01a〕`, `〔企1A〕`)
+fn bracketed_cn_scanner() -> &'static Regex {
     static SCANNER: OnceLock<Regex> = OnceLock::new();
     SCANNER.get_or_init(|| {
-        Regex::new(r"([〔【\[\(（])\s*([\u4e00-\u9fa5]\s*\d{2,})\s*([〕】\]\)）])").unwrap()
+        Regex::new(
+            r"([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+        )
+        .unwrap()
     })
+}
+
+/// Bracketed English-translated placeholder scanner (e.g. `[Company 01]`, `[Person 1]`, `(Amount 02)`).
+fn bracketed_en_scanner() -> &'static Regex {
+    static SCANNER: OnceLock<Regex> = OnceLock::new();
+    SCANNER.get_or_init(|| {
+        Regex::new(
+            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+        )
+        .unwrap()
+    })
+}
+
+fn en_label_to_cn_code(label: &str) -> Option<&'static str> {
+    match label.to_ascii_lowercase().as_str() {
+        "company" | "org" | "organization" | "enterprise" | "firm" | "corp" => Some("企"),
+        "person" | "people" | "name" | "user" => Some("人"),
+        "project" => Some("项"),
+        "term" => Some("词"),
+        "phone" | "mobile" | "tel" => Some("号"),
+        "id" | "idcard" | "id_card" => Some("证"),
+        "card" | "bankcard" | "bank_card" | "bank" => Some("卡"),
+        "creditcode" | "credit_code" => Some("码"),
+        "email" | "mail" => Some("邮"),
+        "address" | "addr" => Some("址"),
+        "region" | "location" | "area" => Some("区"),
+        "plate" | "car" => Some("车"),
+        "account" => Some("账"),
+        "amount" | "money" | "price" => Some("金"),
+        "doc" | "docno" | "doc_no" => Some("文"),
+        "date" | "time" => Some("日"),
+        "secret" | "key" | "token" => Some("密"),
+        "ip" => Some("网"),
+        "domain" => Some("域"),
+        "url" | "link" => Some("链"),
+        "sensitive" => Some("敏"),
+        _ => None,
+    }
 }
 
 pub fn strip_brackets(token: &str) -> String {
@@ -18,20 +64,121 @@ pub fn strip_brackets(token: &str) -> String {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CanonicalPlaceholder {
+    code: String,
+    index: usize,
+    alias_suffix: String,
+}
+
+fn parse_standard_placeholder_inner(inner: &str) -> Option<CanonicalPlaceholder> {
+    let clean: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut chars = clean.chars();
+    let code = chars.next()?;
+    if !('\u{4e00}'..='\u{9fa5}').contains(&code) {
+        return None;
+    }
+    let rest: String = chars.collect();
+    let digit_end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    if digit_end == 0 {
+        return None;
+    }
+    let index: usize = rest[..digit_end].parse().ok()?;
+    let suffix = &rest[digit_end..];
+    if suffix.len() > 2 || !suffix.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    Some(CanonicalPlaceholder {
+        code: code.to_string(),
+        index,
+        alias_suffix: suffix.to_ascii_lowercase(),
+    })
+}
+
+pub fn is_standard_placeholder_token(token: &str) -> bool {
+    let trimmed = token.trim();
+    let has_std_brackets = (trimmed.starts_with('〔') && trimmed.ends_with('〕'))
+        || (trimmed.starts_with('【') && trimmed.ends_with('】'));
+    has_std_brackets && parse_standard_placeholder_inner(&strip_brackets(trimmed)).is_some()
+}
+
 /// Extracts all unique normalized placeholder tokens (without brackets/whitespace) from text.
 pub fn extract_normalized_tokens(text: &str) -> Vec<String> {
-    let mut set = std::collections::BTreeSet::new();
-    for caps in token_scanner().captures_iter(text) {
-        let inner_raw = caps.get(2).unwrap().as_str();
-        let norm_inner: String = inner_raw.chars().filter(|c| !c.is_whitespace()).collect();
-        if !norm_inner.is_empty() {
-            set.insert(norm_inner);
+    let mut set = BTreeSet::new();
+    for caps in bracketed_cn_scanner().captures_iter(text) {
+        let code = caps.get(3).unwrap().as_str();
+        let num_str = caps.get(4).unwrap().as_str();
+        let suffix = caps.get(5).unwrap().as_str().to_ascii_lowercase();
+        if let Ok(num) = num_str.parse::<usize>() {
+            set.insert(format!("{code}{num:02}{suffix}"));
+        }
+    }
+    for caps in bracketed_en_scanner().captures_iter(text) {
+        let label = caps.get(3).unwrap().as_str();
+        let num_str = caps.get(4).unwrap().as_str();
+        let suffix = caps.get(5).unwrap().as_str().to_ascii_lowercase();
+        if let (Some(code), Ok(num)) = (en_label_to_cn_code(label), num_str.parse::<usize>()) {
+            set.insert(format!("{code}{num:02}{suffix}"));
         }
     }
     set.into_iter().collect()
 }
 
+#[derive(Debug, Clone)]
+enum MatchKindTag<'a> {
+    ExactPlaceholder(&'a MappingEntry),
+    FuzzyPlaceholder(&'a MappingEntry, String),
+    UnmatchedPlaceholder,
+    LiteralSynthetic(&'a MappingEntry),
+}
+
+#[derive(Debug, Clone)]
+struct CandidateMatch<'a> {
+    start: usize,
+    end: usize,
+    priority: u8,
+    kind: MatchKindTag<'a>,
+}
+
+fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &str) -> bool {
+    let first = token.chars().next();
+    let last = token.chars().next_back();
+    let prev = text[..start].chars().next_back();
+    let next = text[end..].chars().next();
+
+    if first.is_some_and(|c| c.is_ascii_alphanumeric()) {
+        if prev.is_some_and(|c| c.is_ascii_alphanumeric()) {
+            return false;
+        }
+        // Prevent scaling number `3055.5` from matching inside `1.3055.5`
+        if first.is_some_and(|c| c.is_ascii_digit()) && prev == Some('.') {
+            if let Some(prev2) = text[..start.saturating_sub(1)].chars().next_back() {
+                if prev2.is_ascii_digit() {
+                    return false;
+                }
+            }
+        }
+    }
+    if last.is_some_and(|c| c.is_ascii_alphanumeric()) {
+        if next.is_some_and(|c| c.is_ascii_alphanumeric()) {
+            return false;
+        }
+        if last.is_some_and(|c| c.is_ascii_digit()) && next == Some('.') {
+            if let Some(next2) = text[end + 1..].chars().next() {
+                if next2.is_ascii_digit() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// Single-pass restoration: never re-scans replaced output, eliminating chained replacement pollution.
+/// Supports standard placeholders, 5+ LLM rewrite tolerances, proportionally scaled amounts,
+/// and reversible synthetic-data mappings.
 pub fn restore_document(
     doc_id: &str,
     ai_text: &str,
@@ -39,12 +186,203 @@ pub fn restore_document(
     fuzzy_confirmed: bool,
 ) -> DocRestoreResult {
     let mut exact_map: HashMap<&str, &MappingEntry> = HashMap::new();
-    let mut inner_map: HashMap<String, &MappingEntry> = HashMap::new();
+    let mut canonical_map: HashMap<CanonicalPlaceholder, &MappingEntry> = HashMap::new();
+    let mut bare_needles: Vec<String> = Vec::new();
+    let mut bare_entries: Vec<&MappingEntry> = Vec::new();
+    let mut literal_needles: Vec<&str> = Vec::new();
+    let mut literal_entries: Vec<&MappingEntry> = Vec::new();
 
     for entry in mappings {
-        exact_map.insert(entry.token.as_str(), entry);
-        inner_map.insert(strip_brackets(&entry.token), entry);
+        if is_standard_placeholder_token(&entry.token) {
+            exact_map.insert(entry.token.as_str(), entry);
+            let stripped = strip_brackets(&entry.token);
+            if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
+                canonical_map.entry(canon).or_insert(entry);
+            }
+            if !stripped.is_empty() && !bare_needles.contains(&stripped) {
+                bare_needles.push(stripped);
+                bare_entries.push(entry);
+            }
+        } else if !entry.token.trim().is_empty() {
+            if !literal_needles.contains(&entry.token.as_str()) {
+                literal_needles.push(entry.token.as_str());
+                literal_entries.push(entry);
+            }
+        }
     }
+
+    let synthetic_mode = !literal_entries.is_empty()
+        && literal_entries
+            .iter()
+            .any(|e| !e.token.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',' || c == '¥' || c == '￥' || c == '$'));
+
+    let mut candidates: Vec<CandidateMatch<'_>> = Vec::new();
+
+    // 1. Bracketed Chinese placeholder matches (exact + Markdown + stripped zero + alias suffix + bracket variants)
+    for caps in bracketed_cn_scanner().captures_iter(ai_text) {
+        let full = caps.get(0).unwrap();
+        let raw = full.as_str();
+        let lb = caps.get(1).unwrap().as_str();
+        let md_open = caps.get(2).is_some();
+        let code = caps.get(3).unwrap().as_str();
+        let num_str = caps.get(4).unwrap().as_str();
+        let suffix_raw = caps.get(5).unwrap().as_str();
+        let md_close = caps.get(6).is_some();
+        let rb = caps.get(7).unwrap().as_str();
+
+        if let Some(&entry) = exact_map.get(raw) {
+            candidates.push(CandidateMatch {
+                start: full.start(),
+                end: full.end(),
+                priority: 4,
+                kind: MatchKindTag::ExactPlaceholder(entry),
+            });
+            continue;
+        }
+
+        let Ok(index) = num_str.parse::<usize>() else {
+            continue;
+        };
+        let canon = CanonicalPlaceholder {
+            code: code.to_string(),
+            index,
+            alias_suffix: suffix_raw.to_ascii_lowercase(),
+        };
+
+        if let Some(&entry) = canonical_map.get(&canon) {
+            let expected_lb_rb = if entry.token.starts_with('〔') {
+                ("〔", "〕")
+            } else {
+                ("【", "】")
+            };
+            let brackets_changed = lb != expected_lb_rb.0 || rb != expected_lb_rb.1;
+            let zero_stripped = index < 10 && num_str.len() < 2;
+            let md_wrapped = md_open || md_close;
+            let suffix_changed = !suffix_raw.is_empty()
+                && suffix_raw.chars().any(|c| c.is_ascii_uppercase());
+
+            let reason = if md_wrapped {
+                "Markdown 样式包裹".to_string()
+            } else if brackets_changed && zero_stripped {
+                "括号变化 + 去前导零".to_string()
+            } else if zero_stripped {
+                "去掉前导零".to_string()
+            } else if suffix_changed {
+                "别名后缀格式变化".to_string()
+            } else if brackets_changed {
+                "括号变化".to_string()
+            } else {
+                "空格或格式变化".to_string()
+            };
+
+            candidates.push(CandidateMatch {
+                start: full.start(),
+                end: full.end(),
+                priority: 3,
+                kind: MatchKindTag::FuzzyPlaceholder(entry, reason),
+            });
+        } else if (lb == "〔" && rb == "〕") || (lb == "【" && rb == "】") {
+            // Only flag standard bracketed placeholders with >= 2 digits or known alias format as unmatched
+            if num_str.len() >= 2 {
+                candidates.push(CandidateMatch {
+                    start: full.start(),
+                    end: full.end(),
+                    priority: 2,
+                    kind: MatchKindTag::UnmatchedPlaceholder,
+                });
+            }
+        }
+    }
+
+    // 2. Bracketed English-translated placeholders (e.g. `[Company 01]`, `[Person 1]`)
+    if !canonical_map.is_empty() {
+        for caps in bracketed_en_scanner().captures_iter(ai_text) {
+            let full = caps.get(0).unwrap();
+            let label = caps.get(3).unwrap().as_str();
+            let num_str = caps.get(4).unwrap().as_str();
+            let suffix_raw = caps.get(5).unwrap().as_str();
+            let (Some(code), Ok(index)) = (en_label_to_cn_code(label), num_str.parse::<usize>())
+            else {
+                continue;
+            };
+            let canon = CanonicalPlaceholder {
+                code: code.to_string(),
+                index,
+                alias_suffix: suffix_raw.to_ascii_lowercase(),
+            };
+            if let Some(&entry) = canonical_map.get(&canon) {
+                candidates.push(CandidateMatch {
+                    start: full.start(),
+                    end: full.end(),
+                    priority: 3,
+                    kind: MatchKindTag::FuzzyPlaceholder(entry, "AI 翻译为英文".to_string()),
+                });
+            }
+        }
+    }
+
+    // 3. Bare / bracket-stripped placeholders (ONLY for tokens actually present in loaded mappings)
+    if !bare_needles.is_empty() {
+        if let Ok(ac) = AhoCorasickBuilder::new()
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(&bare_needles)
+        {
+            for m in ac.find_iter(ai_text) {
+                let needle = &bare_needles[m.pattern().as_usize()];
+                let entry = bare_entries[m.pattern().as_usize()];
+                if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
+                    continue;
+                }
+                candidates.push(CandidateMatch {
+                    start: m.start(),
+                    end: m.end(),
+                    priority: 1,
+                    kind: MatchKindTag::FuzzyPlaceholder(entry, "括号被剥离".to_string()),
+                });
+            }
+        }
+    }
+
+    // 4. Literal synthetic tokens and proportionally scaled numeric tokens
+    if !literal_needles.is_empty() {
+        if let Ok(ac) = AhoCorasickBuilder::new()
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(&literal_needles)
+        {
+            for m in ac.find_iter(ai_text) {
+                let needle = literal_needles[m.pattern().as_usize()];
+                let entry = literal_entries[m.pattern().as_usize()];
+                if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
+                    continue;
+                }
+                candidates.push(CandidateMatch {
+                    start: m.start(),
+                    end: m.end(),
+                    priority: 4,
+                    kind: MatchKindTag::LiteralSynthetic(entry),
+                });
+            }
+        }
+    }
+
+    // Resolve overlaps: prefer higher priority, then longer span, then earlier start.
+    candidates.sort_by(|a, b| {
+        b.priority
+            .cmp(&a.priority)
+            .then_with(|| (b.end - b.start).cmp(&(a.end - a.start)))
+            .then_with(|| a.start.cmp(&b.start))
+    });
+
+    let mut accepted: Vec<CandidateMatch<'_>> = Vec::new();
+    for cand in candidates {
+        if !accepted
+            .iter()
+            .any(|a| cand.start < a.end && a.start < cand.end)
+        {
+            accepted.push(cand);
+        }
+    }
+    accepted.sort_by_key(|c| c.start);
 
     let mut segments = Vec::new();
     let mut restored_text = String::with_capacity(ai_text.len());
@@ -53,60 +391,52 @@ pub fn restore_document(
     let mut unmatched_count = 0usize;
     let mut cursor = 0usize;
 
-    for caps in token_scanner().captures_iter(ai_text) {
-        let full = caps.get(0).unwrap();
-        let lb = caps.get(1).unwrap().as_str();
-        let inner_raw = caps.get(2).unwrap().as_str();
-        let rb = caps.get(3).unwrap().as_str();
-        let norm_inner: String = inner_raw.chars().filter(|c| !c.is_whitespace()).collect();
-
-        if full.start() > cursor {
-            let plain = &ai_text[cursor..full.start()];
+    for m in accepted {
+        if m.start > cursor {
+            let plain = &ai_text[cursor..m.start];
             restored_text.push_str(plain);
             segments.push(RestoreSegment::Plain {
                 text: plain.to_string(),
             });
         }
-
-        let raw = full.as_str();
-        if let Some(entry) = exact_map.get(raw) {
-            exact_count += 1;
-            restored_text.push_str(&entry.orig);
-            segments.push(RestoreSegment::Restored {
-                token: entry.token.clone(),
-                orig: entry.orig.clone(),
-            });
-        } else if let Some(entry) = inner_map.get(&norm_inner) {
-            if fuzzy_confirmed {
+        let raw = &ai_text[m.start..m.end];
+        match m.kind {
+            MatchKindTag::ExactPlaceholder(entry) | MatchKindTag::LiteralSynthetic(entry) => {
                 exact_count += 1;
                 restored_text.push_str(&entry.orig);
                 segments.push(RestoreSegment::Restored {
                     token: entry.token.clone(),
                     orig: entry.orig.clone(),
                 });
-            } else {
-                fuzzy_count += 1;
+            }
+            MatchKindTag::FuzzyPlaceholder(entry, reason) => {
+                if fuzzy_confirmed {
+                    exact_count += 1;
+                    restored_text.push_str(&entry.orig);
+                    segments.push(RestoreSegment::Restored {
+                        token: entry.token.clone(),
+                        orig: entry.orig.clone(),
+                    });
+                } else {
+                    fuzzy_count += 1;
+                    restored_text.push_str(raw);
+                    segments.push(RestoreSegment::Fuzzy {
+                        raw: raw.to_string(),
+                        expected_token: entry.token.clone(),
+                        orig: entry.orig.clone(),
+                        reason: Some(reason),
+                    });
+                }
+            }
+            MatchKindTag::UnmatchedPlaceholder => {
+                unmatched_count += 1;
                 restored_text.push_str(raw);
-                segments.push(RestoreSegment::Fuzzy {
+                segments.push(RestoreSegment::Unmatched {
                     raw: raw.to_string(),
-                    expected_token: entry.token.clone(),
-                    orig: entry.orig.clone(),
                 });
             }
-        } else if (lb == "〔" && rb == "〕") || (lb == "【" && rb == "】") {
-            unmatched_count += 1;
-            restored_text.push_str(raw);
-            segments.push(RestoreSegment::Unmatched {
-                raw: raw.to_string(),
-            });
-        } else {
-            restored_text.push_str(raw);
-            segments.push(RestoreSegment::Plain {
-                text: raw.to_string(),
-            });
         }
-
-        cursor = full.end();
+        cursor = m.end;
     }
 
     if cursor < ai_text.len() {
@@ -124,6 +454,7 @@ pub fn restore_document(
         exact_count,
         fuzzy_count,
         unmatched_count,
+        synthetic_mode,
     }
 }
 
@@ -176,6 +507,47 @@ mod tests {
         assert_eq!(
             res.restored_text,
             "手动补充一句：甲方华星科技同意与〔企02〕合作，参考（表01）。"
+        );
+    }
+
+    #[test]
+    fn tolerates_five_llm_rewrite_patterns_and_restores_on_confirm() {
+        let mappings = vec![
+            entry("〔企01〕", "星河科技有限公司"),
+            entry("〔企01a〕", "星河科技"),
+            entry("〔人01〕", "张伟明"),
+            entry("〔企02〕", "华晟数科集团"),
+            entry("〔金01〕", "4850"),
+        ];
+        let ai = "甲方〔企1〕（简称 企01a）由〔**人01**〕牵头，与 [Company 02] 确认【金1】万元。";
+        let preview = restore_document("d3", ai, &mappings, false);
+        assert_eq!(preview.fuzzy_count, 5);
+        assert_eq!(preview.unmatched_count, 0);
+
+        let confirmed = restore_document("d3", ai, &mappings, true);
+        assert_eq!(confirmed.fuzzy_count, 0);
+        assert_eq!(confirmed.exact_count, 5);
+        assert_eq!(
+            confirmed.restored_text,
+            "甲方星河科技有限公司（简称 星河科技）由张伟明牵头，与 华晟数科集团 确认4850万元。"
+        );
+    }
+
+    #[test]
+    fn restores_synthetic_mode_and_scaled_amounts_in_single_pass() {
+        let mappings = vec![
+            entry("启明智联科技有限公司", "星河科技有限公司"),
+            entry("林致远", "张伟明"),
+            entry("3055.5", "4850"),
+        ];
+        let ai = "启明智联科技有限公司负责人林致远汇报营收 3055.5万元（注：不误伤 13055.52）。";
+        let res = restore_document("d4", ai, &mappings, false);
+        assert!(res.synthetic_mode);
+        assert_eq!(res.exact_count, 3);
+        assert_eq!(res.fuzzy_count, 0);
+        assert_eq!(
+            res.restored_text,
+            "星河科技有限公司负责人张伟明汇报营收 4850万元（注：不误伤 13055.52）。"
         );
     }
 }

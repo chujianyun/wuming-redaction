@@ -92,6 +92,7 @@ export function effectiveDictGroupCode(
 
 export type MatchSource = "dict" | "regex" | "model";
 export type PlaceholderStyle = "hex" | "lenticular";
+export type RedactionMode = "placeholder" | "synthetic" | "mask";
 export type AppTab = "redact" | "restore" | "dict";
 export type PlatformOs = "mac" | "win";
 
@@ -101,6 +102,7 @@ export type RuleKey =
   | "org"
   | "phone"
   | "idCard"
+  | "passport"
   | "bankCard"
   | "creditCode"
   | "email"
@@ -115,6 +117,7 @@ export type RuleKey =
   | "regionTown"
   | "secret"
   | "ip"
+  | "publicIp"
   | "domain"
   | "url";
 
@@ -123,6 +126,9 @@ export interface RuleConfig extends Record<RuleKey, boolean> {
   placeholderStyle: PlaceholderStyle;
   keepAmountUnit: boolean;
   regionMergeAdjacent: boolean;
+  redactionMode: RedactionMode;
+  amountProportionalScale: boolean;
+  linkAliasTokens: boolean;
 }
 
 export interface DictGroup {
@@ -221,12 +227,13 @@ export interface BatchRedactionOutput {
   discoveredTerms: DiscoveredTerm[];
   activeInferenceBackends?: ActiveModelBackendInfo[];
   modelWarnings?: string[];
+  amountScaleFactor?: number | null;
 }
 
 export type RestoreSegment =
   | { kind: "plain"; text: string }
   | { kind: "restored"; token: string; orig: string }
-  | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string }
+  | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string; reason?: string }
   | { kind: "unmatched"; raw: string };
 
 export interface DocRestoreResult {
@@ -236,6 +243,7 @@ export interface DocRestoreResult {
   exactCount: number;
   fuzzyCount: number;
   unmatchedCount: number;
+  syntheticMode?: boolean;
 }
 
 export type WmapMatchRelation =

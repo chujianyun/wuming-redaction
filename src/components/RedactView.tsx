@@ -11,6 +11,7 @@ import {
   MatchSource,
   OfflineModelInfo,
   QueueDoc,
+  RedactionMode,
   RedactionProfileSummary,
   RuleConfig,
   RuleKey,
@@ -65,6 +66,9 @@ interface RedactViewProps {
   onOpenManageProfile: () => void;
   onSetRules: (keys: RuleKey[], enabled: boolean) => void;
   onToggleSharedMapping: () => void;
+  onChangeRedactionMode: (mode: RedactionMode) => void;
+  onToggleAmountProportionalScale: (enabled: boolean) => void;
+  amountScaleFactor?: number | null;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
   onToggleDocSelected: (id: string) => void;
@@ -174,6 +178,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenManageProfile,
   onSetRules,
   onToggleSharedMapping,
+  onChangeRedactionMode,
+  onToggleAmountProportionalScale,
+  amountScaleFactor = null,
   onOpenModelSettings,
   onSelectDoc,
   onToggleDocSelected,
@@ -1060,6 +1067,68 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           </div>
 
+          <div className="preview-mode-strip" data-testid="preview-mode-strip">
+            <div className="mode-seg-group" role="group" aria-label="脱敏输出模式">
+              <button
+                type="button"
+                className={`mode-seg-btn ${rules.redactionMode === "placeholder" ? "active" : ""}`}
+                data-testid="mode-btn-placeholder"
+                title="标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆"
+                onClick={() => onChangeRedactionMode("placeholder")}
+              >
+                标准占位符
+              </button>
+              <button
+                type="button"
+                className={`mode-seg-btn mode-synthetic ${rules.redactionMode === "synthetic" ? "active" : ""}`}
+                data-testid="mode-btn-synthetic"
+                title="离线生成零冲突拟真替身（如林致远、启明智联），AI 阅读更自然且可无损还原"
+                onClick={() => onChangeRedactionMode("synthetic")}
+              >
+                拟真假数据
+              </button>
+              <button
+                type="button"
+                className={`mode-seg-btn mode-mask ${rules.redactionMode === "mask" ? "active" : ""}`}
+                data-testid="mode-btn-mask"
+                title="不可逆星号遮蔽（如 张*明、138****5678），供对外公示或截图使用"
+                onClick={() => onChangeRedactionMode("mask")}
+              >
+                不可逆掩码
+              </button>
+            </div>
+
+            <label
+              className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
+                rules.amountProportionalScale && rules.redactionMode !== "mask" ? "active" : ""
+              }`}
+              data-testid="amount-scale-label"
+              title="所有金额数字乘以同会话安全系数，保留毛利率与同比增速供 AI 验算，还原时精确回填原值"
+            >
+              <input
+                type="checkbox"
+                data-testid="amount-scale-toggle"
+                disabled={rules.redactionMode === "mask"}
+                checked={rules.amountProportionalScale && rules.redactionMode !== "mask"}
+                onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
+              />
+              <span>金额保比例缩放</span>
+              {rules.amountProportionalScale &&
+                rules.redactionMode !== "mask" &&
+                typeof amountScaleFactor === "number" && (
+                  <span className="mode-scale-factor" data-testid="amount-scale-badge">
+                    ×{amountScaleFactor}
+                  </span>
+                )}
+            </label>
+
+            {rules.redactionMode === "mask" && (
+              <span className="mode-mask-notice" data-testid="mode-mask-notice">
+                不可逆对外披露模式（不生成 .wmap）
+              </span>
+            )}
+          </div>
+
           {modelWarnings.length > 0 && (
             <div
               className="model-warning-banner"
@@ -1145,6 +1214,24 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   const isSelected = selectedMapping?.token === seg.token;
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
                   const isLowConf = isLowConfidence(seg) && !reviewedTerms.has(seg.orig);
+                  const isAliasTok =
+                    rules.redactionMode === "placeholder" &&
+                    /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]$/.test(seg.token);
+                  const isScaledAmt =
+                    rules.redactionMode !== "mask" &&
+                    rules.amountProportionalScale &&
+                    seg.category === "amount" &&
+                    !/^[〔【]/.test(seg.token);
+                  const modeClass =
+                    rules.redactionMode === "synthetic"
+                      ? "tok-synthetic"
+                      : rules.redactionMode === "mask"
+                      ? "tok-mask"
+                      : isScaledAmt
+                      ? "tok-scaled"
+                      : isAliasTok
+                      ? "tok-alias"
+                      : "";
                   return (
                     <span
                       key={idx}
@@ -1152,9 +1239,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       title={
                         isLowConf && typeof seg.confidence === "number"
                           ? `已脱敏，但把握只有 ${Math.round(seg.confidence * 100)}%，建议点击核对`
+                          : isAliasTok
+                          ? `同组别名关联编号（原文：${seg.orig}）`
+                          : isScaledAmt && typeof amountScaleFactor === "number"
+                          ? `保比例缩放金额（×${amountScaleFactor}，原文：${seg.orig}）`
                           : undefined
                       }
-                      className={`tok source-${seg.source} ${isSelected ? "selected" : ""} ${
+                      className={`tok source-${seg.source} ${modeClass} ${isSelected ? "selected" : ""} ${
                         isDimmed ? "dimmed" : ""
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {

@@ -103,10 +103,33 @@ impl MatchSource {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+pub enum RedactionMode {
+    #[default]
+    Placeholder,
+    Synthetic,
+    Mask,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum PlaceholderStyle {
     #[default]
     Hex,
     Lenticular,
+}
+
+pub fn format_alias_suffix(alias_slot: usize) -> String {
+    if alias_slot == 0 {
+        return String::new();
+    }
+    let mut n = alias_slot;
+    let mut chars = Vec::new();
+    while n > 0 {
+        let rem = (n - 1) % 26;
+        chars.push((b'a' + rem as u8) as char);
+        n = (n - 1) / 26;
+    }
+    chars.into_iter().rev().collect()
 }
 
 impl PlaceholderStyle {
@@ -125,6 +148,12 @@ impl PlaceholderStyle {
         let (lb, rb) = self.brackets();
         format!("{lb}{code}{index:02}{rb}")
     }
+
+    pub fn format_alias_token_with_code(self, code: &str, index: usize, alias_slot: usize) -> String {
+        let (lb, rb) = self.brackets();
+        let suffix = format_alias_suffix(alias_slot);
+        format!("{lb}{code}{index:02}{suffix}{rb}")
+    }
 }
 
 /// One switch per kind of sensitive content.
@@ -135,6 +164,7 @@ pub struct RuleConfig {
     pub org: bool,
     pub phone: bool,
     pub id_card: bool,
+    pub passport: bool,
     pub bank_card: bool,
     pub credit_code: bool,
     pub email: bool,
@@ -150,11 +180,15 @@ pub struct RuleConfig {
     pub region_merge_adjacent: bool,
     pub secret: bool,
     pub ip: bool,
+    pub public_ip: bool,
     pub domain: bool,
     pub url: bool,
     pub shared_mapping: bool,
     pub placeholder_style: PlaceholderStyle,
     pub keep_amount_unit: bool,
+    pub redaction_mode: RedactionMode,
+    pub amount_proportional_scale: bool,
+    pub link_alias_tokens: bool,
 }
 
 impl RuleConfig {
@@ -164,7 +198,7 @@ impl RuleConfig {
             EntityCategory::Person => self.person,
             EntityCategory::Org => self.org,
             EntityCategory::Phone => self.phone,
-            EntityCategory::IdCard => self.id_card,
+            EntityCategory::IdCard => self.id_card || self.passport,
             EntityCategory::BankCard => self.bank_card,
             EntityCategory::CreditCode => self.credit_code,
             EntityCategory::Email => self.email,
@@ -175,7 +209,7 @@ impl RuleConfig {
             EntityCategory::Date => self.any_date(),
             EntityCategory::Region => self.any_region(),
             EntityCategory::Secret => self.secret,
-            EntityCategory::Ip => self.ip,
+            EntityCategory::Ip => self.ip || self.public_ip,
             EntityCategory::Domain => self.domain,
             EntityCategory::Url => self.url,
             EntityCategory::Project
@@ -194,6 +228,7 @@ impl RuleConfig {
     pub fn any_contact(&self) -> bool {
         self.phone
             || self.id_card
+            || self.passport
             || self.bank_card
             || self.credit_code
             || self.email
@@ -227,6 +262,7 @@ struct StoredRuleConfig {
     org: Option<bool>,
     phone: Option<bool>,
     id_card: Option<bool>,
+    passport: Option<bool>,
     bank_card: Option<bool>,
     credit_code: Option<bool>,
     email: Option<bool>,
@@ -244,11 +280,15 @@ struct StoredRuleConfig {
     region_merge_adjacent: Option<bool>,
     secret: Option<bool>,
     ip: Option<bool>,
+    public_ip: Option<bool>,
     domain: Option<bool>,
     url: Option<bool>,
     shared_mapping: Option<bool>,
     placeholder_style: Option<PlaceholderStyle>,
     keep_amount_unit: Option<bool>,
+    redaction_mode: Option<RedactionMode>,
+    amount_proportional_scale: Option<bool>,
+    link_alias_tokens: Option<bool>,
 }
 
 impl From<StoredRuleConfig> for RuleConfig {
@@ -259,6 +299,7 @@ impl From<StoredRuleConfig> for RuleConfig {
             org: pick(s.org, s.org_person),
             phone: pick(s.phone, s.contact),
             id_card: pick(s.id_card, s.contact),
+            passport: pick(s.passport, s.contact),
             bank_card: pick(s.bank_card, s.contact),
             credit_code: pick(s.credit_code, s.contact),
             email: pick(s.email, s.contact),
@@ -274,11 +315,15 @@ impl From<StoredRuleConfig> for RuleConfig {
             region_merge_adjacent: pick(s.region_merge_adjacent, None),
             secret: pick(s.secret, s.tech),
             ip: pick(s.ip, s.tech),
+            public_ip: s.public_ip.unwrap_or(false),
             domain: pick(s.domain, s.tech),
             url: pick(s.url, s.domain.or(s.tech)),
             shared_mapping: pick(s.shared_mapping, None),
             placeholder_style: s.placeholder_style.unwrap_or(PlaceholderStyle::Hex),
             keep_amount_unit: pick(s.keep_amount_unit, None),
+            redaction_mode: s.redaction_mode.unwrap_or(RedactionMode::Placeholder),
+            amount_proportional_scale: s.amount_proportional_scale.unwrap_or(false),
+            link_alias_tokens: s.link_alias_tokens.unwrap_or(true),
         }
     }
 }
@@ -290,6 +335,7 @@ impl Default for RuleConfig {
             org: true,
             phone: true,
             id_card: true,
+            passport: true,
             bank_card: true,
             credit_code: true,
             email: true,
@@ -305,11 +351,15 @@ impl Default for RuleConfig {
             region_merge_adjacent: true,
             secret: true,
             ip: true,
+            public_ip: false,
             domain: true,
             url: true,
             shared_mapping: true,
             placeholder_style: PlaceholderStyle::Hex,
             keep_amount_unit: true,
+            redaction_mode: RedactionMode::Placeholder,
+            amount_proportional_scale: false,
+            link_alias_tokens: true,
         }
     }
 }
@@ -469,6 +519,8 @@ pub struct BatchRedactionOutput {
     pub active_inference_backends: Vec<ActiveModelBackendInfo>,
     #[serde(default)]
     pub model_warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_scale_factor: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -485,6 +537,8 @@ pub enum RestoreSegment {
         raw: String,
         expected_token: String,
         orig: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
     },
     Unmatched {
         raw: String,
@@ -500,6 +554,8 @@ pub struct DocRestoreResult {
     pub exact_count: usize,
     pub fuzzy_count: usize,
     pub unmatched_count: usize,
+    #[serde(default)]
+    pub synthetic_mode: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

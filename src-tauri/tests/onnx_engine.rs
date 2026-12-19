@@ -1113,6 +1113,7 @@ fn redact_batch_request_and_output_json_contract_matches_frontend() {
             fallback_reason: Some("CoreML 回退".into()),
         }],
         model_warnings: vec!["测试告警".into()],
+        amount_scale_factor: None,
     };
     let val = serde_json::to_value(&output).unwrap();
     assert_eq!(val["activeInferenceBackends"][0]["modelId"], "uie");

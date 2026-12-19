@@ -9,6 +9,14 @@ import { findDateRanges } from "./utils/dateRules";
 import { findRegionRanges } from "./utils/regionRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
+  chooseScaleFactor,
+  formatAliasSuffix,
+  hashStringsToSeed,
+  maskEntity,
+  scaleAmountText,
+  SyntheticGenerator,
+} from "./utils/synthetic";
+import {
   buildDepartmentTomlFilename,
   buildProfileExportFilename,
   buildStandaloneWmapFilename,
@@ -159,9 +167,51 @@ function browserFallbackRedactBatch(
   dictEntries.sort((a, b) => b.term.length - a.term.length);
 
   const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
-  const sharedCounters = new Map<string, number>();
-  const sharedOrigMap = new Map<string, MappingEntry>();
-  const sharedOrdered: MappingEntry[] = [];
+  const aliasLookup = new Map<string, { groupId: number; aliasSlot: number; code: string }>();
+  groups.forEach((g, gid) => {
+    const code =
+      g.customCode && isValidCustomTagCode(g.customCode)
+        ? g.customCode.trim()
+        : CATEGORY_CODE[g.category];
+    const activeTerms: string[] = [];
+    for (const t of [g.primary, ...g.aliases]) {
+      const trimmed = t.trim();
+      if (trimmed && !wl.has(trimmed) && !activeTerms.includes(trimmed)) {
+        activeTerms.push(trimmed);
+      }
+    }
+    activeTerms.forEach((term, slot) => {
+      if (!aliasLookup.has(term)) {
+        aliasLookup.set(term, { groupId: gid, aliasSlot: slot, code });
+      }
+    });
+  });
+
+  const batchSeed = hashStringsToSeed(docs.map((d) => d.content));
+  const activeScaleFactor =
+    rules.amountProportionalScale && rules.redactionMode !== "mask"
+      ? chooseScaleFactor(batchSeed)
+      : null;
+  const corpusHaystack =
+    rules.redactionMode === "synthetic" ? docs.map((d) => d.content).join("\n") : "";
+
+  type AllocState = {
+    counters: Map<string, number>;
+    groupBaseIndex: Map<string, number>;
+    origMap: Map<string, MappingEntry>;
+    usedTokens: Set<string>;
+    ordered: MappingEntry[];
+    synthetic: SyntheticGenerator;
+  };
+  const makeAllocState = (haystack: string): AllocState => ({
+    counters: new Map(),
+    groupBaseIndex: new Map(),
+    origMap: new Map(),
+    usedTokens: new Set(),
+    ordered: [],
+    synthetic: new SyntheticGenerator(batchSeed, haystack),
+  });
+  const sharedState = makeAllocState(corpusHaystack);
   const globalDiscovered: DiscoveredTerm[] = [];
   const globalDiscoveredSet = new Set<string>();
 
@@ -170,20 +220,65 @@ function browserFallbackRedactBatch(
     category: EntityCategory,
     source: MatchSource,
     confidence: number | undefined,
-    counters: Map<string, number>,
-    origMap: Map<string, MappingEntry>,
-    ordered: MappingEntry[],
+    state: AllocState,
     customCode?: string
   ): MappingEntry => {
-    const existing = origMap.get(text);
+    const existing = state.origMap.get(text);
     if (existing) return existing;
     const code =
       customCode && isValidCustomTagCode(customCode)
         ? customCode.trim()
         : CATEGORY_CODE[category];
-    const next = (counters.get(code) ?? 0) + 1;
-    counters.set(code, next);
-    const token = `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
+    const aliasInfo =
+      rules.linkAliasTokens && aliasLookup.get(text)?.code === code
+        ? aliasLookup.get(text)
+        : undefined;
+
+    let token = "";
+    if (rules.redactionMode === "mask") {
+      token = maskEntity(text, category);
+    } else if (rules.redactionMode === "synthetic") {
+      if (category === "amount" && activeScaleFactor !== null) {
+        const scaled = scaleAmountText(text, activeScaleFactor);
+        if (scaled && !state.usedTokens.has(scaled)) {
+          state.synthetic.markUsed(scaled);
+          token = scaled;
+        }
+      }
+      if (!token) {
+        token = state.synthetic.generate(
+          text,
+          category,
+          aliasInfo?.groupId,
+          aliasInfo?.aliasSlot ?? 0
+        );
+      }
+    } else {
+      if (category === "amount" && activeScaleFactor !== null) {
+        const scaled = scaleAmountText(text, activeScaleFactor);
+        if (scaled && !state.usedTokens.has(scaled)) {
+          token = scaled;
+        }
+      }
+      if (!token) {
+        if (aliasInfo) {
+          const gKey = `${code}:${aliasInfo.groupId}`;
+          let baseIdx = state.groupBaseIndex.get(gKey);
+          if (baseIdx === undefined) {
+            baseIdx = (state.counters.get(code) ?? 0) + 1;
+            state.counters.set(code, baseIdx);
+            state.groupBaseIndex.set(gKey, baseIdx);
+          }
+          token = `${lb}${code}${String(baseIdx).padStart(2, "0")}${formatAliasSuffix(aliasInfo.aliasSlot)}${rb}`;
+        } else {
+          const next = (state.counters.get(code) ?? 0) + 1;
+          state.counters.set(code, next);
+          token = `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
+        }
+      }
+    }
+
+    state.usedTokens.add(token);
     const entry: MappingEntry = {
       token,
       orig: text,
@@ -191,8 +286,8 @@ function browserFallbackRedactBatch(
       source,
       ...(confidence !== undefined ? { confidence } : {}),
     };
-    origMap.set(text, entry);
-    ordered.push(entry);
+    state.origMap.set(text, entry);
+    state.ordered.push(entry);
     return entry;
   };
 
@@ -278,11 +373,50 @@ function browserFallbackRedactBatch(
       }
     };
 
+    const isValidCnProvincePrefix = (id: string) => {
+      const code = Number(id.slice(0, 2));
+      return (
+        (code >= 11 && code <= 15) ||
+        (code >= 21 && code <= 23) ||
+        (code >= 31 && code <= 37) ||
+        (code >= 41 && code <= 46) ||
+        (code >= 50 && code <= 54) ||
+        (code >= 61 && code <= 65) ||
+        code === 71 ||
+        code === 81 ||
+        code === 82
+      );
+    };
+
     if (rules.phone) {
       addRegex(/(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
+      addRegex(/(?:^|[^0-9])(1[3-9]\d(?:-\d{4}-\d{4}| \d{4} \d{4}))(?=[^0-9]|$)/g, "phone", 1);
+      addRegex(
+        /(?:^|[^0-9])((?:(?:010|02\d|0[3-9]\d{2})-|\((?:010|02\d|0[3-9]\d{2})\)[ \t]*|（(?:010|02\d|0[3-9]\d{2})）[ \t]*)\d{7,8}(?:-\d{1,4})?|[48]00-\d{3}-\d{4})(?=[^0-9]|$)/g,
+        "phone",
+        1
+      );
     }
     if (rules.idCard) {
       addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, undefined, (v) => (validIdCard(v) ? undefined : 0.8));
+      addRegex(
+        /(?:^|[^0-9A-Za-z])([1-9]\d{5}\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3})(?=[^0-9A-Za-z]|$)/g,
+        "id_card",
+        1,
+        isValidCnProvincePrefix
+      );
+    }
+    if (rules.passport) {
+      addRegex(
+        /(?:^|[^0-9A-Za-z_-])((?:[EG]\d{8}|E[A-HJ-NP-Z]\d{7}|[HM]\d{8}(?:\d{2})?))(?=[^0-9A-Za-z_-]|$)/g,
+        "id_card",
+        1
+      );
+      addRegex(
+        /(?:护照号?|护照编号|台胞证号?|港澳通行证号?|通行证号?|台湾居民来往大陆通行证)[ \t]*[：:=为]?[ \t]*([A-Za-z]{0,2}\d{7,10})(?=[^0-9A-Za-z]|$)/g,
+        "id_card",
+        1
+      );
     }
     const codes = cands.length;
     if (rules.bankCard) {
@@ -309,6 +443,11 @@ function browserFallbackRedactBatch(
           }
         }
       }
+      addRegex(
+        /(?:对公账号|对公账户|开户行账号|银行账号|收款账号|基本户账号|结算账号|公司账号|汇款账号)[ \t]*[：:=为]?[ \t]*(\d{12,25})(?=[^0-9]|$)/g,
+        "bank_card",
+        1
+      );
     }
     if (rules.creditCode) {
       addRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
@@ -446,10 +585,72 @@ function browserFallbackRedactBatch(
       }
     }
     if (rules.secret) {
-      addRegex(/(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|ghp_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g, "secret", 1);
+      addRegex(
+        /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g,
+        "secret",
+        0
+      );
+      addRegex(
+        /((?:mysql|postgres|postgresql|redis|rediss|mongodb(?:\+srv)?|amqp|amqps):\/\/[^/\s:@"'<>]+:[^/\s@"'<>]+@[^\s"'<>，。；、）)】〕]+)/gi,
+        "secret",
+        1
+      );
+      addRegex(
+        /(https?:\/\/(?:qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?[^\s"'<>，。；、）)】〕]+|open\.feishu\.cn\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9-]+|oapi\.dingtalk\.com\/robot\/send\?[^\s"'<>，。；、）)】〕]+|hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+))/gi,
+        "secret",
+        1
+      );
+      addRegex(
+        /(?:^|[^0-9A-Za-z_.-])(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?=[^0-9A-Za-z_.-]|$)/g,
+        "secret",
+        1
+      );
+      addRegex(
+        /(?:^|[^0-9A-Za-z_-])(sk-[a-zA-Z0-9_-]{12,}|AKIA[0-9A-Z]{16}|LTAI[0-9A-Za-z]{16,24}|AKID[0-9A-Za-z]{30,36}|github_pat_[A-Za-z0-9_]{22,}|gh[pousr]_[a-zA-Z0-9]{20,})(?=[^0-9A-Za-z_-]|$)/g,
+        "secret",
+        1
+      );
     }
     if (rules.ip) {
       addRegex(/(?:^|[^0-9.])((?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3})(?=[^0-9.]|$)/g, "ip", 1);
+      addRegex(
+        /(?:^|[^0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{1,4}){0,5}|::(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})(?=[^0-9A-Fa-f:]|$)/g,
+        "ip",
+        1,
+        (v) => v !== "::1" && v !== "::" && (v.includes("::") || v.split(":").length === 8)
+      );
+    }
+    if (rules.publicIp) {
+      const ipv4Re = /(?:^|[^0-9.])(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?=[^0-9.]|$)/g;
+      let m: RegExpExecArray | null;
+      while ((m = ipv4Re.exec(doc.content)) !== null) {
+        const val = m[1];
+        if (!val || wl.has(val)) continue;
+        const octets = val.split(".").map(Number);
+        if (octets.some((o) => Number.isNaN(o) || o > 255)) continue;
+        const [a, b] = octets;
+        if (
+          a === 0 ||
+          a === 10 ||
+          a === 127 ||
+          (a === 172 && b >= 16 && b <= 31) ||
+          (a === 192 && b === 168) ||
+          (a === 169 && b === 254) ||
+          a >= 224
+        ) {
+          continue;
+        }
+        const start = m.index + m[0].indexOf(val);
+        const before = doc.content.slice(0, start).trimEnd();
+        const prevChar = doc.content.charAt(start - 1);
+        if (
+          /[A-Za-z]/.test(prevChar) ||
+          /(?:v\.?|ver|version|release|版本号?)$/i.test(before)
+        ) {
+          continue;
+        }
+        cands.push({ start, end: start + val.length, text: val, category: "ip", source: "regex" });
+      }
     }
     if (rules.url || rules.domain) {
       for (const r of findUrlAndDomainRanges(doc.content, wl, {
@@ -532,17 +733,13 @@ function browserFallbackRedactBatch(
       if (at < to) segments.push({ kind: "plain", text: doc.content.slice(at, to) });
     };
 
-    const localCounters = new Map<string, number>();
-    const localOrigMap = new Map<string, MappingEntry>();
-    const localOrdered: MappingEntry[] = [];
-    const counters = rules.sharedMapping ? sharedCounters : localCounters;
-    const origMap = rules.sharedMapping ? sharedOrigMap : localOrigMap;
-    const ordered = rules.sharedMapping ? sharedOrdered : localOrdered;
+    const localState = makeAllocState(rules.redactionMode === "synthetic" ? doc.content : "");
+    const allocState = rules.sharedMapping ? sharedState : localState;
 
     const segments: RedactedSegment[] = [];
     let redactedText = "";
     const docMappings: MappingEntry[] = [];
-    const docTokenSet = new Set<string>();
+    const docOrigSet = new Set<string>();
     const docDiscovered: DiscoveredTerm[] = [];
     const docDiscoveredSet = new Set<string>();
 
@@ -558,9 +755,7 @@ function browserFallbackRedactBatch(
         span.category,
         span.source,
         span.confidence,
-        counters,
-        origMap,
-        ordered,
+        allocState,
         span.customCode
       );
       const segConf = span.confidence ?? entry.confidence;
@@ -581,8 +776,8 @@ function browserFallbackRedactBatch(
         source: entry.source,
         ...(segConf !== undefined ? { confidence: segConf } : {}),
       });
-      if (!docTokenSet.has(entry.token)) {
-        docTokenSet.add(entry.token);
+      if (!docOrigSet.has(entry.orig)) {
+        docOrigSet.add(entry.orig);
         docMappings.push(entry);
       }
       if (span.source === "model" && !dictTermSet.has(span.text) && !wl.has(span.text)) {
@@ -688,7 +883,7 @@ function browserFallbackRedactBatch(
         }
       }
       // Also reuse already-allocated body mappings (e.g. model-detected person names) inside filename stem
-      for (const [origVal, entry] of origMap.entries()) {
+      for (const [origVal, entry] of allocState.origMap.entries()) {
         if (!origVal || wl.has(origVal)) continue;
         let pos = 0;
         while ((pos = origStem.indexOf(origVal, pos)) !== -1) {
@@ -723,14 +918,12 @@ function browserFallbackRedactBatch(
             span.category,
             span.source,
             span.confidence,
-            counters,
-            origMap,
-            ordered,
+            allocState,
             span.customCode
           );
           outStem += entry.token;
-          if (!docTokenSet.has(entry.token)) {
-            docTokenSet.add(entry.token);
+          if (!docOrigSet.has(entry.orig)) {
+            docOrigSet.add(entry.orig);
             docMappings.push(entry);
           }
           stemCursor = span.end;
@@ -820,76 +1013,262 @@ function browserFallbackRedactBatch(
   return {
     results,
     globalMappings: rules.sharedMapping
-      ? sharedOrdered
+      ? sharedState.ordered
       : results.flatMap((r) => r.mappings),
     discoveredTerms: globalDiscovered,
     activeInferenceBackends,
     modelWarnings,
+    ...(activeScaleFactor !== null ? { amountScaleFactor: activeScaleFactor } : {}),
   };
+}
+
+const EN_LABEL_TO_CN_CODE: Record<string, string> = {
+  company: "企", org: "企", organization: "企", enterprise: "企", firm: "企", corp: "企",
+  person: "人", people: "人", name: "人", user: "人",
+  project: "项", term: "词",
+  phone: "号", mobile: "号", tel: "号",
+  id: "证", idcard: "证", id_card: "证",
+  card: "卡", bankcard: "卡", bank_card: "卡", bank: "卡",
+  creditcode: "码", credit_code: "码",
+  email: "邮", mail: "邮",
+  address: "址", addr: "址",
+  region: "区", location: "区", area: "区",
+  plate: "车", car: "车",
+  account: "账",
+  amount: "金", money: "金", price: "金",
+  doc: "文", docno: "文", doc_no: "文",
+  date: "日", time: "日",
+  secret: "密", key: "密", token: "密",
+  ip: "网", domain: "域", url: "链", link: "链", sensitive: "敏",
+};
+
+function parseCanonicalPlaceholder(inner: string): string | null {
+  const m = /^([\u4e00-\u9fa5])(\d{1,4})([a-zA-Z]{0,2})$/.exec(inner.replace(/\s+/g, ""));
+  if (!m) return null;
+  return `${m[1]}:${Number(m[2])}:${m[3].toLowerCase()}`;
+}
+
+function isStandardPlaceholderToken(token: string): boolean {
+  const t = token.trim();
+  const hasStd = (t.startsWith("〔") && t.endsWith("〕")) || (t.startsWith("【") && t.endsWith("】"));
+  if (!hasStd) return false;
+  return parseCanonicalPlaceholder(t.slice(1, -1)) !== null;
+}
+
+function hasCleanRestoreBoundary(text: string, start: number, end: number, token: string): boolean {
+  const first = token[0] ?? "";
+  const last = token[token.length - 1] ?? "";
+  const prev = text.charAt(start - 1);
+  const next = text.charAt(end);
+  if (/[A-Za-z0-9]/.test(first)) {
+    if (/[A-Za-z0-9]/.test(prev)) return false;
+    if (/\d/.test(first) && prev === "." && /\d/.test(text.charAt(start - 2))) return false;
+  }
+  if (/[A-Za-z0-9]/.test(last)) {
+    if (/[A-Za-z0-9]/.test(next)) return false;
+    if (/\d/.test(last) && next === "." && /\d/.test(text.charAt(end + 1))) return false;
+  }
+  return true;
 }
 
 function browserFallbackRestoreBatch(
   docs: Array<{ docId: string; aiText: string; mappings: MappingEntry[]; fuzzyConfirmed: boolean }>
 ): DocRestoreResult[] {
-  const re = /([〔【\[\(（])\s*([\u4e00-\u9fa5]\s*\d{2,})\s*([〕】\]\)）])/g;
+  const cnRe = /([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/g;
+  const enRe =
+    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
+
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
-    const innerMap = new Map<string, MappingEntry>();
+    const canonicalMap = new Map<string, MappingEntry>();
+    const bareEntries: Array<{ needle: string; entry: MappingEntry }> = [];
+    const literalEntries: Array<{ needle: string; entry: MappingEntry }> = [];
+
     for (const m of d.mappings) {
-      exactMap.set(m.token, m);
-      innerMap.set(m.token.replace(/[〔〕【】\[\]\(\)（）\s]/g, ""), m);
+      if (isStandardPlaceholderToken(m.token)) {
+        exactMap.set(m.token, m);
+        const stripped = m.token.replace(/[〔〕【】\[\]\(\)（）\s]/g, "");
+        const canon = parseCanonicalPlaceholder(stripped);
+        if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, m);
+        if (stripped && !bareEntries.some((b) => b.needle === stripped)) {
+          bareEntries.push({ needle: stripped, entry: m });
+        }
+      } else if (m.token.trim()) {
+        if (!literalEntries.some((l) => l.needle === m.token)) {
+          literalEntries.push({ needle: m.token, entry: m });
+        }
+      }
     }
+    bareEntries.sort((a, b) => b.needle.length - a.needle.length);
+    literalEntries.sort((a, b) => b.needle.length - a.needle.length);
+
+    const syntheticMode =
+      literalEntries.length > 0 &&
+      literalEntries.some((l) => !/^[0-9.,¥￥$]+$/.test(l.needle));
+
+    type Cand = {
+      start: number;
+      end: number;
+      priority: number;
+      kind: "exact" | "fuzzy" | "unmatched" | "literal";
+      entry?: MappingEntry;
+      reason?: string;
+    };
+    const cands: Cand[] = [];
+
+    cnRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = cnRe.exec(d.aiText)) !== null) {
+      const raw = m[0];
+      const lb = m[1];
+      const mdOpen = Boolean(m[2]);
+      const code = m[3];
+      const numStr = m[4];
+      const suffixRaw = m[5] ?? "";
+      const mdClose = Boolean(m[6]);
+      const rb = m[7];
+      const exact = exactMap.get(raw);
+      if (exact) {
+        cands.push({ start: m.index, end: m.index + raw.length, priority: 4, kind: "exact", entry: exact });
+        continue;
+      }
+      const num = Number(numStr);
+      const canon = `${code}:${num}:${suffixRaw.toLowerCase()}`;
+      const fuzzy = canonicalMap.get(canon);
+      if (fuzzy) {
+        const expectedLb = fuzzy.token.startsWith("〔") ? "〔" : "【";
+        const expectedRb = fuzzy.token.startsWith("〔") ? "〕" : "】";
+        const bracketsChanged = lb !== expectedLb || rb !== expectedRb;
+        const zeroStripped = num < 10 && numStr.length < 2;
+        const mdWrapped = mdOpen || mdClose;
+        const suffixChanged = suffixRaw.length > 0 && /[A-Z]/.test(suffixRaw);
+        const reason = mdWrapped
+          ? "Markdown 样式包裹"
+          : bracketsChanged && zeroStripped
+          ? "括号变化 + 去前导零"
+          : zeroStripped
+          ? "去掉前导零"
+          : suffixChanged
+          ? "别名后缀格式变化"
+          : bracketsChanged
+          ? "括号变化"
+          : "空格或格式变化";
+        cands.push({ start: m.index, end: m.index + raw.length, priority: 3, kind: "fuzzy", entry: fuzzy, reason });
+      } else if (((lb === "〔" && rb === "〕") || (lb === "【" && rb === "】")) && numStr.length >= 2) {
+        cands.push({ start: m.index, end: m.index + raw.length, priority: 2, kind: "unmatched" });
+      }
+    }
+
+    if (canonicalMap.size > 0) {
+      enRe.lastIndex = 0;
+      while ((m = enRe.exec(d.aiText)) !== null) {
+        const code = EN_LABEL_TO_CN_CODE[m[3].toLowerCase()];
+        const num = Number(m[4]);
+        const suffixRaw = (m[5] ?? "").toLowerCase();
+        const fuzzy = code ? canonicalMap.get(`${code}:${num}:${suffixRaw}`) : undefined;
+        if (fuzzy) {
+          cands.push({
+            start: m.index,
+            end: m.index + m[0].length,
+            priority: 3,
+            kind: "fuzzy",
+            entry: fuzzy,
+            reason: "AI 翻译为英文",
+          });
+        }
+      }
+    }
+
+    for (const { needle, entry } of bareEntries) {
+      let pos = 0;
+      while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
+        const end = pos + needle.length;
+        if (hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+          cands.push({ start: pos, end, priority: 1, kind: "fuzzy", entry, reason: "括号被剥离" });
+        }
+        pos += needle.length;
+      }
+    }
+
+    for (const { needle, entry } of literalEntries) {
+      let pos = 0;
+      while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
+        const end = pos + needle.length;
+        if (hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+          cands.push({ start: pos, end, priority: 4, kind: "literal", entry });
+        }
+        pos += needle.length;
+      }
+    }
+
+    cands.sort(
+      (a, b) =>
+        b.priority - a.priority ||
+        (b.end - b.start) - (a.end - a.start) ||
+        a.start - b.start
+    );
+    const accepted: Cand[] = [];
+    for (const c of cands) {
+      if (!accepted.some((a) => c.start < a.end && a.start < c.end)) {
+        accepted.push(c);
+      }
+    }
+    accepted.sort((a, b) => a.start - b.start);
+
     const segments: RestoreSegment[] = [];
     let restoredText = "";
     let exactCount = 0;
     let fuzzyCount = 0;
     let unmatchedCount = 0;
     let cursor = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(d.aiText)) !== null) {
-      if (match.index > cursor) {
-        const plain = d.aiText.slice(cursor, match.index);
+    for (const hit of accepted) {
+      if (hit.start > cursor) {
+        const plain = d.aiText.slice(cursor, hit.start);
         restoredText += plain;
         segments.push({ kind: "plain", text: plain });
       }
-      const raw = match[0];
-      const lb = match[1];
-      const normInner = match[2].replace(/\s+/g, "");
-      const rb = match[3];
-      const exact = exactMap.get(raw);
-      if (exact) {
+      const raw = d.aiText.slice(hit.start, hit.end);
+      if ((hit.kind === "exact" || hit.kind === "literal") && hit.entry) {
         exactCount++;
-        restoredText += exact.orig;
-        segments.push({ kind: "restored", token: exact.token, orig: exact.orig });
-      } else {
-        const fuzzy = innerMap.get(normInner);
-        if (fuzzy) {
-          if (d.fuzzyConfirmed) {
-            exactCount++;
-            restoredText += fuzzy.orig;
-            segments.push({ kind: "restored", token: fuzzy.token, orig: fuzzy.orig });
-          } else {
-            fuzzyCount++;
-            restoredText += raw;
-            segments.push({ kind: "fuzzy", raw, expectedToken: fuzzy.token, orig: fuzzy.orig });
-          }
-        } else if ((lb === "〔" && rb === "〕") || (lb === "【" && rb === "】")) {
-          unmatchedCount++;
-          restoredText += raw;
-          segments.push({ kind: "unmatched", raw });
+        restoredText += hit.entry.orig;
+        segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig });
+      } else if (hit.kind === "fuzzy" && hit.entry) {
+        if (d.fuzzyConfirmed) {
+          exactCount++;
+          restoredText += hit.entry.orig;
+          segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig });
         } else {
+          fuzzyCount++;
           restoredText += raw;
-          segments.push({ kind: "plain", text: raw });
+          segments.push({
+            kind: "fuzzy",
+            raw,
+            expectedToken: hit.entry.token,
+            orig: hit.entry.orig,
+            ...(hit.reason ? { reason: hit.reason } : {}),
+          });
         }
+      } else {
+        unmatchedCount++;
+        restoredText += raw;
+        segments.push({ kind: "unmatched", raw });
       }
-      cursor = match.index + raw.length;
+      cursor = hit.end;
     }
     if (cursor < d.aiText.length) {
       const tail = d.aiText.slice(cursor);
       restoredText += tail;
       segments.push({ kind: "plain", text: tail });
     }
-    return { docId: d.docId, restoredText, segments, exactCount, fuzzyCount, unmatchedCount };
+    return {
+      docId: d.docId,
+      restoredText,
+      segments,
+      exactCount,
+      fuzzyCount,
+      unmatchedCount,
+      syntheticMode,
+    };
   });
 }
 

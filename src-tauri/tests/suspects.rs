@@ -70,6 +70,20 @@ fn shared_fixture_cases() {
             failures.push(format!("{text} -> {got:?} / {}", res.redacted_text));
         }
     }
+    if let Some(promoted) = cases["promotedToAutoRedacted"].as_array() {
+        for case in promoted {
+            let (text, want, cat) =
+                (case[0].as_str().unwrap(), case[1].as_str().unwrap(), case[2].as_str().unwrap());
+            let res = run(text, &[], &RuleConfig::default(), false);
+            let matched = res.mappings.iter().any(|m| {
+                m.orig == want
+                    && serde_json::to_value(m.category).unwrap().as_str().unwrap() == cat
+            });
+            if !matched || !suspects(&res).is_empty() {
+                failures.push(format!("promoted case {text} -> mappings={:?} suspects={:?}", res.mappings, suspects(&res)));
+            }
+        }
+    }
     for case in cases["untouched"].as_array().unwrap() {
         let text = case.as_str().unwrap();
         let got = suspects(&run(text, &[], &RuleConfig::default(), false));
@@ -93,19 +107,24 @@ fn segments_always_rebuild_the_original_text() {
         })
         .collect();
     assert_eq!(rebuilt, text);
-    assert_eq!(suspects(&res).len(), 4);
-    assert!(res.redacted_text.contains("3200万") && !res.redacted_text.contains("13812345678"));
+    // 座机010-88886666 is now auto-redacted by L2 phone rules; remaining 3 are suspect hints.
+    assert_eq!(suspects(&res).len(), 3);
+    assert!(
+        res.redacted_text.contains("3200万")
+            && !res.redacted_text.contains("13812345678")
+            && !res.redacted_text.contains("010-88886666")
+    );
 }
 
 #[test]
 fn whitelist_and_rule_switches_silence_hints() {
     let text = "委托杭州云启科技有限公司，座机010-88886666，报价3200万，密码：Abc12345";
-    assert_eq!(suspects(&run(text, &[], &RuleConfig::default(), false)).len(), 4);
+    assert_eq!(suspects(&run(text, &[], &RuleConfig::default(), false)).len(), 3);
     let off: RuleConfig =
         serde_json::from_str(r#"{"orgPerson":false,"contact":false,"amount":false,"tech":false}"#).unwrap();
     assert!(suspects(&run(text, &[], &off, false)).is_empty());
     let wl = vec!["杭州云启科技有限公司".to_string()];
-    assert_eq!(suspects(&run(text, &wl, &RuleConfig::default(), false)).len(), 3);
+    assert_eq!(suspects(&run(text, &wl, &RuleConfig::default(), false)).len(), 2);
 }
 
 #[test]

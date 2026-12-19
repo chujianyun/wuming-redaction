@@ -451,6 +451,7 @@ export const App: React.FC = () => {
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
+  const [amountScaleFactor, setAmountScaleFactor] = useState<number | null>(null);
   const [discoveredTerms, setDiscoveredTerms] = useState<DiscoveredTerm[]>([]);
   const [activeInferenceBackends, setActiveInferenceBackends] = useState<
     ActiveModelBackendInfo[]
@@ -1595,6 +1596,7 @@ export const App: React.FC = () => {
       }
       setResultsMap(map);
       setGlobalMappings(out.globalMappings);
+      setAmountScaleFactor(out.amountScaleFactor ?? null);
       setDiscoveredTerms(out.discoveredTerms);
       setActiveInferenceBackends(out.activeInferenceBackends ?? []);
       setModelWarnings(out.modelWarnings ?? []);
@@ -2209,13 +2211,33 @@ export const App: React.FC = () => {
     const activeRes = activeDocId ? resultsMap[activeDocId] : undefined;
     if (!activeRes) return;
     const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
-    const guard = appendGuardPrompt
-      ? `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。`
-      : "";
+    let guard = "";
+    if (appendGuardPrompt && rules.redactionMode !== "mask") {
+      if (rules.redactionMode === "synthetic") {
+        guard =
+          "\n\n注：文中的机构名、人名与数值均为脱敏替身，请在回复中保持原有名称与数值拼写一致，不要自行改写，以便后续本地还原。";
+      } else {
+        const extras: string[] = [];
+        const hasAliasTokens = activeRes.mappings.some((m) =>
+          /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]$/.test(m.token)
+        );
+        if (hasAliasTokens) {
+          extras.push(
+            `同编号带字母后缀的标记（如 ${lb}企01${rb} 与 ${lb}企01a${rb}）指向同一实体的不同简称，请视为同一主体理解并原样保留。`
+          );
+        }
+        if (rules.amountProportionalScale) {
+          extras.push(
+            "文中财务数值已做等比脱敏，请直接基于现有数值进行分析与计算，勿自行换算单位。"
+          );
+        }
+        guard = `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。${extras.join("")}`;
+      }
+    }
     await navigator.clipboard.writeText(activeRes.redactedText + guard);
     const pending = countSuspects(activeRes.segments, reviewedTerms);
     showToast(
-      `${appendGuardPrompt ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
+      `${appendGuardPrompt && rules.redactionMode !== "mask" ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
         pending > 0 ? `，其中 ${pending} 处待确认内容未脱敏` : ""
       }`,
       pending > 0
@@ -3369,6 +3391,33 @@ export const App: React.FC = () => {
               return next;
             });
           }}
+          amountScaleFactor={amountScaleFactor}
+          onChangeRedactionMode={(mode) => {
+            setRules((prev) => {
+              const next = { ...prev, redactionMode: mode };
+              void persistSettings({ rules: next });
+              return next;
+            });
+            showToast(
+              mode === "synthetic"
+                ? "已切换为「拟真假数据（可逆）」模式"
+                : mode === "mask"
+                ? "已切换为「不可逆掩码（对外披露）」模式"
+                : "已切换为「标准占位符」模式"
+            );
+          }}
+          onToggleAmountProportionalScale={(enabled) => {
+            setRules((prev) => {
+              const next = { ...prev, amountProportionalScale: enabled };
+              void persistSettings({ rules: next });
+              return next;
+            });
+            showToast(
+              enabled
+                ? "已开启金额保比例缩放（毛利率与同比增速守恒，支持精确还原）"
+                : "已关闭金额保比例缩放"
+            );
+          }}
           onOpenModelSettings={() => {
             setSettingsTab("models");
             setSettingsOpen(true);
@@ -3561,6 +3610,7 @@ export const App: React.FC = () => {
           autoDictTerms={autoDictTerms}
           whitelist={whitelist}
           placeholderStyle={rules.placeholderStyle}
+          linkAliasTokens={rules.linkAliasTokens}
           customTags={customTags}
           profiles={profiles}
           activeProfileId={activeProfileId}
@@ -3728,6 +3778,9 @@ export const App: React.FC = () => {
         activeInferenceBackends={activeInferenceBackends}
         downloadProgressMap={downloadProgressMap}
         placeholderStyle={rules.placeholderStyle}
+        redactionMode={rules.redactionMode}
+        amountProportionalScale={rules.amountProportionalScale}
+        linkAliasTokens={rules.linkAliasTokens}
         regionMergeAdjacent={rules.regionMergeAdjacent}
         customTags={customTags}
         autoAddModelTerms={autoAddModelTerms}
@@ -3932,6 +3985,39 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
+        }}
+        onChangeRedactionMode={(mode) => {
+          setRules((prev) => {
+            const next = { ...prev, redactionMode: mode };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            mode === "synthetic"
+              ? "已切换为「拟真假数据（可逆）」模式"
+              : mode === "mask"
+              ? "已切换为「不可逆掩码（对外披露）」模式"
+              : "已切换为「标准占位符」模式"
+          );
+        }}
+        onToggleAmountProportionalScale={(enabled) => {
+          setRules((prev) => {
+            const next = { ...prev, amountProportionalScale: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+        }}
+        onToggleLinkAliasTokens={(enabled) => {
+          setRules((prev) => {
+            const next = { ...prev, linkAliasTokens: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            enabled
+              ? "已开启词库别名组关联编号（同组全称/简称共享主编号）"
+              : "已关闭词库别名组关联编号（各自独立递增编号）"
+          );
         }}
         onToggleRegionMergeAdjacent={(enabled) => {
           setRules((prev) => {
@@ -4147,6 +4233,7 @@ export const App: React.FC = () => {
         }}
         scrubOfficeMetadata={scrubOfficeMetadata}
         redactExportFilename={redactExportFilename}
+        redactionMode={rules.redactionMode}
         metadataSummaries={metadataSummaries}
         onToggleScrubOfficeMetadata={(checked) => {
           setScrubOfficeMetadata(checked);

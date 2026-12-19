@@ -1,0 +1,256 @@
+use std::collections::HashSet;
+use wuming_redaction_lib::crypto::{decrypt_wmap, encrypt_wmap_with_meta, inspect_wmap_meta};
+use wuming_redaction_lib::domain::{
+    DocInput, RedactionMode, RestoreSegment, RuleConfig,
+};
+use wuming_redaction_lib::redactor::dictionary::parse_dict_dsl;
+use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch};
+use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
+
+fn doc(content: &str) -> Vec<DocInput> {
+    vec![DocInput {
+        id: "d1".into(),
+        name: "report.docx".into(),
+        content: content.into(),
+    }]
+}
+
+#[test]
+fn alias_group_links_primary_and_aliases_even_when_alias_appears_first() {
+    let dict = parse_dict_dsl(
+        "星河科技有限公司 | 星河科技 | 星河 => 企\n张伟明 | 张总 => 人",
+        &HashSet::new(),
+    );
+    let text = "会议伊始，星河科技（即甲方星河科技有限公司）代表张总汇报，最后由张伟明代表星河签字。";
+    let out = redact_batch(&doc(text), &[], &dict, &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert_eq!(
+        redacted,
+        "会议伊始，〔企01a〕（即甲方〔企01〕）代表〔人01a〕汇报，最后由〔人01〕代表〔企01b〕签字。"
+    );
+
+    // Exact lossless restoration preserves full name vs abbreviation without inflation.
+    let restored = restore_document("d1", redacted, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text);
+    assert_eq!(restored.fuzzy_count, 0);
+    assert_eq!(restored.unmatched_count, 0);
+}
+
+#[test]
+fn proportional_amount_scaling_preserves_financial_ratios_and_restores_losslessly() {
+    let text = "第三季度实现营收 4850万元，主营成本 2910万元，毛利 1940万元，去年同期 4000万元，大写人民币贰万伍仟元整。";
+    let cfg = RuleConfig {
+        amount_proportional_scale: true,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(text), &[], &[], &cfg, false);
+    let factor = out
+        .amount_scale_factor
+        .expect("scale factor must be reported");
+    assert!(
+        (0.35..=2.7).contains(&factor) && (factor - 1.0).abs() > 0.1,
+        "unexpected factor {factor}"
+    );
+
+    let redacted = &out.results[0].redacted_text;
+    assert!(!redacted.contains("4850"));
+    assert!(!redacted.contains("2910"));
+    assert!(!redacted.contains("1940"));
+    assert!(!redacted.contains("4000"));
+    // Uppercase Chinese numeral falls back to standard placeholder.
+    assert!(redacted.contains("〔金01〕"));
+
+    let find_scaled = |orig: &str| -> f64 {
+        out.global_mappings
+            .iter()
+            .find(|m| m.orig == orig)
+            .expect("mapping present")
+            .token
+            .replace(',', "")
+            .parse::<f64>()
+            .expect("numeric scaled token")
+    };
+    let rev = find_scaled("4850");
+    let cost = find_scaled("2910");
+    let gross = find_scaled("1940");
+    let last_year = find_scaled("4000");
+
+    // Gross margin = (4850 - 2910) / 4850 = 40.0%, YoY growth = 21.25%
+    let margin = (rev - cost) / rev;
+    let yoy = (rev - last_year) / last_year;
+    assert!((margin - 0.40).abs() < 1e-3, "gross margin drifted: {margin}");
+    assert!(((rev - cost) - gross).abs() < 1e-2, "sum identity drifted");
+    assert!((yoy - 0.2125).abs() < 1e-3, "yoy growth drifted: {yoy}");
+
+    // Single-pass restoration brings back exact original integers + uppercase Chinese.
+    let restored = restore_document("d1", redacted, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text);
+    assert_eq!(restored.fuzzy_count, 0);
+}
+
+#[test]
+fn synthetic_mode_roundtrips_via_wmap_v2_and_avoids_source_collisions() {
+    let dict = parse_dict_dsl(
+        "星河科技有限公司 | 星河科技 => 企\n张伟明 => 人",
+        &HashSet::new(),
+    );
+    let text = "2026年08月15日，星河科技有限公司（简称星河科技）负责人张伟明，手机 138-1234-5678，营收 4850万元。";
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        amount_proportional_scale: true,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(text), &[], &dict, &cfg, false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(!redacted.contains("星河"));
+    assert!(!redacted.contains("张伟明"));
+    assert!(!redacted.contains("138-1234-5678"));
+    assert!(!redacted.contains("4850"));
+    assert!(!redacted.contains("〔"), "synthetic mode should not emit placeholder brackets");
+
+    // Export & inspect encrypted .wmap v2 metadata
+    let wmap = encrypt_wmap_with_meta(&out.global_mappings, "pass-123", &[], None).unwrap();
+    let inspected = inspect_wmap_meta(&wmap).unwrap();
+    assert_eq!(inspected.version, 2);
+    assert_eq!(
+        inspected.meta.as_ref().and_then(|m| m.redaction_mode),
+        Some(RedactionMode::Synthetic)
+    );
+    assert!(!wmap.contains("星河科技"));
+    assert!(!wmap.contains("张伟明"));
+
+    let decrypted = decrypt_wmap(&wmap, "pass-123").unwrap();
+    let restored = restore_document("d1", redacted, &decrypted, false);
+    assert!(restored.synthetic_mode);
+    assert_eq!(restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[restored]));
+}
+
+#[test]
+fn irreversible_mask_mode_masks_all_entities_including_duplicate_mask_tokens_in_export() {
+    let dict = parse_dict_dsl("星河科技有限公司 => 企\n张伟明 => 人", &HashSet::new());
+    let text = "星河科技有限公司负责人张伟明，手机13812345678，营收4850万元，成本2910万元，邮箱zhang@xinghe.cn。";
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Mask,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(text), &[], &dict, &cfg, false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(redacted.contains("星河****公司"));
+    assert!(redacted.contains("张*明"));
+    assert!(redacted.contains("138****5678"));
+    assert!(redacted.contains("z***@xinghe.cn"));
+    assert!(!redacted.contains("4850"));
+    assert!(!redacted.contains("2910"));
+    assert!(out.amount_scale_factor.is_none());
+
+    // Office export helper `apply_mappings_safely` must match preview even when both 4850 and 2910 map to "****".
+    let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
+    assert_eq!(&exported, redacted);
+}
+
+#[test]
+fn restore_detects_all_five_llm_rewrite_categories_with_reasons() {
+    let dict = parse_dict_dsl(
+        "星河科技有限公司 | 星河科技 => 企\n华晟数科集团 => 企\n张伟明 => 人",
+        &HashSet::new(),
+    );
+    let src = "星河科技有限公司（星河科技）与华晟数科集团由张伟明确认4850万元。";
+    let out = redact_batch(&doc(src), &[], &dict, &RuleConfig::default(), false);
+
+    let ai_reply = "确认意见：〔企1〕（简称 企01a）与 [Company 02] 由 〔**人01**〕 负责，总价 【金1】万元。";
+    let preview = restore_document("d1", ai_reply, &out.global_mappings, false);
+    assert_eq!(preview.fuzzy_count, 5);
+    assert!(!zero_residual_gate_passes(&[preview.clone()]));
+
+    let reasons: Vec<String> = preview
+        .segments
+        .iter()
+        .filter_map(|s| match s {
+            RestoreSegment::Fuzzy { reason, .. } => reason.clone(),
+            _ => None,
+        })
+        .collect();
+    assert!(reasons.iter().any(|r| r.contains("前导零")), "reasons: {reasons:?}");
+    assert!(reasons.iter().any(|r| r.contains("括号被剥离")), "reasons: {reasons:?}");
+    assert!(reasons.iter().any(|r| r.contains("英文")), "reasons: {reasons:?}");
+    assert!(reasons.iter().any(|r| r.contains("Markdown")), "reasons: {reasons:?}");
+
+    let confirmed = restore_document("d1", ai_reply, &out.global_mappings, true);
+    assert!(zero_residual_gate_passes(&[confirmed.clone()]));
+    assert_eq!(
+        confirmed.restored_text,
+        "确认意见：星河科技有限公司（简称 星河科技）与 华晟数科集团 由 张伟明 负责，总价 4850万元。"
+    );
+}
+
+#[test]
+fn l2_deep_rules_cover_extended_contacts_cloud_secrets_ipv6_and_optional_public_ip() {
+    // Dynamically assemble fake cloud key fixtures so repo secret scanners never flag test data.
+    let fake_aliyun = format!("{}5t9xK8mN2pQ4rS6vW8yZ", "LTAI");
+    let fake_tencent = format!("{}00001111222233334444555566667777", "AKID");
+    let text = format!(
+        concat!(
+            "手机 138-1234-5678，座机 0571-88886666，热线 400-800-1234；\n",
+            "老证 330106850615211，护照 E45821903，港澳通行证 H12345678，台胞证：12345678；\n",
+            "对公账号：33001616735053012899，普通单号 2026081500012349；\n",
+            "阿里云 {ali}，腾讯云 {tx}；\n",
+            "DB串 postgres://admin:S3cr3tPass!@10.0.1.15:5432/prod_db；\n",
+            "飞书 https://open.feishu.cn/open-apis/bot/v2/hook/9a8b7c6d-1234-4321-abcd-ef0123456789；\n",
+            "JWT eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjEwMDg2fQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6y；\n",
+            "IPv6 2408:8207:1a2b::1，时间 12:30:00，公网 43.156.59.156，版本 v2.1.0.3。"
+        ),
+        ali = fake_aliyun,
+        tx = fake_tencent
+    );
+
+    // Default config: public_ip is OFF, everything else ON
+    let out_default = redact_batch(&doc(&text), &[], &[], &RuleConfig::default(), false);
+    let r_def = &out_default.results[0].redacted_text;
+
+    for must_hide in [
+        "138-1234-5678",
+        "0571-88886666",
+        "400-800-1234",
+        "330106850615211",
+        "E45821903",
+        "H12345678",
+        "12345678",
+        "33001616735053012899",
+        fake_aliyun.as_str(),
+        fake_tencent.as_str(),
+        "S3cr3tPass!",
+        "9a8b7c6d-1234-4321-abcd-ef0123456789",
+        "eyJhbGciOiJIUzI1NiJ9",
+        "2408:8207:1a2b::1",
+    ] {
+        assert!(!r_def.contains(must_hide), "should hide {must_hide}, got:\n{r_def}");
+    }
+    // Zero false positives:
+    assert!(r_def.contains("2026081500012349"), "plain order id must stay");
+    assert!(r_def.contains("12:30:00"), "time must not match IPv6");
+    assert!(r_def.contains("43.156.59.156"), "public IP stays intact when public_ip is OFF");
+    assert!(r_def.contains("v2.1.0.3"), "version string must stay intact");
+
+    // With public_ip ON: public IP is redacted, version string STILL untouched!
+    let out_pub = redact_batch(
+        &doc(&text),
+        &[],
+        &[],
+        &RuleConfig {
+            public_ip: true,
+            ..RuleConfig::default()
+        },
+        false,
+    );
+    let r_pub = &out_pub.results[0].redacted_text;
+    assert!(!r_pub.contains("43.156.59.156"), "public IP should be redacted when public_ip is ON");
+    assert!(r_pub.contains("v2.1.0.3"), "version string must never be mistaken for public IP");
+
+    // Full roundtrip
+    let restored = restore_document("d1", r_pub, &out_pub.global_mappings, false);
+    assert_eq!(restored.restored_text, text);
+}

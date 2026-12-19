@@ -15,6 +15,7 @@ interface DictViewProps {
   autoDictTerms: Set<string>;
   whitelist: string[];
   placeholderStyle: PlaceholderStyle;
+  linkAliasTokens?: boolean;
   customTags: CustomTag[];
   profiles: RedactionProfileSummary[];
   activeProfileId: string;
@@ -53,6 +54,7 @@ export const DictView: React.FC<DictViewProps> = ({
   autoDictTerms,
   whitelist,
   placeholderStyle,
+  linkAliasTokens = true,
   customTags,
   profiles,
   activeProfileId,
@@ -1100,12 +1102,24 @@ export const DictView: React.FC<DictViewProps> = ({
                           aria-haspopup="menu"
                           aria-expanded={catMenu?.groupIdx === g.idx && catMenu.alignRight}
                           aria-label={`修改「${g.primary}」的脱敏类别`}
-                          title="点击修改类别"
+                          title={
+                            g.aliases.length > 0 && linkAliasTokens
+                              ? `别名组关联编号：主词 ${lb}${g.code}01${rb}，简称依次 ${lb}${g.code}01a${rb}…（点击修改类别）`
+                              : "点击修改类别"
+                          }
                           onClick={(e) => openCatMenu(g.idx, e.currentTarget, true)}
                         >
-                          → {lb}
-                          {g.code}
-                          {rb}
+                          {g.aliases.length > 0 && linkAliasTokens ? (
+                            <span data-testid="dict-alias-link-preview">
+                              → {lb}{g.code}01{rb} / {lb}{g.code}01a{rb}
+                            </span>
+                          ) : (
+                            <>
+                              → {lb}
+                              {g.code}
+                              {rb}
+                            </>
+                          )}
                         </button>
                         <button
                           type="button"

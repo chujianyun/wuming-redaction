@@ -1,7 +1,7 @@
 use crate::domain::{
     ActiveModelBackendInfo, BatchRedactionOutput, DictGroup, DiscoveredTerm, DocInput,
     DocRedactionResult, EntityCategory, LayerHitStats, MappingEntry, MatchSource,
-    OfflineModelInfo, RedactedSegment, RuleConfig, Span,
+    OfflineModelInfo, RedactedSegment, RedactionMode, RuleConfig, Span,
 };
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::hardware::ExecutionContext;
@@ -12,6 +12,9 @@ use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::rules::{detect_secret_markers, find_regex_spans};
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
+use crate::redactor::synthetic::{
+    choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
+};
 use aho_corasick::{AhoCorasickBuilder, MatchKind};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -242,22 +245,167 @@ fn push_unredacted(
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone)]
+struct AliasMembership {
+    group_id: usize,
+    alias_slot: usize,
+    code: String,
+}
+
+fn build_alias_lookup(
+    groups: &[DictGroup],
+    whitelist: &HashSet<String>,
+) -> HashMap<String, AliasMembership> {
+    let mut map = HashMap::new();
+    for (gid, g) in groups.iter().enumerate() {
+        let code = g.effective_code().to_string();
+        let mut active_terms: Vec<&str> = Vec::new();
+        let primary = g.primary.trim();
+        if !primary.is_empty() && !whitelist.contains(primary) {
+            active_terms.push(primary);
+        }
+        for alias in &g.aliases {
+            let trimmed = alias.trim();
+            if !trimmed.is_empty() && !whitelist.contains(trimmed) && !active_terms.contains(&trimmed) {
+                active_terms.push(trimmed);
+            }
+        }
+        for (slot, term) in active_terms.into_iter().enumerate() {
+            map.entry(term.to_string()).or_insert_with(|| AliasMembership {
+                group_id: gid,
+                alias_slot: slot,
+                code: code.clone(),
+            });
+        }
+    }
+    map
+}
+
 struct TokenAllocator {
     counters: HashMap<String, usize>,
+    group_base_index: HashMap<(String, usize), usize>,
     orig_to_entry: HashMap<String, MappingEntry>,
+    used_tokens: HashSet<String>,
     ordered: Vec<MappingEntry>,
+    synthetic: SyntheticGenerator,
+    scale_factor: Option<f64>,
 }
 
 impl TokenAllocator {
-    fn allocate(&mut self, span: &Span, config: &RuleConfig) -> MappingEntry {
+    fn new(seed: u64, corpus_haystack: String, scale_factor: Option<f64>) -> Self {
+        Self {
+            counters: HashMap::new(),
+            group_base_index: HashMap::new(),
+            orig_to_entry: HashMap::new(),
+            used_tokens: HashSet::new(),
+            ordered: Vec::new(),
+            synthetic: SyntheticGenerator::new(seed, corpus_haystack),
+            scale_factor,
+        }
+    }
+
+    fn allocate(
+        &mut self,
+        span: &Span,
+        config: &RuleConfig,
+        alias_lookup: &HashMap<String, AliasMembership>,
+    ) -> MappingEntry {
         if let Some(existing) = self.orig_to_entry.get(&span.text) {
             return existing.clone();
         }
         let code = span.effective_code();
-        let counter = self.counters.entry(code.to_string()).or_insert(0);
-        *counter += 1;
-        let token = config.placeholder_style.format_token_with_code(code, *counter);
+        let alias_info = if config.link_alias_tokens {
+            alias_lookup.get(&span.text).filter(|info| info.code == code)
+        } else {
+            None
+        };
+
+        let token = match config.redaction_mode {
+            RedactionMode::Mask => mask_entity(&span.text, span.category),
+            RedactionMode::Synthetic => {
+                if span.category == EntityCategory::Amount {
+                    if let Some(factor) = self.scale_factor {
+                        if let Some(scaled) = scale_amount_text(&span.text, factor) {
+                            if !self.used_tokens.contains(&scaled) {
+                                self.synthetic.mark_used(&scaled);
+                                scaled
+                            } else {
+                                self.synthetic.generate(
+                                    &span.text,
+                                    span.category,
+                                    alias_info.map(|a| a.group_id),
+                                    alias_info.map_or(0, |a| a.alias_slot),
+                                )
+                            }
+                        } else {
+                            self.synthetic.generate(
+                                &span.text,
+                                span.category,
+                                alias_info.map(|a| a.group_id),
+                                alias_info.map_or(0, |a| a.alias_slot),
+                            )
+                        }
+                    } else {
+                        self.synthetic.generate(
+                            &span.text,
+                            span.category,
+                            alias_info.map(|a| a.group_id),
+                            alias_info.map_or(0, |a| a.alias_slot),
+                        )
+                    }
+                } else {
+                    self.synthetic.generate(
+                        &span.text,
+                        span.category,
+                        alias_info.map(|a| a.group_id),
+                        alias_info.map_or(0, |a| a.alias_slot),
+                    )
+                }
+            }
+            RedactionMode::Placeholder => {
+                if span.category == EntityCategory::Amount {
+                    if let Some(factor) = self.scale_factor {
+                        if let Some(scaled) = scale_amount_text(&span.text, factor) {
+                            if !self.used_tokens.contains(&scaled) {
+                                scaled
+                            } else {
+                                let counter = self.counters.entry(code.to_string()).or_insert(0);
+                                *counter += 1;
+                                config.placeholder_style.format_token_with_code(code, *counter)
+                            }
+                        } else {
+                            let counter = self.counters.entry(code.to_string()).or_insert(0);
+                            *counter += 1;
+                            config.placeholder_style.format_token_with_code(code, *counter)
+                        }
+                    } else {
+                        let counter = self.counters.entry(code.to_string()).or_insert(0);
+                        *counter += 1;
+                        config.placeholder_style.format_token_with_code(code, *counter)
+                    }
+                } else if let Some(info) = alias_info {
+                    let group_key = (code.to_string(), info.group_id);
+                    let base_idx = if let Some(&idx) = self.group_base_index.get(&group_key) {
+                        idx
+                    } else {
+                        let counter = self.counters.entry(code.to_string()).or_insert(0);
+                        *counter += 1;
+                        let idx = *counter;
+                        self.group_base_index.insert(group_key, idx);
+                        idx
+                    };
+                    config
+                        .placeholder_style
+                        .format_alias_token_with_code(code, base_idx, info.alias_slot)
+                } else {
+                    let counter = self.counters.entry(code.to_string()).or_insert(0);
+                    *counter += 1;
+                    config.placeholder_style.format_token_with_code(code, *counter)
+                }
+            }
+        };
+
+        self.used_tokens.insert(token.clone());
         let entry = MappingEntry {
             token,
             orig: span.text.clone(),
@@ -419,7 +567,27 @@ fn redact_batch_internal(
     let session_matcher = DictionaryMatcher::new(session_terms, &whitelist_set);
     let model_detector = BaselineLocalDetector;
 
-    let mut shared_allocator = TokenAllocator::default();
+    let alias_lookup = build_alias_lookup(&active_groups, &whitelist_set);
+    let mut seed_hasher = DefaultHasher::new();
+    for doc in docs {
+        doc.content.hash(&mut seed_hasher);
+    }
+    let batch_seed = seed_hasher.finish();
+    let active_scale_factor = if config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask {
+        Some(choose_scale_factor(batch_seed))
+    } else {
+        None
+    };
+    let corpus_haystack: String = if config.redaction_mode == RedactionMode::Synthetic {
+        docs.iter()
+            .map(|d| d.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        String::new()
+    };
+
+    let mut shared_allocator = TokenAllocator::new(batch_seed, corpus_haystack.clone(), active_scale_factor);
     let mut results = Vec::with_capacity(docs.len());
     let mut global_discovered_seen = HashSet::new();
     let mut global_discovered = Vec::new();
@@ -481,7 +649,15 @@ fn redact_batch_internal(
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
-        let mut local_allocator = TokenAllocator::default();
+        let mut local_allocator = TokenAllocator::new(
+            batch_seed,
+            if config.redaction_mode == RedactionMode::Synthetic {
+                doc.content.clone()
+            } else {
+                String::new()
+            },
+            active_scale_factor,
+        );
         let allocator = if config.shared_mapping {
             &mut shared_allocator
         } else {
@@ -491,7 +667,7 @@ fn redact_batch_internal(
         let mut segments = Vec::new();
         let mut redacted_text = String::with_capacity(doc.content.len());
         let mut doc_mappings = Vec::new();
-        let mut doc_mapping_tokens = HashSet::new();
+        let mut doc_mapping_origs = HashSet::new();
         let mut doc_discovered = Vec::new();
         let mut doc_discovered_seen = HashSet::new();
         let mut layer_stats = LayerHitStats::default();
@@ -504,7 +680,7 @@ fn redact_batch_internal(
                 push_unredacted(&mut segments, &doc.content, cursor, span.start, &suspects);
             }
 
-            let entry = allocator.allocate(span, config);
+            let entry = allocator.allocate(span, config, &alias_lookup);
             let seg_confidence = span.confidence.or(entry.confidence);
             match entry.source {
                 MatchSource::Dict => layer_stats.dict_count += 1,
@@ -527,7 +703,7 @@ fn redact_batch_internal(
                 confidence: seg_confidence,
             });
 
-            if doc_mapping_tokens.insert(entry.token.clone()) {
+            if doc_mapping_origs.insert(entry.orig.clone()) {
                 doc_mappings.push(entry.clone());
             }
 
@@ -598,9 +774,9 @@ fn redact_batch_internal(
                     if span.start > stem_cursor {
                         stem_out.push_str(&orig_stem[stem_cursor..span.start]);
                     }
-                    let entry = allocator.allocate(span, config);
+                    let entry = allocator.allocate(span, config, &alias_lookup);
                     stem_out.push_str(&entry.token);
-                    if doc_mapping_tokens.insert(entry.token.clone()) {
+                    if doc_mapping_origs.insert(entry.orig.clone()) {
                         doc_mappings.push(entry.clone());
                     }
                     stem_cursor = span.end;
@@ -631,7 +807,7 @@ fn redact_batch_internal(
         let mut merged = Vec::new();
         for res in &results {
             for m in &res.mappings {
-                if seen.insert(m.token.clone()) {
+                if seen.insert(m.orig.clone()) {
                     merged.push(m.clone());
                 }
             }
@@ -658,6 +834,7 @@ fn redact_batch_internal(
         discovered_terms: global_discovered,
         active_inference_backends,
         model_warnings,
+        amount_scale_factor: active_scale_factor,
     }
 }
 
