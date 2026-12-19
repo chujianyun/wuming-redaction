@@ -502,3 +502,180 @@ fn license_plates_and_social_accounts_redact_and_round_trip() {
     assert!(off_out.results[0].redacted_text.contains("微信昵称：山川湖海"));
     assert!(off_out.results[0].redacted_text.contains("登录名：admin_hz01"));
 }
+
+#[test]
+fn feedback_34_region_org_suffix_merge_and_boundaries() {
+    use wuming_redaction_lib::redactor::engine::apply_mappings_safely;
+
+    // 0. Legacy settings.json without `regionMergeOrgSuffix` deserializes to false.
+    let legacy: RuleConfig = serde_json::from_str(r#"{"regionAdmin":true,"regionTown":true}"#).unwrap();
+    assert!(!legacy.region_merge_org_suffix);
+    assert!(!RuleConfig::default().region_merge_org_suffix);
+
+    let dict = parse_dict_dsl(
+        concat!(
+            "昆明市 => 区\n",
+            "大理白族自治州 | 大理州 => 区\n",
+            "云南省 => 区\n",
+            "楚雄彝族自治州 => 区\n",
+            "永仁县 => 区\n",
+            "莲池乡 => 区"
+        ),
+        &HashSet::new(),
+    );
+    let content = concat!(
+        "莫停之科技有限公司\n",
+        "昆明市官渡区\n",
+        "大理州人民政府\n",
+        "昆明市关度区\n",
+        "云南省楚雄彝族自治州永仁县莲池乡\n",
+        "云南省楚雄彝族自治州永仁县莲池乡人民政府"
+    );
+    let docs = [DocInput {
+        id: "fb34".into(),
+        name: "云南省楚雄彝族自治州永仁县莲池乡人民政府汇报.docx".into(),
+        content: content.into(),
+    }];
+
+    // 1. Default (OFF): preserves region + plain suffix and alias linking.
+    let off_cfg = RuleConfig::default();
+    let off_out = redact_batch(&docs, &[], &dict, &off_cfg, false);
+    let off_lines: Vec<&str> = off_out.results[0].redacted_text.lines().collect();
+    assert_eq!(off_lines[1], "〔区01〕");
+    assert_eq!(off_lines[2], "〔区02a〕人民政府");
+    assert_eq!(off_lines[3], "〔区03〕关度区");
+    assert_eq!(off_lines[4], "〔区04〕");
+    assert_eq!(off_lines[5], "〔区04〕人民政府");
+    assert_eq!(off_out.results[0].redacted_name_stem, "〔区04〕人民政府汇报");
+
+    // 2. Enabled (ON) with `org: true`: upgrades exact regions + high-confidence gov suffixes to Org.
+    let on_cfg = RuleConfig {
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+    let on_out = redact_batch(&docs, &[], &dict, &on_cfg, false);
+    let on_res = &on_out.results[0];
+    let on_lines: Vec<&str> = on_res.redacted_text.lines().collect();
+    assert_eq!(on_lines[1], "〔区01〕");
+    assert_eq!(on_lines[2], "〔企01〕");
+    assert_eq!(on_lines[3], "〔区02〕关度区");
+    assert_eq!(on_lines[4], "〔区03〕");
+    assert_eq!(on_lines[5], "〔企02〕");
+    assert_eq!(on_res.redacted_name_stem, "〔企02〕汇报");
+
+    // Round-trip restore must be 100% lossless.
+    let restored = restore_document("fb34", &on_res.redacted_text, &on_out.global_mappings, true);
+    assert_eq!(restored.restored_text, content);
+
+    // Office export (`apply_mappings_safely`) must keep line 5 as region and line 6 as merged org.
+    let exported = apply_mappings_safely(content, &on_out.global_mappings, &on_cfg, &HashSet::new());
+    let exported_lines: Vec<&str> = exported.lines().collect();
+    assert_eq!(exported_lines[2], "〔企01〕");
+    assert_eq!(exported_lines[4], "〔区03〕");
+    assert_eq!(exported_lines[5], "〔企02〕");
+
+    // 3. Orthogonal: `region_merge_adjacent: false` + `region_merge_org_suffix: true` merges leaf region + suffix.
+    let leaf_cfg = RuleConfig {
+        region_merge_adjacent: false,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+    let leaf_out = redact_batch(
+        &[DocInput {
+            id: "leaf".into(),
+            name: "leaf.txt".into(),
+            content: "云南省楚雄彝族自治州永仁县莲池乡人民政府".into(),
+        }],
+        &[],
+        &dict,
+        &leaf_cfg,
+        false,
+    );
+    assert_eq!(leaf_out.results[0].redacted_text, "〔区01〕〔区02〕〔区03〕〔企01〕");
+
+    // 4. `org: false` pauses merging even when `region_merge_org_suffix: true`.
+    let no_org_cfg = RuleConfig {
+        org: false,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+    let no_org_out = redact_batch(&docs, &[], &dict, &no_org_cfg, false);
+    let no_org_lines: Vec<&str> = no_org_out.results[0].redacted_text.lines().collect();
+    assert_eq!(no_org_lines[2], "〔区02a〕人民政府");
+    assert_eq!(no_org_lines[5], "〔区04〕人民政府");
+
+    // 5. Departments, public institutions, tail extensions, and negative/boundary matrix.
+    let b_dict = parse_dict_dsl(
+        "昆明市 => 城\n昆明市人民政府 => 企\n华东 => 区",
+        &HashSet::new(),
+    );
+    let b_content = concat!(
+        "A: 云南省人民政府办公厅\n",
+        "B: 永仁县财政局办公室\n",
+        "C: 昆明市官渡区人民法院\n",
+        "D: 楚雄彝族自治州疾控中心\n",
+        "E: 昆明市企业代表\n",
+        "F: 云南省银行从业协会\n",
+        "G: 永仁县党委、政府\n",
+        "H: 云南省昆明市人民政府\n",
+        "I: 华东人民政府"
+    );
+    let b_out = redact_batch(
+        &[DocInput { id: "b".into(), name: "b.txt".into(), content: b_content.into() }],
+        &[],
+        &b_dict,
+        &on_cfg,
+        false,
+    );
+    let b_lines: Vec<&str> = b_out.results[0].redacted_text.lines().collect();
+    assert_eq!(b_lines[0], "A: 〔企01〕", "gov + 办公厅: {b_lines:?}");
+    assert_eq!(b_lines[1], "B: 〔企02〕", "dept + 办公室: {b_lines:?}");
+    assert_eq!(b_lines[2], "C: 〔城01〕〔企03〕", "custom_code 城 preserved while 官渡区人民法院 merges: {b_lines:?}");
+    assert_eq!(b_lines[3], "D: 〔企04〕", "public institution: {b_lines:?}");
+    assert_eq!(b_lines[4], "E: 〔城01〕企业代表", "generic 企业 must not merge: {b_lines:?}");
+    assert_eq!(b_lines[5], "F: 〔区01〕银行从业协会", "generic 银行 must not merge: {b_lines:?}");
+    assert_eq!(b_lines[6], "G: 〔区02〕党委、政府", "non-adjacent 党委、 must not merge: {b_lines:?}");
+    assert_eq!(b_lines[7], "H: 〔区01〕〔企05〕", "existing dict org span must not be overwritten: {b_lines:?}");
+    assert_eq!(b_lines[8], "I: 〔区03〕人民政府", "generic region without admin level must not merge: {b_lines:?}");
+
+    // 6. Whitelist protects full org or suffix.
+    let wl_full = vec!["北京市人民政府".to_string()];
+    let wl_out = redact_batch(
+        &[DocInput { id: "w1".into(), name: "w1.txt".into(), content: "北京市人民政府".into() }],
+        &wl_full,
+        &[],
+        &on_cfg,
+        false,
+    );
+    assert_eq!(wl_out.results[0].redacted_text, "北京市人民政府");
+
+    let wl_suf = vec!["人民政府".to_string()];
+    let wl_suf_out = redact_batch(
+        &[DocInput { id: "w2".into(), name: "w2.txt".into(), content: "北京市人民政府".into() }],
+        &wl_suf,
+        &[],
+        &on_cfg,
+        false,
+    );
+    assert_eq!(wl_suf_out.results[0].redacted_text, "〔区01〕人民政府");
+
+    let wl_mid = vec!["永仁县".to_string()];
+    let wl_mid_out = redact_batch(
+        &[DocInput { id: "w3".into(), name: "w3.txt".into(), content: "楚雄彝族自治州永仁县莲池乡人民政府".into() }],
+        &wl_mid,
+        &dict,
+        &on_cfg,
+        false,
+    );
+    assert_eq!(wl_mid_out.results[0].redacted_text, "〔区01〕永仁县〔企01〕");
+
+    // 7. Custom tag `城` alone followed by `人民政府` must NOT merge.
+    let custom_out = redact_batch(
+        &[DocInput { id: "c".into(), name: "c.txt".into(), content: "昆明市人民政府".into() }],
+        &[],
+        &parse_dict_dsl("昆明市 => 城", &HashSet::new()),
+        &on_cfg,
+        false,
+    );
+    assert_eq!(custom_out.results[0].redacted_text, "〔城01〕人民政府");
+}

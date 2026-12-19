@@ -3782,6 +3782,8 @@ export const App: React.FC = () => {
         amountProportionalScale={rules.amountProportionalScale}
         linkAliasTokens={rules.linkAliasTokens}
         regionMergeAdjacent={rules.regionMergeAdjacent}
+        regionMergeOrgSuffix={rules.regionMergeOrgSuffix}
+        orgRuleEnabled={rules.org}
         customTags={customTags}
         autoAddModelTerms={autoAddModelTerms}
         appendGuardPrompt={appendGuardPrompt}
@@ -4029,6 +4031,20 @@ export const App: React.FC = () => {
             enabled
               ? "已开启连续多级地域名合并（如「永仁县莲池乡」合为一个标记）"
               : "已关闭连续多级地域名合并（按行政层级独立编号）"
+          );
+        }}
+        onToggleRegionMergeOrgSuffix={(enabled) => {
+          setRules((prev) => {
+            const next = { ...prev, regionMergeOrgSuffix: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            enabled
+              ? rules.org
+                ? "已开启地域与机关单位后缀合并（如「莲池乡人民政府」合为一个单位标记）"
+                : "已开启地域与机关单位后缀合并（需开启顶部「单位」规则后生效）"
+              : "已关闭地域与机关单位后缀合并（保留地域标记与机关后缀）"
           );
         }}
         onChangeCustomTags={(next) => {

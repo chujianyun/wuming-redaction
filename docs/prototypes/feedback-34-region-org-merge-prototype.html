@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #34 地域 + 机关单位后缀可开关合并方案原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5fb;
+      --surface-elevated: #fafcff;
+      --border: #dfe6f2;
+      --text: #162033;
+      --muted: #5b6880;
+      --primary: #2563eb;
+      --primary-soft: #e8f0ff;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --ok: #059669;
+      --ok-soft: #d1fae5;
+      --change-bg: #fff1e6;
+      --change-border: #fdba74;
+      --change-text: #c2410c;
+      --pending-bg: #fef9c3;
+      --pending-border: #facc15;
+      --pending-text: #854d0e;
+      --tok-region-bg: #e7f0ff;
+      --tok-region-border: #bdd4ff;
+      --tok-region-text: #1d4ed8;
+      --tok-org-bg: #eef2ff;
+      --tok-org-border: #c7d2fe;
+      --tok-org-text: #4338ca;
+      --tok-alias-bg: #f3e8ff;
+      --tok-alias-border: #d8b4fe;
+      --tok-alias-text: #7e22ce;
+      --suspect-bg: #fef3c7;
+      --suspect-line: #f59e0b;
+      --radius: 12px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 13px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover {
+      border-color: #b7c8e8;
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 22px auto 64px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .section {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .section.active {
+      display: flex;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .subtle {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      line-height: 1.5;
+    }
+    .pill.danger { background: var(--danger-soft); color: var(--danger); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.primary { background: var(--primary-soft); color: var(--primary); }
+    .pill.change {
+      background: var(--change-bg);
+      color: var(--change-text);
+      border: 1px solid var(--change-border);
+    }
+    .pill.pending {
+      background: var(--pending-bg);
+      color: var(--pending-text);
+      border: 1px solid var(--pending-border);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 920px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .callout {
+      border-radius: 10px;
+      padding: 12px 15px;
+      border: 1px solid;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .callout.info {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e3a8a;
+    }
+    .callout.warn {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #78350f;
+    }
+    .callout.change {
+      background: #fff7ed;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+    .callout.ok {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #065f46;
+    }
+
+    /* Controls bar */
+    .controls-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .ctrl-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .ctrl-chip.is-new {
+      border-color: var(--change-border);
+      background: #fffaf5;
+      box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.16);
+    }
+    .ctrl-chip input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      margin: 0;
+    }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    /* Dual preview panes */
+    .preview-shell {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .preview-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 700;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .preview-pane-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14.5px;
+      line-height: 1.9;
+    }
+    .doc-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-elevated);
+      border: 1px solid transparent;
+      flex-wrap: wrap;
+    }
+    .doc-line.changed {
+      background: #fff7ed;
+      border-color: #fed7aa;
+    }
+    .doc-line.alias-note {
+      background: #faf5ff;
+      border-color: #e9d5ff;
+    }
+    .line-no {
+      width: 22px;
+      font-size: 11px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .line-content {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    /* Inline tokens */
+    .tok {
+      display: inline-block;
+      padding: 0 7px;
+      margin: 0 1px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid;
+      line-height: 1.55;
+      vertical-align: baseline;
+    }
+    .tok-region {
+      background: var(--tok-region-bg);
+      border-color: var(--tok-region-border);
+      color: var(--tok-region-text);
+    }
+    .tok-alias {
+      background: var(--tok-alias-bg);
+      border-color: var(--tok-alias-border);
+      color: var(--tok-alias-text);
+    }
+    .tok-org {
+      background: var(--tok-org-bg);
+      border-color: var(--tok-org-border);
+      color: var(--tok-org-text);
+    }
+    .tok-synth-region {
+      background: #ecfeff;
+      border-color: #a5f3fc;
+      color: #0e7490;
+      font-family: inherit;
+    }
+    .tok-synth-org {
+      background: #eef2ff;
+      border-color: #a5b4fc;
+      color: #3730a3;
+      font-family: inherit;
+    }
+    .src-mark {
+      color: #1d4ed8;
+      background: #eff6ff;
+      border-radius: 4px;
+      padding: 0 2px;
+    }
+    .src-mark-dict {
+      color: #7e22ce;
+      background: #f3e8ff;
+      border-radius: 4px;
+      padding: 0 2px;
+    }
+    .suspect-mark {
+      background: var(--suspect-bg);
+      text-decoration: underline wavy var(--suspect-line);
+      text-underline-offset: 4px;
+      border-radius: 4px;
+      padding: 0 2px;
+    }
+    .leak-text {
+      color: #334155;
+      font-weight: 500;
+    }
+    .tag-inline-note {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .tag-inline-note.change {
+      background: #ffedd5;
+      color: #9a3412;
+      border: 1px solid #fdba74;
+    }
+    .tag-inline-note.alias {
+      background: #f3e8ff;
+      color: #6b21a8;
+      border: 1px solid #d8b4fe;
+    }
+    .tag-inline-note.keep {
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-soft);
+      font-weight: 700;
+      color: #334155;
+      font-size: 12px;
+    }
+    tr:last-child td { border-bottom: 0; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-size: 12px;
+      color: #0f172a;
+    }
+
+    /* High-fidelity Settings Mock */
+    .settings-mock {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: #ffffff;
+      color: #162033;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+    }
+    .settings-mock.dark {
+      background: #141923;
+      color: #e5ecf6;
+      border-color: #293245;
+    }
+    .settings-mock-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid #e5eaf2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .settings-mock.dark .settings-mock-head {
+      border-bottom-color: #293245;
+      background: #181f2c;
+    }
+    .settings-mock-body {
+      padding: 12px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .setting-row-mock {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 13px 14px;
+      border-radius: 10px;
+      border: 1px solid #e6ebf4;
+      background: #fafcff;
+    }
+    .settings-mock.dark .setting-row-mock {
+      background: #1a2230;
+      border-color: #2a3447;
+    }
+    .setting-row-mock.is-new {
+      border: 1.5px dashed #f97316;
+      background: #fffaf5;
+      position: relative;
+    }
+    .settings-mock.dark .setting-row-mock.is-new {
+      background: rgba(249, 115, 22, 0.09);
+      border-color: #fb923c;
+    }
+    .setting-title-mock {
+      font-size: 13.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .setting-desc-mock {
+      font-size: 12px;
+      color: #5b6880;
+      margin-top: 4px;
+      line-height: 1.55;
+    }
+    .settings-mock.dark .setting-desc-mock {
+      color: #9aa9c1;
+    }
+    .whitebox-example {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: #f1f5fb;
+      border: 1px solid #dfe7f3;
+      font-size: 12px;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .settings-mock.dark .whitebox-example {
+      background: #121822;
+      border-color: #2a3447;
+      color: #cbd5e1;
+    }
+    .whitebox-tok {
+      display: inline-block;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #e7f0ff;
+      border: 1px solid #bdd4ff;
+      color: #1d4ed8;
+    }
+    .whitebox-tok.org {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+      color: #4338ca;
+    }
+    .settings-mock.dark .whitebox-tok {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: rgba(96, 165, 250, 0.45);
+      color: #93c5fd;
+    }
+    .settings-mock.dark .whitebox-tok.org {
+      background: rgba(99, 102, 241, 0.24);
+      border-color: rgba(129, 140, 248, 0.45);
+      color: #c7d2fe;
+    }
+    .org-off-banner {
+      margin-top: 7px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: none;
+    }
+    .org-off-banner.show { display: inline-flex; align-items: center; gap: 5px; }
+    .settings-mock.dark .org-off-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    /* Rule Menu Mock */
+    .rule-menu-mock {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      background: #ffffff;
+      color: #162033;
+      max-width: 440px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09);
+    }
+    .settings-mock.dark .rule-menu-mock {
+      background: #181f2c;
+      border-color: #2f3b52;
+      color: #e5ecf6;
+    }
+    .rule-menu-item-mock {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 4px;
+      font-size: 13px;
+    }
+    .rule-menu-hint-mock {
+      color: #64748b;
+      font-size: 11.5px;
+      margin-left: auto;
+    }
+    .rule-menu-divider-mock {
+      height: 1px;
+      background: #e2e8f0;
+      margin: 8px 0;
+    }
+    .settings-mock.dark .rule-menu-divider-mock { background: #2f3b52; }
+    .rule-menu-note-new {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1.5px dashed #f97316;
+      background: #fff7ed;
+      color: #9a3412;
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .settings-mock.dark .rule-menu-note-new {
+      background: rgba(249, 115, 22, 0.14);
+      border-color: #fb923c;
+      color: #fed7aa;
+    }
+
+    /* Suffix chips */
+    .suffix-group-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .suffix-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .suffix-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: #1e293b;
+      font-weight: 500;
+    }
+    .suffix-chip.core {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+      color: #3730a3;
+      font-weight: 600;
+    }
+    .suffix-chip.opt {
+      background: #fff7ed;
+      border-color: #fed7aa;
+      color: #9a3412;
+      font-weight: 600;
+    }
+
+    /* Pipeline diagram */
+    .pipeline {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pipe-step {
+      flex: 1 1 180px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--surface-elevated);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .pipe-step.is-new {
+      border: 1.5px dashed #f97316;
+      background: #fffaf5;
+    }
+    .pipe-step-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .pipe-step.is-new .pipe-step-num { color: var(--change-text); }
+    .pipe-step-title {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .pipe-step-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .pipe-arrow {
+      display: flex;
+      align-items: center;
+      font-size: 18px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    @media (max-width: 920px) {
+      .pipe-arrow { display: none; }
+    }
+
+    .footer-note {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">方案 A 原型</span>
+      <div>
+        <h1>反馈 #34：地域 + 机关单位后缀可开关合并</h1>
+        <p>悟鸣文档脱敏专家 · 基于 v0.3.38 现状设计 · 待您确认后开始研发</p>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="原型页面切换">
+      <button class="tab-btn active" data-tab="sandbox">1. 反馈 #34 效果对比</button>
+      <button class="tab-btn" data-tab="settings">2. 设置与规则栏 UI 变动</button>
+      <button class="tab-btn" data-tab="matrix">3. 后缀白名单与边界矩阵</button>
+      <button class="tab-btn" data-tab="arch">4. 技术架构与全链路保障</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: Interactive Sandbox -->
+    <section class="section active" id="tab-sandbox">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            反馈 #34 交互对比沙盒（1:1 复现用户测试文稿）
+            <span class="pill change">新增变动</span>
+            <span class="pill pending">待确认默认态</span>
+          </h2>
+          <span class="pill primary">来源：Windows v0.3.38 · cxysg@126.com</span>
+        </div>
+        <p class="subtle" style="margin-bottom: 12px;">
+          用户提问：「<code>地域 + 单位代码 = 单位</code>——<code>云南省楚雄彝族自治州永仁县莲池乡人民政府</code> 是否应合并为单位？」。以下支持实时切换新旧开关组合，核对对常规脱敏、词库地域别名及 AI 协作语义的影响。
+        </p>
+
+        <div class="controls-grid" id="sandbox-controls">
+          <label class="ctrl-chip is-new" data-testid="ctrl-merge-region-org">
+            <input type="checkbox" id="toggle-merge-org" />
+            <span>合并地域与紧随的机关单位后缀</span>
+            <span class="pill change">新增</span>
+            <span class="pill pending">建议默认关</span>
+          </label>
+
+          <label class="ctrl-chip">
+            <input type="checkbox" id="toggle-merge-region" checked />
+            <span>合并连续多级地域名</span>
+          </label>
+
+          <label class="ctrl-chip">
+            <input type="checkbox" id="toggle-org-rule" checked />
+            <span>「单位」规则总开关</span>
+          </label>
+
+          <div style="display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;">
+            <span style="font-size:12px;color:var(--muted);font-weight:600;">占位符：</span>
+            <div class="seg-group" role="group" aria-label="占位符风格">
+              <button class="seg-btn active" data-style="hex">〔〕六角</button>
+              <button class="seg-btn" data-style="lenticular">【】方头</button>
+            </div>
+            <span style="font-size:12px;color:var(--muted);font-weight:600;margin-left:6px;">模式：</span>
+            <div class="seg-group" role="group" aria-label="脱敏模式">
+              <button class="seg-btn active" data-mode="placeholder">标准占位符</button>
+              <button class="seg-btn" data-mode="synthetic">拟真假数据</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="sandbox-status-banner" class="callout info" style="margin-top: 12px;"></div>
+
+        <div class="grid-2" style="margin-top: 14px;">
+          <div class="preview-shell">
+            <div class="preview-pane-head">
+              <span>原文 · 测试文稿.docx（70 字）</span>
+              <span class="subtle" style="font-size:11.5px;">紫色=词库别名 · 蓝色=内置规则</span>
+            </div>
+            <div class="preview-pane-body" id="source-lines"></div>
+          </div>
+
+          <div class="preview-shell">
+            <div class="preview-pane-head">
+              <span>脱敏预览（实时联动）</span>
+              <span id="preview-summary-pill" class="pill ok"></span>
+            </div>
+            <div class="preview-pane-body" id="redacted-lines"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">映射表与 100% 无损还原对照</h3>
+          <span class="pill ok">双向一致 · 不产生半截残留</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 170px;">脱敏标记</th>
+              <th style="width: 120px;">类别 / 来源</th>
+              <th>原文</th>
+              <th style="width: 240px;">说明 / 还原校验</th>
+            </tr>
+          </thead>
+          <tbody id="mapping-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: Settings & Rule Bar UI Changes -->
+    <section class="section" id="tab-settings">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            偏好设置 → 脱敏策略 &amp; 规则栏下拉菜单 UI 变动
+            <span class="pill change">新增变动</span>
+          </h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label class="ctrl-chip" style="padding:5px 10px;font-size:12px;">
+              <input type="checkbox" id="settings-org-enabled" checked />
+              <span>模拟顶部「单位」规则已开启</span>
+            </label>
+            <div class="seg-group" role="group" aria-label="预览主题">
+              <button class="seg-btn active" data-theme="light">浅色</button>
+              <button class="seg-btn" data-theme="dark">深色</button>
+            </div>
+          </div>
+        </div>
+        <p class="subtle" style="margin-bottom: 14px;">
+          虚线橙框标注本次新增项。设置项紧挨既有「合并连续多级地域名」下方，沿用同样的白盒动态示例风格（<code>setting-whitebox-example</code>）。
+        </p>
+
+        <div class="settings-mock" id="settings-mock-root">
+          <div class="settings-mock-head">
+            <span>偏好设置 · 脱敏策略</span>
+            <span style="font-size:12px;opacity:0.75;">本地离线 · 立即生效</span>
+          </div>
+          <div class="settings-mock-body">
+            <!-- Existing row for context -->
+            <div class="setting-row-mock">
+              <div style="flex:1;">
+                <div class="setting-title-mock">
+                  合并连续多级地域名
+                  <span class="tag-inline-note keep">既有功能 · 不变</span>
+                </div>
+                <div class="setting-desc-mock">
+                  将紧邻且行政层级严格递降的地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+                </div>
+                <div class="whitebox-example">
+                  <span>示例：云南省楚雄彝族自治州永仁县莲池乡 →</span>
+                  <span class="whitebox-tok">〔区01〕</span>
+                  <span>（词库与内置规则统一合并为完整地名）</span>
+                </div>
+              </div>
+              <input type="checkbox" checked disabled style="width:16px;height:16px;accent-color:#2563eb;margin-top:3px;" />
+            </div>
+
+            <!-- NEW row -->
+            <div class="setting-row-mock is-new" data-testid="new-setting-row">
+              <div style="flex:1;">
+                <div class="setting-title-mock">
+                  合并地域与紧随的机关单位后缀
+                  <span class="pill change">新增变动</span>
+                  <span class="pill pending">待确认：默认关闭</span>
+                </div>
+                <div class="setting-desc-mock">
+                  仅在顶部「单位」规则开启时生效。将已脱敏地域紧随的高置信度党政/基层机关及职能部门后缀（如人民政府、人民法院、财政局、村委会等，可带办公厅/办公室）整体升级为一个单位标记；关闭后保留「地域标记 + 明文后缀」，更利于外部 AI 理解机构角色及同地域指代。
+                </div>
+                <div class="whitebox-example" id="settings-whitebox-example"></div>
+                <div class="org-off-banner" id="settings-org-off-banner">
+                  ⚠ 顶部「单位」规则已关闭，本合并策略当前暂停生效，开启「单位」规则后自动恢复。
+                </div>
+              </div>
+              <input type="checkbox" id="settings-merge-org-toggle" style="width:16px;height:16px;accent-color:#2563eb;margin-top:3px;cursor:pointer;" />
+            </div>
+
+            <!-- Rule menu preview -->
+            <div style="margin-top: 8px;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>规则栏「地域 2/2 ▾」下拉菜单底部提示</span>
+                <span class="pill change">新增变动 · 轻量提示</span>
+                <span class="pill pending">待确认：是否保留此提示</span>
+              </div>
+              <div class="rule-menu-mock">
+                <div class="rule-menu-item-mock">
+                  <input type="checkbox" checked disabled />
+                  <strong>省市县区</strong>
+                  <span class="rule-menu-hint-mock">内置全国行政区划表</span>
+                </div>
+                <div class="rule-menu-item-mock">
+                  <input type="checkbox" checked disabled />
+                  <strong>乡镇街道</strong>
+                  <span class="rule-menu-hint-mock">镇 / 乡 / 街道 / 苏木</span>
+                </div>
+                <div class="rule-menu-divider-mock"></div>
+                <div style="font-size:11.5px;opacity:0.75;margin-bottom:4px;">当前效果（行政区划 / 乡镇街道）</div>
+                <div style="font-size:12.5px;">
+                  <span class="whitebox-tok">〔区01〕</span> ｜ <span class="whitebox-tok">〔区02〕</span> ｜ <span class="whitebox-tok">〔区03〕</span> ｜ <span class="whitebox-tok">〔区04〕</span>
+                </div>
+                <div class="rule-menu-note-new" id="rule-menu-dynamic-note"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Suffix Whitelist & Boundary Matrix -->
+    <section class="section" id="tab-matrix">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            高置信度党政 / 基层机关后缀白名单
+            <span class="pill change">新增变动</span>
+            <span class="pill pending">待确认范围</span>
+          </h2>
+          <span class="pill primary">匹配策略：最长优先 · 紧邻零间隙 · 可选尾部办公厅/办公室</span>
+        </div>
+        <p class="subtle" style="margin-bottom: 14px;">
+          严格限制在确定性极高的党政机关、基层自治组织与标准职能部门/群团单位后缀，<strong>不包含</strong>「公司 / 银行 / 医院 / 大学 / 中心 / 局 / 委 / 办」等宽泛单字或通用名词，杜绝边界吞噬误杀。
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div>
+            <div class="suffix-group-title">
+              ① 核心党政与政权机关（最高确定性）
+              <span class="pill ok">推荐必选</span>
+            </div>
+            <div class="suffix-chips" id="chips-core"></div>
+          </div>
+
+          <div>
+            <div class="suffix-group-title">
+              ② 标准政府职能部门与基层机构（高频公文主体）
+              <span class="pill pending">待确认是否一并内置</span>
+            </div>
+            <div class="suffix-chips" id="chips-dept"></div>
+          </div>
+
+          <div>
+            <div class="suffix-group-title">
+              ③ 群团组织与常见公共事业单位
+              <span class="pill pending">待确认是否一并内置</span>
+            </div>
+            <div class="suffix-chips" id="chips-group"></div>
+          </div>
+
+          <div>
+            <div class="suffix-group-title">
+              ④ 可选尾部二次延伸（命中上述后缀后紧随）
+              <span class="pill change">最长匹配</span>
+            </div>
+            <div class="suffix-chips" id="chips-tail"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">不合并 / 防误杀边界用例矩阵</h3>
+          <span class="pill ok">保障零误杀、不破坏白名单与自定义标签</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 240px;">测试输入</th>
+              <th style="width: 220px;">前提条件</th>
+              <th style="width: 220px;">预期输出（开关开启）</th>
+              <th>保护机制说明</th>
+            </tr>
+          </thead>
+          <tbody id="boundary-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: Architecture & Safety -->
+    <section class="section" id="tab-arch">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">跨层后置合并管线（延续 #33 架构）</h2>
+          <span class="pill ok">零侵入原有 L1/L2/L3 识别逻辑</span>
+        </div>
+        <div class="pipeline">
+          <div class="pipe-step">
+            <span class="pipe-step-num">STEP 1 · 既有</span>
+            <span class="pipe-step-title"><code>resolve_overlaps</code></span>
+            <span class="pipe-step-desc">对原子地域与词库/模型候选去重；词库已收录的长单位名（如 <code>昆明市人民政府 =&gt; 企</code>）优先保留，不被短地域割裂。</span>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-step">
+            <span class="pipe-step-num">STEP 2 · 既有 (#33)</span>
+            <span class="pipe-step-title"><code>merge_adjacent_region_spans</code></span>
+            <span class="pipe-step-desc">跨层合并紧邻且行政层级严格递降的连续地域（词库 + 内置规则），得到完整地域 span（如 <code>云南省...莲池乡</code>）。</span>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-step is-new">
+            <span class="pipe-step-num">STEP 3 · 新增 (#34)</span>
+            <span class="pipe-step-title"><code>merge_region_org_suffix_spans</code></span>
+            <span class="pipe-step-desc">当 <code>config.org &amp;&amp; config.region_merge_org_suffix</code> 时，检查默认 <code>区</code> 码且无白名单阻断的地域尾部；命中高置信度后缀则扩展 <code>end</code> 并升级为 <code>EntityCategory::Org</code>。</span>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-step">
+            <span class="pipe-step-num">STEP 4 · 既有</span>
+            <span class="pipe-step-title"><code>open_suspects</code></span>
+            <span class="pipe-step-desc">后续待确认提取与 Token 分配；合并后的长原文完整进入 <code>global_mappings</code>，保证无损还原与导出一致。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom: 10px;">Rust 后端改动清单</h3>
+          <table>
+            <thead><tr><th>文件</th><th>改动要点</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><code>src-tauri/src/domain.rs</code></td>
+                <td><code>RuleConfig</code> 新增 <code>region_merge_org_suffix: bool</code>（反序列化默认 <code>false</code>，兼容旧版 <code>settings.json</code>）。</td>
+              </tr>
+              <tr>
+                <td><code>src-tauri/src/redactor/regions.rs</code></td>
+                <td>新增高置信度后缀表与 <code>merge_region_org_suffix_spans(text, spans, whitelist)</code>（最长匹配 + 白名单/自定义码/重叠 span 守卫）。</td>
+              </tr>
+              <tr>
+                <td><code>src-tauri/src/redactor/engine.rs</code></td>
+                <td>在正文脱敏与文件名脱敏两处管线、<code>merge_adjacent_region_spans</code> 之后串联新步骤。</td>
+              </tr>
+              <tr>
+                <td><code>src-tauri/tests/core_engine.rs</code></td>
+                <td>补充反馈 #34 用例（开关关/开、词库别名、DOCX 导出最长匹配、无损还原、全部边界矩阵）。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom: 10px;">前端镜像与 UI 改动清单</h3>
+          <table>
+            <thead><tr><th>文件</th><th>改动要点</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><code>src/types.ts</code></td>
+                <td><code>RuleConfig</code> 新增 <code>regionMergeOrgSuffix: boolean</code>。</td>
+              </tr>
+              <tr>
+                <td><code>src/utils/ruleSwitches.ts</code></td>
+                <td>默认值设为 <code>false</code>，补全旧配置归一化和回填逻辑。</td>
+              </tr>
+              <tr>
+                <td><code>src/utils/regionRules.ts</code></td>
+                <td>镜像实现 <code>mergeRegionOrgSuffixRanges</code> 与后缀白名单（与 Rust 严格同步）。</td>
+              </tr>
+              <tr>
+                <td><code>src/api.ts</code></td>
+                <td>浏览器预览/演示模式下在正文与文件名脱敏处同步调用新合并函数。</td>
+              </tr>
+              <tr>
+                <td><code>src/components/Modals.tsx</code></td>
+                <td>在「偏好设置 → 脱敏策略」紧挨「合并连续多级地域名」新增开关及动态白盒示例。</td>
+              </tr>
+              <tr>
+                <td><code>src/components/RuleSwitches.tsx</code></td>
+                <td>在「地域 2/2 ▾」下拉菜单底部按需显示轻量联动提示。</td>
+              </tr>
+              <tr>
+                <td><code>src/App.tsx</code></td>
+                <td>接线开关状态持久化与切换 Toast 提示。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom: 10px;">全链路一致性与安全保障</h3>
+        <div class="grid-3">
+          <div class="callout ok">
+            <strong>文件名脱敏一致</strong><br />
+            <code>云南省楚雄彝族自治州永仁县莲池乡人民政府报告.docx</code> 开启后自动脱敏为 <code>〔企01〕报告.docx</code>。
+          </div>
+          <div class="callout ok">
+            <strong>DOCX / Office 最长匹配</strong><br />
+            <code>apply_mappings_safely</code> 按原文长度降序替换，同时存在 <code>〔区04〕莲池乡</code> 与 <code>〔企02〕莲池乡人民政府</code> 时不会误切半截。
+          </div>
+          <div class="callout ok">
+            <strong>向后兼容 &amp; 零回归</strong><br />
+            老用户升级后 <code>settings.json</code> 缺省该字段自动为 <code>false</code>，既有行为与默认 AI 协作语义 100% 保持不变。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      交互原型仅供方案核实 · 确认研发后将同步推进双端代码、单元与 E2E 测试报告、打包发布及 Admin 反馈 #34 状态回写
+    </div>
+  </main>
+
+  <script>
+    const CORE_SUFFIXES = [
+      "人民代表大会常务委员会",
+      "纪律检查委员会",
+      "高级人民法院",
+      "中级人民法院",
+      "人民代表大会",
+      "人大常委会",
+      "政协委员会",
+      "监察委员会",
+      "管理委员会",
+      "村民委员会",
+      "居民委员会",
+      "人民政府",
+      "人民法院",
+      "人民检察院",
+      "行政公署",
+      "纪委监委",
+      "街道办事处",
+      "管委会",
+      "办事处",
+      "村委会",
+      "居委会",
+      "政府",
+      "政协"
+    ];
+
+    const DEPT_SUFFIXES = [
+      "发展和改革委员会", "人力资源和社会保障局", "国有资产监督管理委员会", "综合行政执法局",
+      "市场监督管理局", "工业和信息化厅", "工业和信息化局", "文化和旅游厅", "文化和旅游局",
+      "自然资源和规划局", "卫生健康委员会", "卫生健康局", "住房和城乡建设局", "退役军人事务局",
+      "地方金融监督管理局", "政务服务管理局", "机关事务管理局", "发展和改革局", "林业和草原局",
+      "交通运输厅", "交通运输局", "农业农村厅", "农业农村局", "生态环境厅", "生态环境局",
+      "应急管理厅", "应急管理局", "科学技术厅", "科学技术局", "自然资源厅", "自然资源局",
+      "行政审批局", "市场监管局", "医疗保障局", "烟草专卖局", "邮政管理局", "金融监管局",
+      "公安厅", "公安局", "财政厅", "财政局", "教育厅", "教育局", "民政厅", "民政局",
+      "司法厅", "司法局", "审计厅", "审计局", "商务厅", "商务局", "发改委", "发改局",
+      "卫健委", "卫健局", "住建局", "人社局", "医保局", "工信厅", "工信局", "科技厅",
+      "科技局", "文旅厅", "文旅局", "林草局", "城管局", "国资委", "税务局", "统计局",
+      "水利局", "水务局", "数据局", "信访局", "气象局", "地震局", "司法所", "派出所"
+    ];
+
+    const GROUP_SUFFIXES = [
+      "疾病预防控制中心", "公共资源交易中心", "政务服务中心", "融媒体中心",
+      "红十字会", "行政学院", "疾控中心", "档案馆", "总工会", "工商联",
+      "社科联", "团委", "妇联", "残联", "科协", "文联", "作协", "侨联", "党校"
+    ];
+
+    const TAIL_EXTENSIONS = ["办公厅", "办公室"];
+
+    const BOUNDARY_ROWS = [
+      { input: "昆明市企业代表", cond: "开关开启", out: "〔区01〕企业代表", reason: "「企业」不在机关后缀白名单，严防泛化误吞通用词。" },
+      { input: "云南省银行从业协会", cond: "开关开启", out: "〔区01〕银行从业协会", reason: "「银行/医院/大学/公司」等弱后缀不纳入自动升级，交由模型或词库处理。" },
+      { input: "永仁县党委、政府", cond: "开关开启", out: "〔区01〕党委、政府", reason: "中间存在「党委、」非零间隙，不跨顿号强行吞并。" },
+      { input: "云南省人民政府办公厅", cond: "开关开启（最长匹配）", out: "〔企01〕", reason: "命中「人民政府」后允许延伸尾部「办公厅」，不残留明文尾巴。" },
+      { input: "北京市人民政府", cond: "白名单含「北京市人民政府」或「人民政府」", out: "北京市人民政府 / 〔区01〕人民政府", reason: "白名单绝对优先，整词或后缀被保护时均阻止升级合并。" },
+      { input: "昆明市人民政府", cond: "词库含自定义码 昆明市 => 城", out: "〔城01〕人民政府", reason: "仅合并默认「区」码地域，不覆盖用户显式配置的自定义标签。" },
+      { input: "云南省昆明市人民政府", cond: "词库已含 昆明市人民政府 => 企", out: "〔区01〕〔企01〕", reason: "尾部已被既有 Org span 占据，不破坏已收录单位名称。" },
+      { input: "华东人民政府", cond: "词库含泛地域 华东 => 区", out: "〔区01〕人民政府", reason: "无标准行政层级（region_admin_level_bounds 为 None）的泛地域不触发合并。" },
+      { input: "云南省楚雄彝族自治州永仁县莲池乡人民政府", cond: "「单位」规则总开关关闭", out: "〔区01〕人民政府", reason: "用户显式关闭「单位」规则时不把地域升级成单位，严格尊重开关语义。" }
+    ];
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".section").forEach((s) => s.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    // Sandbox State
+    const state = {
+      mergeOrg: false,
+      mergeRegion: true,
+      orgRule: true,
+      style: "hex",
+      mode: "placeholder"
+    };
+
+    function fmtToken(code, idx, aliasSuffix = "") {
+      const n = String(idx).padStart(2, "0") + aliasSuffix;
+      return state.style === "lenticular" ? `【${code}${n}】` : `〔${code}${n}〕`;
+    }
+
+    function renderSandbox() {
+      const effectiveMergeOrg = state.mergeOrg && state.orgRule;
+
+      // Update status banner
+      const banner = document.getElementById("sandbox-status-banner");
+      if (!state.orgRule && state.mergeOrg) {
+        banner.className = "callout warn";
+        banner.innerHTML = "<strong>当前状态：</strong>您开启了「合并地域与紧随的机关单位后缀」，但「单位」规则总开关已关闭，因此本次<strong>暂停触发升级合并</strong>（第 3、6 行保持「地域标记 + 人民政府」）。";
+      } else if (effectiveMergeOrg) {
+        banner.className = "callout change";
+        banner.innerHTML = "<strong>当前状态（新策略开启）：</strong>「大理州人民政府」和「云南省楚雄彝族自治州永仁县莲池乡人民政府」均已升级为完整单位标记（<code>" + fmtToken("企", 1) + "</code> / <code>" + fmtToken("企", 2) + "</code>）。注意：原本「大理州」的地域别名关联（<code>" + fmtToken("区", 2, "a") + "</code>）与同乡指代（<code>" + fmtToken("区", 4) + "</code>）已被单位合并取代。";
+      } else {
+        banner.className = "callout info";
+        banner.innerHTML = "<strong>当前状态（默认 / 现网 v0.3.38 行为）：</strong>保留 <code>" + fmtToken("区", 2, "a") + "人民政府</code> 与 <code>" + fmtToken("区", 4) + "人民政府</code>，外部 AI 仍可识别其政府机关角色，并与单独出现的同地域标记建立共指。点击上方橙框开关体验合并效果。";
+      }
+
+      // Source pane (mirrors user screenshot)
+      const sourceEl = document.getElementById("source-lines");
+      sourceEl.innerHTML = `
+        <div class="doc-line"><span class="line-no">1</span><span class="line-content"><span class="suspect-mark">莫停之科技有限公司</span></span><span class="tag-inline-note keep">待确认(1)</span></div>
+        <div class="doc-line"><span class="line-no">2</span><span class="line-content"><span class="src-mark-dict">昆明市</span><span class="src-mark">官渡区</span></span><span class="tag-inline-note keep">词库+正则</span></div>
+        <div class="doc-line ${effectiveMergeOrg ? "alias-note" : ""}"><span class="line-no">3</span><span class="line-content"><span class="src-mark-dict">大理州</span>人民政府</span><span class="tag-inline-note alias">词库地域别名</span></div>
+        <div class="doc-line"><span class="line-no">4</span><span class="line-content"><span class="src-mark-dict">昆明市</span>关度区</span><span class="tag-inline-note keep">错字保留</span></div>
+        <div class="doc-line"><span class="line-no">5</span><span class="line-content"><span class="src-mark-dict">云南省楚雄彝族自治州永仁县莲池乡</span></span><span class="tag-inline-note keep">4 级词库链</span></div>
+        <div class="doc-line ${effectiveMergeOrg ? "changed" : ""}"><span class="line-no">6</span><span class="line-content"><span class="src-mark-dict">云南省</span><span class="src-mark-dict">楚雄彝族自治州</span><span class="src-mark-dict">永仁县</span><span class="src-mark-dict">莲池乡</span>人民政府</span><span class="tag-inline-note ${effectiveMergeOrg ? "change" : "keep"}">${effectiveMergeOrg ? "本次反馈焦点 · 已合并" : "本次反馈焦点"}</span></div>
+      `;
+
+      // Redacted pane + mapping rows
+      const synth = state.mode === "synthetic";
+      const regTok = (n, alias = "", fake = "") =>
+        synth
+          ? `<span class="tok tok-synth-region">${fake}</span>`
+          : `<span class="tok ${alias ? "tok-alias" : "tok-region"}">${fmtToken("区", n, alias)}</span>`;
+      const orgTok = (n, fake = "") =>
+        synth
+          ? `<span class="tok tok-synth-org">${fake}</span>`
+          : `<span class="tok tok-org">${fmtToken("企", n)}</span>`;
+
+      const line2 = state.mergeRegion
+        ? regTok(1, "", "云城松溪区")
+        : regTok(1, "", "云川市") + regTok(2, "", "青石区");
+
+      let line3, line4, line5, line6;
+      const mappings = [];
+
+      if (state.mergeRegion) {
+        mappings.push({
+          token: synth ? "云城松溪区" : fmtToken("区", 1),
+          cat: "地域 · 词库+正则",
+          orig: "昆明市官渡区",
+          note: "跨层合并（#33），零漏脱"
+        });
+      } else {
+        mappings.push({ token: synth ? "云川市" : fmtToken("区", 1), cat: "地域 · 词库", orig: "昆明市", note: "按层级独立编号" });
+        mappings.push({ token: synth ? "青石区" : fmtToken("区", 2), cat: "地域 · 正则", orig: "官渡区", note: "按层级独立编号" });
+      }
+
+      if (effectiveMergeOrg) {
+        if (state.mergeRegion) {
+          line3 = orgTok(1, "安宁州人民政府");
+          line4 = `${regTok(3, "", "星河市")}<span class="leak-text">关度区</span>`;
+          line5 = regTok(4, "", "南岭州平川县清溪乡");
+          line6 = orgTok(2, "南岭州平川县清溪乡人民政府");
+
+          mappings.push({ token: synth ? "安宁州人民政府" : fmtToken("企", 1), cat: "单位 · 地域升级", orig: "大理州人民政府", note: "原为地域别名 〔区02a〕，开启后升级为独立单位" });
+          mappings.push({ token: synth ? "星河市" : fmtToken("区", 3), cat: "地域 · 词库", orig: "昆明市", note: "「关度区」为错字，正常保留原文" });
+          mappings.push({ token: synth ? "南岭州平川县清溪乡" : fmtToken("区", 4), cat: "地域 · 词库链", orig: "云南省楚雄彝族自治州永仁县莲池乡", note: "纯地域保留为〔区〕，不误改" });
+          mappings.push({ token: synth ? "南岭州平川县清溪乡人民政府" : fmtToken("企", 2), cat: "单位 · 地域升级", orig: "云南省楚雄彝族自治州永仁县莲池乡人民政府", note: "导出时按最长匹配替换，与第 5 行互不干扰" });
+        } else {
+          // mergeRegion OFF + mergeOrg ON: only the immediately adjacent leaf region + suffix upgrades
+          line3 = orgTok(1, "安宁州人民政府");
+          line4 = `${regTok(1, "", "云川市")}<span class="leak-text">关度区</span>`;
+          line5 = `${regTok(3, "", "南岭省")}${regTok(4, "", "苍山州")}${regTok(5, "", "平川县")}${regTok(6, "", "清溪乡")}`;
+          line6 = `${regTok(3, "", "南岭省")}${regTok(4, "", "苍山州")}${regTok(5, "", "平川县")}${orgTok(2, "清溪乡人民政府")}`;
+
+          mappings.push({ token: synth ? "安宁州人民政府" : fmtToken("企", 1), cat: "单位 · 地域升级", orig: "大理州人民政府", note: "单级地域直接升级为单位" });
+          mappings.push({ token: synth ? "南岭省" : fmtToken("区", 3), cat: "地域 · 词库", orig: "云南省", note: "多级合并关闭，逐级编号" });
+          mappings.push({ token: synth ? "苍山州" : fmtToken("区", 4), cat: "地域 · 词库", orig: "楚雄彝族自治州", note: "多级合并关闭，逐级编号" });
+          mappings.push({ token: synth ? "平川县" : fmtToken("区", 5), cat: "地域 · 词库", orig: "永仁县", note: "多级合并关闭，逐级编号" });
+          mappings.push({ token: synth ? "清溪乡" : fmtToken("区", 6), cat: "地域 · 词库", orig: "莲池乡", note: "第 5 行纯地域保留" });
+          mappings.push({ token: synth ? "清溪乡人民政府" : fmtToken("企", 2), cat: "单位 · 地域升级", orig: "莲池乡人民政府", note: "仅末级紧邻地域与后缀合并（与前开关正交解耦）" });
+        }
+      } else {
+        if (state.mergeRegion) {
+          line3 = `${regTok(2, "a", "安宁州")}<span class="leak-text">人民政府</span>`;
+          line4 = `${regTok(3, "", "星河市")}<span class="leak-text">关度区</span>`;
+          line5 = regTok(4, "", "南岭州平川县清溪乡");
+          line6 = `${regTok(4, "", "南岭州平川县清溪乡")}<span class="leak-text">人民政府</span>`;
+
+          mappings.push({ token: synth ? "安宁州" : fmtToken("区", 2, "a"), cat: "地域 · 词库别名", orig: "大理州", note: "保持别名关联，AI 可知后接人民政府" });
+          mappings.push({ token: synth ? "星河市" : fmtToken("区", 3), cat: "地域 · 词库", orig: "昆明市", note: "「关度区」为错字，保留原文" });
+          mappings.push({ token: synth ? "南岭州平川县清溪乡" : fmtToken("区", 4), cat: "地域 · 词库链", orig: "云南省楚雄彝族自治州永仁县莲池乡", note: "第 5、6 行共享同一地域标记" });
+        } else {
+          line3 = `${regTok(3, "a", "安宁州")}<span class="leak-text">人民政府</span>`;
+          line4 = `${regTok(1, "", "云川市")}<span class="leak-text">关度区</span>`;
+          line5 = `${regTok(4, "", "南岭省")}${regTok(5, "", "苍山州")}${regTok(6, "", "平川县")}${regTok(7, "", "清溪乡")}`;
+          line6 = `${regTok(4, "", "南岭省")}${regTok(5, "", "苍山州")}${regTok(6, "", "平川县")}${regTok(7, "", "清溪乡")}<span class="leak-text">人民政府</span>`;
+
+          mappings.push({ token: synth ? "安宁州" : fmtToken("区", 3, "a"), cat: "地域 · 词库别名", orig: "大理州", note: "保持别名关联" });
+          mappings.push({ token: synth ? "南岭省 / 苍山州 / 平川县 / 清溪乡" : "〔区04〕..〔区07〕", cat: "地域 · 词库", orig: "云南省 / 楚雄彝族自治州 / 永仁县 / 莲池乡", note: "按层级独立编号" });
+        }
+      }
+
+      document.getElementById("redacted-lines").innerHTML = `
+        <div class="doc-line"><span class="line-no">1</span><span class="line-content"><span class="suspect-mark">莫停之科技有限公司</span></span><span class="tag-inline-note keep">未加入词库 · 待确认</span></div>
+        <div class="doc-line"><span class="line-no">2</span><span class="line-content">${line2}</span></div>
+        <div class="doc-line ${effectiveMergeOrg ? "alias-note" : ""}"><span class="line-no">3</span><span class="line-content">${line3}</span><span class="tag-inline-note ${effectiveMergeOrg ? "alias" : "keep"}">${effectiveMergeOrg ? "别名联动已升级为企" : "保持地域别名"}</span></div>
+        <div class="doc-line"><span class="line-no">4</span><span class="line-content">${line4}</span></div>
+        <div class="doc-line"><span class="line-no">5</span><span class="line-content">${line5}</span></div>
+        <div class="doc-line ${effectiveMergeOrg ? "changed" : ""}"><span class="line-no">6</span><span class="line-content">${line6}</span><span class="tag-inline-note ${effectiveMergeOrg ? "change" : "keep"}">${effectiveMergeOrg ? "已合并为完整单位" : "保持地域+后缀"}</span></div>
+      `;
+
+      const sumPill = document.getElementById("preview-summary-pill");
+      if (effectiveMergeOrg) {
+        sumPill.className = "pill change";
+        sumPill.textContent = "已升级 2 处单位标记";
+      } else {
+        sumPill.className = "pill ok";
+        sumPill.textContent = "维持地域 + 明文后缀";
+      }
+
+      document.getElementById("mapping-tbody").innerHTML = mappings
+        .map(
+          (m) => `
+          <tr>
+            <td><code>${m.token}</code></td>
+            <td>${m.cat}</td>
+            <td>${m.orig}</td>
+            <td style="color:var(--muted);">${m.note}</td>
+          </tr>`
+        )
+        .join("");
+    }
+
+    // Bind sandbox controls
+    document.getElementById("toggle-merge-org").addEventListener("change", (e) => {
+      state.mergeOrg = e.target.checked;
+      document.getElementById("settings-merge-org-toggle").checked = state.mergeOrg;
+      renderSandbox();
+      renderSettingsMock();
+    });
+    document.getElementById("toggle-merge-region").addEventListener("change", (e) => {
+      state.mergeRegion = e.target.checked;
+      renderSandbox();
+    });
+    document.getElementById("toggle-org-rule").addEventListener("change", (e) => {
+      state.orgRule = e.target.checked;
+      document.getElementById("settings-org-enabled").checked = state.orgRule;
+      renderSandbox();
+      renderSettingsMock();
+    });
+    document.querySelectorAll("[data-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-style]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.style = btn.dataset.style;
+        renderSandbox();
+        renderSettingsMock();
+      });
+    });
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        renderSandbox();
+      });
+    });
+
+    // Settings mock
+    function renderSettingsMock() {
+      const merged = document.getElementById("settings-merge-org-toggle").checked;
+      const orgEnabled = document.getElementById("settings-org-enabled").checked;
+      const ex = document.getElementById("settings-whitebox-example");
+      const banner = document.getElementById("settings-org-off-banner");
+      const menuNote = document.getElementById("rule-menu-dynamic-note");
+
+      const regionTok = state.style === "lenticular" ? "【区01】" : "〔区01〕";
+      const orgTok = state.style === "lenticular" ? "【企01】" : "〔企01〕";
+
+      if (merged && orgEnabled) {
+        ex.innerHTML = `<span>示例：云南省楚雄彝族自治州永仁县莲池乡人民政府 →</span> <span class="whitebox-tok org">${orgTok}</span> <span>（整词升级为单位标记）</span>`;
+        menuNote.innerHTML = `💡 已开启「地域 + 机关单位后缀合并为单位」：紧随地域的机关名称将合并为 <strong>${orgTok}</strong>（可在「偏好设置 → 脱敏策略」调整）。`;
+      } else {
+        ex.innerHTML = `<span>示例：云南省楚雄彝族自治州永仁县莲池乡人民政府 →</span> <span class="whitebox-tok">${regionTok}</span> <span>人民政府</span> <span>（保留机关后缀与地域关联）</span>`;
+        menuNote.innerHTML = merged && !orgEnabled
+          ? `⚠ 已开启「地域 + 机关单位后缀合并」，但顶部「单位」规则当前关闭，暂不合并。`
+          : `💡 提示：如需将「莲池乡人民政府」等整体脱敏为 <strong>${orgTok}</strong>，可在「偏好设置 → 脱敏策略」开启「合并地域与紧随的机关单位后缀」。`;
+      }
+      banner.classList.toggle("show", merged && !orgEnabled);
+    }
+
+    document.getElementById("settings-merge-org-toggle").addEventListener("change", (e) => {
+      state.mergeOrg = e.target.checked;
+      document.getElementById("toggle-merge-org").checked = state.mergeOrg;
+      renderSettingsMock();
+      renderSandbox();
+    });
+    document.getElementById("settings-org-enabled").addEventListener("change", (e) => {
+      state.orgRule = e.target.checked;
+      document.getElementById("toggle-org-rule").checked = state.orgRule;
+      renderSettingsMock();
+      renderSandbox();
+    });
+    document.querySelectorAll("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-theme]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("settings-mock-root").classList.toggle("dark", btn.dataset.theme === "dark");
+      });
+    });
+
+    // Render Suffix Chips & Boundary Table
+    document.getElementById("chips-core").innerHTML = CORE_SUFFIXES.map((s) => `<span class="suffix-chip core">${s}</span>`).join("");
+    document.getElementById("chips-dept").innerHTML = DEPT_SUFFIXES.map((s) => `<span class="suffix-chip">${s}</span>`).join("");
+    document.getElementById("chips-group").innerHTML = GROUP_SUFFIXES.map((s) => `<span class="suffix-chip">${s}</span>`).join("");
+    document.getElementById("chips-tail").innerHTML = TAIL_EXTENSIONS.map((s) => `<span class="suffix-chip opt">+ ${s}</span>`).join("");
+
+    document.getElementById("boundary-tbody").innerHTML = BOUNDARY_ROWS.map(
+      (r) => `
+      <tr>
+        <td><code>${r.input}</code></td>
+        <td>${r.cond}</td>
+        <td><code>${r.out}</code></td>
+        <td style="color:var(--muted);">${r.reason}</td>
+      </tr>`
+    ).join("");
+
+    // Initial render
+    renderSandbox();
+    renderSettingsMock();
+  </script>
+</body>
+</html>

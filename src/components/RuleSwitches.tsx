@@ -299,6 +299,23 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
             )
           )}
         </div>
+        <div className="rule-menu-org-hint" data-testid="region-menu-org-merge-hint">
+          {rules.regionMergeOrgSuffix && rules.org ? (
+            <>
+              已开启地域+机关后缀合并：紧随地域的机关名称将合并为{" "}
+              {rules.placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+              （可在偏好设置调整）
+            </>
+          ) : rules.regionMergeOrgSuffix && !rules.org ? (
+            <>已开启地域+机关后缀合并，但顶部「单位」规则关闭，暂不生效</>
+          ) : (
+            <>
+              如需将「莲池乡人民政府」等合并为单位{" "}
+              {rules.placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+              ，可在「偏好设置 → 脱敏策略」开启
+            </>
+          )}
+        </div>
       </div>
     </>
   );
