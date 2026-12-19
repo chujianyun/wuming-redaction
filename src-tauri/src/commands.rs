@@ -1,17 +1,23 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap_with_meta};
 use crate::domain::{
-    AppSettings, BatchRedactionOutput, ComputePreference, DictGroup, DictionaryProfile, DocInput,
-    DocRestoreResult, DocumentMetadataSummary, HardwareAccelerationInfo, LayerHitStats,
-    LoadedDictionaryProfile, MappingEntry, OfflineModelInfo, RedactionProfile,
-    RedactionProfileSummary, RuleConfig,
+    AppSettings, BatchRedactionOutput, BurnSessionReport, ComputePreference, DictGroup,
+    DictionaryProfile, DocInput, DocRestoreResult, DocumentMetadataSummary, ExportAuditSummary,
+    HardwareAccelerationInfo, LayerHitStats, LoadedDictionaryProfile, MappingEntry,
+    MappingHistoryStorage, OfflineModelInfo, RedactionProfile, RedactionProfileSummary, RuleConfig,
 };
 use crate::feedback::{submit_feedback, FeedbackSubmission, FEEDBACK_ENDPOINT};
+use crate::formats::audit::{
+    audit_exported_file, build_export_audit_summary, format_audit_report_markdown,
+};
+use crate::formats::legacy::clear_used_converters;
 use crate::formats::{
-    export_document, export_document_with_options, export_ext, inspect_document_metadata, load_document,
-    open_directory_in_file_manager, reveal_in_file_manager, LoadedFile,
+    export_document_with_full_options, export_ext, inspect_document_metadata, load_document,
+    open_directory_in_file_manager, reveal_in_file_manager, LoadedFile, OfficeTransformOptions,
 };
 use crate::mapping_history::{
-    match_mapping_history, record_mapping_history, MatchedMappingHistory,
+    clear_all_mapping_history, get_mapping_history_stats, match_mapping_history_with_policy,
+    purge_disk_mapping_history, record_mapping_history_with_policy, MappingHistoryStats,
+    MatchedMappingHistory,
 };
 use crate::profiles::{
     create_profile, delete_profile, get_profile, import_profile_from_file, list_profiles,
@@ -21,7 +27,9 @@ use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, parse_dict_dsl_cached, DepartmentConfig,
     ImportedDepartmentConfig,
 };
-use crate::redactor::engine::{apply_mappings_safely, redact_batch_with_models};
+use crate::redactor::engine::{
+    apply_mappings_safely, clear_onnx_doc_cache, redact_batch_with_models,
+};
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
     builtin_model_catalog, catalog_definitions_with_manifest, default_models_dir,
@@ -478,6 +486,8 @@ pub struct ExportRedactedRequest {
     pub scrub_office_metadata: Option<bool>,
     #[serde(default)]
     pub redact_export_filename: Option<bool>,
+    #[serde(default)]
+    pub run_post_export_audit: Option<bool>,
 }
 
 fn is_windows_reserved_stem(s: &str) -> bool {
@@ -554,6 +564,8 @@ pub struct ExportSummary {
     pub exported_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<ExportAuditSummary>,
 }
 
 #[tauri::command(async)]
@@ -569,6 +581,9 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let redact_filename = req
         .redact_export_filename
         .unwrap_or(saved_settings.redact_export_filename);
+    let run_audit = req
+        .run_post_export_audit
+        .unwrap_or(saved_settings.post_export_audit_enabled);
     let whitelist_set: HashSet<String> = req
         .whitelist
         .unwrap_or_default()
@@ -600,22 +615,42 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
 
+    let transform_opts = OfficeTransformOptions::for_redaction(scrub_metadata);
     let mut exported_paths = Vec::new();
+    let mut audit_files = Vec::new();
     for (item, effective_stem) in req.items.iter().zip(effective_stems.iter()) {
         let target_ext = export_ext(&item.ext);
         let out_path = unique_output_path(&out_dir, &format!("{effective_stem}_已脱敏"), target_ext);
-        export_document_with_options(
+        let stats = export_document_with_full_options(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
             &item.redacted_text,
             &replacer,
             &out_path,
-            scrub_metadata,
+            transform_opts,
         )?;
+        if run_audit {
+            audit_files.push(audit_exported_file(
+                &out_path,
+                &req.mappings,
+                &whitelist_set,
+                stats,
+            ));
+        }
         exported_paths.push(out_path.to_string_lossy().to_string());
     }
 
-    if req.auto_open_folder {
+    let audit = if run_audit {
+        let summary = build_export_audit_summary(audit_files);
+        TelemetryState::global().record_export_audit(summary.clone());
+        Some(summary)
+    } else {
+        None
+    };
+
+    // Only auto-open Finder/Explorer when audit passed (or audit disabled) so residual alerts stay visible.
+    let audit_ok = audit.as_ref().map_or(true, |a| a.passed);
+    if req.auto_open_folder && audit_ok {
         if let Some(first) = exported_paths.first() {
             let _ = reveal_in_file_manager(Path::new(first));
         }
@@ -625,6 +660,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         output_dir: out_dir.to_string_lossy().to_string(),
         exported_paths,
         batch_dir: Some(batch_dir.to_string_lossy().to_string()),
+        audit,
     })
 }
 
@@ -701,12 +737,13 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         };
         let restored_stem = resolve_restored_output_stem(&item.name, &restore_fn);
         let out_path = unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext);
-        export_document(
+        export_document_with_full_options(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
             &res.restored_text,
             &restore_fn,
             &out_path,
+            OfficeTransformOptions::for_restoration(),
         )?;
         exported_paths.push(out_path.to_string_lossy().to_string());
     }
@@ -721,6 +758,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         output_dir: out_dir.to_string_lossy().to_string(),
         exported_paths,
         batch_dir: resolved_batch_dir.map(|p| p.to_string_lossy().to_string()),
+        audit: None,
     })
 }
 
@@ -782,12 +820,73 @@ pub fn cmd_record_mapping_history(
     mappings: Vec<MappingEntry>,
     source: Option<String>,
 ) -> Result<usize, String> {
-    record_mapping_history(mappings, source.as_deref().unwrap_or("剪贴板速脱"))
+    let policy = load_settings()
+        .unwrap_or_default()
+        .mapping_history_storage;
+    record_mapping_history_with_policy(mappings, source.as_deref().unwrap_or("剪贴板速脱"), policy)
 }
 
 #[tauri::command]
 pub fn cmd_match_mapping_history(ai_text: String) -> Option<MatchedMappingHistory> {
-    match_mapping_history(&ai_text)
+    let policy = load_settings()
+        .unwrap_or_default()
+        .mapping_history_storage;
+    match_mapping_history_with_policy(&ai_text, policy)
+}
+
+#[tauri::command]
+pub fn cmd_clear_mapping_history() -> MappingHistoryStats {
+    let _ = clear_all_mapping_history();
+    let policy = load_settings()
+        .unwrap_or_default()
+        .mapping_history_storage;
+    get_mapping_history_stats(policy)
+}
+
+#[tauri::command]
+pub fn cmd_get_mapping_history_stats() -> MappingHistoryStats {
+    let policy = load_settings()
+        .unwrap_or_default()
+        .mapping_history_storage;
+    get_mapping_history_stats(policy)
+}
+
+#[tauri::command]
+pub fn cmd_burn_session() -> BurnSessionReport {
+    let cleared_onnx_cache_entries = clear_onnx_doc_cache();
+    let (cleared_memory_history_entries, removed_disk_history) = clear_all_mapping_history();
+    let cleared_legacy_converters = clear_used_converters();
+    TelemetryState::global().clear_session_telemetry();
+    BurnSessionReport {
+        cleared_onnx_cache_entries,
+        cleared_memory_history_entries,
+        removed_disk_history,
+        cleared_legacy_converters,
+    }
+}
+
+#[tauri::command]
+pub fn cmd_export_audit_report(
+    audit: ExportAuditSummary,
+    target_dir: Option<String>,
+    auto_open_folder: bool,
+) -> Result<String, String> {
+    let dir = target_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(default_save_as_dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("创建自检凭证目录失败: {e}"))?;
+    let ts = format_timestamp_with_seconds_now();
+    let out_path = unique_output_path(&dir, &format!("脱敏零残留自检凭证_{ts}"), "md");
+    let md = format_audit_report_markdown(&audit);
+    fs::write(&out_path, md.as_bytes()).map_err(|e| format!("保存自检凭证失败: {e}"))?;
+    if auto_open_folder {
+        let _ = reveal_in_file_manager(&out_path);
+    }
+    Ok(out_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -920,6 +1019,9 @@ pub fn cmd_save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result
         });
     }
     save_settings(&settings)?;
+    if settings.mapping_history_storage == MappingHistoryStorage::MemoryOnly {
+        let _ = purge_disk_mapping_history();
+    }
     if previous.compute_preference != settings.compute_preference {
         ModelSessionRegistry::global().invalidate_all();
     }

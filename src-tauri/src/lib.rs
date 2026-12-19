@@ -37,6 +37,9 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            // Security hygiene: securely wipe any legacy unencrypted mapping_history.json on startup.
+            let _ = mapping_history::purge_legacy_plaintext_history();
+
             #[cfg(desktop)]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -118,6 +121,10 @@ pub fn run() {
             commands::cmd_find_matching_wmaps,
             commands::cmd_record_mapping_history,
             commands::cmd_match_mapping_history,
+            commands::cmd_clear_mapping_history,
+            commands::cmd_get_mapping_history_stats,
+            commands::cmd_burn_session,
+            commands::cmd_export_audit_report,
             commands::cmd_export_department_toml,
             commands::cmd_load_dictionary_profile,
             commands::cmd_save_dictionary_profile,

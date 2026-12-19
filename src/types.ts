@@ -275,6 +275,51 @@ export type ComputePreference = "auto" | "cpu_only";
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type MappingHistoryStorage = "memory_only" | "encrypted_local";
+
+export interface ResidualFinding {
+  fileName: string;
+  partPath: string;
+  token: string;
+  orig: string;
+  count: number;
+}
+
+export interface FileAuditResult {
+  fileName: string;
+  outputPath: string;
+  scannedParts: number;
+  scrubbedMetadataCount: number;
+  strippedExifCount: number;
+  unhandledImageCount: number;
+  residuals: ResidualFinding[];
+}
+
+export interface ExportAuditSummary {
+  passed: boolean;
+  totalFiles: number;
+  totalScannedParts: number;
+  totalScrubbedMetadata: number;
+  totalStrippedExif: number;
+  totalUnhandledImages: number;
+  totalResidualHits: number;
+  files: FileAuditResult[];
+  auditedAt: string;
+}
+
+export interface BurnSessionReport {
+  clearedOnnxCacheEntries: number;
+  clearedMemoryHistoryEntries: number;
+  removedDiskHistory: boolean;
+  clearedLegacyConverters: number;
+}
+
+export interface MappingHistoryStats {
+  memoryEntries: number;
+  encryptedDiskEntries: number;
+  legacyPlaintextExists: boolean;
+}
+
 export type ExecutionProviderKind = "coreml" | "metal" | "directml" | "cuda" | "cpu";
 
 export type ModelFitLevel =
@@ -369,6 +414,8 @@ export interface AppSettings {
   globalShortcut: string;
   activeProfileId: string;
   customTags: CustomTag[];
+  mappingHistoryStorage: MappingHistoryStorage;
+  postExportAuditEnabled: boolean;
 }
 
 export interface OutboundRequestRecord {
@@ -397,6 +444,11 @@ export interface SecurityStatus {
   activeBackend: string;
   lastRedactDurationMs: number | null;
   lastLayerCounts: LayerHitStats;
+  onnxCacheEntries?: number;
+  memoryHistoryEntries?: number;
+  encryptedDiskHistoryEntries?: number;
+  plaintextDiskHistoryPresent?: boolean;
+  lastExportAudit?: ExportAuditSummary | null;
 }
 
 export interface RedactionProfile {

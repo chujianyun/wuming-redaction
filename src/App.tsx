@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   APP_FALLBACK_VERSION,
   bracketsForStyle,
+  burnSessionApi,
   cancelModelDownloadApi,
   checkForUpdateApi,
+  clearMappingHistoryApi,
   createProfileApi,
   DEFAULT_APP_SETTINGS,
   DEFAULT_PROFILE_ID,
@@ -12,6 +14,7 @@ import {
   downloadModelApi,
   exitAppApi,
   cleanupOldTaskBatchesApi,
+  exportAuditReportApi,
   exportDepartmentTomlApi,
   exportProfileJsonApi,
   exportRedactedApi,
@@ -23,6 +26,7 @@ import {
   getExportDirInfoApi,
   getExportStorageStatsApi,
   getHardwareInfoApi,
+  getMappingHistoryStatsApi,
   getProfileApi,
   getSecurityStatusApi,
   STRICT_OFFLINE_FEEDBACK_ERROR,
@@ -92,6 +96,7 @@ import {
   ContactSheet,
   DisclaimerSheet,
   DiscoverSheet,
+  ExportAuditModal,
   ExportSheet,
   PassphraseSheet,
   QuickClipboardSheet,
@@ -113,6 +118,9 @@ import {
   AppTab,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
+  ExportAuditSummary,
+  MappingHistoryStats,
+  MappingHistoryStorage,
   ComputePreference,
   CustomTag,
   DictGroup,
@@ -303,6 +311,15 @@ export const App: React.FC = () => {
   const [redactExportFilename, setRedactExportFilename] = useState<boolean>(
     DEFAULT_APP_SETTINGS.redactExportFilename
   );
+  const [mappingHistoryStorage, setMappingHistoryStorage] = useState<MappingHistoryStorage>(
+    DEFAULT_APP_SETTINGS.mappingHistoryStorage
+  );
+  const [postExportAuditEnabled, setPostExportAuditEnabled] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.postExportAuditEnabled
+  );
+  const [mappingHistoryStats, setMappingHistoryStats] = useState<MappingHistoryStats | null>(null);
+  const [lastExportAudit, setLastExportAudit] = useState<ExportAuditSummary | null>(null);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [globalShortcutEnabled, setGlobalShortcutEnabled] = useState<boolean>(
     DEFAULT_APP_SETTINGS.globalShortcutEnabled
   );
@@ -403,6 +420,8 @@ export const App: React.FC = () => {
       globalShortcut,
       activeProfileId,
       customTags,
+      mappingHistoryStorage,
+      postExportAuditEnabled,
     };
   }, [
     strictOfflineMode,
@@ -427,6 +446,8 @@ export const App: React.FC = () => {
     globalShortcut,
     activeProfileId,
     customTags,
+    mappingHistoryStorage,
+    postExportAuditEnabled,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -460,6 +481,9 @@ export const App: React.FC = () => {
       .catch(() => undefined);
     void getHardwareInfoApi(settingsRef.current.computePreference)
       .then(setHardwareInfo)
+      .catch(() => undefined);
+    void getMappingHistoryStatsApi()
+      .then(setMappingHistoryStats)
       .catch(() => undefined);
   }, [settingsOpen]);
   const [exportOpen, setExportOpen] = useState(false);
@@ -1274,6 +1298,8 @@ export const App: React.FC = () => {
         setCustomExportDir(loadedSettings.customExportDir);
         setScrubOfficeMetadata(loadedSettings.scrubOfficeMetadata ?? true);
         setRedactExportFilename(loadedSettings.redactExportFilename ?? true);
+        setMappingHistoryStorage(loadedSettings.mappingHistoryStorage ?? "memory_only");
+        setPostExportAuditEnabled(loadedSettings.postExportAuditEnabled ?? true);
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
         setCustomTags(
@@ -2521,12 +2547,14 @@ export const App: React.FC = () => {
         whitelist: effectiveWhitelistWithSession,
         scrubOfficeMetadata,
         redactExportFilename,
+        runPostExportAudit: postExportAuditEnabled,
       });
-      if (globalMappings.length > 0) {
-        void recordMappingHistoryApi(globalMappings, "文档脱敏").catch(() => undefined);
+      if (summary.audit) {
+        setLastExportAudit(summary.audit);
       }
       if (shouldAlsoExportWmap) {
-        await exportWmapApi(globalMappings, passphrase, autoOpenFolder, {
+        const auditOk = summary.audit ? summary.audit.passed : true;
+        await exportWmapApi(globalMappings, passphrase, autoOpenFolder && auditOk, {
           targetDir: summary.batchDir,
           docStems,
         });
@@ -2536,18 +2564,30 @@ export const App: React.FC = () => {
         setLastExportBatchDir(summary.batchDir);
       }
       void getExportDirInfoApi().then(setExportDirInfo).catch(() => undefined);
+      void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
       setExportOpen(false);
       const displayDir = summary.batchDir ?? summary.outputDir;
-      showToast(
-        shouldAlsoExportWmap
-          ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}`
-          : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}`,
-        {
-          actionLabel: "清空队列",
-          onAction: handleClearQueue,
-          durationMs: 5000,
-        }
-      );
+      if (summary.audit && !summary.audit.passed) {
+        setAuditModalOpen(true);
+        showToast(
+          `已按批次导出 ${summary.exportedPaths.length} 份文档，但自检发现 ${summary.audit.totalResidualHits} 处原文残留，请核查！`,
+          { durationMs: 6000 }
+        );
+      } else {
+        const auditSuffix = summary.audit
+          ? ` · 零残留自检通过（${summary.audit.totalScannedParts} 部件）`
+          : "";
+        showToast(
+          shouldAlsoExportWmap
+            ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}${auditSuffix}`
+            : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}${auditSuffix}`,
+          {
+            actionLabel: "清空队列",
+            onAction: handleClearQueue,
+            durationMs: 5000,
+          }
+        );
+      }
     } catch (e) {
       showToast(String(e));
     }
@@ -2608,7 +2648,15 @@ export const App: React.FC = () => {
     if (!mode) return;
     if (mode === "export") {
       try {
-        const docStems = docs.filter((d) => d.selected).map((d) => d.name.replace(/\.[^.]+$/, ""));
+        const docStems = docs
+          .filter((d) => d.selected)
+          .map((d) =>
+            computeEffectiveExportStem(
+              d.name,
+              resultsMap[d.id]?.redactedNameStem,
+              redactExportFilename
+            )
+          );
         const path = await exportWmapApi(effectiveRestoreMappings, passphrase, autoOpenFolder, {
           docStems,
           promptSaveAs: true,
@@ -2718,7 +2766,16 @@ export const App: React.FC = () => {
     setSessionIgnoredTerms(new Set());
     setReviewedTerms(new Set());
     setLastQuickMappings([]);
-    showToast("已清空队列与所有内存映射");
+    setLastExportAudit(null);
+    setAuditModalOpen(false);
+    void burnSessionApi()
+      .then(() => Promise.all([getSecurityStatusApi(), getMappingHistoryStatsApi()]))
+      .then(([sec, hist]) => {
+        setSecurityStatus(sec);
+        setMappingHistoryStats(hist);
+      })
+      .catch(() => undefined);
+    showToast("已完成真·阅后即焚：队列、内存映射、ONNX 缓存与历史全部清零");
   };
 
   const handleCheckForUpdate = useCallback(async () => {
@@ -3615,6 +3672,18 @@ export const App: React.FC = () => {
         </div>
 
         <div className="status-right">
+          {lastExportAudit && (
+            <button
+              type="button"
+              className={`btn btn-sm status-audit-pill ${lastExportAudit.passed ? "pass" : "fail"}`}
+              data-testid="status-audit-btn"
+              onClick={() => setAuditModalOpen(true)}
+            >
+              {lastExportAudit.passed
+                ? `零残留通过（${lastExportAudit.totalScannedParts} 部件）`
+                : `残留告警 ${lastExportAudit.totalResidualHits} 处`}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-sm btn-ghost status-disclaimer-btn"
@@ -3633,10 +3702,17 @@ export const App: React.FC = () => {
       <SecurityWhiteboxPopover
         open={trustOpen}
         strictOfflineMode={strictOfflineMode}
+        mappingHistoryStorage={mappingHistoryStorage}
         securityStatus={securityStatus}
         globalMappingCount={globalMappings.length}
         onClose={() => setTrustOpen(false)}
         onOpenWalkthrough={() => setWalkthroughOpen(true)}
+        onOpenLastAudit={() => {
+          if (securityStatus.lastExportAudit) {
+            setLastExportAudit(securityStatus.lastExportAudit);
+          }
+          setAuditModalOpen(true);
+        }}
       />
 
       <SettingsSheet
@@ -3985,6 +4061,66 @@ export const App: React.FC = () => {
           });
           if (!path) return;
           showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
+        }}
+        mappingHistoryStorage={mappingHistoryStorage}
+        postExportAuditEnabled={postExportAuditEnabled}
+        mappingHistoryStats={mappingHistoryStats}
+        onChangeMappingHistoryStorage={(mode) => {
+          setMappingHistoryStorage(mode);
+          void persistSettings({ mappingHistoryStorage: mode }).then(() =>
+            Promise.all([getMappingHistoryStatsApi(), getSecurityStatusApi()])
+              .then(([hist, sec]) => {
+                setMappingHistoryStats(hist);
+                setSecurityStatus(sec);
+              })
+              .catch(() => undefined)
+          );
+          showToast(
+            mode === "memory_only"
+              ? "已切换为纯内存零落盘模式，并清除本地历史文件"
+              : "已开启剪贴板历史本地 AES-256-GCM 加密留存（0 明文）"
+          );
+        }}
+        onTogglePostExportAudit={(enabled) => {
+          setPostExportAuditEnabled(enabled);
+          void persistSettings({ postExportAuditEnabled: enabled });
+          showToast(
+            enabled ? "已开启导出后零残留反向自检" : "已关闭导出后自动自检"
+          );
+        }}
+        onClearMappingHistory={async () => {
+          const stats = await clearMappingHistoryApi();
+          setMappingHistoryStats(stats);
+          void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
+          showToast("已彻底清空内存与本地加密映射历史");
+        }}
+      />
+
+      <ExportAuditModal
+        open={auditModalOpen}
+        audit={lastExportAudit}
+        batchDir={lastExportBatchDir}
+        onClose={() => setAuditModalOpen(false)}
+        onExportReport={async () => {
+          if (!lastExportAudit) return;
+          try {
+            const path = await exportAuditReportApi(
+              lastExportAudit,
+              lastExportBatchDir ?? undefined,
+              autoOpenFolder
+            );
+            showToast(`已导出零残留自检凭证：${path}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
+        }}
+        onOpenBatchDir={async () => {
+          try {
+            const dir = await openRedactedDirApi();
+            showToast(`已打开导出目录：${dir}`);
+          } catch (e) {
+            showToast(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
 

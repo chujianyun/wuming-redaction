@@ -1,4 +1,4 @@
-use crate::crypto::inspect_wmap_meta;
+use crate::crypto::{hash_stem_fingerprint, inspect_wmap_meta};
 use crate::restore::extract_normalized_tokens;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -521,6 +521,10 @@ pub fn find_matching_wmaps_with_shared_dir(
         let mut coverage = 0.0f64;
         let mut total_wmap_tokens = None;
         let mut stem_pool: Vec<String> = Vec::new();
+        let mut stem_hash_hit = false;
+        let norm_doc_stem = normalize_stem_for_match(doc_stem);
+        let doc_stem_hash = hash_stem_fingerprint(&norm_doc_stem);
+        let raw_doc_stem_hash = hash_stem_fingerprint(doc_stem);
 
         if let Some(parent_name) = item
             .path
@@ -538,6 +542,13 @@ pub fn find_matching_wmaps_with_shared_dir(
             total_wmap_tokens = Some(meta.token_count);
             for s in &meta.doc_stems {
                 stem_pool.push(s.clone());
+            }
+            if !doc_stem_hash.is_empty()
+                && (meta.stem_hashes.iter().any(|h| h == &doc_stem_hash)
+                    || (!raw_doc_stem_hash.is_empty()
+                        && meta.stem_hashes.iter().any(|h| h == &raw_doc_stem_hash)))
+            {
+                stem_hash_hit = true;
             }
             if let Some(ref bname) = meta.batch_dir_name {
                 stem_pool.push(bname.clone());
@@ -559,7 +570,11 @@ pub fn find_matching_wmaps_with_shared_dir(
             false
         };
 
-        let stem_sim = compute_stem_similarity(doc_stem, &stem_pool);
+        let stem_sim = if stem_hash_hit {
+            1.0
+        } else {
+            compute_stem_similarity(doc_stem, &stem_pool)
+        };
         score += stem_sim * 15.0;
 
         if has_meta_tokens && total_doc_tokens > 0 {

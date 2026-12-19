@@ -1,13 +1,15 @@
 import React, { useEffect } from "react";
-import { SecurityStatus } from "../types";
+import { MappingHistoryStorage, SecurityStatus } from "../types";
 
 interface SecurityWhiteboxPopoverProps {
   open: boolean;
   strictOfflineMode: boolean;
+  mappingHistoryStorage: MappingHistoryStorage;
   securityStatus: SecurityStatus;
   globalMappingCount: number;
   onClose: () => void;
   onOpenWalkthrough: () => void;
+  onOpenLastAudit?: () => void;
 }
 
 function formatRecordTime(iso: string): string {
@@ -22,10 +24,12 @@ function formatRecordTime(iso: string): string {
 export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = ({
   open,
   strictOfflineMode,
+  mappingHistoryStorage,
   securityStatus,
   globalMappingCount,
   onClose,
   onOpenWalkthrough,
+  onOpenLastAudit,
 }) => {
   useEffect(() => {
     if (!open) return;
@@ -114,8 +118,54 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
         </div>
         <div className="wb-row">
           <span className="wb-label">会话映射钥匙</span>
-          <span className="wb-value wb-mono">
+          <span className="wb-value wb-mono" data-testid="security-session-mappings">
             {globalMappingCount} 条 · 仅驻留内存
+          </span>
+        </div>
+        <div className="wb-row">
+          <span className="wb-label">磁盘明文历史</span>
+          <span
+            className="wb-value wb-mono"
+            data-testid="security-disk-history-status"
+            style={{ color: "var(--green-ink)" }}
+          >
+            {mappingHistoryStorage === "encrypted_local"
+              ? `0 明文 · 加密留存 ${securityStatus.encryptedDiskHistoryEntries ?? 0} 条`
+              : "0 条（已禁用明文落盘）"}
+          </span>
+        </div>
+        <div className="wb-row">
+          <span className="wb-label">ONNX 推理缓存</span>
+          <span className="wb-value wb-mono" data-testid="security-onnx-cache-count">
+            {securityStatus.onnxCacheEntries ?? 0} 篇（内存中）
+          </span>
+        </div>
+        <div className="wb-row">
+          <span className="wb-label">最近导出自检</span>
+          <span className="wb-value" data-testid="security-last-audit-status">
+            {securityStatus.lastExportAudit ? (
+              <button
+                type="button"
+                className="export-link-btn"
+                data-testid="security-open-audit-btn"
+                style={{
+                  color: securityStatus.lastExportAudit.passed
+                    ? "var(--green-ink)"
+                    : "var(--red-ink)",
+                  fontWeight: 600,
+                }}
+                onClick={() => {
+                  onClose();
+                  onOpenLastAudit?.();
+                }}
+              >
+                {securityStatus.lastExportAudit.passed
+                  ? `0 残留（${securityStatus.lastExportAudit.totalScannedParts} 部件）· 查看`
+                  : `检出 ${securityStatus.lastExportAudit.totalResidualHits} 处残留 · 查看`}
+              </button>
+            ) : (
+              "尚无记录"
+            )}
           </span>
         </div>
       </div>

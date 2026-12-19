@@ -100,6 +100,17 @@ impl Converter {
 static USED_CONVERTERS: LazyLock<Mutex<HashMap<PathBuf, Converter>>> =
     LazyLock::new(Default::default);
 
+pub fn clear_used_converters() -> usize {
+    USED_CONVERTERS
+        .lock()
+        .map(|mut guard| {
+            let count = guard.len();
+            guard.clear();
+            count
+        })
+        .unwrap_or(0)
+}
+
 /// A converted copy; the temporary folder is deleted when this is dropped.
 pub struct ConvertedFile {
     _dir: TempDir,

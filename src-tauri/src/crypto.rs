@@ -8,6 +8,7 @@ use argon2::Argon2;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -27,7 +28,8 @@ pub enum CryptoError {
 }
 
 /// Non-sensitive plaintext index header stored alongside the encrypted mappings in `.wmap` v2.
-/// Contains only placeholder tokens (e.g. "企01") and optional file stems — never original entities.
+/// Contains only placeholder tokens (e.g. "企01") and redacted file stems or hashed fingerprints —
+/// never original sensitive entities.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WmapMeta {
@@ -35,12 +37,29 @@ pub struct WmapMeta {
     pub tokens: Vec<String>,
     #[serde(default)]
     pub doc_stems: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stem_hashes: Vec<String>,
     #[serde(default)]
     pub token_count: usize,
     #[serde(default)]
     pub created_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_dir_name: Option<String>,
+}
+
+/// Computes a privacy-preserving 16-hex-char SHA-256 fingerprint for a normalized filename stem.
+pub fn hash_stem_fingerprint(normalized_stem: &str) -> String {
+    let trimmed = normalized_stem.trim().to_lowercase();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let digest = Sha256::digest(trimmed.as_bytes());
+    let mut out = String::with_capacity(16);
+    for b in &digest[..8] {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +87,13 @@ fn now_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
+fn contains_any_sensitive_orig(text: &str, mappings: &[MappingEntry]) -> bool {
+    mappings.iter().any(|m| {
+        let orig = m.orig.trim();
+        orig.chars().count() >= 2 && text.contains(orig)
+    })
+}
+
 fn build_wmap_meta(
     mappings: &[MappingEntry],
     doc_stems: &[String],
@@ -80,26 +106,37 @@ fn build_wmap_meta(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let cleaned_stems: Vec<String> = doc_stems
-        .iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let mut cleaned_stems: BTreeSet<String> = BTreeSet::new();
+    let mut stem_hashes: BTreeSet<String> = BTreeSet::new();
+    for raw in doc_stems {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let fp = hash_stem_fingerprint(trimmed);
+        if !fp.is_empty() {
+            stem_hashes.insert(fp);
+        }
+        // Defense-in-depth: never leak any known original sensitive entity in plaintext `.wmap` meta.
+        if !contains_any_sensitive_orig(trimmed, mappings) {
+            cleaned_stems.insert(trimmed.to_string());
+        }
+    }
+    let safe_batch_dir_name = batch_dir_name.and_then(|s| {
+        let trimmed = s.trim().to_string();
+        if trimmed.is_empty() || contains_any_sensitive_orig(&trimmed, mappings) {
+            None
+        } else {
+            Some(trimmed)
+        }
+    });
     WmapMeta {
         token_count: tokens.len(),
         tokens,
-        doc_stems: cleaned_stems,
+        doc_stems: cleaned_stems.into_iter().collect(),
+        stem_hashes: stem_hashes.into_iter().collect(),
         created_at_ms: now_unix_ms(),
-        batch_dir_name: batch_dir_name.and_then(|s| {
-            let trimmed = s.trim().to_string();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed)
-            }
-        }),
+        batch_dir_name: safe_batch_dir_name,
     }
 }
 

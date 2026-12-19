@@ -1,5 +1,5 @@
 use crate::domain::HiddenMetadataItem;
-use crate::formats::links;
+use crate::formats::{exif, links, pptx, xlsx, OfficeTransformOptions, OfficeTransformStats};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -11,10 +11,33 @@ use zip::{ZipArchive, ZipWriter};
 fn is_word_xml_part(name: &str) -> bool {
     name == "word/document.xml"
         || name == "word/comments.xml"
+        || name == "word/commentsExtended.xml"
+        || name == "word/commentsExtensible.xml"
         || name == "word/footnotes.xml"
         || name == "word/endnotes.xml"
         || (name.starts_with("word/header") && name.ends_with(".xml"))
         || (name.starts_with("word/footer") && name.ends_with(".xml"))
+}
+
+fn is_word_chart_part(name: &str) -> bool {
+    name.starts_with("word/charts/chart") && name.ends_with(".xml") && !name.contains("/_rels/")
+}
+
+fn is_word_diagram_part(name: &str) -> bool {
+    name.starts_with("word/diagrams/") && name.ends_with(".xml") && !name.contains("/_rels/")
+}
+
+fn is_word_custom_xml_part(name: &str) -> bool {
+    name.starts_with("customXml/") && name.ends_with(".xml") && !name.contains("/_rels/")
+}
+
+fn is_word_embedded_xlsx_part(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("word/embeddings/") && lower.ends_with(".xlsx")
+}
+
+fn is_word_settings_part(name: &str) -> bool {
+    name == "word/settings.xml"
 }
 
 fn local_name(name: &[u8]) -> &[u8] {
@@ -136,11 +159,26 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     let mut all_paragraphs = Vec::new();
     let mut all_deleted = Vec::new();
     let mut link_texts = Vec::new();
+    let mut extra_blocks = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = entry.name().to_string();
+        if is_word_embedded_xlsx_part(&name) {
+            let mut buf = Vec::new();
+            if entry.read_to_end(&mut buf).is_ok() {
+                if let Ok(embedded_text) = xlsx::read_xlsx_bytes_text(&buf) {
+                    let trimmed = embedded_text.trim();
+                    if !trimmed.is_empty() {
+                        extra_blocks.push(format!("内嵌表格：\n{trimmed}"));
+                    }
+                }
+            }
+            continue;
+        }
         let is_rels = name.ends_with(".rels");
-        if !is_rels && !is_word_xml_part(&name) {
+        let is_chart = is_word_chart_part(&name);
+        let is_diagram = is_word_diagram_part(&name);
+        if !is_rels && !is_word_xml_part(&name) && !is_chart && !is_diagram {
             continue;
         }
         let mut xml = String::new();
@@ -148,7 +186,17 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
             .read_to_string(&mut xml)
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
         link_texts.extend(links::collect_link_texts(&xml)?);
-        if !is_rels {
+        if is_chart {
+            let texts = pptx::extract_chart_texts(&xml)?;
+            if !texts.is_empty() {
+                extra_blocks.push(format!("图表文字：\n{}", texts.join("\n")));
+            }
+        } else if is_diagram {
+            let paras = pptx::extract_drawingml_paragraphs(&xml)?;
+            if !paras.is_empty() {
+                extra_blocks.push(format!("图示文字：\n{}", paras.join("\n")));
+            }
+        } else if !is_rels {
             let (mut paragraphs, mut deleted) = extract_xml_paragraphs(&xml)?;
             all_paragraphs.append(&mut paragraphs);
             all_deleted.append(&mut deleted);
@@ -158,6 +206,7 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     for text in all_deleted {
         all_paragraphs.push(format!("已删除的修订：{text}"));
     }
+    all_paragraphs.extend(extra_blocks);
     let hidden = links::hidden_link_lines(&link_texts, &all_paragraphs.join("\n"));
     all_paragraphs.extend(hidden);
     Ok(all_paragraphs.join("\n"))
@@ -168,9 +217,197 @@ enum ParagraphItem {
     RawXml(Vec<u8>),
 }
 
-/// Computes per-run replacement text for a contiguous inline sequence of `<w:t>` runs.
+/// Computes minimal disjoint edit hunks `(old_byte_start, old_byte_end, new_slice)` using Myers
+/// O((N+M)D) diff on characters, capped at `MAX_D` to stay fast on huge paragraphs.
+fn compute_char_edit_hunks<'a>(old: &str, new: &'a str) -> Vec<(usize, usize, &'a str)> {
+    const MAX_D: usize = 512;
+
+    let old_chars: Vec<(usize, char)> = old.char_indices().collect();
+    let new_chars: Vec<(usize, char)> = new.char_indices().collect();
+    let old_len = old_chars.len();
+    let new_len = new_chars.len();
+
+    let mut prefix = 0usize;
+    while prefix < old_len && prefix < new_len && old_chars[prefix].1 == new_chars[prefix].1 {
+        prefix += 1;
+    }
+    let mut suffix = 0usize;
+    while prefix + suffix < old_len
+        && prefix + suffix < new_len
+        && old_chars[old_len - 1 - suffix].1 == new_chars[new_len - 1 - suffix].1
+    {
+        suffix += 1;
+    }
+
+    let old_byte_at = |idx: usize| -> usize {
+        if idx < old_len {
+            old_chars[idx].0
+        } else {
+            old.len()
+        }
+    };
+    let new_byte_at = |idx: usize| -> usize {
+        if idx < new_len {
+            new_chars[idx].0
+        } else {
+            new.len()
+        }
+    };
+
+    let n = old_len - prefix - suffix;
+    let m = new_len - prefix - suffix;
+    if n == 0 && m == 0 {
+        return Vec::new();
+    }
+    if n == 0 || m == 0 {
+        return vec![(
+            old_byte_at(prefix),
+            old_byte_at(old_len - suffix),
+            &new[new_byte_at(prefix)..new_byte_at(new_len - suffix)],
+        )];
+    }
+
+    let a: Vec<char> = old_chars[prefix..old_len - suffix]
+        .iter()
+        .map(|&(_, c)| c)
+        .collect();
+    let b: Vec<char> = new_chars[prefix..new_len - suffix]
+        .iter()
+        .map(|&(_, c)| c)
+        .collect();
+
+    let max_d = (n + m).min(MAX_D);
+    let offset = max_d as isize;
+    let mut v = vec![0usize; 2 * max_d + 1];
+    let mut trace: Vec<Vec<usize>> = Vec::new();
+    let mut found_d: Option<usize> = None;
+
+    'outer: for d in 0..=max_d {
+        trace.push(v.clone());
+        let d_i = d as isize;
+        let mut k = -d_i;
+        while k <= d_i {
+            let k_idx = (k + offset) as usize;
+            let mut x = if k == -d_i || (k != d_i && v[k_idx - 1] < v[k_idx + 1]) {
+                v[k_idx + 1]
+            } else {
+                v[k_idx - 1] + 1
+            };
+            let mut y = (x as isize - k) as usize;
+            while x < n && y < m && a[x] == b[y] {
+                x += 1;
+                y += 1;
+            }
+            v[k_idx] = x;
+            if x >= n && y >= m {
+                found_d = Some(d);
+                break 'outer;
+            }
+            k += 2;
+        }
+    }
+
+    let Some(final_d) = found_d else {
+        // Fallback for extremely large rewrites: single edit hunk.
+        return vec![(
+            old_byte_at(prefix),
+            old_byte_at(old_len - suffix),
+            &new[new_byte_at(prefix)..new_byte_at(new_len - suffix)],
+        )];
+    };
+
+    // Backtrack Myers trace to recover equal/edit segments in (a, b) coordinates.
+    #[derive(Clone, Copy)]
+    enum Step {
+        Equal,
+        Delete,
+        Insert,
+    }
+    let mut steps: Vec<Step> = Vec::with_capacity(n + m);
+    let mut x = n;
+    let mut y = m;
+    for d in (1..=final_d).rev() {
+        let prev_v = &trace[d];
+        let k = x as isize - y as isize;
+        let d_i = d as isize;
+        let k_idx = (k + offset) as usize;
+        let prev_k = if k == -d_i || (k != d_i && prev_v[k_idx - 1] < prev_v[k_idx + 1]) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let prev_x = prev_v[(prev_k + offset) as usize];
+        let prev_y = (prev_x as isize - prev_k) as usize;
+
+        while x > prev_x && y > prev_y {
+            steps.push(Step::Equal);
+            x -= 1;
+            y -= 1;
+        }
+        if x == prev_x {
+            steps.push(Step::Insert);
+            y -= 1;
+        } else {
+            steps.push(Step::Delete);
+            x -= 1;
+        }
+    }
+    while x > 0 && y > 0 {
+        steps.push(Step::Equal);
+        x -= 1;
+        y -= 1;
+    }
+    steps.reverse();
+
+    let mut hunks: Vec<(usize, usize, &'a str)> = Vec::new();
+    let mut oi = 0usize;
+    let mut ni = 0usize;
+    let mut cur_edit: Option<(usize, usize, usize, usize)> = None;
+
+    for step in steps {
+        match step {
+            Step::Equal => {
+                if let Some((os, oe, ns, ne)) = cur_edit.take() {
+                    hunks.push((
+                        old_byte_at(prefix + os),
+                        old_byte_at(prefix + oe),
+                        &new[new_byte_at(prefix + ns)..new_byte_at(prefix + ne)],
+                    ));
+                }
+                oi += 1;
+                ni += 1;
+            }
+            Step::Delete => {
+                match &mut cur_edit {
+                    Some((_, oe, _, _)) => *oe += 1,
+                    None => cur_edit = Some((oi, oi + 1, ni, ni)),
+                }
+                oi += 1;
+            }
+            Step::Insert => {
+                match &mut cur_edit {
+                    Some((_, _, _, ne)) => *ne += 1,
+                    None => cur_edit = Some((oi, oi, ni, ni + 1)),
+                }
+                ni += 1;
+            }
+        }
+    }
+    if let Some((os, oe, ns, ne)) = cur_edit.take() {
+        hunks.push((
+            old_byte_at(prefix + os),
+            old_byte_at(prefix + oe),
+            &new[new_byte_at(prefix + ns)..new_byte_at(prefix + ne)],
+        ));
+    }
+
+    hunks
+}
+
+/// Computes per-run replacement text for a contiguous inline sequence of `<w:t>` / `<a:t>` runs.
 /// Returns `None` when `transform_fn` leaves the merged text unchanged.
-/// Untouched prefix/suffix runs keep their exact original text and XML styling.
+/// Uses multi-hunk character diffing so every untouched intermediate run keeps its exact XML styling
+/// even when multiple entities are redacted in the same paragraph.
 pub(crate) fn compute_run_preserving_replacements(
     runs: &[String],
     transform_fn: &dyn Fn(&str) -> String,
@@ -192,63 +429,59 @@ pub(crate) fn compute_run_preserving_replacements(
         return None;
     }
 
-    let mut prefix_bytes = 0usize;
-    for (c1, c2) in merged.chars().zip(transformed.chars()) {
-        if c1 == c2 {
-            prefix_bytes += c1.len_utf8();
-        } else {
-            break;
-        }
+    let hunks = compute_char_edit_hunks(&merged, &transformed);
+    if hunks.is_empty() {
+        return None;
     }
 
-    let mut suffix_bytes = 0usize;
-    for (c1, c2) in merged[prefix_bytes..]
-        .chars()
-        .rev()
-        .zip(transformed[prefix_bytes..].chars().rev())
-    {
-        if c1 == c2 {
-            suffix_bytes += c1.len_utf8();
-        } else {
-            break;
+    let owners: Vec<usize> = hunks
+        .iter()
+        .map(|&(hs, he, _)| {
+            if hs == he {
+                offsets
+                    .iter()
+                    .position(|&(rs, re)| rs <= hs && hs <= re)
+                    .unwrap_or(runs.len() - 1)
+            } else {
+                offsets
+                    .iter()
+                    .position(|&(_, re)| hs < re)
+                    .unwrap_or(runs.len() - 1)
+            }
+        })
+        .collect();
+
+    let mut out: Vec<String> = Vec::with_capacity(runs.len());
+    for (run_idx, &(rs, re)) in offsets.iter().enumerate() {
+        let mut buf = String::with_capacity(re - rs);
+        let mut cur = rs;
+        for (h_idx, &(hs, he, rep)) in hunks.iter().enumerate() {
+            if hs == he {
+                if owners[h_idx] == run_idx {
+                    if hs > cur {
+                        buf.push_str(&merged[cur..hs]);
+                    }
+                    buf.push_str(rep);
+                    cur = hs;
+                }
+            } else {
+                let ov_s = hs.max(rs);
+                let ov_e = he.min(re);
+                if ov_s < ov_e {
+                    if ov_s > cur {
+                        buf.push_str(&merged[cur..ov_s]);
+                    }
+                    if owners[h_idx] == run_idx {
+                        buf.push_str(rep);
+                    }
+                    cur = ov_e;
+                }
+            }
         }
-    }
-
-    let edit_start = prefix_bytes;
-    let edit_end = merged.len() - suffix_bytes;
-    let new_mid = &transformed[edit_start..transformed.len() - suffix_bytes];
-
-    let (first_affected, last_affected) = if edit_start == edit_end {
-        let idx = offsets
-            .iter()
-            .position(|&(_, re)| re >= edit_start)
-            .unwrap_or(runs.len() - 1);
-        (idx, idx)
-    } else {
-        let first = offsets
-            .iter()
-            .position(|&(_, re)| re > edit_start)
-            .unwrap_or(runs.len() - 1);
-        let last = offsets
-            .iter()
-            .rposition(|&(rs, _)| rs < edit_end)
-            .unwrap_or(first)
-            .max(first);
-        (first, last)
-    };
-
-    let mut out = runs.to_vec();
-    let kept_head = &merged[offsets[first_affected].0..edit_start];
-    let kept_tail = &merged[edit_end..offsets[last_affected].1];
-
-    if first_affected == last_affected {
-        out[first_affected] = format!("{kept_head}{new_mid}{kept_tail}");
-    } else {
-        out[first_affected] = format!("{kept_head}{new_mid}");
-        for slot in out.iter_mut().take(last_affected).skip(first_affected + 1) {
-            slot.clear();
+        if cur < re {
+            buf.push_str(&merged[cur..re]);
         }
-        out[last_affected] = kept_tail.to_string();
+        out.push(buf);
     }
 
     Some(out)
@@ -697,7 +930,11 @@ pub fn strip_thumbnail_relationship(xml: &str) -> Result<String, String> {
 }
 
 fn is_annotation_xml_part(name: &str) -> bool {
-    name == "word/comments.xml" || name == "word/footnotes.xml" || name == "word/endnotes.xml"
+    name == "word/comments.xml"
+        || name == "word/commentsExtended.xml"
+        || name == "word/commentsExtensible.xml"
+        || name == "word/footnotes.xml"
+        || name == "word/endnotes.xml"
 }
 
 fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
@@ -715,10 +952,14 @@ fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
 }
 
 fn is_app_privacy_tag(ln: &[u8]) -> bool {
-    matches!(ln, b"Company" | b"Manager")
+    matches!(
+        ln,
+        b"Company" | b"Manager" | b"Template" | b"HyperlinkBase" | b"TitlesOfParts"
+    )
 }
 
-/// Scrubs privacy-sensitive fields (`Company`, `Manager`) inside `docProps/app.xml`.
+/// Scrubs privacy-sensitive fields (`Company`, `Manager`, `Template`, `HyperlinkBase`,
+/// and `TitlesOfParts` entries) inside `docProps/app.xml`.
 pub fn scrub_app_properties_xml(xml: &str) -> Result<String, String> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
@@ -753,6 +994,112 @@ pub fn scrub_app_properties_xml(xml: &str) -> Result<String, String> {
 
     let out = writer.into_inner().into_inner();
     String::from_utf8(out).map_err(|e| format!("app.xml UTF-8 编码失败: {e}"))
+}
+
+/// Transforms all text nodes in an arbitrary `customXml/item*.xml` part so enterprise Word
+/// template content-control bindings never retain raw sensitive entity values.
+pub(crate) fn transform_custom_xml(
+    xml: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 customXml 失败: {e}")),
+        };
+        match ev {
+            Event::Text(t) => {
+                let raw = t.unescape().map_err(|e| e.to_string())?;
+                if raw.trim().is_empty() {
+                    writer.write_event(Event::Text(t)).map_err(|e| e.to_string())?;
+                } else {
+                    let replaced = transform_fn(&raw);
+                    writer
+                        .write_event(Event::Text(BytesText::new(&replaced)))
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            other => {
+                writer.write_event(other).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    String::from_utf8(writer.into_inner().into_inner())
+        .map_err(|e| format!("customXml UTF-8 编码失败: {e}"))
+}
+
+/// Transforms `<w:docVar w:val="..."/>` values inside `word/settings.xml`.
+fn transform_settings_docvars_xml(
+    xml: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+) -> Result<String, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut changed = false;
+
+    loop {
+        let ev = match reader.read_event() {
+            Ok(Event::Eof) => break,
+            Ok(e) => e.into_owned(),
+            Err(e) => return Err(format!("解析 word/settings.xml 失败: {e}")),
+        };
+        let next = match ev {
+            Event::Empty(s) if local_name(s.name().as_ref()) == b"docVar" => {
+                if let Some(rebuilt) = transform_attr_val(&s, b"val", transform_fn) {
+                    changed = true;
+                    Event::Empty(rebuilt)
+                } else {
+                    Event::Empty(s)
+                }
+            }
+            Event::Start(s) if local_name(s.name().as_ref()) == b"docVar" => {
+                if let Some(rebuilt) = transform_attr_val(&s, b"val", transform_fn) {
+                    changed = true;
+                    Event::Start(rebuilt)
+                } else {
+                    Event::Start(s)
+                }
+            }
+            other => other,
+        };
+        writer.write_event(next).map_err(|e| e.to_string())?;
+    }
+
+    if !changed {
+        return Ok(xml.to_string());
+    }
+    String::from_utf8(writer.into_inner().into_inner())
+        .map_err(|e| format!("settings.xml UTF-8 编码失败: {e}"))
+}
+
+fn transform_attr_val(
+    s: &BytesStart<'_>,
+    target_key: &[u8],
+    transform_fn: &dyn Fn(&str) -> String,
+) -> Option<BytesStart<'static>> {
+    let mut changed = false;
+    let tag_name = String::from_utf8_lossy(s.name().as_ref()).into_owned();
+    let mut rebuilt = BytesStart::new(tag_name);
+    for attr in s.attributes().flatten() {
+        let key_str = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
+        let val = attr
+            .unescape_value()
+            .map(|v| v.into_owned())
+            .unwrap_or_else(|_| String::from_utf8_lossy(attr.value.as_ref()).into_owned());
+        if local_name(attr.key.as_ref()) == target_key {
+            let new_val = transform_fn(&val);
+            if new_val != val {
+                changed = true;
+                rebuilt.push_attribute((key_str.as_str(), new_val.as_str()));
+                continue;
+            }
+        }
+        rebuilt.push_attribute((key_str.as_str(), val.as_str()));
+    }
+    changed.then_some(rebuilt)
 }
 
 pub(crate) fn extract_xml_tag_values(xml: &str, targets: &[(&[u8], &str, &str)]) -> Vec<HiddenMetadataItem> {
@@ -885,6 +1232,10 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
     let mut annotation_authors: Vec<String> = Vec::new();
     let mut revision_count = 0usize;
     let mut has_thumbnail = false;
+    let mut embedded_xlsx_count = 0usize;
+    let mut custom_xml_count = 0usize;
+    let mut chart_count = 0usize;
+    let mut diagram_count = 0usize;
 
     if let Ok(mut entry) = archive.by_name("docProps/core.xml") {
         let mut xml = String::new();
@@ -946,6 +1297,22 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
         };
         if is_thumbnail_part(&name) {
             has_thumbnail = true;
+            continue;
+        }
+        if is_word_embedded_xlsx_part(&name) {
+            embedded_xlsx_count += 1;
+            continue;
+        }
+        if is_word_custom_xml_part(&name) {
+            custom_xml_count += 1;
+            continue;
+        }
+        if is_word_chart_part(&name) {
+            chart_count += 1;
+            continue;
+        }
+        if is_word_diagram_part(&name) {
+            diagram_count += 1;
             continue;
         }
         let is_rev_part = name == "word/document.xml"
@@ -1021,6 +1388,27 @@ pub fn inspect_docx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
             detail: "文档缩略图".into(),
         });
     }
+    if embedded_xlsx_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "embedded_xlsx".into(),
+            label: "内嵌图表源表".into(),
+            detail: format!("内嵌图表源表 {embedded_xlsx_count} 份（embeddings/*.xlsx）"),
+        });
+    }
+    if custom_xml_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "custom_xml".into(),
+            label: "自定义 XML".into(),
+            detail: format!("自定义 XML 部件 {custom_xml_count} 处"),
+        });
+    }
+    if chart_count > 0 || diagram_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "charts_diagrams".into(),
+            label: "图表/图示".into(),
+            detail: format!("图表 {chart_count} 处 / 图示 {diagram_count} 处"),
+        });
+    }
 
     Ok(items)
 }
@@ -1070,7 +1458,13 @@ pub fn transform_docx_file(
     output_path: &Path,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<(), String> {
-    transform_docx_file_with_options(source_path, output_path, transform_fn, true)
+    transform_docx_file_with_full_options(
+        source_path,
+        output_path,
+        transform_fn,
+        OfficeTransformOptions::for_redaction(true),
+    )
+    .map(|_| ())
 }
 
 pub fn transform_docx_file_with_options(
@@ -1079,6 +1473,21 @@ pub fn transform_docx_file_with_options(
     transform_fn: &dyn Fn(&str) -> String,
     scrub_metadata: bool,
 ) -> Result<(), String> {
+    transform_docx_file_with_full_options(
+        source_path,
+        output_path,
+        transform_fn,
+        OfficeTransformOptions::for_redaction(scrub_metadata),
+    )
+    .map(|_| ())
+}
+
+pub fn transform_docx_file_with_full_options(
+    source_path: &Path,
+    output_path: &Path,
+    transform_fn: &dyn Fn(&str) -> String,
+    opts: OfficeTransformOptions,
+) -> Result<OfficeTransformStats, String> {
     let src = File::open(source_path).map_err(|e| format!("打开源 DOCX 失败: {e}"))?;
     let mut archive = ZipArchive::new(src).map_err(|e| format!("解压源 DOCX 失败: {e}"))?;
 
@@ -1088,6 +1497,7 @@ pub fn transform_docx_file_with_options(
     let out_file = File::create(output_path).map_err(|e| format!("创建目标 DOCX 失败: {e}"))?;
     let mut zip_writer = ZipWriter::new(out_file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut stats = OfficeTransformStats::default();
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -1100,7 +1510,8 @@ pub fn transform_docx_file_with_options(
             continue;
         }
 
-        if scrub_metadata && is_thumbnail_part(&name) {
+        if opts.scrub_metadata && is_thumbnail_part(&name) {
+            stats.scrubbed_metadata_count += 1;
             continue;
         }
 
@@ -1109,14 +1520,70 @@ pub fn transform_docx_file_with_options(
             .map_err(|e| e.to_string())?;
 
         let should_transform_word = is_word_xml_part(&name)
-            && (scrub_metadata || !is_annotation_xml_part(&name));
+            && (opts.transform_annotations || !is_annotation_xml_part(&name));
 
         if should_transform_word {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-            let transformed = transform_word_xml_with_options(&xml, transform_fn, scrub_metadata)?;
+            let transformed =
+                transform_word_xml_with_options(&xml, transform_fn, opts.scrub_metadata)?;
+            if opts.scrub_metadata && transformed != xml {
+                stats.scrubbed_metadata_count += usize::from(is_annotation_xml_part(&name));
+            }
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if is_word_chart_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = pptx::transform_chart_xml(&xml, transform_fn)?;
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if is_word_diagram_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = pptx::transform_drawingml_xml(&xml, transform_fn)?;
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if is_word_embedded_xlsx_part(&name) {
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            let (transformed, sub_stats) = xlsx::transform_xlsx_bytes(&buf, transform_fn, opts)?;
+            stats.scrubbed_metadata_count += 1 + sub_stats.scrubbed_metadata_count;
+            stats.stripped_exif_count += sub_stats.stripped_exif_count;
+            stats.embedded_image_count += sub_stats.embedded_image_count;
+            zip_writer
+                .write_all(&transformed)
+                .map_err(|e| e.to_string())?;
+        } else if (opts.transform_annotations || opts.scrub_metadata) && is_word_custom_xml_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = transform_custom_xml(&xml, transform_fn)?;
+            if transformed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
+            zip_writer
+                .write_all(transformed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if (opts.transform_annotations || opts.scrub_metadata) && is_word_settings_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let transformed = transform_settings_docvars_xml(&xml, transform_fn)?;
+            if transformed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
@@ -1126,7 +1593,7 @@ pub fn transform_docx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = links::transform_rels_xml(&xml, transform_fn)?;
-            let final_rels = if scrub_metadata && name == "_rels/.rels" {
+            let final_rels = if opts.scrub_metadata && name == "_rels/.rels" {
                 strip_thumbnail_relationship(&transformed)?
             } else {
                 transformed
@@ -1134,42 +1601,67 @@ pub fn transform_docx_file_with_options(
             zip_writer
                 .write_all(final_rels.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_core_props_part(&name) {
+        } else if opts.scrub_metadata && is_core_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_core_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_app_props_part(&name) {
+        } else if opts.scrub_metadata && is_app_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_app_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_custom_props_part(&name) {
+        } else if opts.scrub_metadata && is_custom_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_custom_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_people_part(&name) {
+        } else if opts.scrub_metadata && is_people_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_people_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
+        } else if is_media_part(&name) {
+            stats.embedded_image_count += 1;
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            if opts.scrub_metadata {
+                let (cleaned, stripped) = exif::strip_image_metadata(&name, &buf);
+                if stripped {
+                    stats.stripped_exif_count += 1;
+                }
+                zip_writer.write_all(&cleaned).map_err(|e| e.to_string())?;
+            } else {
+                zip_writer.write_all(&buf).map_err(|e| e.to_string())?;
+            }
         } else {
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
@@ -1178,5 +1670,41 @@ pub fn transform_docx_file_with_options(
     }
 
     zip_writer.finish().map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(stats)
+}
+
+pub(crate) fn is_docx_thumbnail_part(name: &str) -> bool {
+    is_thumbnail_part(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_intermediate_run_styles_when_multiple_entities_redacted() {
+        let runs = vec![
+            "甲方：张三".to_string(),
+            "，重要标红条款，".to_string(),
+            "乙方：李四".to_string(),
+        ];
+        let out = compute_run_preserving_replacements(&runs, &|s| {
+            s.replace("张三", "〔人01〕").replace("李四", "〔人02〕")
+        })
+        .expect("should produce replacements");
+        assert_eq!(out[0], "甲方：〔人01〕");
+        assert_eq!(out[1], "，重要标红条款，");
+        assert_eq!(out[2], "乙方：〔人02〕");
+    }
+
+    #[test]
+    fn scrubs_app_xml_titles_of_parts_and_template() {
+        let xml = r#"<Properties xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Template>StarRiver_Secret.dotx</Template><Company>星河科技</Company><TitlesOfParts><vt:vector size="2" baseType="lpstr"><vt:lpstr>星河财务汇总</vt:lpstr><vt:lpstr>张伟跟进表</vt:lpstr></vt:vector></TitlesOfParts></Properties>"#;
+        let scrubbed = scrub_app_properties_xml(xml).unwrap();
+        assert!(!scrubbed.contains("StarRiver_Secret"));
+        assert!(!scrubbed.contains("星河科技"));
+        assert!(!scrubbed.contains("星河财务汇总"));
+        assert!(!scrubbed.contains("张伟跟进表"));
+        assert!(scrubbed.contains("<TitlesOfParts>"));
+    }
 }
