@@ -344,7 +344,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               data-testid="feedback-offline-notice"
               style={{ fontSize: 13.5, lineHeight: 1.7, color: "#374151" }}
             >
-              <div style={{ fontWeight: 600, color: "#111827", marginBottom: 4 }}>
+              <div style={{ fontWeight: "var(--fw-semibold)", color: "#111827", marginBottom: 4 }}>
                 已开启严格纯离线模式，暂时不能提交反馈
               </div>
               提交反馈需要联网，所以现在不会发送任何内容。想反馈的话，请先在「设置 →
@@ -453,7 +453,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 marginBottom: 8,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 500, color: "#374151" }}>
+              <div style={{ fontSize: 13, fontWeight: "var(--fw-medium)", color: "#374151" }}>
                 屏幕截图（选填，最多 {MAX_SCREENSHOTS} 张）：
               </div>
               <button
@@ -475,7 +475,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       ? "#9ca3af"
                       : "#374151",
                   fontSize: 12,
-                  fontWeight: 500,
+                  fontWeight: "var(--fw-medium)",
                   cursor:
                     capturing || submitting || screenshots.length >= MAX_SCREENSHOTS
                       ? "not-allowed"
@@ -646,7 +646,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               background: "#f3f4f6",
               color: "#374151",
               fontSize: 13.5,
-              fontWeight: 500,
+              fontWeight: "var(--fw-medium)",
               cursor: submitting ? "default" : "pointer",
             }}
           >
@@ -665,7 +665,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 background: "#16a34a",
                 color: "#ffffff",
                 fontSize: 13.5,
-                fontWeight: 500,
+                fontWeight: "var(--fw-medium)",
                 cursor: "pointer",
               }}
             >
@@ -684,7 +684,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               background: submitting || !content.trim() ? "#e5e7eb" : "#16a34a",
               color: submitting || !content.trim() ? "#9ca3af" : "#ffffff",
               fontSize: 13.5,
-              fontWeight: 500,
+              fontWeight: "var(--fw-medium)",
               cursor: submitting || !content.trim() ? "not-allowed" : "pointer",
             }}
           >

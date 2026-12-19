@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>新手引导补充还原 + Windows 界面统一 · 方案原型</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --subtle: #f3f4f7;
+    --hair: #e2e5ec;
+    --strong: #cfd4de;
+    --ink: #181a1f;
+    --ink2: #525866;
+    --muted: #868d9c;
+    --accent: #1f5fd6;
+    --accent-soft: #ebf2ff;
+    --accent-border: #c4d8ff;
+    --green-bg: #ecf8f2; --green-border: #b7e4ce; --green-ink: #156f44;
+    --amber-bg: #fef6e4; --amber-border: #f2d28b; --amber-ink: #8c5300;
+    --suspect: #fff3a8;
+    --new-bg: #fff1e6; --new-border: #fdba74; --new-ink: #c2410c;
+    --mod-bg: #f3e8ff; --mod-border: #d8b4fe; --mod-ink: #7e22ce;
+    --red: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6; font-size: 14px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 80px; }
+  header.top {
+    position: sticky; top: 0; z-index: 50; background: rgba(246,247,249,.92);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--hair);
+  }
+  header.top .wrap { display: flex; align-items: center; gap: 14px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
+  header.top h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header.top nav { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  header.top nav a { color: var(--ink2); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--hair); background: #fff; font-size: 13px; }
+  header.top nav a:hover { color: var(--accent); border-color: var(--accent-border); }
+  .legend { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink2); }
+  .tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; font-weight: 600; border: 1px solid; white-space: nowrap; }
+  .tag.new { background: var(--new-bg); border-color: var(--new-border); color: var(--new-ink); }
+  .tag.mod { background: var(--mod-bg); border-color: var(--mod-border); color: var(--mod-ink); }
+  .tag.keep { background: var(--subtle); border-color: var(--hair); color: var(--muted); }
+  .tag.rec { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+
+  section.block { margin-top: 32px; }
+  h2 { font-size: 20px; margin: 0 0 4px; font-weight: 650; }
+  h2 small { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  h3 { font-size: 15px; margin: 22px 0 10px; font-weight: 600; }
+  p.lead { color: var(--ink2); margin: 4px 0 16px; }
+  .card { background: var(--surface); border: 1px solid var(--hair); border-radius: 12px; padding: 18px 20px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .quote { border-left: 3px solid var(--strong); padding: 2px 0 2px 12px; color: var(--ink2); margin: 6px 0; }
+  .verdict { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; }
+  .verdict b { white-space: nowrap; }
+
+  /* ---------- mini app for tour demo ---------- */
+  .demo-shell { position: relative; border: 1px solid var(--strong); border-radius: 12px; overflow: hidden; background: #f7f8fa; box-shadow: 0 18px 40px rgba(15,23,42,.10); user-select: none; }
+  .m-title { height: 44px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 12px; background: #f2f3f6; border-bottom: 1px solid var(--hair); }
+  .m-left { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
+  .lights { display: flex; gap: 6px; margin-right: 8px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .m-seg { display: flex; background: #e9ebef; border-radius: 8px; padding: 3px; gap: 2px; }
+  .m-seg span { padding: 4px 14px; border-radius: 6px; font-size: 12.5px; color: var(--ink2); }
+  .m-seg span.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .m-right { display: flex; justify-content: flex-end; gap: 6px; }
+  .m-btn { border: 1px solid var(--strong); background: #fff; border-radius: 6px; padding: 3px 9px; font-size: 12px; }
+  .m-rules { height: 38px; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--hair); font-size: 12.5px; }
+  .m-rules .ck { display: inline-flex; gap: 5px; align-items: center; }
+  .m-rules .ck::before { content: "✓"; width: 14px; height: 14px; border-radius: 3px; background: var(--accent); color: #fff; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; }
+  .m-body { display: grid; grid-template-columns: 210px 1fr 1fr; height: 330px; }
+  .m-pane { border-right: 1px solid var(--hair); display: flex; flex-direction: column; min-width: 0; background: #fff; }
+  .m-pane:first-child { background: #f4f5f8; }
+  .m-pane:last-child { border-right: none; }
+  .m-ph { padding: 9px 12px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-pb { padding: 10px 12px; flex: 1; font-size: 12.5px; overflow: hidden; line-height: 1.9; }
+  .m-pf { padding: 8px 12px; border-top: 1px solid var(--hair); display: flex; justify-content: flex-end; }
+  .m-drop { border: 1.5px dashed var(--strong); border-radius: 8px; padding: 10px; color: var(--muted); font-size: 11.5px; text-align: center; margin-bottom: 8px; }
+  .m-item { background: #fff; border: 1px solid var(--hair); border-radius: 7px; padding: 6px 8px; margin-bottom: 6px; font-size: 12px; }
+  .m-item small { color: var(--muted); }
+  .m-primary { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; text-align: center; font-weight: 600; width: 100%; }
+  .t { display: inline-block; font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; line-height: 1.4; padding: 0 4px; border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); }
+  .g { background: var(--green-bg); border-bottom: 1.5px solid var(--green-border); color: var(--green-ink); padding: 0 2px; }
+  .s { background: var(--suspect); border-bottom: 1.5px dashed #c98a00; padding: 0 2px; }
+  .gate { height: 30px; display: none; align-items: center; gap: 8px; padding: 0 14px; font-size: 12px; background: var(--green-bg); color: var(--green-ink); border-bottom: 1px solid var(--green-border); }
+  .demo-shell[data-tab="restore"] .gate { display: flex; }
+  .demo-shell[data-tab="restore"] .m-rules { display: none; }
+  .demo-shell[data-tab="restore"] .m-body { height: 346px; }
+  .view-restore { display: none; }
+  .demo-shell[data-tab="restore"] .view-redact { display: none; }
+  .demo-shell[data-tab="restore"] .view-restore { display: contents; }
+
+  .spot { position: absolute; border-radius: 9px; box-shadow: 0 0 0 9999px rgba(15,23,42,.48); border: 2px solid #fff; pointer-events: none; transition: all .22s ease; z-index: 5; }
+  .tcard { position: absolute; width: 310px; background: #fff; border: 1px solid var(--strong); border-radius: 12px; box-shadow: 0 20px 44px rgba(15,23,42,.28); padding: 14px 16px 12px; z-index: 6; transition: top .22s ease, left .22s ease; }
+  .tcard-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .chap { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent); }
+  .chap.restore { border-color: var(--green-border); background: var(--green-bg); color: var(--green-ink); }
+  .chap.more { border-color: var(--hair); background: var(--subtle); color: var(--ink2); }
+  .dots { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--hair); display: block; }
+  .dots i.sep { width: 1px; height: 8px; border-radius: 0; background: var(--strong); margin: 0 2px; }
+  .dots i.done { background: var(--accent-border); }
+  .dots i.on { background: var(--accent); width: 14px; border-radius: 3px; }
+  .tcard h4 { margin: 0 0 4px; font-size: 14.5px; display: flex; align-items: center; gap: 6px; }
+  .tcard p { margin: 0; color: var(--ink2); font-size: 12.5px; line-height: 1.65; }
+  .tcard-foot { display: flex; align-items: center; margin-top: 12px; gap: 6px; }
+  .tcard-foot .ghost { color: var(--muted); font-size: 12px; background: none; border: none; cursor: pointer; padding: 4px 2px; }
+  .tcard-foot .sp { flex: 1; }
+  .b { border: 1px solid var(--strong); background: #fff; border-radius: 6px; padding: 4px 11px; font-size: 12.5px; cursor: pointer; }
+  .b.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .b:disabled { opacity: .4; cursor: default; }
+
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+  ol.slist { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol.slist li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px dashed var(--hair); cursor: pointer; }
+  ol.slist li:last-child { border-bottom: none; }
+  ol.slist li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; background: var(--subtle); border: 1px solid var(--hair); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink2); }
+  ol.slist li.cur::before { background: var(--accent); color: #fff; border-color: var(--accent); }
+  ol.slist li .tt { font-weight: 600; font-size: 13.5px; }
+  ol.slist li .dd { color: var(--muted); font-size: 12.5px; }
+  ol.slist li.chapter-row { cursor: default; grid-template-columns: 1fr; padding: 10px 0 2px; border-bottom: none; color: var(--muted); font-size: 12px; font-weight: 600; counter-increment: none; }
+  ol.slist li.chapter-row::before { display: none; }
+  .old-list li { color: var(--ink2); }
+
+  .menu { width: 260px; border: 1px solid var(--strong); border-radius: 10px; background: #fff; box-shadow: 0 10px 28px rgba(15,23,42,.12); padding: 5px; font-size: 13px; }
+  .menu div { display: flex; justify-content: space-between; padding: 6px 9px; border-radius: 6px; align-items: center; gap: 8px; }
+  .menu div span:last-child { color: var(--muted); font-size: 12px; }
+  .menu hr { border: none; border-top: 1px solid var(--hair); margin: 4px 0; }
+  .menu .hl { background: var(--new-bg); outline: 1.5px dashed var(--new-border); }
+
+  /* ---------- win diag ---------- */
+  table.diag { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.diag th, table.diag td { text-align: left; vertical-align: top; padding: 10px 10px; border-bottom: 1px solid var(--hair); }
+  table.diag th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--subtle); }
+  table.diag td:first-child { font-weight: 600; white-space: nowrap; }
+  .shot { border: 1px solid var(--hair); border-radius: 10px; overflow: hidden; background: #fff; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot figcaption { font-size: 12px; color: var(--ink2); padding: 8px 10px; border-top: 1px solid var(--hair); }
+
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; }
+  @media (max-width: 860px) { .cmp { grid-template-columns: 1fr; } }
+  .cmp > div { padding: 16px 18px; background: #fff; }
+  .cmp > div + div { border-left: 1px solid var(--hair); }
+  .cmp .lab { font-size: 12px; color: var(--muted); margin-bottom: 10px; display: flex; gap: 6px; align-items: center; }
+  /* "current windows" simulation: YaHei has only 400/700, so 500/600 collapse to bold */
+  .sim-win { font-family: "Microsoft YaHei", "微软雅黑", "PingFang SC", sans-serif; }
+  .sim-win .w5 { font-weight: 700; }
+  .sim-win .t { font-family: Consolas, "Courier New", monospace; font-weight: 700; padding: 0 7px; letter-spacing: .5px; }
+  .sim-new .w5 { font-weight: 500; }
+  .sim-new .t { font-variant-numeric: tabular-nums; }
+  .frag-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 14px; }
+  .frag-body { padding: 10px 0 4px; font-size: 15px; line-height: 2; }
+  .frag-btns { display: flex; gap: 6px; margin-top: 8px; }
+  .frag-btns span { border: 1px solid var(--strong); border-radius: 6px; padding: 3px 10px; font-size: 13px; }
+  .frag-btns span.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .winbar { height: 40px; display: flex; align-items: stretch; justify-content: flex-end; background: #f2f3f6; border: 1px solid var(--hair); border-radius: 8px; overflow: hidden; }
+  .winbar .gear { display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+  .winbar .gear span { border: 1px solid var(--strong); background: #fff; border-radius: 6px; padding: 2px 9px; font-size: 12px; }
+  .winbar .ctl { display: flex; align-items: stretch; }
+  .winbar .ctl.sep { border-left: 1px solid var(--strong); margin-left: 4px; }
+  .winbar .ctl b { width: 42px; display: flex; align-items: center; justify-content: center; font-weight: 400; color: var(--ink2); font-size: 13px; }
+  .winbar .ctl.fluent b { width: 46px; font-size: 12px; color: #3b3f48; }
+  .winbar .ctl.fluent b:last-child:hover { background: #c42b1c; color: #fff; }
+  .winbar .ctl b:hover { background: #e6e8ec; }
+
+  .decide { background: #fffdf5; border: 1px solid var(--amber-border); border-radius: 12px; padding: 16px 20px; }
+  .decide h3 { margin-top: 0; }
+  .decide ol { margin: 0; padding-left: 20px; }
+  .decide li { margin: 6px 0; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 12px; background: var(--subtle); border: 1px solid var(--hair); padding: 0 4px; border-radius: 4px; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>悟鸣文档脱敏专家 · 优化方案原型</h1>
+    <div class="legend"><span class="tag new">新增</span><span class="tag mod">修改</span><span class="tag keep">不变</span></div>
+    <nav>
+      <a href="#s0">结论</a>
+      <a href="#s1">① 新手引导补充还原</a>
+      <a href="#s2">② Windows 界面统一</a>
+      <a href="#s3">待你确认</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================= 0 ================= -->
+<section class="block" id="s0">
+  <h2>来源与结论 <small>净业了凡 · 微信 2026-12-19 17:30</small></h2>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card">
+      <div class="quote">“新手引导那里还要增加还原等方面的内容”</div>
+      <div class="verdict"><span class="tag rec">合理，采纳</span><span>现在的 5 步引导有 4 步讲脱敏，“还原”只在第 5 步顺带一句。可脱敏 → 交给 AI → 还原是一条完整链路，新用户最容易卡在“AI 改完怎么拿回原文”。<b>方案：</b>引导拆成「脱敏 4 步 + 还原 4 步 + 更多 1 步」，到还原章节时自动切到「批量还原」页逐项讲解；帮助菜单另加「只看还原引导」。</span></div>
+    </div>
+    <div class="card">
+      <div class="quote">“把 windows 版本的界面统一成你这上面的这个界面好看一些”</div>
+      <div class="verdict"><span class="tag rec">合理，部分采纳</span><span>两端代码和布局本来就是同一套，差别主要出在<b>字体与字重</b>：微软雅黑只有常规/粗体两档，界面里 87 处“中粗”在 Windows 上全被渲染成粗体，所以显得又黑又重。<b>方案：</b>Windows 端内置开源中文字体并修正字重、占位符与窗口按钮细节。窗口右上角的最小化/关闭按钮<b>保留 Windows 习惯</b>，不照搬 Mac 红绿灯。</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 1 ================= -->
+<section class="block" id="s1">
+  <h2>① 新手引导补充“还原”内容 <small>5 步 → 9 步，分 3 个章节</small></h2>
+  <p class="lead">下方是可点击的引导演示：点“下一步”，或点右侧列表任意一步跳转。第 5 步开始会自动切到「批量还原」页。</p>
+
+  <div class="steps">
+    <div>
+      <div class="demo-shell" id="demo" data-tab="redact">
+        <div class="m-title">
+          <div class="m-left"><span class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>悟鸣文档脱敏专家</div>
+          <div class="m-seg" data-tour="nav"><span class="s-redact on">批量脱敏 3 份</span><span class="s-restore">批量还原</span></div>
+          <div class="m-right" data-tour="right"><span class="m-btn">剪贴板速脱</span><span class="m-btn">词库</span><span class="m-btn">?</span></div>
+        </div>
+        <div class="m-rules" data-tour="rules"><span class="ck">人名</span><span class="ck">单位</span><span class="ck">证件联系 8/8</span><span class="ck">金额</span><span class="ck">日期</span><span class="ck">地域</span></div>
+        <div class="gate">共 2 份文档：已精准还原 9 处 · 全部零残留 · 可放心批量发稿</div>
+        <div class="m-body">
+          <!-- redact view -->
+          <div class="m-pane view-redact">
+            <div class="m-ph">待处理队列 (3)</div>
+            <div class="m-pb">
+              <div data-tour="import"><div class="m-drop">拖入文件 / 文件夹<br>或点此选择</div></div>
+              <div class="m-item">海湾二期补充投资.docx<br><small>DOCX · 10 处</small></div>
+              <div class="m-item">OA审批接口排障.txt<br><small>TXT · 7 处</small></div>
+            </div>
+            <div class="m-pf" data-tour="export" style="padding:8px 10px"><div class="m-primary">批量脱敏导出 (3 份)</div></div>
+          </div>
+          <div class="m-pane view-redact">
+            <div class="m-ph">原文 · OA审批接口排障.txt</div>
+            <div class="m-pb">海湾科技 OA 审批接口排障记录<br>12月3日 14:20 经办人：赵明 排查海湾二期立项审批同步超时问题。</div>
+          </div>
+          <div class="m-pane view-redact" data-tour="preview">
+            <div class="m-ph">脱敏预览（点击标记核对 · 划选漏词补脱）</div>
+            <div class="m-pb"><span class="t">〔企01〕</span>OA 审批接口排障记录<br><span class="t">〔日01〕</span> 14:20 经办人：<span class="t">〔人01〕</span> 排查<span class="t">〔项01〕</span>立项审批同步超时问题。</div>
+          </div>
+          <!-- restore view -->
+          <div class="view-restore">
+            <div class="m-pane" data-tour="r-queue">
+              <div class="m-ph">待还原队列 (2) <span class="m-btn" style="float:right;font-weight:400;padding:0 6px">导入钥匙</span></div>
+              <div class="m-pb">
+                <div class="m-drop">拖入 AI 返回的文档<br>（同目录 .wmap 钥匙自动匹配）</div>
+                <div class="m-item">OA审批接口排障_AI修改.txt<br><small>已载入钥匙 · 9 处</small></div>
+              </div>
+              <div class="m-pf" data-tour="r-export" style="padding:8px 10px"><div class="m-primary">批量导出还原终稿 (2 份)</div></div>
+            </div>
+            <div class="m-pane">
+              <div class="m-ph">AI 返回稿 · 可直接粘贴文本</div>
+              <div class="m-pb"><span class="t">〔企01〕</span>OA 审批接口故障复盘<br>经办人 [人01] 于 <span class="t">〔日01〕</span> 定位到<span class="t">〔项01〕</span>审批同步超时的根因……</div>
+            </div>
+            <div class="m-pane" data-tour="r-result">
+              <div class="m-ph">还原终稿（绿色为已回填原词）</div>
+              <div class="m-pb"><span class="g">海湾科技</span>OA 审批接口故障复盘<br>经办人 <span class="s">赵明</span> 于 <span class="g">12月3日</span> 定位到<span class="g">海湾二期</span>审批同步超时的根因……</div>
+            </div>
+          </div>
+        </div>
+        <div class="spot" id="spot"></div>
+        <div class="tcard" id="tcard">
+          <div class="tcard-head"><span class="chap" id="chap">脱敏 1/4</span><div class="dots" id="dots"></div></div>
+          <h4><span id="ttitle"></span><span id="tbadge"></span></h4>
+          <p id="tdesc"></p>
+          <div class="tcard-foot">
+            <button class="ghost">跳过引导</button>
+            <span class="sp"></span>
+            <button class="b" id="prev">上一步</button>
+            <button class="b pri" id="next">下一步</button>
+          </div>
+        </div>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:8px">示意图为简化版界面，仅用于说明引导的位置与文案；真实高亮框会套在软件对应区域上。</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">改后：9 步，三个章节</h3>
+      <ol class="slist" id="slist"></ol>
+      <h3>现在：5 步 <span class="muted" style="font-weight:400;font-size:12px">（还原只在第 5 步提一句）</span></h3>
+      <ol class="slist old-list">
+        <li><div><div class="tt">导入待脱敏文档</div></div><span></span></li>
+        <li><div><div class="tt">逐项规则、项目配置与离线模型</div></div><span></span></li>
+        <li><div><div class="tt">同色对照、划词补脱与待确认核对</div></div><span></span></li>
+        <li><div><div class="tt">批量脱敏导出与一键复制</div></div><span></span></li>
+        <li><div><div class="tt">批量还原、词库与剪贴板速脱</div><div class="dd">“AI 处理完切到「批量还原」同步对照并一键无损还原……”</div></div><span></span></li>
+      </ol>
+    </div>
+  </div>
+
+  <h3>帮助菜单（右上角「?」）</h3>
+  <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">现在</div>
+      <div class="menu"><div><span>问题反馈</span><span>提交 Bug 或建议</span></div><div><span>用户交流群</span><span>加群 / 联系作者</span></div><hr><div><span>新手引导</span><span>重看 5 步教程</span></div></div>
+    </div>
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">改后 <span class="tag mod">修改</span> <span class="tag new">新增</span></div>
+      <div class="menu"><div><span>问题反馈</span><span>提交 Bug 或建议</span></div><div><span>用户交流群</span><span>加群 / 联系作者</span></div><hr><div class="hl" style="outline-color:var(--mod-border);background:var(--mod-bg)"><span>新手引导</span><span>完整 9 步</span></div><div class="hl"><span>还原引导</span><span>只看还原 4 步</span></div></div>
+    </div>
+    <div class="card" style="flex:1;min-width:260px;font-size:13px">
+      <b>其他细节</b>
+      <ul style="margin:6px 0 0;padding-left:18px;color:var(--ink2)">
+        <li>老用户不会被强制再弹一次引导；升级后在「?」旁显示一次小红点，提示“新增还原引导”，点开即消失。</li>
+        <li>引导走到还原章节时，若还原队列为空，自动载入演示稿，保证高亮区域有内容可看；引导结束后恢复原状态。</li>
+        <li>卡片顶部显示章节（脱敏 / 还原 / 更多），进度点按章节分组，知道自己在哪、还剩多少。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 2 ================= -->
+<section class="block" id="s2">
+  <h2>② Windows 界面与 Mac 版统一 <small>对照：本次 Mac 截图 vs 这位用户历次 Windows 反馈截图</small></h2>
+  <p class="lead">两端的布局、配色、圆角是同一套代码，Windows 看起来“粗糙”主要不是布局问题，而是下面几处渲染差异。</p>
+
+  <div class="grid2">
+    <figure class="shot" style="margin:0">
+      <img src="file:///Users/wuming/Library/Application%20Support/WeChatRelay/batches/20261219-093129-ebb3e8cb/files/%E8%81%8A%E5%A4%A9%E8%AE%B0%E5%BD%95%E5%86%85%E7%9A%84%E5%9B%BE%E7%89%87%E3%80%81%E8%A7%86%E9%A2%91%E5%92%8C%E6%96%87%E4%BB%B6/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_202612191717_1.jpg" alt="Mac 版截图" />
+      <figcaption>Mac 版（目标观感）：苹方字体，标题用中粗，占位符紧凑</figcaption>
+    </figure>
+    <figure class="shot" style="margin:0">
+      <img src="file:///private/tmp/claude-501/s/644713888017/scratchpad/fb/redaction_1797642058_008fe1328722.jpg" alt="Windows 版截图" />
+      <figcaption>Windows 版（v0.3.35，反馈 #29）：微软雅黑，标题/页签/按钮全变粗体，占位符括号内空隙大、数字偏粗</figcaption>
+    </figure>
+  </div>
+
+  <h3>差异诊断与方案</h3>
+  <div class="card" style="padding:0;overflow:hidden">
+  <table class="diag">
+    <tr><th style="width:110px">差异</th><th>原因</th><th>方案</th><th style="width:70px">状态</th></tr>
+    <tr><td>字重发黑</td><td>样式里有 87 处 <code>font-weight: 500/600</code>（面板标题、页签、按钮、徽标）。苹方有“中粗”档，微软雅黑只有常规和粗体，500/600 全部被渲染成粗体。</td><td>Windows 端内置带中粗档的开源中文字体（见下），500/600 就能正常显示为“中粗”而不是“粗体”。</td><td><span class="tag mod">修改</span></td></tr>
+    <tr><td>中文字体</td><td>Windows 回落到 Segoe UI + 微软雅黑，字形偏宽、笔画偏粗，和 Mac 苹方观感差距最大。</td><td>内置 <b>HarmonyOS Sans SC</b>（常规 + 中粗，可免费商用）或 <b>思源黑体 / Noto Sans SC</b>（OFL 开源），子集化到常用 7000 字，woff2 约 2–3 MB；生僻字自动回落微软雅黑。只在 Windows 生效，Mac 继续用苹方。</td><td><span class="tag new">新增</span></td></tr>
+    <tr><td>占位符〔区01〕</td><td>Windows 下数字用 Consolas、括号用雅黑，括号两侧留白大、数字发粗，标签显得松散。</td><td>Windows 等宽字体改为 <code>Cascadia Mono</code>（Win10/11 自带）→ Consolas 兜底，括号改用内置中文字体，左右内边距 5px → 4px，数字等宽。</td><td><span class="tag mod">修改</span></td></tr>
+    <tr><td>窗口按钮</td><td>右上角最小化/最大化/关闭前有一条竖分割线，和标题栏割裂；图标线条偏粗。</td><td>去掉分割线，按钮宽 46px 与 Win11 原生一致，图标换 1px 细线，关闭键悬停红色 <code>#c42b1c</code>。<b>不改成 Mac 红绿灯</b>，Windows 用户找不到会更困惑。</td><td><span class="tag mod">修改</span></td></tr>
+    <tr><td>圆角与阴影</td><td>非最大化时 Win11 已自动给窗口圆角 + 阴影（代码已开启 <code>set_shadow</code>）；最大化贴边无圆角是系统行为。</td><td>保持不变。</td><td><span class="tag keep">不变</span></td></tr>
+    <tr><td>配色/布局/滚动条</td><td>两端共用同一套色板、圆角和 6px 细滚动条。</td><td>保持不变。</td><td><span class="tag keep">不变</span></td></tr>
+  </table>
+  </div>
+
+  <h3>效果示意 <span class="muted" style="font-weight:400;font-size:12px">（左侧模拟雅黑“中粗变粗体”的现状，右侧为统一后的目标观感）</span></h3>
+  <div class="cmp">
+    <div class="sim-win">
+      <div class="lab"><span class="tag keep">现在 · Windows</span></div>
+      <div class="frag-head"><span class="w5">原文 · 测试文稿.docx</span><span class="muted" style="font-size:12px">70 字</span></div>
+      <div class="frag-head"><span class="w5">脱敏预览（点击标记核对）</span><span class="tag" style="border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber-ink)"><span class="w5">下一处待确认 (1)</span></span></div>
+      <div class="frag-body"><span class="t">〔区01〕</span>官渡区<br><span class="t">〔区02a〕</span>人民政府<br><span class="t">〔企01〕</span>OA 审批接口排障记录</div>
+      <div class="frag-btns"><span class="on w5">批量脱敏 1 份</span><span>批量还原</span><span>剪贴板速脱</span></div>
+    </div>
+    <div class="sim-new">
+      <div class="lab"><span class="tag new">统一后 · Windows</span></div>
+      <div class="frag-head"><span class="w5">原文 · 测试文稿.docx</span><span class="muted" style="font-size:12px">70 字</span></div>
+      <div class="frag-head"><span class="w5">脱敏预览（点击标记核对）</span><span class="tag" style="border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber-ink)"><span class="w5">下一处待确认 (1)</span></span></div>
+      <div class="frag-body"><span class="t">〔区01〕</span>官渡区<br><span class="t">〔区02a〕</span>人民政府<br><span class="t">〔企01〕</span>OA 审批接口排障记录</div>
+      <div class="frag-btns"><span class="on w5">批量脱敏 1 份</span><span>批量还原</span><span>剪贴板速脱</span></div>
+    </div>
+  </div>
+
+  <h3>窗口右上角按钮</h3>
+  <div class="grid2">
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">现在：带竖分割线，按钮 42px</div>
+      <div class="winbar"><div class="gear"><span>词库</span><span>?</span><span>⚙</span></div><div class="ctl sep"><b>—</b><b>☐</b><b>✕</b></div></div>
+    </div>
+    <div>
+      <div class="muted" style="font-size:12px;margin-bottom:6px">改后 <span class="tag mod">修改</span>：无分割线，46px，细线图标，悬停关闭键变红（可悬停试试）</div>
+      <div class="winbar"><div class="gear"><span>词库</span><span>?</span><span>⚙</span></div><div class="ctl fluent"><b>
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></b><b>
+        <svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1"/></svg></b><b>
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor" stroke-width="1"/></svg></b></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section class="block" id="s3">
+  <div class="decide">
+    <h3>需要你确认的 3 件事</h3>
+    <ol>
+      <li><b>引导步数：</b>9 步（脱敏 4 + 还原 4 + 更多 1）是否合适？还是把“切到批量还原”与“导入”合并，共 8 步？</li>
+      <li><b>Windows 内置字体：</b>推荐 HarmonyOS Sans SC（更接近苹方的现代感）；备选思源黑体（开源更彻底）。安装包会增加约 2–3 MB。也可以选择“不内置字体、只把 500/600 字重降为 400”，零体积但效果差一些。</li>
+      <li><b>发布节奏：</b>两项一起做，发 v0.3.40（Mac 双芯片 + Windows x64/ARM64），完成后更新官网与 GitHub Release，并写带截图的测试报告。</li>
+    </ol>
+  </div>
+</section>
+
+</div>
+
+<script>
+const STEPS = [
+  { chap: "redact", tab: "redact", sel: "import", title: "导入待脱敏文档", badge: "keep",
+    desc: "拖入或点此添加 Word、Excel、PPT、WPS、CSV、文字版 PDF、Markdown 或纯文本，也支持整个文件夹，或在文件上右键「加入悟鸣脱敏队列」。" },
+  { chap: "redact", tab: "redact", sel: "rules", title: "逐项规则与离线模型", badge: "keep",
+    desc: "人名、单位、金额、日期等可直接勾选，「证件联系」等可展开逐项开关；右侧可按项目切换词库与本机离线模型，全程离线运行。" },
+  { chap: "redact", tab: "redact", sel: "preview", title: "同色对照、划词补脱与待确认", badge: "keep",
+    desc: "左右同步滚动、同色对照。点占位符可核对原文；划选漏词可即时补脱；黄底「待确认」由你决定是否脱敏。" },
+  { chap: "redact", tab: "redact", sel: "export", title: "导出脱敏稿，自动附带还原钥匙", badge: "mod",
+    desc: "点「批量脱敏导出」保留原格式输出，同时生成加口令保护的 .wmap「还原钥匙」放在同一文件夹。请记住口令——AI 改完后要靠它还原。" },
+  { chap: "restore", tab: "restore", sel: "nav", title: "AI 改完了？切到「批量还原」", badge: "new",
+    desc: "把脱敏稿交给外部 AI 处理后，回到软件点「批量还原」。还原全程在本机完成，原词不会离开电脑。" },
+  { chap: "restore", tab: "restore", sel: "r-queue", title: "导入 AI 返回稿与还原钥匙", badge: "new",
+    desc: "拖入 AI 改好的文档，或直接把 AI 回复粘贴到中间栏。同目录的 .wmap 钥匙会自动匹配，输入导出时设置的口令即可载入。" },
+  { chap: "restore", tab: "restore", sel: "r-result", title: "核对还原结果，AI 改写也能认出", badge: "new",
+    desc: "绿色为已回填的原词。AI 把〔人01〕改写成 [人01]、人01 等形式时会被智能召回并标黄，逐个确认或一键全部确认。" },
+  { chap: "more", tab: "restore", sel: "r-export", title: "导出还原终稿，零残留再发", badge: "new",
+    desc: "保持原格式批量导出。顶部校验条显示「全部零残留」才放心发稿；若有未还原标记，会提示导入对应批次的钥匙。" },
+  { chap: "more", tab: "redact", sel: "right", title: "剪贴板速脱 / 速还、词库与帮助", badge: "mod",
+    desc: "零散文字点「剪贴板速脱」，AI 回复贴回来切到「速还」一键还原；「词库」管理自定义词与白名单；随时点「?」重看引导或只看还原部分。" },
+];
+
+const CHAP_OF = i => i < 4 ? ["redact", "脱敏", i + 1, 4] : i < 8 ? ["restore", "还原", i - 3, 4] : ["more", "更多", i - 7, 1];
+STEPS.forEach((s, i) => { s.chap = CHAP_OF(i)[0]; });
+
+const demo = document.getElementById("demo");
+const spot = document.getElementById("spot");
+const card = document.getElementById("tcard");
+let cur = 0;
+
+const list = document.getElementById("slist");
+const chapName = { redact: "脱敏章节", restore: "还原章节（新增）", more: "更多" };
+let lastChap = null;
+STEPS.forEach((s, i) => {
+  if (s.chap !== lastChap) {
+    const h = document.createElement("li"); h.className = "chapter-row"; h.textContent = chapName[s.chap]; list.appendChild(h); lastChap = s.chap;
+  }
+  const li = document.createElement("li");
+  li.dataset.i = i;
+  li.innerHTML = `<div><div class="tt">${s.title}</div><div class="dd">${s.desc}</div></div><span class="tag ${s.badge}">${{new:"新增",mod:"修改",keep:"不变"}[s.badge]}</span>`;
+  li.onclick = () => go(i);
+  list.appendChild(li);
+});
+
+function render() {
+  const s = STEPS[cur];
+  demo.dataset.tab = s.tab;
+  demo.querySelector(".s-redact").classList.toggle("on", s.tab === "redact");
+  demo.querySelector(".s-restore").classList.toggle("on", s.tab === "restore");
+  const [ck, cn, ci, ct] = CHAP_OF(cur);
+  const chap = document.getElementById("chap");
+  chap.className = "chap " + (ck === "redact" ? "" : ck);
+  chap.textContent = ct > 1 ? `${cn} ${ci}/${ct}` : cn;
+  document.getElementById("ttitle").textContent = s.title;
+  document.getElementById("tbadge").innerHTML = s.badge === "keep" ? "" : `<span class="tag ${s.badge}">${s.badge === "new" ? "新增" : "修改"}</span>`;
+  document.getElementById("tdesc").textContent = s.desc;
+  const dots = document.getElementById("dots");
+  dots.innerHTML = STEPS.map((_, i) => (i === 4 || i === 8 ? '<i class="sep"></i>' : "") + `<i class="${i === cur ? "on" : i < cur ? "done" : ""}"></i>`).join("");
+  document.getElementById("prev").disabled = cur === 0;
+  document.getElementById("next").textContent = cur === STEPS.length - 1 ? "完成体验" : "下一步";
+  [...list.querySelectorAll("li[data-i]")].forEach(li => li.classList.toggle("cur", +li.dataset.i === cur));
+
+  {
+    const target = demo.querySelector(`[data-tour="${s.sel}"]`);
+    const d = demo.getBoundingClientRect(), r = target.getBoundingClientRect();
+    const pad = 4;
+    const box = { left: r.left - d.left - pad, top: r.top - d.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+    Object.assign(spot.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" });
+    const cw = card.offsetWidth, ch = card.offsetHeight, W = d.width, H = d.height, g = 12;
+    let left, top;
+    if (box.left + box.width + g + cw <= W - 8) { left = box.left + box.width + g; top = box.top; }
+    else if (box.left - g - cw >= 8) { left = box.left - g - cw; top = box.top; }
+    else { left = box.left + box.width / 2 - cw / 2; top = box.top + box.height + g; if (top + ch > H - 8) top = box.top - g - ch; }
+    left = Math.max(8, Math.min(left, W - cw - 8));
+    top = Math.max(8, Math.min(top, H - ch - 8));
+    card.style.left = left + "px"; card.style.top = top + "px";
+  }
+}
+function go(i) { cur = Math.max(0, Math.min(STEPS.length - 1, i)); render(); }
+document.getElementById("prev").onclick = () => go(cur - 1);
+document.getElementById("next").onclick = () => go(cur === STEPS.length - 1 ? 0 : cur + 1);
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

@@ -224,7 +224,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
       )}
 
       <div className="batch-shell">
-        <aside className="pane queue-pane">
+        <aside className="pane queue-pane" data-tour="restore-queue">
           <div className="pane-header">
             <span className="pane-title">待还原队列 ({restoreDocs.length})</span>
             <div className="queue-header-actions">
@@ -401,6 +401,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </span>
             <button
               className="btn btn-primary"
+              data-tour="restore-export"
               disabled={restoreDocs.length === 0}
               onClick={onBatchRestoreExport}
             >
@@ -440,7 +441,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           </div>
         </section>
 
-        <section className="pane">
+        <section className="pane" data-tour="restore-result">
           <div className="pane-header">
             <span className="pane-title">
               还原终稿（绿色为已回填原词）

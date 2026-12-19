@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.40 -->
+        <article class="release-entry is-latest" id="v0.3.40">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.40">v0.3.40</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-19">2026-12-19</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.40"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">新手引导补上「还原」，Windows 界面观感向 Mac 版看齐</h2>
+            <p class="release-summary">
+              响应用户建议：新手引导从 5 步扩展为 9 步，完整讲清「脱敏 → 交给 AI → 还原」闭环，并可单独重看还原部分；Windows 版修正中粗字重被微软雅黑渲染成粗体的问题，整体更清爽，与 Mac 版观感一致。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">体验优化</span>
+              <ul class="change-list">
+                <li><strong>新手引导新增还原章节</strong>：引导分为脱敏 4 步、还原 4 步、更多 1 步，讲到还原时自动切到「批量还原」页，依次介绍导入 AI 返回稿与还原钥匙、核对还原结果（含 AI 改写智能召回）、零残留校验后导出终稿。</li>
+                <li><strong>可只看还原引导</strong>：右上角「?」菜单新增「还原引导 · 只看还原 4 步」；老用户升级后「?」上会出现一次性小红点提示。</li>
+                <li><strong>Windows 界面统一</strong>：中粗文字在 Windows 上改为常规字重（微软雅黑没有中粗档，之前会全部变粗体）；占位符改用 Cascadia Mono 并收紧括号留白；窗口最小化/最大化/关闭按钮去掉分割线、尺寸与 Win11 原生一致。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.40_macos-arm64.dmg"
+                download="wuming-redaction_0.3.40_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.40_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.40_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.40_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.40_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+
         <!-- v0.3.39 -->
-        <article class="release-entry is-latest" id="v0.3.39">
+        <article class="release-entry" id="v0.3.39">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.39">v0.3.39</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-19">2026-12-19</time>
             <a
@@ -195,10 +257,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.39_macos-arm64.dmg"
                 download="wuming-redaction_0.3.39_macos-arm64.dmg"
               >
@@ -206,7 +267,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.39_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.39_windows-x64-setup.exe"
               >
@@ -214,7 +274,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.39_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.39_windows-arm64-setup.exe"
               >
