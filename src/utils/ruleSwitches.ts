@@ -23,9 +23,10 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     id: "contact",
     label: "证件联系",
     items: [
-      { key: "phone", label: "手机号", hint: "11 位" },
-      { key: "idCard", label: "身份证号", hint: "18 位" },
-      { key: "bankCard", label: "银行卡号", hint: "16–19 位" },
+      { key: "phone", label: "手机号 / 固话", hint: "11 位、带分隔符、区号座机" },
+      { key: "idCard", label: "身份证号", hint: "18 位 + 15 位老证" },
+      { key: "passport", label: "护照 / 通行证", hint: "护照、港澳/台胞证" },
+      { key: "bankCard", label: "银行卡 / 对公账号", hint: "16–19 位 + 标签对公号" },
       { key: "creditCode", label: "统一信用代码", hint: "18 位" },
       { key: "email", label: "邮箱", hint: "name@example.com" },
       { key: "licensePlate", label: "车牌号", hint: "蓝牌 / 新能源" },
@@ -57,8 +58,9 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     items: [
       { key: "url", label: "网址链接", hint: "https:// / www." },
       { key: "domain", label: "域名", hint: "公网裸域 / .corp" },
-      { key: "ip", label: "内网 IP", hint: "192.168.x.x" },
-      { key: "secret", label: "密钥", hint: "API Key" },
+      { key: "ip", label: "内网 IP / IPv6", hint: "192.168.x.x / IPv6" },
+      { key: "publicIp", label: "公网 IPv4", hint: "按需开启，排除版本号" },
+      { key: "secret", label: "密钥与凭证", hint: "云 AK / JWT / PEM / DB / Webhook" },
     ],
   },
 ];
@@ -85,6 +87,8 @@ const CATEGORY_RULE: Partial<Record<EntityCategory, RuleKey>> = {
 export function ruleAllows(rules: RuleConfig, category: EntityCategory): boolean {
   if (category === "date") return anyDate(rules);
   if (category === "region") return anyRegion(rules);
+  if (category === "id_card") return rules.idCard || rules.passport;
+  if (category === "ip") return rules.ip || rules.publicIp;
   const key = CATEGORY_RULE[category];
   return key === undefined || rules[key];
 }
@@ -98,6 +102,7 @@ export function anyContact(rules: RuleConfig): boolean {
   return (
     rules.phone ||
     rules.idCard ||
+    rules.passport ||
     rules.bankCard ||
     rules.creditCode ||
     rules.email ||
@@ -119,6 +124,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   org: true,
   phone: true,
   idCard: true,
+  passport: true,
   bankCard: true,
   creditCode: true,
   email: true,
@@ -133,12 +139,16 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   regionTown: true,
   secret: true,
   ip: true,
+  publicIp: false,
   domain: true,
   url: true,
   sharedMapping: true,
   placeholderStyle: "hex",
   keepAmountUnit: true,
   regionMergeAdjacent: true,
+  redactionMode: "placeholder",
+  amountProportionalScale: false,
+  linkAliasTokens: true,
 };
 
 /** Switches saved up to v0.3.4/v0.3.16 covered several kinds at once; each kind inherits its old switch. */
@@ -151,11 +161,16 @@ interface LegacyRules {
 }
 
 export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): RuleConfig {
+  const redactionMode =
+    raw.redactionMode === "synthetic" || raw.redactionMode === "mask"
+      ? raw.redactionMode
+      : "placeholder";
   return {
     person: raw.person ?? raw.orgPerson ?? true,
     org: raw.org ?? raw.orgPerson ?? true,
     phone: raw.phone ?? raw.contact ?? true,
     idCard: raw.idCard ?? raw.contact ?? true,
+    passport: raw.passport ?? raw.contact ?? true,
     bankCard: raw.bankCard ?? raw.contact ?? true,
     creditCode: raw.creditCode ?? raw.contact ?? true,
     email: raw.email ?? raw.contact ?? true,
@@ -170,11 +185,15 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     regionTown: raw.regionTown ?? raw.region ?? true,
     secret: raw.secret ?? raw.tech ?? true,
     ip: raw.ip ?? raw.tech ?? true,
+    publicIp: raw.publicIp ?? false,
     domain: raw.domain ?? raw.tech ?? true,
     url: raw.url ?? raw.domain ?? raw.tech ?? true,
     sharedMapping: raw.sharedMapping ?? true,
     placeholderStyle: raw.placeholderStyle === "lenticular" ? "lenticular" : "hex",
     keepAmountUnit: raw.keepAmountUnit ?? true,
     regionMergeAdjacent: raw.regionMergeAdjacent ?? true,
+    redactionMode,
+    amountProportionalScale: raw.amountProportionalScale ?? false,
+    linkAliasTokens: raw.linkAliasTokens ?? true,
   };
 }

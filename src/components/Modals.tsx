@@ -22,6 +22,7 @@ import {
   OfflineModelInfo,
   PlaceholderStyle,
   QueueDoc,
+  RedactionMode,
   ThemeMode,
   UpdateStatus,
   exportExt,
@@ -112,6 +113,9 @@ interface SettingsSheetProps {
   activeInferenceBackends: ActiveModelBackendInfo[];
   downloadProgressMap: Record<string, ModelDownloadProgress>;
   placeholderStyle: PlaceholderStyle;
+  redactionMode: RedactionMode;
+  amountProportionalScale: boolean;
+  linkAliasTokens: boolean;
   regionMergeAdjacent: boolean;
   customTags: CustomTag[];
   autoAddModelTerms: boolean;
@@ -143,6 +147,9 @@ interface SettingsSheetProps {
   onInstallModelOffline: (id: string) => void;
   onUninstallModel: (id: string) => void;
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
+  onChangeRedactionMode: (mode: RedactionMode) => void;
+  onToggleAmountProportionalScale: (enabled: boolean) => void;
+  onToggleLinkAliasTokens: (enabled: boolean) => void;
   onToggleRegionMergeAdjacent: (enabled: boolean) => void;
   onChangeCustomTags: (next: CustomTag[]) => void;
   onToggleAutoAddModelTerms: (enabled: boolean) => void;
@@ -181,6 +188,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   activeInferenceBackends,
   downloadProgressMap,
   placeholderStyle,
+  redactionMode,
+  amountProportionalScale,
+  linkAliasTokens,
   regionMergeAdjacent,
   customTags,
   autoAddModelTerms,
@@ -212,6 +222,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onInstallModelOffline,
   onUninstallModel,
   onChangePlaceholderStyle,
+  onChangeRedactionMode,
+  onToggleAmountProportionalScale,
+  onToggleLinkAliasTokens,
   onToggleRegionMergeAdjacent,
   onChangeCustomTags,
   onToggleAutoAddModelTerms,
@@ -943,6 +956,98 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
             {tab === "rules" && (
               <>
+                <div className="setting-row" data-testid="redaction-mode-setting">
+                  <div>
+                    <div className="setting-title">脱敏输出模式</div>
+                    <div className="setting-desc">
+                      「标准占位符」抗 AI 改写最强；「拟真假数据」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
+                    </div>
+                  </div>
+                  <select
+                    className="select"
+                    data-testid="settings-redaction-mode-select"
+                    value={redactionMode}
+                    onChange={(e) => onChangeRedactionMode(e.target.value as RedactionMode)}
+                  >
+                    <option value="placeholder">标准占位符（推荐）</option>
+                    <option value="synthetic">拟真假数据（可逆）</option>
+                    <option value="mask">不可逆掩码（对外披露）</option>
+                  </select>
+                </div>
+
+                <div className="setting-row" data-testid="amount-scale-setting">
+                  <div>
+                    <div className="setting-title">金额保比例缩放（供 AI 财务验算）</div>
+                    <div className="setting-desc">
+                      同会话金额乘以统一安全系数（避开 0.5/1/2），毛利率、占比与同比增速完全守恒；还原时按精确映射恢复原始金额，零浮点误差。
+                    </div>
+                    <div className="setting-whitebox-example">
+                      <span>示例：营收 4850万元 / 成本 2910万元 →</span>
+                      {amountProportionalScale && redactionMode !== "mask" ? (
+                        <>
+                          <span className="setting-whitebox-tok">3055.5万元</span>
+                          <span>/</span>
+                          <span className="setting-whitebox-tok">1833.3万元</span>
+                          <span>（毛利率仍为 40.0%）</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【金01】" : "〔金01〕"}万元
+                          </span>
+                          <span>（常规金额占位）</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-amount-scale-toggle"
+                    disabled={redactionMode === "mask"}
+                    checked={amountProportionalScale && redactionMode !== "mask"}
+                    onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
+                  />
+                </div>
+
+                <div className="setting-row" data-testid="link-alias-tokens-setting">
+                  <div>
+                    <div className="setting-title">词库别名组语义关联编号</div>
+                    <div className="setting-desc">
+                      同一词组的全称与简称共享主编号并用字母后缀区分，帮助 AI 明确识别为同一主体，同时还原时严格区分全称与简称。
+                    </div>
+                    <div className="setting-whitebox-example">
+                      <span>示例：星河科技有限公司 | 星河科技 →</span>
+                      {linkAliasTokens ? (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企01a】" : "〔企01a〕"}
+                          </span>
+                          <span>（共指同一实体）</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企02】" : "〔企02〕"}
+                          </span>
+                          <span>（独立递增编号）</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-link-alias-toggle"
+                    checked={linkAliasTokens}
+                    onChange={(e) => onToggleLinkAliasTokens(e.target.checked)}
+                  />
+                </div>
+
                 <div className="setting-row">
                   <div>
                     <div className="setting-title">占位符括号样式</div>
@@ -1602,6 +1707,7 @@ interface ExportSheetProps {
   onReviewDoc: (docId: string) => void;
   scrubOfficeMetadata: boolean;
   redactExportFilename: boolean;
+  redactionMode?: RedactionMode;
   metadataSummaries: DocumentMetadataSummary[];
   onToggleScrubOfficeMetadata: (checked: boolean) => void;
   onToggleRedactExportFilename: (checked: boolean) => void;
@@ -1635,6 +1741,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   onReviewDoc,
   scrubOfficeMetadata,
   redactExportFilename,
+  redactionMode = "placeholder",
   metadataSummaries,
   onToggleScrubOfficeMetadata,
   onToggleRedactExportFilename,
@@ -2010,34 +2117,45 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             </div>
           )}
 
-          <label className="checkbox-row" style={{ marginBottom: 6 }}>
-            <input
-              type="checkbox"
-              checked={alsoWmap}
-              onChange={(e) => setAlsoWmap(e.target.checked)}
-            />
-            <span>同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)</span>
-          </label>
-          <div className="metadata-honest-note" style={{ marginBottom: 8 }}>
-            每次导出将创建独立批次文件夹（目录名同步跟随首份导出名）：脱敏稿放入「脱敏稿/」，还原钥匙保存在同批次根目录，后续还原可自动匹配。
-          </div>
-          <div className="export-batch-dir-preview" data-testid="export-batch-dir-preview">
-            <div>{batchFolderPreview}/</div>
-            <div>
-              ├─ 脱敏稿/{firstEffective}_已脱敏.{firstExt}
-              {selectedFilenameState.length > 1 ? " …" : ""}
+          {redactionMode === "mask" ? (
+            <div className="export-mask-notice" data-testid="export-mask-irreversible-notice">
+              当前为<strong>不可逆掩码模式</strong>：仅导出脱敏成品用于对外披露/共享，不生成 <code>.wmap</code> 还原钥匙（导出的文件无法还原回原文）。
             </div>
-            {alsoWmap && <div>└─ 【勿发AI】还原钥匙.wmap</div>}
-          </div>
-          {alsoWmap && (
-            <input
-              className="input"
-              type="password"
-              style={{ width: "100%", marginTop: 10 }}
-              placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-            />
+          ) : (
+            <>
+              <label className="checkbox-row" style={{ marginBottom: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={alsoWmap}
+                  onChange={(e) => setAlsoWmap(e.target.checked)}
+                />
+                <span>
+                  同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)
+                  {redactionMode === "synthetic" ? "（支持拟真假数据无损还原）" : ""}
+                </span>
+              </label>
+              <div className="metadata-honest-note" style={{ marginBottom: 8 }}>
+                每次导出将创建独立批次文件夹（目录名同步跟随首份导出名）：脱敏稿放入「脱敏稿/」，还原钥匙保存在同批次根目录，后续还原可自动匹配。
+              </div>
+              <div className="export-batch-dir-preview" data-testid="export-batch-dir-preview">
+                <div>{batchFolderPreview}/</div>
+                <div>
+                  ├─ 脱敏稿/{firstEffective}_已脱敏.{firstExt}
+                  {selectedFilenameState.length > 1 ? " …" : ""}
+                </div>
+                {alsoWmap && <div>└─ 【勿发AI】还原钥匙.wmap</div>}
+              </div>
+              {alsoWmap && (
+                <input
+                  className="input"
+                  type="password"
+                  style={{ width: "100%", marginTop: 10 }}
+                  placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）"
+                  value={passphrase}
+                  onChange={(e) => setPassphrase(e.target.value)}
+                />
+              )}
+            </>
           )}
         </div>
         <div className="sheet-footer">
@@ -2046,8 +2164,14 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
           </button>
           <button
             className="btn btn-primary"
-            disabled={alsoWmap && passphrase.trim().length === 0}
-            onClick={() => onConfirmExport(alsoWmap, passphrase.trim(), customStems)}
+            disabled={redactionMode !== "mask" && alsoWmap && passphrase.trim().length === 0}
+            onClick={() =>
+              onConfirmExport(
+                redactionMode !== "mask" && alsoWmap,
+                redactionMode !== "mask" ? passphrase.trim() : "",
+                customStems
+              )
+            }
           >
             立即导出
           </button>
