@@ -38,6 +38,28 @@ struct OnnxDocCache {
 
 static ONNX_DOC_CACHE: OnceLock<Mutex<OnnxDocCache>> = OnceLock::new();
 
+pub fn clear_onnx_doc_cache() -> usize {
+    let Some(cache) = ONNX_DOC_CACHE.get() else {
+        return 0;
+    };
+    cache
+        .lock()
+        .map(|mut guard| {
+            let count = guard.entries.len();
+            guard.entries.clear();
+            guard.order.clear();
+            count
+        })
+        .unwrap_or(0)
+}
+
+pub fn onnx_doc_cache_len() -> usize {
+    let Some(cache) = ONNX_DOC_CACHE.get() else {
+        return 0;
+    };
+    cache.lock().map(|guard| guard.entries.len()).unwrap_or(0)
+}
+
 fn hash_text(text: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);

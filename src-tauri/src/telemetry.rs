@@ -1,4 +1,6 @@
-use crate::domain::{AppSettings, ExecutionProviderKind, LayerHitStats};
+use crate::domain::{AppSettings, ExecutionProviderKind, ExportAuditSummary, LayerHitStats};
+use crate::mapping_history::get_mapping_history_stats;
+use crate::redactor::engine::onnx_doc_cache_len;
 use crate::redactor::hardware::detect_hardware_acceleration;
 use crate::redactor::model_adapter::builtin_model_catalog;
 use crate::redactor::model_import::current_utc_iso8601;
@@ -24,6 +26,16 @@ pub struct SecurityStatus {
     pub active_backend: String,
     pub last_redact_duration_ms: Option<u64>,
     pub last_layer_counts: LayerHitStats,
+    #[serde(default)]
+    pub onnx_cache_entries: usize,
+    #[serde(default)]
+    pub memory_history_entries: usize,
+    #[serde(default)]
+    pub encrypted_disk_history_entries: usize,
+    #[serde(default)]
+    pub plaintext_disk_history_present: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_export_audit: Option<ExportAuditSummary>,
 }
 
 pub struct TelemetryState {
@@ -81,6 +93,20 @@ impl TelemetryState {
         }
     }
 
+    pub fn record_export_audit(&self, audit: ExportAuditSummary) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.last_export_audit = Some(audit);
+        }
+    }
+
+    pub fn clear_session_telemetry(&self) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.last_export_audit = None;
+            guard.last_redact_duration_ms = None;
+            guard.last_layer_counts = LayerHitStats::default();
+        }
+    }
+
     pub fn snapshot(&self) -> SecurityStatus {
         self.inner
             .lock()
@@ -99,6 +125,11 @@ impl TelemetryState {
                 status.active_backend = fallback_backend;
             }
         }
+        let hist = get_mapping_history_stats(settings.mapping_history_storage);
+        status.onnx_cache_entries = onnx_doc_cache_len();
+        status.memory_history_entries = hist.memory_entries;
+        status.encrypted_disk_history_entries = hist.encrypted_disk_entries;
+        status.plaintext_disk_history_present = hist.legacy_plaintext_exists;
         status
     }
 }

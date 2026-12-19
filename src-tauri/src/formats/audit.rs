@@ -1,0 +1,496 @@
+//! Independent post-export zero-residual leak auditor.
+//! Unzips every exported OOXML package (including nested `embeddings/*.xlsx`) or reads plain text
+//! outputs from disk, and verifies that none of the redacted sensitive originals remain anywhere in
+//! text nodes, link targets, metadata, or embedded objects.
+
+use crate::domain::{EntityCategory, ExportAuditSummary, FileAuditResult, MappingEntry, ResidualFinding};
+use crate::formats::OfficeTransformStats;
+use crate::redactor::model_import::current_utc_iso8601;
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
+use quick_xml::events::Event;
+use quick_xml::Reader;
+use std::collections::{BTreeMap, HashSet};
+use std::fs::File;
+use std::io::{Cursor, Read, Seek};
+use std::path::Path;
+use zip::ZipArchive;
+
+fn local_name(name: &[u8]) -> &[u8] {
+    match name.iter().rposition(|&b| b == b':') {
+        Some(pos) => &name[pos + 1..],
+        None => name,
+    }
+}
+
+fn is_short_numeric_only(s: &str) -> bool {
+    let trimmed = s.trim();
+    trimmed.len() <= 5
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b',' | b'-' | b'/'))
+}
+
+fn should_audit_entry(entry: &MappingEntry, whitelist: &HashSet<String>) -> bool {
+    let orig = entry.orig.trim();
+    if orig.chars().count() < 2 || whitelist.contains(orig) {
+        return false;
+    }
+    if matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
+        && is_short_numeric_only(orig)
+    {
+        return false;
+    }
+    true
+}
+
+struct AuditMatcher {
+    ac: Option<AhoCorasick>,
+    entries: Vec<(String, String, EntityCategory)>,
+}
+
+impl AuditMatcher {
+    fn build(mappings: &[MappingEntry], whitelist: &HashSet<String>) -> Self {
+        let mut seen = HashSet::new();
+        let mut entries = Vec::new();
+        for m in mappings {
+            if !should_audit_entry(m, whitelist) {
+                continue;
+            }
+            let orig = m.orig.trim().to_string();
+            if seen.insert(orig.clone()) {
+                entries.push((orig, m.token.clone(), m.category));
+            }
+        }
+        let ac = if entries.is_empty() {
+            None
+        } else {
+            let needles: Vec<&str> = entries.iter().map(|(o, _, _)| o.as_str()).collect();
+            AhoCorasickBuilder::new()
+                .match_kind(MatchKind::LeftmostLongest)
+                .build(&needles)
+                .ok()
+        };
+        Self { ac, entries }
+    }
+
+    fn scan_text(
+        &self,
+        file_name: &str,
+        part_path: &str,
+        text: &str,
+        findings: &mut BTreeMap<(String, String), ResidualFinding>,
+    ) {
+        let Some(ac) = &self.ac else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        for m in ac.find_iter(text) {
+            let (orig, token, cat) = &self.entries[m.pattern().as_usize()];
+            // Guard ASCII identifier boundaries so e.g. `10.0.0.1` doesn't falsely match `10.0.0.12`.
+            if matches!(
+                cat,
+                EntityCategory::Phone
+                    | EntityCategory::IdCard
+                    | EntityCategory::BankCard
+                    | EntityCategory::CreditCode
+                    | EntityCategory::Ip
+                    | EntityCategory::Domain
+                    | EntityCategory::Url
+                    | EntityCategory::Amount
+            ) {
+                let bytes = text.as_bytes();
+                let left_clash = m.start() > 0
+                    && bytes[m.start()].is_ascii_alphanumeric()
+                    && bytes[m.start() - 1].is_ascii_alphanumeric();
+                let right_clash = m.end() < bytes.len()
+                    && bytes[m.end() - 1].is_ascii_alphanumeric()
+                    && bytes[m.end()].is_ascii_alphanumeric();
+                if left_clash || right_clash {
+                    continue;
+                }
+            }
+            let key = (part_path.to_string(), orig.clone());
+            findings
+                .entry(key)
+                .and_modify(|f| f.count += 1)
+                .or_insert_with(|| ResidualFinding {
+                    file_name: file_name.to_string(),
+                    part_path: part_path.to_string(),
+                    token: token.clone(),
+                    orig: orig.clone(),
+                    count: 1,
+                });
+        }
+    }
+}
+
+/// Extracts human/data text from an OOXML part (text nodes + privacy-relevant attributes) while
+/// ignoring XML tag names and pure layout/style numeric attributes.
+fn extract_auditable_xml_strings(xml: &str) -> String {
+    const AUDIT_ATTRS: &[&[u8]] = &[
+        b"Target",
+        b"tooltip",
+        b"display",
+        b"location",
+        b"anchor",
+        b"instr",
+        b"author",
+        b"initials",
+        b"displayName",
+        b"userId",
+        b"name",
+        b"caption",
+        b"v",
+    ];
+    let mut reader = Reader::from_str(xml);
+    let mut out = String::with_capacity(xml.len() / 2);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) | Ok(Event::Empty(s)) => {
+                let qname = s.name();
+                let tag_ln = local_name(qname.as_ref());
+                // Skip pure style/layout attribute checks on `<w:sz>`/`<a:srgbClr>`/`<xf>` etc.
+                let inspect_val_attr = matches!(tag_ln, b"docVar");
+                let inspect_v_attr = matches!(tag_ln, b"s");
+                let inspect_name_attr = matches!(
+                    tag_ln,
+                    b"sheet" | b"cacheField" | b"tableColumn" | b"cmAuthor" | b"author" | b"property"
+                );
+                for attr in s.attributes().flatten() {
+                    let key_ln = local_name(attr.key.as_ref());
+                    let take = if key_ln == b"val" {
+                        inspect_val_attr
+                    } else if key_ln == b"v" {
+                        inspect_v_attr
+                    } else if key_ln == b"name" {
+                        inspect_name_attr
+                    } else {
+                        AUDIT_ATTRS.contains(&key_ln)
+                    };
+                    if take {
+                        if let Ok(v) = attr.unescape_value() {
+                            if !v.trim().is_empty() {
+                                out.push_str(&v);
+                                out.push('\n');
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Text(t)) => {
+                if let Ok(u) = t.unescape() {
+                    if !u.trim().is_empty() {
+                        out.push_str(&u);
+                        out.push('\n');
+                    }
+                }
+            }
+            Ok(Event::CData(c)) => {
+                if let Ok(s) = std::str::from_utf8(c.as_ref()) {
+                    if !s.trim().is_empty() {
+                        out.push_str(s);
+                        out.push('\n');
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    out
+}
+
+fn scan_zip_archive<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    file_name: &str,
+    prefix: &str,
+    matcher: &AuditMatcher,
+    findings: &mut BTreeMap<(String, String), ResidualFinding>,
+    scanned_parts: &mut usize,
+    depth: u8,
+) {
+    if depth > 3 {
+        return;
+    }
+    for i in 0..archive.len() {
+        let Ok(mut entry) = archive.by_index(i) else {
+            continue;
+        };
+        if entry.is_dir() {
+            continue;
+        }
+        let raw_name = entry.name().to_string();
+        let full_part = if prefix.is_empty() {
+            raw_name.clone()
+        } else {
+            format!("{prefix}::{raw_name}")
+        };
+        let lower = raw_name.to_ascii_lowercase();
+
+        if lower.ends_with(".xml") || lower.ends_with(".rels") {
+            *scanned_parts += 1;
+            let mut xml = String::new();
+            if entry.read_to_string(&mut xml).is_ok() {
+                let text = extract_auditable_xml_strings(&xml);
+                matcher.scan_text(file_name, &full_part, &text, findings);
+            }
+        } else if lower.ends_with(".xlsx") || lower.ends_with(".docx") || lower.ends_with(".pptx") {
+            *scanned_parts += 1;
+            let mut buf = Vec::new();
+            if entry.read_to_end(&mut buf).is_ok() {
+                if let Ok(mut nested) = ZipArchive::new(Cursor::new(buf)) {
+                    scan_zip_archive(
+                        &mut nested,
+                        file_name,
+                        &full_part,
+                        matcher,
+                        findings,
+                        scanned_parts,
+                        depth + 1,
+                    );
+                }
+            }
+        } else if lower.contains("/embeddings/") {
+            // Check unknown binary OLE objects for UTF-8 or UTF-16LE residual strings.
+            *scanned_parts += 1;
+            let mut buf = Vec::new();
+            if entry.read_to_end(&mut buf).is_ok() {
+                let utf8_lossy = String::from_utf8_lossy(&buf);
+                matcher.scan_text(file_name, &full_part, &utf8_lossy, findings);
+                if buf.len() >= 4 {
+                    let u16s: Vec<u16> = buf
+                        .chunks_exact(2)
+                        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                        .collect();
+                    let utf16_lossy = String::from_utf16_lossy(&u16s);
+                    matcher.scan_text(file_name, &full_part, &utf16_lossy, findings);
+                }
+            }
+        }
+    }
+}
+
+pub fn audit_exported_file(
+    output_path: &Path,
+    mappings: &[MappingEntry],
+    whitelist: &HashSet<String>,
+    stats: OfficeTransformStats,
+) -> FileAuditResult {
+    let file_name = output_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("导出文件")
+        .to_string();
+    let ext = output_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let matcher = AuditMatcher::build(mappings, whitelist);
+    let mut findings: BTreeMap<(String, String), ResidualFinding> = BTreeMap::new();
+    let mut scanned_parts = 0usize;
+
+    if matches!(ext.as_str(), "docx" | "xlsx" | "pptx") {
+        if let Ok(file) = File::open(output_path) {
+            if let Ok(mut archive) = ZipArchive::new(file) {
+                scan_zip_archive(
+                    &mut archive,
+                    &file_name,
+                    "",
+                    &matcher,
+                    &mut findings,
+                    &mut scanned_parts,
+                    0,
+                );
+            }
+        }
+    } else if let Ok(text) = std::fs::read_to_string(output_path) {
+        scanned_parts = 1;
+        matcher.scan_text(&file_name, "正文", &text, &mut findings);
+    }
+
+    FileAuditResult {
+        file_name,
+        output_path: output_path.to_string_lossy().to_string(),
+        scanned_parts,
+        scrubbed_metadata_count: stats.scrubbed_metadata_count,
+        stripped_exif_count: stats.stripped_exif_count,
+        unhandled_image_count: stats.embedded_image_count,
+        residuals: findings.into_values().collect(),
+    }
+}
+
+pub fn build_export_audit_summary(files: Vec<FileAuditResult>) -> ExportAuditSummary {
+    let total_files = files.len();
+    let total_scanned_parts = files.iter().map(|f| f.scanned_parts).sum();
+    let total_scrubbed_metadata = files.iter().map(|f| f.scrubbed_metadata_count).sum();
+    let total_stripped_exif = files.iter().map(|f| f.stripped_exif_count).sum();
+    let total_unhandled_images = files.iter().map(|f| f.unhandled_image_count).sum();
+    let total_residual_hits: usize = files
+        .iter()
+        .flat_map(|f| f.residuals.iter())
+        .map(|r| r.count)
+        .sum();
+    ExportAuditSummary {
+        passed: total_residual_hits == 0,
+        total_files,
+        total_scanned_parts,
+        total_scrubbed_metadata,
+        total_stripped_exif,
+        total_unhandled_images,
+        total_residual_hits,
+        files,
+        audited_at: current_utc_iso8601(),
+    }
+}
+
+/// Generates an archivable Markdown compliance audit certificate without leaking sensitive plaintext
+/// when the audit passed.
+pub fn format_audit_report_markdown(summary: &ExportAuditSummary) -> String {
+    let mut md = String::new();
+    md.push_str("# 悟鸣文档脱敏专家 · 零残留反向自检凭证\n\n");
+    md.push_str(&format!("- **自检时间 (UTC)**：{}\n", summary.audited_at));
+    md.push_str(&format!(
+        "- **自检结论**：{}\n",
+        if summary.passed {
+            "✅ 通过（0 残留）"
+        } else {
+            "🚨 存在残留告警，请人工复核后再外发"
+        }
+    ));
+    md.push_str(&format!("- **校验文件数**：{} 份\n", summary.total_files));
+    md.push_str(&format!(
+        "- **深度扫描内部部件数**：{} 个（含 XML、关系表及嵌套图表源表）\n",
+        summary.total_scanned_parts
+    ));
+    md.push_str(&format!(
+        "- **已净化隐形属性/载体**：{} 项\n",
+        summary.total_scrubbed_metadata
+    ));
+    md.push_str(&format!(
+        "- **已无损剥离图片 EXIF**：{} 张\n",
+        summary.total_stripped_exif
+    ));
+    if summary.total_unhandled_images > 0 {
+        md.push_str(&format!(
+            "- **未做画面打码的内嵌图片**：{} 张（已剥离 EXIF，发给外部 AI 前请确认图片画面不含敏感文字）\n",
+            summary.total_unhandled_images
+        ));
+    }
+    md.push_str("\n## 逐文件校验明细\n\n");
+    md.push_str("| 导出文件 | 扫描部件 | 净化隐形项 | 剥离 EXIF | 未打码图片 | 反向校验结论 |\n");
+    md.push_str("| :--- | :---: | :---: | :---: | :---: | :--- |\n");
+    for f in &summary.files {
+        let res_count: usize = f.residuals.iter().map(|r| r.count).sum();
+        let status = if res_count == 0 {
+            "✅ 0 残留".to_string()
+        } else {
+            format!("🚨 检出 {res_count} 处残留")
+        };
+        md.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} |\n",
+            f.file_name,
+            f.scanned_parts,
+            f.scrubbed_metadata_count,
+            f.stripped_exif_count,
+            f.unhandled_image_count,
+            status
+        ));
+    }
+
+    if !summary.passed {
+        md.push_str("\n## 残留告警定位\n\n");
+        for f in &summary.files {
+            for r in &f.residuals {
+                md.push_str(&format!(
+                    "- **{}** → `{}`：命中对应标记 `{}` 的原文共 {} 次\n",
+                    r.file_name, r.part_path, r.token, r.count
+                ));
+            }
+        }
+    }
+    md
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::MatchSource;
+    use std::io::Write;
+    use tempfile::TempDir;
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    fn sample_entry(token: &str, orig: &str, cat: EntityCategory) -> MappingEntry {
+        MappingEntry {
+            token: token.to_string(),
+            orig: orig.to_string(),
+            category: cat,
+            source: MatchSource::Dict,
+            confidence: Some(1.0),
+        }
+    }
+
+    #[test]
+    fn detects_residual_inside_nested_embedding_and_passes_when_clean() {
+        let dir = TempDir::new().unwrap();
+        let leaked_path = dir.path().join("leaked.pptx");
+        let clean_path = dir.path().join("clean.pptx");
+
+        // Build nested xlsx containing leaked company name
+        let mut inner_buf = Cursor::new(Vec::new());
+        {
+            let mut inner = ZipWriter::new(&mut inner_buf);
+            inner
+                .start_file("xl/sharedStrings.xml", SimpleFileOptions::default())
+                .unwrap();
+            inner
+                .write_all(r#"<sst><si><t>星河科技有限公司</t></si></sst>"#.as_bytes())
+                .unwrap();
+            inner.finish().unwrap();
+        }
+
+        {
+            let mut zip = ZipWriter::new(File::create(&leaked_path).unwrap());
+            zip.start_file("ppt/slides/slide1.xml", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(r#"<sld><a:t>甲方〔企01〕</a:t></sld>"#.as_bytes())
+                .unwrap();
+            zip.start_file("ppt/embeddings/chart1.xlsx", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&inner_buf.into_inner()).unwrap();
+            zip.finish().unwrap();
+        }
+
+        {
+            let mut zip = ZipWriter::new(File::create(&clean_path).unwrap());
+            zip.start_file("ppt/slides/slide1.xml", SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(r#"<sld><a:t>甲方〔企01〕</a:t></sld>"#.as_bytes())
+                .unwrap();
+            zip.finish().unwrap();
+        }
+
+        let mappings = vec![sample_entry("〔企01〕", "星河科技有限公司", EntityCategory::Org)];
+        let wl = HashSet::new();
+
+        let leaked_res =
+            audit_exported_file(&leaked_path, &mappings, &wl, OfficeTransformStats::default());
+        assert_eq!(leaked_res.residuals.len(), 1);
+        assert!(leaked_res.residuals[0]
+            .part_path
+            .contains("ppt/embeddings/chart1.xlsx::xl/sharedStrings.xml"));
+
+        let clean_res =
+            audit_exported_file(&clean_path, &mappings, &wl, OfficeTransformStats::default());
+        assert!(clean_res.residuals.is_empty());
+
+        let summary = build_export_audit_summary(vec![clean_res]);
+        assert!(summary.passed);
+        let md = format_audit_report_markdown(&summary);
+        assert!(md.contains("0 残留"));
+    }
+}

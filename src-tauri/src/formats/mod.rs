@@ -1,10 +1,45 @@
+pub mod audit;
 pub mod docx;
+pub mod exif;
 pub mod legacy;
 mod links;
 pub mod pdf;
 pub mod pptx;
 pub mod txt;
 pub mod xlsx;
+
+#[derive(Debug, Clone, Copy)]
+pub struct OfficeTransformOptions {
+    /// Whether to transform annotation parts (comments, footnotes, endnotes, headers/footers, etc.).
+    /// True for both redaction (when metadata scrubbing is on) and restoration.
+    pub transform_annotations: bool,
+    /// Whether to scrub privacy metadata (authors, core/app/custom properties, thumbnails, EXIF).
+    /// True during redaction when enabled; false during restoration.
+    pub scrub_metadata: bool,
+}
+
+impl OfficeTransformOptions {
+    pub fn for_redaction(scrub_metadata: bool) -> Self {
+        Self {
+            transform_annotations: scrub_metadata,
+            scrub_metadata,
+        }
+    }
+
+    pub fn for_restoration() -> Self {
+        Self {
+            transform_annotations: true,
+            scrub_metadata: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OfficeTransformStats {
+    pub scrubbed_metadata_count: usize,
+    pub stripped_exif_count: usize,
+    pub embedded_image_count: usize,
+}
 
 use crate::domain::{DocumentMetadataSummary, HiddenMetadataItem};
 use serde::{Deserialize, Serialize};
@@ -193,8 +228,14 @@ pub fn inspect_document_metadata(path: &Path) -> DocumentMetadataSummary {
             docx::inspect_docx_metadata(path).unwrap_or_default(),
             docx::count_docx_images(path),
         ),
-        "xlsx" if path.exists() => (xlsx::inspect_xlsx_metadata(path).unwrap_or_default(), 0),
-        "pptx" if path.exists() => (pptx::inspect_pptx_metadata(path).unwrap_or_default(), 0),
+        "xlsx" if path.exists() => (
+            xlsx::inspect_xlsx_metadata(path).unwrap_or_default(),
+            xlsx::count_xlsx_images(path),
+        ),
+        "pptx" if path.exists() => (
+            pptx::inspect_pptx_metadata(path).unwrap_or_default(),
+            pptx::count_pptx_images(path),
+        ),
         "doc" | "xls" | "ppt" | "wps" | "et" | "dps" if path.exists() => {
             inspect_legacy_metadata(path, &ext).unwrap_or_default()
         }
@@ -221,8 +262,14 @@ fn inspect_legacy_metadata(
             docx::inspect_docx_metadata(&file.path)?,
             docx::count_docx_images(&file.path),
         )),
-        LegacyKind::Xls => Ok((xlsx::inspect_xlsx_metadata(&file.path)?, 0)),
-        LegacyKind::Ppt => Ok((pptx::inspect_pptx_metadata(&file.path)?, 0)),
+        LegacyKind::Xls => Ok((
+            xlsx::inspect_xlsx_metadata(&file.path)?,
+            xlsx::count_xlsx_images(&file.path),
+        )),
+        LegacyKind::Ppt => Ok((
+            pptx::inspect_pptx_metadata(&file.path)?,
+            pptx::count_pptx_images(&file.path),
+        )),
     }
 }
 
@@ -241,7 +288,15 @@ pub fn export_document(
     transform_fn: &dyn Fn(&str) -> String,
     output_path: &Path,
 ) -> Result<(), String> {
-    export_document_with_options(source_path, ext, transformed_text, transform_fn, output_path, true)
+    export_document_with_full_options(
+        source_path,
+        ext,
+        transformed_text,
+        transform_fn,
+        output_path,
+        OfficeTransformOptions::for_redaction(true),
+    )
+    .map(|_| ())
 }
 
 pub fn export_document_with_options(
@@ -252,31 +307,56 @@ pub fn export_document_with_options(
     output_path: &Path,
     scrub_metadata: bool,
 ) -> Result<(), String> {
+    export_document_with_full_options(
+        source_path,
+        ext,
+        transformed_text,
+        transform_fn,
+        output_path,
+        OfficeTransformOptions::for_redaction(scrub_metadata),
+    )
+    .map(|_| ())
+}
+
+pub fn export_document_with_full_options(
+    source_path: Option<&Path>,
+    ext: &str,
+    transformed_text: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+    output_path: &Path,
+    opts: OfficeTransformOptions,
+) -> Result<OfficeTransformStats, String> {
     match (ext, source_path) {
         ("docx", Some(src)) if src.exists() => {
-            docx::transform_docx_file_with_options(src, output_path, transform_fn, scrub_metadata)
+            docx::transform_docx_file_with_full_options(src, output_path, transform_fn, opts)
         }
         ("xlsx", Some(src)) if src.exists() => {
-            xlsx::transform_xlsx_file_with_options(src, output_path, transform_fn, scrub_metadata)
+            xlsx::transform_xlsx_file_with_full_options(src, output_path, transform_fn, opts)
         }
         ("pptx", Some(src)) if src.exists() => {
-            pptx::transform_pptx_file_with_options(src, output_path, transform_fn, scrub_metadata)
+            pptx::transform_pptx_file_with_full_options(src, output_path, transform_fn, opts)
         }
         ("doc" | "wps", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Doc)?;
-            docx::transform_docx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+            docx::transform_docx_file_with_full_options(&file.path, output_path, transform_fn, opts)
         }
         ("xls" | "et", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Xls)?;
-            xlsx::transform_xlsx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+            xlsx::transform_xlsx_file_with_full_options(&file.path, output_path, transform_fn, opts)
         }
         ("ppt" | "dps", Some(src)) => {
             let file = convert_legacy(src, LegacyKind::Ppt)?;
-            pptx::transform_pptx_file_with_options(&file.path, output_path, transform_fn, scrub_metadata)
+            pptx::transform_pptx_file_with_full_options(&file.path, output_path, transform_fn, opts)
         }
         // Excel on Windows reads a CSV without a BOM as GBK and garbles Chinese text.
-        ("csv", _) => txt::write_utf8_text(output_path, &format!("\u{feff}{transformed_text}")),
-        _ => txt::write_utf8_text(output_path, transformed_text),
+        ("csv", _) => {
+            txt::write_utf8_text(output_path, &format!("\u{feff}{transformed_text}"))?;
+            Ok(OfficeTransformStats::default())
+        }
+        _ => {
+            txt::write_utf8_text(output_path, transformed_text)?;
+            Ok(OfficeTransformStats::default())
+        }
     }
 }
 

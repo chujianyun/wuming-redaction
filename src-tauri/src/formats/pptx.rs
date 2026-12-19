@@ -1,9 +1,10 @@
 use crate::domain::HiddenMetadataItem;
 use crate::formats::docx::{
-    compute_run_preserving_replacements, extract_xml_tag_values, scrub_app_properties_xml,
-    scrub_core_properties_xml,
+    compute_run_preserving_replacements, extract_xml_tag_values, is_docx_thumbnail_part,
+    scrub_app_properties_xml, scrub_core_properties_xml, scrub_custom_properties_xml,
+    strip_thumbnail_relationship,
 };
-use crate::formats::links;
+use crate::formats::{exif, links, xlsx, OfficeTransformOptions, OfficeTransformStats};
 use quick_xml::events::{BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -30,7 +31,14 @@ fn is_notes_part(name: &str) -> bool {
 }
 
 fn is_comment_part(name: &str) -> bool {
-    name.starts_with("ppt/comments/comment")
+    name.starts_with("ppt/comments/") && name.ends_with(".xml") && !name.contains("/_rels/")
+}
+
+fn is_master_or_layout_part(name: &str) -> bool {
+    (name.starts_with("ppt/slideMasters/")
+        || name.starts_with("ppt/slideLayouts/")
+        || name.starts_with("ppt/notesMasters/")
+        || name.starts_with("ppt/handoutMasters/"))
         && name.ends_with(".xml")
         && !name.contains("/_rels/")
 }
@@ -43,6 +51,16 @@ fn is_chart_part(name: &str) -> bool {
     name.starts_with("ppt/charts/chart") && name.ends_with(".xml") && !name.contains("/_rels/")
 }
 
+fn is_pptx_embedded_xlsx_part(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("ppt/embeddings/") && lower.ends_with(".xlsx")
+}
+
+fn is_pptx_media_part(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("ppt/media/") && !lower.ends_with('/')
+}
+
 fn is_core_props_part(name: &str) -> bool {
     name == "docProps/core.xml"
 }
@@ -51,8 +69,26 @@ fn is_app_props_part(name: &str) -> bool {
     name == "docProps/app.xml"
 }
 
+fn is_custom_props_part(name: &str) -> bool {
+    name == "docProps/custom.xml"
+}
+
 fn is_comment_authors_part(name: &str) -> bool {
-    name == "ppt/commentAuthors.xml"
+    name == "ppt/commentAuthors.xml" || name == "ppt/authors.xml"
+}
+
+/// Counts embedded media entries (`ppt/media/*`) without decompressing.
+pub fn count_pptx_images(path: &Path) -> usize {
+    let Ok(file) = File::open(path) else {
+        return 0;
+    };
+    let Ok(archive) = ZipArchive::new(file) else {
+        return 0;
+    };
+    (0..archive.len())
+        .filter_map(|i| archive.name_for_index(i))
+        .filter(|name| is_pptx_media_part(name))
+        .count()
 }
 
 /// Extracts trailing numeric index from paths like `ppt/slides/slide12.xml` for natural ordering.
@@ -73,7 +109,7 @@ fn part_number(name: &str) -> usize {
     digits.parse::<usize>().unwrap_or(usize::MAX)
 }
 
-fn extract_drawingml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
+pub(crate) fn extract_drawingml_paragraphs(xml: &str) -> Result<Vec<String>, String> {
     let mut reader = Reader::from_str(xml);
     let mut paragraphs = Vec::new();
     let mut in_p = false;
@@ -166,7 +202,7 @@ fn extract_comment_texts(xml: &str) -> Result<Vec<String>, String> {
     Ok(comments)
 }
 
-fn extract_chart_texts(xml: &str) -> Result<Vec<String>, String> {
+pub(crate) fn extract_chart_texts(xml: &str) -> Result<Vec<String>, String> {
     let mut lines = extract_drawingml_paragraphs(xml)?;
     let mut reader = Reader::from_str(xml);
     let mut str_context_depth = 0usize;
@@ -221,6 +257,7 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
     let mut comment_names = Vec::new();
     let mut diagram_names = Vec::new();
     let mut chart_names = Vec::new();
+    let mut embedded_xlsx_names = Vec::new();
     let mut rels_names = Vec::new();
 
     for i in 0..archive.len() {
@@ -236,6 +273,8 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
             diagram_names.push(name);
         } else if is_chart_part(&name) {
             chart_names.push(name);
+        } else if is_pptx_embedded_xlsx_part(&name) {
+            embedded_xlsx_names.push(name);
         } else if name.ends_with(".rels") {
             rels_names.push(name);
         }
@@ -327,6 +366,19 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
         let comments = extract_comment_texts(&xml)?;
         for comment in comments {
             blocks.push(format!("批注：{comment}"));
+        }
+    }
+
+    for name in &embedded_xlsx_names {
+        let mut entry = archive.by_name(name).map_err(|e| e.to_string())?;
+        let mut buf = Vec::new();
+        if entry.read_to_end(&mut buf).is_ok() {
+            if let Ok(embedded_text) = xlsx::read_xlsx_bytes_text(&buf) {
+                let trimmed = embedded_text.trim();
+                if !trimmed.is_empty() {
+                    blocks.push(format!("内嵌图表源表：\n{trimmed}"));
+                }
+            }
         }
     }
 
@@ -584,7 +636,7 @@ fn transform_comment_xml(
     String::from_utf8(out).map_err(|e| format!("PPTX 批注 UTF-8 编码失败: {e}"))
 }
 
-fn transform_chart_xml(
+pub(crate) fn transform_chart_xml(
     xml: &str,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<String, String> {
@@ -652,7 +704,7 @@ fn scrub_comment_authors_xml(xml: &str) -> Result<String, String> {
             Err(e) => return Err(format!("解析 commentAuthors.xml 失败: {e}")),
         };
         match ev {
-            Event::Empty(s) if local_name(s.name().as_ref()) == b"cmAuthor" => {
+            Event::Empty(s) if matches!(local_name(s.name().as_ref()), b"cmAuthor" | b"author") => {
                 let mut out = quick_xml::events::BytesStart::new(
                     String::from_utf8_lossy(s.name().as_ref()).into_owned(),
                 );
@@ -663,13 +715,15 @@ fn scrub_comment_authors_xml(xml: &str) -> Result<String, String> {
                         out.push_attribute((kname.as_str(), "Author"));
                     } else if key == b"initials" {
                         out.push_attribute((kname.as_str(), "A"));
+                    } else if matches!(key, b"userId" | b"providerId") {
+                        out.push_attribute((kname.as_str(), ""));
                     } else {
                         out.push_attribute(a);
                     }
                 }
                 writer.write_event(Event::Empty(out)).map_err(|e| e.to_string())?;
             }
-            Event::Start(s) if local_name(s.name().as_ref()) == b"cmAuthor" => {
+            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"cmAuthor" | b"author") => {
                 let mut out = quick_xml::events::BytesStart::new(
                     String::from_utf8_lossy(s.name().as_ref()).into_owned(),
                 );
@@ -680,6 +734,8 @@ fn scrub_comment_authors_xml(xml: &str) -> Result<String, String> {
                         out.push_attribute((kname.as_str(), "Author"));
                     } else if key == b"initials" {
                         out.push_attribute((kname.as_str(), "A"));
+                    } else if matches!(key, b"userId" | b"providerId") {
+                        out.push_attribute((kname.as_str(), ""));
                     } else {
                         out.push_attribute(a);
                     }
@@ -729,12 +785,35 @@ pub fn inspect_pptx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
 
     let mut notes_count = 0usize;
     let mut comment_count = 0usize;
+    let mut embedded_xlsx_count = 0usize;
+    let mut master_count = 0usize;
+    let mut has_thumbnail = false;
+    let mut has_custom_props = false;
     for i in 0..archive.len() {
         let mut entry = match archive.by_index(i) {
             Ok(e) => e,
             Err(_) => continue,
         };
         let name = entry.name().to_string();
+        if is_docx_thumbnail_part(&name) {
+            has_thumbnail = true;
+            continue;
+        }
+        if is_custom_props_part(&name) {
+            let mut xml = String::new();
+            if entry.read_to_string(&mut xml).is_ok() && xml.contains("<property") {
+                has_custom_props = true;
+            }
+            continue;
+        }
+        if is_pptx_embedded_xlsx_part(&name) {
+            embedded_xlsx_count += 1;
+            continue;
+        }
+        if is_master_or_layout_part(&name) {
+            master_count += 1;
+            continue;
+        }
         if is_notes_part(&name) {
             let mut xml = String::new();
             if entry.read_to_string(&mut xml).is_ok() {
@@ -771,6 +850,34 @@ pub fn inspect_pptx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
             detail: format!("批注 {comment_count} 条"),
         });
     }
+    if embedded_xlsx_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "embedded_xlsx".into(),
+            label: "内嵌图表源表".into(),
+            detail: format!("内嵌图表源表 {embedded_xlsx_count} 份（embeddings/*.xlsx）"),
+        });
+    }
+    if master_count > 0 {
+        items.push(HiddenMetadataItem {
+            kind: "slide_masters".into(),
+            label: "母版/版式".into(),
+            detail: format!("幻灯片母版/版式 {master_count} 处"),
+        });
+    }
+    if has_custom_props {
+        items.push(HiddenMetadataItem {
+            kind: "custom_prop".into(),
+            label: "自定义属性".into(),
+            detail: "自定义文档属性".into(),
+        });
+    }
+    if has_thumbnail {
+        items.push(HiddenMetadataItem {
+            kind: "thumbnail".into(),
+            label: "缩略图".into(),
+            detail: "文档缩略图".into(),
+        });
+    }
 
     Ok(items)
 }
@@ -781,6 +888,21 @@ pub fn transform_pptx_file_with_options(
     transform_fn: &dyn Fn(&str) -> String,
     scrub_metadata: bool,
 ) -> Result<(), String> {
+    transform_pptx_file_with_full_options(
+        source_path,
+        output_path,
+        transform_fn,
+        OfficeTransformOptions::for_redaction(scrub_metadata),
+    )
+    .map(|_| ())
+}
+
+pub fn transform_pptx_file_with_full_options(
+    source_path: &Path,
+    output_path: &Path,
+    transform_fn: &dyn Fn(&str) -> String,
+    opts: OfficeTransformOptions,
+) -> Result<OfficeTransformStats, String> {
     let src = File::open(source_path).map_err(|e| format!("打开源 PPTX 失败: {e}"))?;
     let mut archive = ZipArchive::new(src).map_err(|e| format!("解压源 PPTX 失败: {e}"))?;
 
@@ -790,6 +912,7 @@ pub fn transform_pptx_file_with_options(
     let out_file = File::create(output_path).map_err(|e| format!("创建目标 PPTX 失败: {e}"))?;
     let mut zip_writer = ZipWriter::new(out_file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut stats = OfficeTransformStats::default();
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -802,16 +925,28 @@ pub fn transform_pptx_file_with_options(
             continue;
         }
 
+        if opts.scrub_metadata && is_docx_thumbnail_part(&name) {
+            stats.scrubbed_metadata_count += 1;
+            continue;
+        }
+
         zip_writer
             .start_file(&name, options)
             .map_err(|e| e.to_string())?;
 
-        if is_slide_part(&name) || is_notes_part(&name) || is_diagram_part(&name) {
+        if is_slide_part(&name)
+            || is_notes_part(&name)
+            || is_diagram_part(&name)
+            || is_master_or_layout_part(&name)
+        {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = transform_drawingml_xml(&xml, transform_fn)?;
+            if is_master_or_layout_part(&name) && transformed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
@@ -824,12 +959,24 @@ pub fn transform_pptx_file_with_options(
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
+        } else if is_pptx_embedded_xlsx_part(&name) {
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            let (transformed, sub_stats) = xlsx::transform_xlsx_bytes(&buf, transform_fn, opts)?;
+            stats.scrubbed_metadata_count += 1 + sub_stats.scrubbed_metadata_count;
+            stats.stripped_exif_count += sub_stats.stripped_exif_count;
+            stats.embedded_image_count += sub_stats.embedded_image_count;
+            zip_writer
+                .write_all(&transformed)
+                .map_err(|e| e.to_string())?;
         } else if is_comment_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-            let transformed = transform_comment_xml(&xml, transform_fn)?;
+            // Modern comments use `<a:p>/<a:t>` or `<text>`; apply both safely.
+            let step1 = transform_drawingml_xml(&xml, transform_fn)?;
+            let transformed = transform_comment_xml(&step1, transform_fn)?;
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;
@@ -839,36 +986,75 @@ pub fn transform_pptx_file_with_options(
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let transformed = links::transform_rels_xml(&xml, transform_fn)?;
+            let final_rels = if opts.scrub_metadata && name == "_rels/.rels" {
+                strip_thumbnail_relationship(&transformed)?
+            } else {
+                transformed
+            };
             zip_writer
-                .write_all(transformed.as_bytes())
+                .write_all(final_rels.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_core_props_part(&name) {
+        } else if opts.scrub_metadata && is_core_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_core_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_app_props_part(&name) {
+        } else if opts.scrub_metadata && is_app_props_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_app_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
-        } else if scrub_metadata && is_comment_authors_part(&name) {
+        } else if opts.scrub_metadata && is_custom_props_part(&name) {
+            let mut xml = String::new();
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| format!("读取 {name} 失败: {e}"))?;
+            let scrubbed = scrub_custom_properties_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
+            zip_writer
+                .write_all(scrubbed.as_bytes())
+                .map_err(|e| e.to_string())?;
+        } else if opts.scrub_metadata && is_comment_authors_part(&name) {
             let mut xml = String::new();
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
             let scrubbed = scrub_comment_authors_xml(&xml)?;
+            if scrubbed != xml {
+                stats.scrubbed_metadata_count += 1;
+            }
             zip_writer
                 .write_all(scrubbed.as_bytes())
                 .map_err(|e| e.to_string())?;
+        } else if is_pptx_media_part(&name) {
+            stats.embedded_image_count += 1;
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            if opts.scrub_metadata {
+                let (cleaned, stripped) = exif::strip_image_metadata(&name, &buf);
+                if stripped {
+                    stats.stripped_exif_count += 1;
+                }
+                zip_writer.write_all(&cleaned).map_err(|e| e.to_string())?;
+            } else {
+                zip_writer.write_all(&buf).map_err(|e| e.to_string())?;
+            }
         } else {
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
@@ -877,7 +1063,7 @@ pub fn transform_pptx_file_with_options(
     }
 
     zip_writer.finish().map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(stats)
 }
 
 #[cfg(test)]

@@ -644,6 +644,59 @@ fn default_active_profile_id() -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+pub enum MappingHistoryStorage {
+    #[default]
+    MemoryOnly,
+    EncryptedLocal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResidualFinding {
+    pub file_name: String,
+    pub part_path: String,
+    pub token: String,
+    pub orig: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileAuditResult {
+    pub file_name: String,
+    pub output_path: String,
+    pub scanned_parts: usize,
+    pub scrubbed_metadata_count: usize,
+    pub stripped_exif_count: usize,
+    pub unhandled_image_count: usize,
+    pub residuals: Vec<ResidualFinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportAuditSummary {
+    pub passed: bool,
+    pub total_files: usize,
+    pub total_scanned_parts: usize,
+    pub total_scrubbed_metadata: usize,
+    pub total_stripped_exif: usize,
+    pub total_unhandled_images: usize,
+    pub total_residual_hits: usize,
+    pub files: Vec<FileAuditResult>,
+    pub audited_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BurnSessionReport {
+    pub cleared_onnx_cache_entries: usize,
+    pub cleared_memory_history_entries: usize,
+    pub removed_disk_history: bool,
+    pub cleared_legacy_converters: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum ThemeMode {
     #[default]
     System,
@@ -709,6 +762,10 @@ pub struct AppSettings {
     pub active_profile_id: String,
     #[serde(default)]
     pub custom_tags: Vec<CustomTag>,
+    #[serde(default)]
+    pub mapping_history_storage: MappingHistoryStorage,
+    #[serde(default = "default_true")]
+    pub post_export_audit_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -738,6 +795,8 @@ impl Default for AppSettings {
             global_shortcut: default_global_shortcut(),
             active_profile_id: default_active_profile_id(),
             custom_tags: Vec::new(),
+            mapping_history_storage: MappingHistoryStorage::MemoryOnly,
+            post_export_audit_enabled: true,
         }
     }
 }

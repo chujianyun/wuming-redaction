@@ -60,13 +60,50 @@ pub(crate) fn transform_address(address: &str, f: Transform) -> String {
     if replaced == decoded { raw } else { percent_encode(&replaced) }
 }
 
-/// Applies `quoted` to the `"…"` strings in `text` and `outside` to everything else.
+/// Applies `quoted` to the `"…"` strings in `text` (handling Excel `""` escaped quotes) and
+/// `outside` to everything else.
 fn map_quoted(text: &str, quoted: Transform, outside: Transform) -> String {
-    text.split('"')
-        .enumerate()
-        .map(|(i, part)| if i % 2 == 1 { quoted(part) } else { outside(part) })
-        .collect::<Vec<_>>()
-        .join("\"")
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    let mut seg_start = 0usize;
+    let mut in_quote = false;
+
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            if in_quote {
+                // Excel escapes a literal quote inside a string as `""`.
+                if i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                    i += 2;
+                    continue;
+                }
+                let inner = &text[seg_start..i];
+                out.push_str(&quoted(inner));
+                out.push('"');
+                in_quote = false;
+                i += 1;
+                seg_start = i;
+            } else {
+                let before = &text[seg_start..i];
+                out.push_str(&outside(before));
+                out.push('"');
+                in_quote = true;
+                i += 1;
+                seg_start = i;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    if seg_start < text.len() {
+        let tail = &text[seg_start..];
+        if in_quote {
+            out.push_str(&quoted(tail));
+        } else {
+            out.push_str(&outside(tail));
+        }
+    }
+    out
 }
 
 fn mentions_hyperlink(code: &str) -> bool {

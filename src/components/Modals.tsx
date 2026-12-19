@@ -11,10 +11,13 @@ import {
   DocumentMetadataSummary,
   EntityCategory,
   ExecutionProviderKind,
+  ExportAuditSummary,
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
   MAX_CUSTOM_TAGS,
+  MappingHistoryStats,
+  MappingHistoryStorage,
   ModelDownloadProgress,
   OfflineModelInfo,
   PlaceholderStyle,
@@ -157,6 +160,12 @@ interface SettingsSheetProps {
   onOpenOfflineModelsPage: () => void;
   onCopyOfflineModelsUrl: () => void;
   onExportDepartmentToml: () => void;
+  mappingHistoryStorage: MappingHistoryStorage;
+  postExportAuditEnabled: boolean;
+  mappingHistoryStats: MappingHistoryStats | null;
+  onChangeMappingHistoryStorage: (mode: MappingHistoryStorage) => void;
+  onTogglePostExportAudit: (enabled: boolean) => void;
+  onClearMappingHistory: () => void;
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
@@ -220,6 +229,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onOpenOfflineModelsPage,
   onCopyOfflineModelsUrl,
   onExportDepartmentToml,
+  mappingHistoryStorage,
+  postExportAuditEnabled,
+  mappingHistoryStats,
+  onChangeMappingHistoryStorage,
+  onTogglePostExportAudit,
+  onClearMappingHistory,
 }) => {
   const [tab, setTab] = useState<"models" | "rules" | "security" | "general">(initialTab);
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
@@ -1135,14 +1150,89 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
 
-                <div className="setting-row">
+                <div className="setting-row setting-row-stacked" data-testid="mapping-history-storage-setting">
+                  <div className="setting-row-head">
+                    <div>
+                      <div className="setting-title">会话映射与剪贴板历史存储策略</div>
+                      <div className="setting-desc">
+                        文档批量脱敏的对照表永不写入本地历史文件（仅按需导出加密 <code>.wmap</code>）。剪贴板速脱历史可按需选择：
+                      </div>
+                    </div>
+                    <span
+                      className={mappingHistoryStorage === "memory_only" ? "pill-ok" : "pill-warn"}
+                      data-testid="mapping-history-mode-badge"
+                    >
+                      {mappingHistoryStorage === "memory_only" ? "纯内存 · 零落盘" : "AES-256-GCM 加密留存"}
+                    </span>
+                  </div>
+
+                  <div className="security-mode-grid">
+                    <label
+                      className={`security-mode-card ${mappingHistoryStorage === "memory_only" ? "selected" : ""}`}
+                      data-testid="history-mode-memory-only"
+                    >
+                      <div className="security-mode-card-head">
+                        <input
+                          type="radio"
+                          name="mappingHistoryStorage"
+                          checked={mappingHistoryStorage === "memory_only"}
+                          onChange={() => onChangeMappingHistoryStorage("memory_only")}
+                        />
+                        <span>纯内存模式（推荐 · 默认）</span>
+                      </div>
+                      <div className="security-mode-card-desc">
+                        所有对照映射仅驻留当前会话内存，退出或点击「阅后即焚」即销毁，磁盘 0 明文历史残留。
+                      </div>
+                    </label>
+                    <label
+                      className={`security-mode-card ${mappingHistoryStorage === "encrypted_local" ? "selected" : ""}`}
+                      data-testid="history-mode-encrypted-local"
+                    >
+                      <div className="security-mode-card-head">
+                        <input
+                          type="radio"
+                          name="mappingHistoryStorage"
+                          checked={mappingHistoryStorage === "encrypted_local"}
+                          onChange={() => onChangeMappingHistoryStorage("encrypted_local")}
+                        />
+                        <span>本地加密留存剪贴板历史</span>
+                      </div>
+                      <div className="security-mode-card-desc">
+                        仅对「剪贴板速脱」使用本机密钥 + AES-256-GCM 加密保存（最近 30 条 / 7 天，权限 0600）。
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="export-storage-row" data-testid="mapping-history-status-row">
+                    <span className="export-storage-meta">
+                      {mappingHistoryStorage === "memory_only"
+                        ? `当前磁盘明文历史：0 条 · 会话内存缓存 ${mappingHistoryStats?.memoryEntries ?? 0} 条`
+                        : `当前加密留存 ${mappingHistoryStats?.encryptedDiskEntries ?? 0} 条（0 明文落盘）· 会话内存 ${mappingHistoryStats?.memoryEntries ?? 0} 条`}
+                    </span>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      data-testid="clear-mapping-history-btn"
+                      onClick={onClearMappingHistory}
+                    >
+                      立即清空历史
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row" data-testid="post-export-audit-setting">
                   <div>
-                    <div className="setting-title">内存零落盘保障</div>
+                    <div className="setting-title">导出后自动执行「零残留反向自检」</div>
                     <div className="setting-desc">
-                      文档队列与还原映射仅驻留当前会话内存，关闭软件即自动销毁，不在磁盘留存明文历史。
+                      批量脱敏导出落盘后，自动解压复核 Office 全部内部 XML、关系表及嵌套图表源表，校验本次脱敏原文 0 残留。
                     </div>
                   </div>
-                  <span className="pill-ok">默认生效</span>
+                  <input
+                    type="checkbox"
+                    data-testid="post-export-audit-toggle"
+                    checked={postExportAuditEnabled}
+                    onChange={(e) => onTogglePostExportAudit(e.target.checked)}
+                  />
                 </div>
 
                 <div className="setting-row">
@@ -1221,7 +1311,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <div className="export-dir-subdirs">
                       本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
                       <code>已还原</code>、<code>还原钥匙.wmap</code>
-                      ），可放心全选清空或整包删除；剪贴板脱敏的还原映射自动保存在软件内置历史中（最近 50 条 / 30 天自动滚动清理），词库修改自动保存在软件内。
+                      ），可放心全选清空或整包删除；自定义词库自动保存在软件内。
                     </div>
                     <div className="export-storage-row" data-testid="export-storage-row">
                       <span className="export-storage-meta">
@@ -1641,6 +1731,11 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
     const reviewItems = allMetaItems.filter((i) =>
       ["comments", "revisions", "annotation_author", "notes"].includes(i.kind)
     );
+    const hiddenCarrierItems = allMetaItems.filter((i) =>
+      ["sheet_names", "pivot_cache", "embedded_xlsx", "custom_xml", "charts_diagrams", "slide_masters", "header_footer"].includes(
+        i.kind
+      )
+    );
     const noteItems = allMetaItems.filter((i) =>
       ["footnotes", "endnotes"].includes(i.kind)
     );
@@ -1649,6 +1744,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
       (i) =>
         !docPropItems.includes(i) &&
         !reviewItems.includes(i) &&
+        !hiddenCarrierItems.includes(i) &&
         !noteItems.includes(i) &&
         !thumbItems.includes(i)
     );
@@ -1656,6 +1752,12 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
       groupedMetaDetails.push({
         label: "文档属性",
         value: Array.from(new Set(docPropItems.map((i) => i.detail))).join("、"),
+      });
+    }
+    if (hiddenCarrierItems.length > 0) {
+      groupedMetaDetails.push({
+        label: "隐形载体与表源",
+        value: Array.from(new Set(hiddenCarrierItems.map((i) => i.detail))).join("、"),
       });
     }
     if (reviewItems.length > 0) {
@@ -1861,7 +1963,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                   checked={scrubOfficeMetadata}
                   onChange={(e) => onToggleScrubOfficeMetadata(e.target.checked)}
                 />
-                <span>同步脱敏批注、修订与脚注尾注，并清空作者及文档属性</span>
+                <span>同步脱敏隐形载体（表名/透视表/内嵌源表/批注修订），并清空作者、缩略图与图片 EXIF</span>
               </label>
               <div className="metadata-summary-line" data-testid="metadata-summary-bar">
                 {allMetaItems.length > 0
@@ -1902,8 +2004,8 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
           {totalEmbeddedImages > 0 && (
             <div className="unhandled-image-bar" data-testid="export-image-warning">
               <span>
-                未处理项：共含 <strong>{totalEmbeddedImages}</strong>{" "}
-                张嵌入图片（暂不支持图片 OCR 打码），发给外部 AI 前请自行确认。
+                未处理画面文字：共含 <strong>{totalEmbeddedImages}</strong>{" "}
+                张嵌入图片（已无损剥离图片 EXIF，但暂不支持图片画面 OCR 打码），发给外部 AI 前请自行确认。
               </span>
             </div>
           )}
@@ -2737,6 +2839,174 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
               写回剪贴板 (⌘/Ctrl+Enter)
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ExportAuditModalProps {
+  open: boolean;
+  audit: ExportAuditSummary | null;
+  batchDir: string | null;
+  onClose: () => void;
+  onExportReport: () => void;
+  onOpenBatchDir: () => void;
+}
+
+export const ExportAuditModal: React.FC<ExportAuditModalProps> = ({
+  open,
+  audit,
+  batchDir,
+  onClose,
+  onExportReport,
+  onOpenBatchDir,
+}) => {
+  const backdropDismiss = useBackdropDismiss(onClose);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
+
+  if (!open || !audit) return null;
+
+  const allResiduals = audit.files.flatMap((f) => f.residuals);
+
+  return (
+    <div className="sheet-backdrop" {...backdropDismiss}>
+      <div
+        className="sheet audit-sheet"
+        data-testid="export-audit-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sheet-header">
+          <span>导出零残留反向自检报告</span>
+          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="sheet-body">
+          <div
+            className={`audit-summary-banner ${audit.passed ? "pass" : "fail"}`}
+            data-testid="audit-summary-banner"
+          >
+            <div className="audit-summary-title">
+              {audit.passed
+                ? "零残留反向自检通过 · 可放心交给外部 AI"
+                : `检测到 ${audit.totalResidualHits} 处敏感原文残留 · 请核查后再外发`}
+            </div>
+            <div className="audit-summary-desc">
+              {audit.passed
+                ? `已对落盘的 ${audit.totalFiles} 份脱敏文件（共扫描 ${audit.totalScannedParts} 个内部 XML / 关系 / 嵌入式表格部件）执行独立反向扫描，未发现任何本次映射原文残留。`
+                : `已扫描 ${audit.totalScannedParts} 个内部部件，在以下非标准或只读对象中检出原文残留，已暂停自动打开文件夹。`}
+            </div>
+            <div className="audit-stat-grid">
+              <div className="audit-stat-card">
+                <span className="audit-stat-label">反向校验残留</span>
+                <strong
+                  className="audit-stat-val"
+                  data-testid="audit-residual-count"
+                  style={{ color: audit.passed ? "var(--green-ink)" : "var(--red-ink)" }}
+                >
+                  {audit.totalResidualHits}
+                </strong>
+              </div>
+              <div className="audit-stat-card">
+                <span className="audit-stat-label">扫描内部部件</span>
+                <strong className="audit-stat-val">{audit.totalScannedParts}</strong>
+              </div>
+              <div className="audit-stat-card">
+                <span className="audit-stat-label">净化隐形项</span>
+                <strong className="audit-stat-val">{audit.totalScrubbedMetadata}</strong>
+              </div>
+              <div className="audit-stat-card">
+                <span className="audit-stat-label">剥离图片 EXIF</span>
+                <strong className="audit-stat-val">{audit.totalStrippedExif} 张</strong>
+              </div>
+            </div>
+          </div>
+
+          {!audit.passed && allResiduals.length > 0 && (
+            <div className="audit-residual-box" data-testid="audit-residual-list">
+              <div className="audit-residual-head">残留明细定位（请处理原件对应部件后再导出）：</div>
+              <ul>
+                {allResiduals.slice(0, 12).map((r, idx) => (
+                  <li key={`${r.fileName}-${r.partPath}-${idx}`}>
+                    <code>{r.fileName}</code> → <code>{r.partPath}</code>：命中 <strong>{r.token}</strong> 对应原文 {r.count} 次
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <table className="audit-detail-table" data-testid="audit-file-table">
+            <thead>
+              <tr>
+                <th>导出文件</th>
+                <th>扫描部件</th>
+                <th>净化隐形项</th>
+                <th>图片 EXIF / 画面提醒</th>
+                <th>结论</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.files.map((f) => {
+                const hits = f.residuals.reduce((s, r) => s + r.count, 0);
+                return (
+                  <tr key={f.outputPath}>
+                    <td>{f.fileName}</td>
+                    <td className="mono">{f.scannedParts}</td>
+                    <td className="mono">{f.scrubbedMetadataCount}</td>
+                    <td>
+                      {f.unhandledImageCount > 0
+                        ? `剥离 ${f.strippedExifCount} 张 EXIF（${f.unhandledImageCount} 张图请人工确认画面）`
+                        : "无内嵌图片"}
+                    </td>
+                    <td>
+                      <span className={hits === 0 ? "pill-ok" : "pill-err"}>
+                        {hits === 0 ? "0 残留" : `残留 ${hits} 处`}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="sheet-footer">
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className="btn btn-sm"
+              type="button"
+              data-testid="audit-export-md-btn"
+              onClick={onExportReport}
+            >
+              导出自检凭证 (.md)
+            </button>
+            {batchDir && (
+              <button
+                className="btn btn-sm"
+                type="button"
+                data-testid="audit-open-dir-btn"
+                onClick={onOpenBatchDir}
+              >
+                打开批次目录
+              </button>
+            )}
+          </div>
+          <button className="btn btn-primary" type="button" onClick={onClose}>
+            完成
+          </button>
         </div>
       </div>
     </div>

@@ -4857,3 +4857,217 @@ textarea {
 }
 
 
+/* ---------- Security Hardening & Post-Export Audit ---------- */
+
+.pill-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  border: 1px solid var(--amber-border);
+  white-space: nowrap;
+}
+
+.pill-err {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--red-bg);
+  color: var(--red-ink);
+  border: 1px solid rgba(180, 35, 24, 0.28);
+  white-space: nowrap;
+}
+
+.security-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.security-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.security-mode-card:hover {
+  border-color: var(--accent-border);
+}
+
+.security-mode-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.security-mode-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.security-mode-card-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  padding-left: 21px;
+}
+
+.status-audit-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.status-audit-pill.pass {
+  background: var(--green-bg);
+  color: var(--green-ink);
+  border-color: var(--green-border);
+}
+
+.status-audit-pill.fail {
+  background: var(--red-bg);
+  color: var(--red-ink);
+  border-color: rgba(180, 35, 24, 0.35);
+}
+
+.audit-sheet {
+  width: min(720px, 92vw);
+}
+
+.audit-summary-banner {
+  border-radius: 8px;
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  border: 1px solid var(--green-border);
+  background: var(--green-bg);
+}
+
+.audit-summary-banner.fail {
+  border-color: rgba(180, 35, 24, 0.32);
+  background: var(--red-bg);
+}
+
+.audit-summary-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green-ink);
+  margin-bottom: 4px;
+}
+
+.audit-summary-banner.fail .audit-summary-title {
+  color: var(--red-ink);
+}
+
+.audit-summary-desc {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.audit-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.audit-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.audit-stat-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.audit-stat-val {
+  font-size: 16px;
+  font-family: var(--font-mono);
+  color: var(--ink-primary);
+}
+
+.audit-residual-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--red-bg);
+  border: 1px solid rgba(180, 35, 24, 0.3);
+  color: var(--red-ink);
+  font-size: 12.5px;
+}
+
+.audit-residual-head {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.audit-residual-box ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.audit-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.audit-detail-table th,
+.audit-detail-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.audit-detail-table th {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.audit-detail-table tr:last-child td {
+  border-bottom: none;
+}
+
+.audit-detail-table .mono {
+  font-family: var(--font-mono);
+}
+
+.metadata-scrub-box .checkbox-row {
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+
+.metadata-scrub-box .checkbox-row input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}

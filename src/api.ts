@@ -28,6 +28,7 @@ import {
   ActiveModelBackendInfo,
   AppSettings,
   BatchRedactionOutput,
+  BurnSessionReport,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CleanupOldBatchesResult,
@@ -42,8 +43,10 @@ import {
   DocumentMetadataSummary,
   EntityCategory,
   ExecutionProviderKind,
+  ExportAuditSummary,
   ExportDirInfo,
   ExportStorageStats,
+  FileAuditResult,
   HardwareAccelerationInfo,
   WmapCandidate,
   HiddenMetadataItem,
@@ -51,6 +54,7 @@ import {
   LoadedDictionaryProfile,
   LoadedFile,
   MappingEntry,
+  MappingHistoryStats,
   MatchSource,
   MAX_CUSTOM_TAGS,
   ModelDownloadProgress,
@@ -58,6 +62,7 @@ import {
   OutboundRequestRecord,
   PlaceholderStyle,
   RedactedSegment,
+  ResidualFinding,
   RedactionProfile,
   RedactionProfileSummary,
   RestoreSegment,
@@ -1190,11 +1195,19 @@ export async function exportRedactedApi(params: {
   whitelist?: string[];
   scrubOfficeMetadata?: boolean;
   redactExportFilename?: boolean;
-}): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string }> {
+  runPostExportAudit?: boolean;
+}): Promise<{
+  outputDir: string;
+  exportedPaths: string[];
+  batchDir?: string;
+  audit?: ExportAuditSummary | null;
+}> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
   }
+  const settings = loadBrowserSettings();
   const redactFilename = params.redactExportFilename ?? true;
+  const runAudit = params.runPostExportAudit ?? settings.postExportAuditEnabled;
   const sortedMappings = [...params.mappings].sort((a, b) => b.orig.length - a.orig.length);
   const effectiveStems = params.items.map((item) => {
     const custom = item.customOutputStem?.trim();
@@ -1212,12 +1225,69 @@ export async function exportRedactedApi(params: {
   const batchName = buildBrowserBatchDirName(effectiveStems);
   const batchDir = `${resolveBrowserExportRootDir()}/${batchName}`;
   const outputDir = `${batchDir}/脱敏稿`;
+  const exportedPaths = params.items.map(
+    (i, idx) => `${outputDir}/${effectiveStems[idx]}_已脱敏.${exportExt(i.ext)}`
+  );
+
+  let audit: ExportAuditSummary | null = null;
+  if (runAudit) {
+    const wl = new Set((params.whitelist ?? []).map((s) => s.trim()).filter(Boolean));
+    const files: FileAuditResult[] = params.items.map((item, idx) => {
+      const fileName = `${effectiveStems[idx]}_已脱敏.${exportExt(item.ext)}`;
+      const residuals: ResidualFinding[] = [];
+      for (const m of sortedMappings) {
+        const orig = m.orig.trim();
+        if (orig.length < 2 || wl.has(orig)) continue;
+        if ((m.category === "amount" || m.category === "date") && /^[0-9.,/-]{1,5}$/.test(orig)) {
+          continue;
+        }
+        const parts = item.redactedText.split(orig);
+        if (parts.length > 1) {
+          residuals.push({
+            fileName,
+            partPath: "正文",
+            token: m.token,
+            orig,
+            count: parts.length - 1,
+          });
+        }
+      }
+      const isOffice = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "wps", "et", "dps"].includes(
+        item.ext.toLowerCase()
+      );
+      return {
+        fileName,
+        outputPath: exportedPaths[idx],
+        scannedParts: isOffice ? 8 : 1,
+        scrubbedMetadataCount: isOffice && (params.scrubOfficeMetadata ?? true) ? 3 : 0,
+        strippedExifCount: 0,
+        unhandledImageCount: 0,
+        residuals,
+      };
+    });
+    const totalResidualHits = files.reduce(
+      (sum, f) => sum + f.residuals.reduce((s, r) => s + r.count, 0),
+      0
+    );
+    audit = {
+      passed: totalResidualHits === 0,
+      totalFiles: files.length,
+      totalScannedParts: files.reduce((s, f) => s + f.scannedParts, 0),
+      totalScrubbedMetadata: files.reduce((s, f) => s + f.scrubbedMetadataCount, 0),
+      totalStrippedExif: files.reduce((s, f) => s + f.strippedExifCount, 0),
+      totalUnhandledImages: files.reduce((s, f) => s + f.unhandledImageCount, 0),
+      totalResidualHits,
+      files,
+      auditedAt: new Date().toISOString(),
+    };
+    browserTelemetry.lastExportAudit = audit;
+  }
+
   return {
     outputDir,
     batchDir,
-    exportedPaths: params.items.map(
-      (i, idx) => `${outputDir}/${effectiveStems[idx]}_已脱敏.${exportExt(i.ext)}`
-    ),
+    exportedPaths,
+    audit,
   };
 }
 
@@ -1853,6 +1923,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   globalShortcut: "Alt+Shift+R",
   activeProfileId: "default",
   customTags: [],
+  mappingHistoryStorage: "memory_only",
+  postExportAuditEnabled: true,
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -1938,6 +2010,9 @@ function loadBrowserSettings(): AppSettings {
           ? parsed.activeProfileId.trim()
           : "default",
       customTags: normalizeCustomTags(parsed.customTags),
+      mappingHistoryStorage:
+        parsed.mappingHistoryStorage === "encrypted_local" ? "encrypted_local" : "memory_only",
+      postExportAuditEnabled: parsed.postExportAuditEnabled ?? true,
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
@@ -2157,6 +2232,8 @@ interface BrowserHistoryEntry {
   mappings: MappingEntry[];
 }
 
+let browserMemoryHistory: BrowserHistoryEntry[] = [];
+
 export async function recordMappingHistoryApi(
   mappings: MappingEntry[],
   source = "剪贴板速脱"
@@ -2165,25 +2242,32 @@ export async function recordMappingHistoryApi(
   if (isTauriRuntime()) {
     return invoke<number>("cmd_record_mapping_history", { mappings, source });
   }
-  try {
-    const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
-    const list: BrowserHistoryEntry[] = raw ? JSON.parse(raw) : [];
-    const now = Date.now();
-    const maxAge = 30 * 86_400_000;
-    const pruned = list
-      .filter((e) => e.mappings?.length > 0 && now - e.createdAtMs <= maxAge)
-      .slice(0, 49);
-    pruned.unshift({
-      id: `hist_${now}`,
-      createdAtMs: now,
-      source,
-      mappings,
-    });
-    window.localStorage.setItem(BROWSER_MAPPING_HISTORY_KEY, JSON.stringify(pruned));
-    return pruned.length;
-  } catch {
-    return 0;
+  const now = Date.now();
+  const maxAge = 7 * 86_400_000;
+  browserMemoryHistory = browserMemoryHistory
+    .filter((e) => e.mappings?.length > 0 && now - e.createdAtMs <= maxAge)
+    .slice(0, 29);
+  browserMemoryHistory.unshift({
+    id: `hist_${now}`,
+    createdAtMs: now,
+    source,
+    mappings,
+  });
+  const settings = loadBrowserSettings();
+  if (settings.mappingHistoryStorage === "encrypted_local" && source === "剪贴板速脱") {
+    try {
+      window.localStorage.setItem(BROWSER_MAPPING_HISTORY_KEY, JSON.stringify(browserMemoryHistory));
+    } catch {
+      // ignore storage errors
+    }
+  } else {
+    try {
+      window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
+    } catch {
+      // ignore
+    }
   }
+  return browserMemoryHistory.length;
 }
 
 export async function matchMappingHistoryApi(
@@ -2194,8 +2278,15 @@ export async function matchMappingHistoryApi(
     return invoke<MatchedMappingHistory | null>("cmd_match_mapping_history", { aiText });
   }
   try {
-    const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
-    const list: BrowserHistoryEntry[] = raw ? JSON.parse(raw) : [];
+    const settings = loadBrowserSettings();
+    let list: BrowserHistoryEntry[] = [...browserMemoryHistory];
+    if (settings.mappingHistoryStorage === "encrypted_local") {
+      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+      if (raw) {
+        const stored: BrowserHistoryEntry[] = JSON.parse(raw);
+        list = [...list, ...stored];
+      }
+    }
     const docTokens = new Set<string>();
     const re = /(?:〔|\[|【)([^〔〕\[\]【】\s]{1,24})(?:〕|\]|】)/g;
     let m: RegExpExecArray | null;
@@ -2230,6 +2321,83 @@ export async function matchMappingHistoryApi(
   } catch {
     return null;
   }
+}
+
+export async function clearMappingHistoryApi(): Promise<MappingHistoryStats> {
+  if (isTauriRuntime()) {
+    return invoke<MappingHistoryStats>("cmd_clear_mapping_history");
+  }
+  browserMemoryHistory = [];
+  try {
+    window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
+  } catch {
+    // ignore
+  }
+  return { memoryEntries: 0, encryptedDiskEntries: 0, legacyPlaintextExists: false };
+}
+
+export async function getMappingHistoryStatsApi(): Promise<MappingHistoryStats> {
+  if (isTauriRuntime()) {
+    return invoke<MappingHistoryStats>("cmd_get_mapping_history_stats");
+  }
+  const settings = loadBrowserSettings();
+  let diskCount = 0;
+  if (settings.mappingHistoryStorage === "encrypted_local") {
+    try {
+      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+      if (raw) diskCount = (JSON.parse(raw) as unknown[]).length;
+    } catch {
+      diskCount = 0;
+    }
+  }
+  return {
+    memoryEntries: browserMemoryHistory.length,
+    encryptedDiskEntries: diskCount,
+    legacyPlaintextExists: false,
+  };
+}
+
+export async function burnSessionApi(): Promise<BurnSessionReport> {
+  if (isTauriRuntime()) {
+    return invoke<BurnSessionReport>("cmd_burn_session");
+  }
+  const memCount = browserMemoryHistory.length;
+  browserMemoryHistory = [];
+  let removedDisk = false;
+  try {
+    if (window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY)) {
+      removedDisk = true;
+    }
+    window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
+  } catch {
+    // ignore
+  }
+  browserTelemetry.lastExportAudit = null;
+  browserTelemetry.lastRedactDurationMs = null;
+  browserTelemetry.lastLayerCounts = {
+    dictCount: 0,
+    regexCount: 0,
+    modelCount: 0,
+    lowConfidenceCount: 0,
+  };
+  return {
+    clearedOnnxCacheEntries: 0,
+    clearedMemoryHistoryEntries: memCount,
+    removedDiskHistory: removedDisk,
+    clearedLegacyConverters: 0,
+  };
+}
+
+export async function exportAuditReportApi(
+  audit: ExportAuditSummary,
+  targetDir?: string,
+  autoOpenFolder = true
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_export_audit_report", { audit, targetDir, autoOpenFolder });
+  }
+  const base = targetDir?.trim() || DEFAULT_BROWSER_EXPORT_DIR;
+  return `${base}/脱敏零残留自检凭证.md`;
 }
 
 export async function getExportStorageStatsApi(olderThanDays = 30): Promise<ExportStorageStats> {
@@ -2867,6 +3035,15 @@ export async function getSecurityStatusApi(): Promise<SecurityStatus> {
   const recent: OutboundRequestRecord[] = settings.strictOfflineMode
     ? []
     : browserTelemetry.recentOutboundRequests.slice(0, 10);
+  let encryptedDiskCount = 0;
+  if (settings.mappingHistoryStorage === "encrypted_local") {
+    try {
+      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+      if (raw) encryptedDiskCount = (JSON.parse(raw) as unknown[]).length;
+    } catch {
+      encryptedDiskCount = 0;
+    }
+  }
   return {
     outboundRequestCount: settings.strictOfflineMode ? 0 : browserTelemetry.outboundRequestCount,
     recentOutboundRequests: recent,
@@ -2874,6 +3051,11 @@ export async function getSecurityStatusApi(): Promise<SecurityStatus> {
     activeBackend: browserTelemetry.activeBackend || fallbackLabels.activeBackend,
     lastRedactDurationMs: browserTelemetry.lastRedactDurationMs,
     lastLayerCounts: { ...browserTelemetry.lastLayerCounts },
+    onnxCacheEntries: 0,
+    memoryHistoryEntries: browserMemoryHistory.length,
+    encryptedDiskHistoryEntries: encryptedDiskCount,
+    plaintextDiskHistoryPresent: false,
+    lastExportAudit: browserTelemetry.lastExportAudit ?? null,
   };
 }
 
