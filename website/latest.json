@@ -1,19 +1,19 @@
 {
-  "version": "0.3.41",
-  "notes": "v0.3.41：修复白名单泛化后缀（含默认发改委/国资委及审计局/财政局）阻断地域+机关单位合并的问题；支持合并紧邻的词库/模型机关后缀并自动化解词库与白名单冲突；新增左侧原文区划词入库（反馈 #35/#36/#37）。",
-  "pub_date": "2026-12-20T09:04:20Z",
+  "version": "0.3.42",
+  "notes": "优化词库实体分类排序：将「日期」「金额」沉底至列表末尾并附非阻塞「仅本次」引导，同步划词「更多」与检视器分类顺序，让常用固定词库分类一屏完整可见（反馈 #38）。",
+  "pub_date": "2026-12-20T14:00:26Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5sRDFUbjRLaVRVT2xIQ3JvRGp4b0VkOGhIendjTGNsNGVvZ1QzekcxTDdlMDBVN3dtcW41d3JxY1dqNkx5ckYyYTJ0TzQvS3E4aGxFSVQyR1poRUE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzU3NTEwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNDEKQ3hOSG1qa0hJMm53WlRWNTByZ1VLdkloTjhSTjdxSTVyeDRic1VJbmFXbkNPRUZlcm1qeG1Jc25MaWhndzJWbnk5MFNRN0cxSndtck5ocHlkU2N4QWc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.41_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmSG5yMkk1OHIyY0prZk42S1B6M0l2VDREZWZLOTVTQjBLRE1lZTExeGI1TnFjeWpjeGJwUG1WaTR4eW1DSzZOcHUyL1JxWXZBSjNiKzNLVUMzTFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Nzc1Mjc4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNDIKVXNsMERzdlZJWUYwYVFBVk9acTkyc280OGYyYlZVTjRvT1V2S0hMZlczTW1KZjIyU1I3RjB6bERwNVlpeVNFamUrRkhuOU42b3ZHemN1WGJmQTNFRFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.42_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFRRTF0TmRtdmI2U0R5L0J0c0VIb25YZ0xjS2psRWo1VDJTd2doaHltSk5PbjFZcEd2bmtwRFpKL2RhTWJTOHlEekx1NS94amlueG9ZTmFBZnhnT3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzU3NTU4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40MV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjQxCmRWaVgzTERiWFBEd3lSb2Zla3cwRDB1R3NySFV0N3AyYXZvbUNkNVFTUFpkQ0dVQUN0a1p5SXRaS1krS0NBaDA2ZFZWTjFFeCtrNU5va3puRHhxaUJBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.41_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGl2THJKVE5HYXA3RTJGdW53U1VHMTkzbEc4NHRBenRadXhlS2JQdldFR01SMXBTRXBPSFZFWEhKUkpqODRsam1PdWQydlBMeU1JVU80YnoyU3BKQ3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Nzc1MzMxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40Ml94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjQyCkJ0Z0c5QVpjM0syQlMySzYrNmNpeSt1aDZFTnVBdFppWGM4ZFNwTy9JaFB6ODRHcnlVZ0VMYm1uTEFiYVYwdXFxVWp1WmlUY3RhRytWcGNadmpXdUF3PT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.42_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5rY1FqWEpUaExuQzJkMU03MUlGWlJYRzg2RHVUTklFMU9WMTVSNkxyam03Z3lQZVFGSUdpc2dBT2hXeXJ5dktjQWhpYjFOeFhWdjZYT3ZjQUxrUHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzU3NTk4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40MV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNDEKbnNRTEJ1N0dxZUdBWk5NUkdpSm9JMHh3Z3c3U0dYYzFSQi9sSGFES3JTYTZiNFg4K3NDVTJKYnZxdTcwUCtEaDZqWDN6YzdobERGNDdJVWRkNzYrRHc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.41_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHJBRUtTOXhDVVJTVjZLTG1vTVllclJyRlpQMk5JVUtid08wdWd2c1AxNi9mK1NMcTlXeDdIQkYvTjM2eWZHS0xOWVpLRDhiWU9kL0dBWUY2cVZtZXdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Nzc1Mzc5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40Ml9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNDIKQWJRNXNZZGdVTW9mNTdKbEpzUVN6QmVrNDlsMzNNZUlINmRQNkNwZVl2c3JwTk5IbDlJYVhlbEdCRlg5ZVJIWktDWFlsYzNLdHMzSmgwY0cyZXlpQUE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.42_windows-arm64-setup.exe"
     }
   }
 }

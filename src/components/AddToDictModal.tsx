@@ -3,30 +3,9 @@ import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME } from "../api";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { CustomTag, RedactionProfileSummary } from "../types";
 import { findDictTermMatch, parseAliasesInput } from "../utils/dictUpsert";
+import { ADD_DICT_CAT_OPTIONS, isRareFixedDictCatCode } from "../utils/dictCategories";
 
-export const ADD_DICT_CAT_OPTIONS: Array<{ code: string; label: string }> = [
-  { code: "企", label: "单位" },
-  { code: "人", label: "人名" },
-  { code: "项", label: "项目" },
-  { code: "区", label: "地域" },
-  { code: "址", label: "地址" },
-  { code: "敏", label: "敏感词" },
-  { code: "域", label: "域名" },
-  { code: "链", label: "网址链接" },
-  { code: "车", label: "车牌号" },
-  { code: "账", label: "账号昵称" },
-  { code: "日", label: "日期" },
-  { code: "文", label: "公文文号" },
-  { code: "密", label: "密钥/密级" },
-  { code: "号", label: "电话号码" },
-  { code: "证", label: "证件号" },
-  { code: "卡", label: "银行卡号" },
-  { code: "码", label: "信用代码" },
-  { code: "邮", label: "邮箱" },
-  { code: "金", label: "金额" },
-  { code: "网", label: "内网IP" },
-  { code: "词", label: "专词/其他" },
-];
+export { ADD_DICT_CAT_OPTIONS };
 
 export interface AddToDictConfirmPayload {
   primary: string;
@@ -284,6 +263,16 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 )}
               </div>
             </div>
+
+            {isRareFixedDictCatCode(catCode) && (
+              <div
+                className="add-dict-session-tip"
+                data-testid="add-dict-rare-cat-tip"
+                role="note"
+              >
+                提示：具体日期与金额通常具有一次性，建议在正文中划词选「仅本次」脱敏，一般无需写入固定词库。
+              </div>
+            )}
 
             <div className="add-dict-field">
               <div className="add-dict-label-row">

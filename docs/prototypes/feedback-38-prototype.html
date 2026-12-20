@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #38 方案与交互原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f2f4f8;
+      --surface-elevated: #fafbfd;
+      --border: #dfe4ec;
+      --border-strong: #c8d0dc;
+      --ink: #161b26;
+      --ink-secondary: #4e5969;
+      --ink-muted: #7c8798;
+      --accent: #1f5fd6;
+      --accent-soft: #ebf2ff;
+      --accent-border: #bed4ff;
+      --change-bg: #fff4ea;
+      --change-border: #f6b87c;
+      --change-ink: #b54708;
+      --ok-bg: #ecfdf3;
+      --ok-border: #a6f4c5;
+      --ok-ink: #067647;
+      --warn-bg: #fef6e4;
+      --warn-border: #f2d28b;
+      --warn-ink: #8c5300;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-ink: #b42318;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --radius: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.12);
+      --shadow-lg: 0 18px 46px rgba(15, 23, 42, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 650;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .brand .sub {
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface-subtle);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 140ms ease;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--ink); background: rgba(255,255,255,0.65); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      font-weight: 600;
+    }
+
+    /* Layout */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 22px 24px 64px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    .badge-change {
+      background: var(--change-bg);
+      border-color: var(--change-border);
+      color: var(--change-ink);
+    }
+    .badge-rec {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .badge-ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-ink);
+    }
+    .badge-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-ink);
+    }
+    .badge-muted {
+      background: var(--surface-subtle);
+      border-color: var(--border);
+      color: var(--ink-secondary);
+    }
+    .badge-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-ink);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .card + .card { margin-top: 18px; }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 650;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+    .card-body { padding: 18px; }
+
+    /* Summary Grid */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 900px) {
+      .summary-strip { grid-template-columns: 1fr; }
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 16px;
+      font-size: 13px;
+    }
+    .meta-item {
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+    }
+    .meta-k { color: var(--ink-muted); flex: 0 0 auto; }
+    .meta-v { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .quote-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--change-bg);
+      border: 1px solid var(--change-border);
+      border-left-width: 3px;
+      border-radius: 6px;
+      color: #7a2e0e;
+      font-size: 13px;
+    }
+    .compat-list {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .compat-list li + li { margin-top: 6px; }
+    .compat-list code, .inline-code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--ink);
+    }
+
+    /* 3-Column Order Comparison */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 980px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+    .order-col {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .order-col.is-rec {
+      border-color: var(--accent-border);
+      box-shadow: 0 0 0 2px rgba(31, 95, 214, 0.08);
+    }
+    .order-col-head {
+      padding: 12px 14px;
+      background: var(--surface-elevated);
+      border-bottom: 1px solid var(--border);
+    }
+    .order-col.is-rec .order-col-head {
+      background: #f0f6ff;
+      border-bottom-color: var(--accent-border);
+    }
+    .order-col-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 650;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+    .order-col-desc {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+    .order-list {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .order-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      border: 1px solid transparent;
+    }
+    .order-row.is-moved {
+      background: var(--change-bg);
+      border-color: var(--change-border);
+      color: #7a2e0e;
+      font-weight: 600;
+    }
+    .order-row.is-demoted {
+      background: #fef9ee;
+      border-color: #f3d9a4;
+      color: #7c4d00;
+    }
+    .order-row.is-pushed {
+      background: var(--danger-bg);
+      border-color: #fbd0d0;
+      color: #912018;
+    }
+    .order-row.is-promoted {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: #065f46;
+      font-weight: 600;
+    }
+    .order-idx {
+      width: 20px;
+      text-align: right;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      flex: 0 0 auto;
+    }
+    .order-row.is-moved .order-idx { color: var(--change-ink); }
+    .order-row.is-promoted .order-idx { color: var(--ok-ink); }
+    .order-row.is-pushed .order-idx { color: var(--danger-ink); }
+    .order-label { flex: 1; }
+    .order-delta {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      white-space: nowrap;
+    }
+    .fold-line {
+      margin: 4px 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .fold-line::before, .fold-line::after {
+      content: "";
+      flex: 1;
+      border-top: 1.5px dashed #8db4f8;
+    }
+    .fold-line.warn { color: var(--danger-ink); }
+    .fold-line.warn::before, .fold-line.warn::after {
+      border-top-color: #f3a4a4;
+    }
+
+    /* Changes Checklist */
+    .change-items {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    @media (max-width: 820px) {
+      .change-items { grid-template-columns: 1fr; }
+    }
+    .change-box {
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--change-border);
+      background: #fffaf5;
+      font-size: 13px;
+    }
+    .change-box-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 650;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+    .change-box p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    /* Controls Bar (Tabs 2 & 3) */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 130ms ease;
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      font-weight: 650;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .ctrl-hint {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Toggle checkbox */
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-pill input { accent-color: var(--accent); margin: 0; }
+
+    /* Mockup Stage (Tab 2: AddToDictModal) */
+    .modal-stage {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: linear-gradient(180deg, #dde4ee 0%, #d2dbe7 100%);
+      padding: 28px 24px 120px;
+      min-height: 760px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+    .stage-bg-hint {
+      position: absolute;
+      inset: 16px 20px auto 20px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: rgba(22, 27, 38, 0.42);
+      pointer-events: none;
+      font-weight: 500;
+    }
+    .app-modal {
+      position: relative;
+      margin-top: 22px;
+      width: 100%;
+      max-width: 520px;
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(15, 23, 42, 0.06);
+      color: var(--ink);
+    }
+    .app-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 20px;
+      border-bottom: 1px solid #eceff5;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .app-modal-close {
+      border: 0;
+      background: transparent;
+      color: #6b7280;
+      font-size: 16px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    .app-modal-close:hover { background: #f3f4f6; color: #111827; }
+    .app-modal-body {
+      padding: 18px 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .app-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+    }
+    .app-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .app-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .app-hint {
+      font-size: 11.5px;
+      color: #7c8798;
+    }
+    .app-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 11px;
+      border: 1px solid #d1d8e3;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: #161b26;
+      background: #ffffff;
+    }
+    .app-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .app-readonly-pill {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 1px solid #e2e7ef;
+      background: #f5f7fa;
+      color: #374151;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+    }
+    .app-select-trigger {
+      width: 100%;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: 1px solid #1f5fd6;
+      box-shadow: 0 0 0 2px rgba(31, 95, 214, 0.14);
+      background: #ffffff;
+      color: #161b26;
+      font-family: inherit;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+    }
+    .app-select-panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 30;
+      background: #ffffff;
+      border: 1px solid #9aa8bc;
+      border-radius: 6px;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22);
+      overflow: hidden;
+    }
+    .app-select-panel.closed { display: none; }
+    .app-select-scroll {
+      max-height: 494px; /* 19 rows * 26px */
+      overflow-y: auto;
+      padding: 2px 0;
+    }
+    .app-select-option {
+      height: 26px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+      color: #161b26;
+      cursor: pointer;
+      user-select: none;
+    }
+    .app-select-option:hover {
+      background: #edf3ff;
+      color: #1545a3;
+    }
+    .app-select-option.selected {
+      background: #1f5fd6;
+      color: #ffffff;
+      font-weight: 500;
+    }
+    .app-select-option.is-moved:not(.selected) {
+      background: #fff6ec;
+      color: #9a3d06;
+    }
+    .app-select-option.is-promoted:not(.selected) {
+      background: #effcf5;
+      color: #066942;
+    }
+    .app-select-option.is-demoted:not(.selected) {
+      background: #fefaf1;
+      color: #7c4d00;
+    }
+    .opt-tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 0 5px;
+      border-radius: 3px;
+      line-height: 16px;
+      white-space: nowrap;
+    }
+    .app-select-option.selected .opt-tag {
+      background: rgba(255,255,255,0.22);
+      color: #ffffff;
+    }
+    .opt-tag-change {
+      background: var(--change-bg);
+      color: var(--change-ink);
+      border: 1px solid var(--change-border);
+    }
+    .opt-tag-ok {
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border: 1px solid var(--ok-border);
+    }
+    .opt-tag-muted {
+      background: #f1f4f8;
+      color: #6b7280;
+      border: 1px solid #d9dfe8;
+    }
+    .win-fold-marker {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      background: #eff6ff;
+      border-top: 1.5px dashed #3b82f6;
+      border-bottom: 1.5px dashed #3b82f6;
+      color: #1d4ed8;
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+    .win-fold-marker.bad {
+      background: #fef2f2;
+      border-color: #ef4444;
+      color: #b91c1c;
+    }
+    .nonblocking-tip {
+      margin-top: 2px;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: #fffbeb;
+      border: 1px solid #f5d07a;
+      color: #7c4d00;
+      font-size: 12px;
+      line-height: 1.45;
+      display: none;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .nonblocking-tip.visible { display: flex; }
+    .app-preview {
+      padding: 11px 13px;
+      border-radius: 8px;
+      background: #f5f7fb;
+      border: 1px solid #e1e6ef;
+      font-size: 12px;
+      color: #4e5969;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .app-preview code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: #161b26;
+      font-weight: 600;
+    }
+    .app-modal-footer {
+      padding: 12px 20px 15px;
+      border-top: 1px solid #eceff5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .app-btn {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 7px;
+      border: 1px solid #d1d8e3;
+      background: #ffffff;
+      color: #374151;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .app-btn-primary {
+      background: #1f5fd6;
+      border-color: #1f5fd6;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .app-btn-danger-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: #b42318;
+      padding: 0 8px;
+    }
+    .modal-side-note {
+      width: 260px;
+      margin-left: 20px;
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    @media (max-width: 900px) {
+      .modal-stage { flex-direction: column; align-items: center; padding-bottom: 36px; }
+      .modal-side-note { width: 100%; max-width: 520px; margin-left: 0; }
+    }
+    .note-card {
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #d6deea;
+      border-radius: 9px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+    .note-card h4 {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .note-card p { margin: 0; line-height: 1.5; }
+
+    /* Tab 3: Synced Popover + Inspector */
+    .sync-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .sync-grid { grid-template-columns: 1fr; }
+    }
+    .popover-stage {
+      padding: 20px;
+      border-radius: 10px;
+      background: #eef2f7;
+      border: 1px solid var(--border);
+      min-height: 410px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .sel-popover {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      background: #ffffff;
+      border: 1px solid #c8d0dc;
+      border-radius: 8px;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+      font-size: 12px;
+      position: relative;
+      flex-wrap: wrap;
+    }
+    .sel-label {
+      color: #6b7280;
+      padding: 0 4px 0 2px;
+      font-weight: 500;
+    }
+    .sel-cat-btn {
+      height: 24px;
+      min-width: 26px;
+      padding: 0 6px;
+      border-radius: 5px;
+      border: 1px solid #e1e6ef;
+      background: #fafbfd;
+      color: #161b26;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sel-cat-btn.session-btn {
+      background: #fff7ed;
+      border-color: #fed7aa;
+      color: #b54708;
+      padding: 0 8px;
+    }
+    .sel-cat-btn.more-btn {
+      background: #ebf2ff;
+      border-color: #bed4ff;
+      color: #1f5fd6;
+      padding: 0 8px;
+    }
+    .sel-more-menu {
+      width: 244px;
+      margin-left: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px;
+      padding: 7px;
+      background: #ffffff;
+      border: 1px solid #b8c2d1;
+      border-radius: 8px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+      align-self: flex-end;
+    }
+    .sel-more-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: #161b26;
+      font-size: 12px;
+      text-align: left;
+    }
+    .sel-more-item.is-moved {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: #065f46;
+      font-weight: 600;
+    }
+    .sel-more-item.is-demoted {
+      background: #fffaf2;
+      border-color: #f3d9a4;
+      color: #7c4d00;
+    }
+    .sel-more-code {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: #eef2f7;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+    .sel-more-item.is-moved .sel-more-code {
+      background: #d1fae5;
+      color: #065f46;
+    }
+    .sel-more-item.is-demoted .sel-more-code {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .sel-more-divider {
+      grid-column: 1 / -1;
+      height: 1px;
+      background: #e2e8f0;
+      margin: 4px 2px 2px;
+    }
+    .sel-more-caption {
+      grid-column: 1 / -1;
+      font-size: 10.5px;
+      color: #92400e;
+      padding: 2px 4px 1px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .sel-more-manage {
+      grid-column: 1 / -1;
+      padding: 5px 7px;
+      font-size: 11.5px;
+      color: #1f5fd6;
+      font-weight: 600;
+      border-radius: 5px;
+      background: transparent;
+      border: 0;
+      text-align: left;
+    }
+    .doc-sample {
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.7;
+      background: #fff;
+      border: 1px solid #dfe4ec;
+      border-radius: 8px;
+      padding: 12px 14px;
+      width: 100%;
+    }
+    .doc-highlight {
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    /* Inspector mockup */
+    .inspector-mock {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .inspector-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .inspector-select {
+      flex: 1;
+      height: 32px;
+      padding: 0 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12.5px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .ssot-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 12.5px;
+    }
+    .ssot-table th, .ssot-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .ssot-table th {
+      color: var(--ink-muted);
+      font-weight: 600;
+      background: var(--surface-elevated);
+    }
+    .ssot-table tr:last-child td { border-bottom: 0; }
+    .footer-callout {
+      margin-top: 18px;
+      padding: 14px 18px;
+      border-radius: var(--radius);
+      border: 1px solid var(--accent-border);
+      background: #f0f6ff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #1e3a8a;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-tag">反馈 #38 · v0.3.41</span>
+      <h1>实体分类下拉排序优化与「仅本次」引导</h1>
+      <span class="sub">悟鸣文档脱敏专家 · Windows 10 (1283×809)</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="原型视图切换">
+      <button class="tab-btn active" type="button" data-tab="tab-compare" role="tab" aria-selected="true">1. 问题分析与排序对比</button>
+      <button class="tab-btn" type="button" data-tab="tab-modal" role="tab" aria-selected="false">2. 修改/加入词库弹窗</button>
+      <button class="tab-btn" type="button" data-tab="tab-sync" role="tab" aria-selected="false">3. 划词「更多 ▾」与检视器同步</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: 问题分析与排序对比 -->
+    <section id="tab-compare" class="panel active" role="tabpanel">
+      <div class="summary-strip">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">反馈 #38 原始信息与合理性判断</h2>
+            <span class="badge badge-ok">核心诉求合理</span>
+          </div>
+          <div class="card-body">
+            <div class="meta-grid">
+              <div class="meta-item"><span class="meta-k">软件版本：</span><span class="meta-v">v0.3.41</span></div>
+              <div class="meta-item"><span class="meta-k">系统环境：</span><span class="meta-v">Windows 10.0 x64 · 1283×809</span></div>
+              <div class="meta-item"><span class="meta-k">触发入口：</span><span class="meta-v">修改词库词条 → 实体分类下拉</span></div>
+              <div class="meta-item"><span class="meta-k">反馈时间：</span><span class="meta-v">2026-12-20 20:16</span></div>
+            </div>
+            <div class="quote-box">
+              <strong>用户截图标注：</strong>“日期移到邮箱后，日期和金额不可能入固定词库，通常点击‘仅本次’解决。”
+            </div>
+            <p style="margin: 12px 0 0; font-size: 13px; color: var(--ink-secondary);">
+              <strong>判断：</strong>现状中 <code class="inline-code">日期（日）</code> 卡在第 11 位（账号昵称与公文文号之间），<code class="inline-code">金额（金）</code> 在第 19 位；这不仅打断了高频分类的浏览节奏，还把真正需要入词库的 <code class="inline-code">内网IP（网）</code> 和 <code class="inline-code">专词/其他（词）</code> 挤出了 Windows 原生下拉 19 行默认可视区之外。
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">为何保留「日期」「金额」而不删除？</h2>
+            <span class="badge badge-muted">兼容性约束</span>
+          </div>
+          <div class="card-body" style="padding-top: 12px;">
+            <ul class="compat-list">
+              <li><strong>保护存量词库：</strong>若从下拉中移除 <code class="inline-code">日</code> / <code class="inline-code">金</code>，历史 DSL 中已有的词条在打开弹窗时会被 <code class="inline-code">resolveInitialCatCode()</code> 静默回退改写为 <code class="inline-code">词</code>，造成分类数据丢失。</li>
+              <li><strong>覆盖少数入库场景：</strong>例如敏感纪念日、特定历史合同金额等疑似漏检词仍偶有入库需求。</li>
+              <li><strong>结论：</strong><strong>不删除，改为沉底 + 轻量引导</strong>，既不破坏任何兼容性，又避免干扰常规词库选择。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">21 个内置实体分类排序方案对比</h2>
+          <span class="badge badge-change">橙色标示 = 相对用户截图的新增/扩展变动</span>
+        </div>
+        <div class="card-body">
+          <div class="compare-grid" id="compare-grid"></div>
+
+          <div class="change-items">
+            <div class="change-box">
+              <div class="change-box-head">
+                <span class="badge badge-change">新增变动 1</span>
+                <span>内网IP / 专词/其他 提前至第 18、19 位（方案 A）</span>
+              </div>
+              <p>用户截图箭头仅画了「日期 → 邮箱后」。方案 A 顺势将 <strong>日期（日）</strong> 和 <strong>金额（金）</strong> 一起沉底到第 20、21 位，让第 1–19 位全部是真正会入固定词库的分类，在 Windows 下拉一屏（19 行）完整展示无需滚动。</p>
+            </div>
+            <div class="change-box">
+              <div class="change-box-head">
+                <span class="badge badge-change">新增变动 2</span>
+                <span>弹窗内选中「日期 / 金额」时的轻量非阻塞提示</span>
+              </div>
+              <p>在「修改/加入词库」弹窗中，仅当用户选中 <code class="inline-code">日期（日）</code> 或 <code class="inline-code">金额（金）</code> 时，下拉框下方出现一行浅琥珀色提示，建议改用正文划词「仅本次」脱敏；不禁用保存按钮，不影响少数特殊需求。</p>
+            </div>
+            <div class="change-box">
+              <div class="change-box-head">
+                <span class="badge badge-change">新增变动 3</span>
+                <span>抽取单一数据源，同步划词「更多 ▾」与检视器下拉</span>
+              </div>
+              <p>当前 <code class="inline-code">AddToDictModal.tsx</code> 与 <code class="inline-code">RedactView.tsx</code> 各自维护一份分类数组。建议抽到 <code class="inline-code">src/utils/dictCategories.ts</code> 统一管理，并让划词「更多 ▾」两列菜单和右侧检视器「存为词库」下拉同步新顺序。</p>
+            </div>
+            <div class="change-box">
+              <div class="change-box-head">
+                <span class="badge badge-change">新增变动 4</span>
+                <span>划词「更多 ▾」底部增加弱分隔与小字说明</span>
+              </div>
+              <p>在「更多 ▾」2 列菜单中，前 13 项常规分类排满上半区，底部加一条浅分割线与「较少入固定词库（推荐用『仅本次』）」提示，将 <strong>日 日期</strong> 与 <strong>金 金额</strong> 整齐并排在最末一行。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-callout">
+        <div>
+          <strong>推荐确认：</strong>采用 <strong>方案 A（推荐）</strong>，一次性把 19 个常规词库分类收进 Windows 一屏可视区，并统一弹窗、划词「更多 ▾」与检视器三处分类顺序。
+        </div>
+        <div>
+          <button class="app-btn app-btn-primary" type="button" onclick="switchTab('tab-modal')">体验交互原型 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 交互原型 · 修改/加入词库弹窗 -->
+    <section id="tab-modal" class="panel" role="tabpanel">
+      <div class="controls-bar">
+        <div class="seg-group" role="group" aria-label="切换排序方案">
+          <button class="seg-btn" type="button" data-modal-mode="before">改动前（现状）</button>
+          <button class="seg-btn active" type="button" data-modal-mode="planA">
+            <span>方案 A（推荐）</span>
+            <span class="badge badge-change" style="padding:1px 6px;font-size:10px;">新增变动</span>
+          </button>
+          <button class="seg-btn" type="button" data-modal-mode="planB">方案 B（仅移日期）</button>
+        </div>
+        <div class="ctrl-hint">
+          <label class="toggle-pill">
+            <input type="checkbox" id="toggle-tip-feature" checked />
+            <span>启用「日期/金额」非阻塞提示 <span class="badge badge-change" style="padding:0 5px;font-size:10px;">新增变动</span></span>
+          </label>
+          <label class="toggle-pill">
+            <input type="checkbox" id="toggle-dropdown-open" checked />
+            <span>展开下拉预览</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-stage">
+        <div class="stage-bg-hint">
+          <span>模拟背景：Windows 10 原生下拉默认可视高度 ≈ 19 行（超出部分需滚动）</span>
+          <span>点击下拉中任意分类可测试选中与 DSL 预览</span>
+        </div>
+
+        <div class="app-modal" role="dialog" aria-label="修改词库词条交互原型">
+          <div class="app-modal-header">
+            <span>修改词库词条</span>
+            <button class="app-modal-close" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div class="app-modal-body">
+            <div class="app-field">
+              <div class="app-label-row">
+                <label class="app-label">主词（全称）</label>
+                <span class="app-hint">可直接修正错别字或识别边界</span>
+              </div>
+              <input class="app-input" type="text" id="mock-primary" value="昆明市官渡区" />
+            </div>
+
+            <div class="app-grid-2">
+              <div class="app-field">
+                <label class="app-label">实体分类</label>
+                <button class="app-select-trigger" type="button" id="mock-select-trigger" aria-expanded="true">
+                  <span id="mock-select-label">地域（区）</span>
+                  <span style="color:#64748b;font-size:11px;">▾</span>
+                </button>
+                <div class="app-select-panel" id="mock-select-panel">
+                  <div class="app-select-scroll" id="mock-select-scroll"></div>
+                </div>
+              </div>
+
+              <div class="app-field">
+                <label class="app-label">所属词库包</label>
+                <div class="app-readonly-pill">通用（基础词库）</div>
+              </div>
+            </div>
+
+            <div class="nonblocking-tip" id="mock-nonblocking-tip" role="note">
+              <span style="font-size:14px;line-height:1.2;">💡</span>
+              <div>
+                <strong>提示：</strong>具体日期与金额通常具有一次性，建议在正文中划词选<strong>「仅本次」</strong>脱敏，一般无需写入固定词库。（当前仍可正常保存）
+              </div>
+            </div>
+
+            <div class="app-field">
+              <div class="app-label-row">
+                <label class="app-label">简称 / 别称（选填）</label>
+                <span class="app-hint">逗号、顿号或 | 隔开，与主词一并脱敏</span>
+              </div>
+              <input class="app-input" type="text" id="mock-aliases" placeholder="如：莫停之科技, 莫停之" />
+            </div>
+
+            <div class="app-preview">
+              <span>修改预览（保存后立即生效并重新脱敏当前文档）：</span>
+              <code id="mock-preview-dsl">昆明市官渡区 => 区</code>
+            </div>
+          </div>
+
+          <div class="app-modal-footer">
+            <button class="app-btn app-btn-danger-ghost" type="button">移出词库</button>
+            <div style="display:flex;gap:8px;">
+              <button class="app-btn" type="button">取消</button>
+              <button class="app-btn app-btn-primary" type="button" id="mock-save-btn">保存修改</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="modal-side-note">
+          <div class="note-card" id="modal-mode-summary"></div>
+          <div class="note-card">
+            <h4>快捷体验</h4>
+            <p style="margin-bottom:8px;">点击下方按钮直接选中 <strong>日期（日）</strong> 或 <strong>金额（金）</strong>，查看新增的非阻塞提示效果：</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="app-btn" type="button" style="height:28px;padding:0 10px;font-size:12px;" onclick="selectMockCat('区')">地域（区）</button>
+              <button class="app-btn" type="button" style="height:28px;padding:0 10px;font-size:12px;" onclick="selectMockCat('日')">日期（日）</button>
+              <button class="app-btn" type="button" style="height:28px;padding:0 10px;font-size:12px;" onclick="selectMockCat('金')">金额（金）</button>
+              <button class="app-btn" type="button" style="height:28px;padding:0 10px;font-size:12px;" onclick="selectMockCat('词')">专词/其他（词）</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 3: 划词「更多 ▾」与检视器同步 -->
+    <section id="tab-sync" class="panel" role="tabpanel">
+      <div class="controls-bar">
+        <div class="seg-group" role="group" aria-label="切换同步预览方案">
+          <button class="seg-btn" type="button" data-sync-mode="before">改动前（现状）</button>
+          <button class="seg-btn active" type="button" data-sync-mode="planA">
+            <span>方案 A（推荐）</span>
+            <span class="badge badge-change" style="padding:1px 6px;font-size:10px;">新增变动</span>
+          </button>
+          <button class="seg-btn" type="button" data-sync-mode="planB">方案 B（仅移日期）</button>
+        </div>
+        <div class="ctrl-hint">
+          <span>左/右划词浮层「更多 ▾」与右侧检视器 <code class="inline-code">inspector-cat-select</code> 将共用同一份排序常量</span>
+        </div>
+      </div>
+
+      <div class="sync-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">正文划词浮层 → 「更多 ▾」双列菜单</h2>
+            <span class="badge badge-change">新增变动：底部弱分隔与提示</span>
+          </div>
+          <div class="card-body">
+            <div class="popover-stage">
+              <div class="doc-sample">
+                甲方就 <span class="doc-highlight">昆明市官渡区</span> 采购项目签订合同，总价 4850 万元，签署日期 2026年12月14日。
+              </div>
+
+              <div class="sel-popover">
+                <span class="sel-label">设为脱敏词</span>
+                <button class="sel-cat-btn" type="button">企</button>
+                <button class="sel-cat-btn" type="button">人</button>
+                <button class="sel-cat-btn" type="button">项</button>
+                <button class="sel-cat-btn" type="button">区</button>
+                <button class="sel-cat-btn" type="button">址</button>
+                <button class="sel-cat-btn" type="button">敏</button>
+                <button class="sel-cat-btn session-btn" type="button">仅本次</button>
+                <button class="sel-cat-btn more-btn" type="button">更多 ▾</button>
+              </div>
+
+              <div class="sel-more-menu" id="sync-more-menu"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">右侧检视器 → 本地模型建议「存为词库」</h2>
+              <span class="badge badge-rec">同步生效</span>
+            </div>
+            <div class="card-body">
+              <div class="inspector-mock">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-muted);">
+                  <span>占位符 <strong style="color:#1f5fd6;">〔区02〕</strong></span>
+                  <span>本地模型建议 · 置信度 92%</span>
+                </div>
+                <div style="font-size:15px;font-weight:650;margin-top:6px;">昆明市官渡区</div>
+                <div class="inspector-row">
+                  <select class="inspector-select" id="sync-inspector-select" aria-label="检视器实体分类预览"></select>
+                  <button class="app-btn app-btn-primary" type="button" style="height:32px;font-size:12.5px;">存为词库</button>
+                </div>
+              </div>
+              <p style="margin:10px 0 0;font-size:12px;color:var(--ink-muted);">
+                点开左侧下拉框可直接核对 21 个分类的顺序（与「修改词库词条」弹窗完全一致）。
+              </p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">涉及文件范围（实施清单）</h2>
+              <span class="badge badge-muted">低风险 · 纯 UI 排序</span>
+            </div>
+            <div class="card-body" style="padding: 0;">
+              <table class="ssot-table">
+                <thead>
+                  <tr>
+                    <th style="width:42%;">文件</th>
+                    <th>说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code class="inline-code">src/utils/dictCategories.ts</code></td>
+                    <td><span class="badge badge-change" style="font-size:10px;padding:0 5px;">新增</span> 抽取 21 项分类单一数据源（快捷 / 更多 / 较少入词库）</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline-code">src/components/AddToDictModal.tsx</code></td>
+                    <td>复用共享列表；选中 <code class="inline-code">日</code> / <code class="inline-code">金</code> 时展示非阻塞「仅本次」提示</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline-code">src/components/RedactView.tsx</code></td>
+                    <td>划词浮层「更多 ▾」与检视器下拉复用共享列表，底部弱分隔</td>
+                  </tr>
+                  <tr>
+                    <td><code class="inline-code">src/components/DictView.tsx</code></td>
+                    <td><span class="badge badge-ok" style="font-size:10px;padding:0 5px;">无需改动</span> 仅展示 8 个核心词库分类，本身不含日期与金额</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const CATS = {
+      "企": "单位",
+      "人": "人名",
+      "项": "项目",
+      "区": "地域",
+      "址": "地址",
+      "敏": "敏感词",
+      "域": "域名",
+      "链": "网址链接",
+      "车": "车牌号",
+      "账": "账号昵称",
+      "日": "日期",
+      "文": "公文文号",
+      "密": "密钥/密级",
+      "号": "电话号码",
+      "证": "证件号",
+      "卡": "银行卡号",
+      "码": "信用代码",
+      "邮": "邮箱",
+      "金": "金额",
+      "网": "内网IP",
+      "词": "专词/其他"
+    };
+
+    const QUICK_CODES = ["企", "人", "项", "区", "址", "敏"];
+
+    const ORDERS = {
+      before: ["企","人","项","区","址","敏","域","链","车","账","日","文","密","号","证","卡","码","邮","金","网","词"],
+      planA:  ["企","人","项","区","址","敏","域","链","车","账","文","密","号","证","卡","码","邮","网","词","日","金"],
+      planB:  ["企","人","项","区","址","敏","域","链","车","账","文","密","号","证","卡","码","邮","日","金","网","词"]
+    };
+
+    const RARE_CODES = new Set(["日", "金"]);
+
+    let modalMode = "planA";
+    let syncMode = "planA";
+    let selectedCat = "区";
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      document.querySelectorAll(".panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === tabId);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    function renderCompareGrid() {
+      const grid = document.getElementById("compare-grid");
+      const configs = [
+        {
+          key: "before",
+          title: "改动前（现状）",
+          badge: '<span class="badge badge-muted">v0.3.41</span>',
+          desc: "「日期」卡在第 11 位，「内网IP」「专词/其他」被挤出 Windows 19 行可视区。",
+          cls: "",
+          foldWarn: true
+        },
+        {
+          key: "planA",
+          title: "方案 A（推荐）",
+          badge: '<span class="badge badge-change">新增变动</span>',
+          desc: "1–19 位全为常规词库分类（一屏完整可见），「日期」「金额」双双沉底至 20–21 位。",
+          cls: "is-rec",
+          foldWarn: false
+        },
+        {
+          key: "planB",
+          title: "方案 B（最小改动）",
+          badge: '<span class="badge badge-muted">严格贴图</span>',
+          desc: "仅将「日期」移到「邮箱」后，「内网IP」「专词/其他」仍在 19 行边界之外。",
+          cls: "",
+          foldWarn: true
+        }
+      ];
+
+      grid.innerHTML = configs.map((cfg) => {
+        const list = ORDERS[cfg.key];
+        const rowsHtml = list.map((code, i) => {
+          const idx = i + 1;
+          let rowCls = "";
+          let delta = "";
+          if (cfg.key === "before") {
+            if (code === "日") { rowCls = "is-demoted"; delta = "现卡在中间"; }
+            else if (code === "网" || code === "词") { rowCls = "is-pushed"; delta = "被挤出首屏"; }
+          } else if (cfg.key === "planA") {
+            if (code === "日") { rowCls = "is-moved"; delta = "11 → 20"; }
+            else if (code === "金") { rowCls = "is-moved"; delta = "19 → 21"; }
+            else if (code === "网") { rowCls = "is-promoted"; delta = "20 → 18 ↑"; }
+            else if (code === "词") { rowCls = "is-promoted"; delta = "21 → 19 ↑"; }
+          } else if (cfg.key === "planB") {
+            if (code === "日") { rowCls = "is-moved"; delta = "11 → 18"; }
+            else if (code === "网" || code === "词") { rowCls = "is-pushed"; delta = "仍在首屏外"; }
+          }
+
+          const row = `
+            <div class="order-row ${rowCls}">
+              <span class="order-idx">${idx}</span>
+              <span class="order-label">${CATS[code]}（${code}）</span>
+              ${delta ? `<span class="order-delta">${delta}</span>` : ""}
+            </div>
+          `;
+          if (idx === 19) {
+            const label = cfg.foldWarn
+              ? "Windows 19 行默认边界（以下需滚动）"
+              : "Windows 19 行默认边界（常规分类已全部可见）";
+            return row + `<div class="fold-line ${cfg.foldWarn ? "warn" : ""}">${label}</div>`;
+          }
+          return row;
+        }).join("");
+
+        return `
+          <div class="order-col ${cfg.cls}">
+            <div class="order-col-head">
+              <div class="order-col-title">
+                <span>${cfg.title}</span>
+                ${cfg.badge}
+              </div>
+              <div class="order-col-desc">${cfg.desc}</div>
+            </div>
+            <div class="order-list">${rowsHtml}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateModalPreview() {
+      const primary = (document.getElementById("mock-primary").value || "").trim() || "（请输入主词）";
+      const aliases = (document.getElementById("mock-aliases").value || "")
+        .split(/[,，、|]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .filter((s) => s !== primary);
+      const left = [primary, ...aliases].join(" | ");
+      document.getElementById("mock-preview-dsl").textContent = `${left} => ${selectedCat}`;
+      document.getElementById("mock-select-label").textContent = `${CATS[selectedCat]}（${selectedCat}）`;
+
+      const tipEnabled = document.getElementById("toggle-tip-feature").checked;
+      const tipEl = document.getElementById("mock-nonblocking-tip");
+      const showTip = tipEnabled && modalMode !== "before" && RARE_CODES.has(selectedCat);
+      tipEl.classList.toggle("visible", showTip);
+    }
+
+    function renderModalDropdown() {
+      const list = ORDERS[modalMode];
+      const scroll = document.getElementById("mock-select-scroll");
+      scroll.innerHTML = list.map((code, i) => {
+        const idx = i + 1;
+        const isSel = code === selectedCat;
+        let cls = "";
+        let tag = "";
+        if (modalMode === "planA") {
+          if (code === "日" || code === "金") {
+            cls = "is-moved";
+            tag = '<span class="opt-tag opt-tag-change">少入固定词库</span>';
+          } else if (code === "网" || code === "词") {
+            cls = "is-promoted";
+            tag = '<span class="opt-tag opt-tag-ok">首屏可见 ↑</span>';
+          }
+        } else if (modalMode === "planB") {
+          if (code === "日") {
+            cls = "is-moved";
+            tag = '<span class="opt-tag opt-tag-change">移至邮箱后</span>';
+          }
+        } else {
+          if (code === "日") {
+            cls = "is-demoted";
+            tag = '<span class="opt-tag opt-tag-muted">第 11 位</span>';
+          }
+        }
+
+        const optHtml = `
+          <div class="app-select-option ${isSel ? "selected" : ""} ${cls}" data-code="${code}">
+            <span>${CATS[code]}（${code}）</span>
+            ${tag}
+          </div>
+        `;
+        if (idx === 19) {
+          const isGood = modalMode === "planA";
+          return optHtml + `<div class="win-fold-marker ${isGood ? "" : "bad"}">${
+            isGood
+              ? "── Windows 19 行默认边界：以上 19 项常规分类一屏全见 ──"
+              : "── Windows 19 行默认边界：以下需滚动才能看到 ──"
+          }</div>`;
+        }
+        return optHtml;
+      }).join("");
+
+      scroll.querySelectorAll(".app-select-option").forEach((el) => {
+        el.addEventListener("click", () => {
+          selectMockCat(el.dataset.code);
+        });
+      });
+
+      const summary = document.getElementById("modal-mode-summary");
+      if (modalMode === "before") {
+        summary.innerHTML = `
+          <h4>改动前（现状）</h4>
+          <p>「日期（日）」插在账号昵称与公文文号之间（第 11 位），把「内网IP（网）」和「专词/其他（词）」顶出 Windows 默认 19 行边界。</p>
+        `;
+      } else if (modalMode === "planA") {
+        summary.innerHTML = `
+          <h4>方案 A（推荐） <span class="badge badge-change" style="font-size:10px;padding:0 5px;">新增变动</span></h4>
+          <p>前 19 行全部是常规固定词库分类，Windows 下无需滚动；「日期（日）」和「金额（金）」双双沉底并兼容历史词库。选中二者时显示非阻塞「仅本次」提示。</p>
+        `;
+      } else {
+        summary.innerHTML = `
+          <h4>方案 B（仅移日期）</h4>
+          <p>严格贴合截图红箭头，只将「日期（日）」移至「邮箱（邮）」之后（第 18 位）；但「内网IP」「专词/其他」仍落在第 20、21 位。</p>
+        `;
+      }
+
+      updateModalPreview();
+    }
+
+    function selectMockCat(code) {
+      selectedCat = code;
+      renderModalDropdown();
+    }
+
+    document.querySelectorAll("[data-modal-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modalMode = btn.dataset.modalMode;
+        document.querySelectorAll("[data-modal-mode]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.modalMode === modalMode)
+        );
+        renderModalDropdown();
+      });
+    });
+
+    document.getElementById("mock-primary").addEventListener("input", updateModalPreview);
+    document.getElementById("mock-aliases").addEventListener("input", updateModalPreview);
+    document.getElementById("toggle-tip-feature").addEventListener("change", updateModalPreview);
+    document.getElementById("toggle-dropdown-open").addEventListener("change", (e) => {
+      const open = e.target.checked;
+      document.getElementById("mock-select-panel").classList.toggle("closed", !open);
+      document.getElementById("mock-select-trigger").setAttribute("aria-expanded", String(open));
+    });
+    document.getElementById("mock-select-trigger").addEventListener("click", () => {
+      const chk = document.getElementById("toggle-dropdown-open");
+      chk.checked = !chk.checked;
+      document.getElementById("mock-select-panel").classList.toggle("closed", !chk.checked);
+      document.getElementById("mock-select-trigger").setAttribute("aria-expanded", String(chk.checked));
+    });
+
+    function renderSyncView() {
+      const list = ORDERS[syncMode];
+      const moreCodes = list.filter((c) => !QUICK_CODES.includes(c));
+      const menu = document.getElementById("sync-more-menu");
+
+      if (syncMode === "planA") {
+        const regular = moreCodes.filter((c) => !RARE_CODES.has(c));
+        const rare = moreCodes.filter((c) => RARE_CODES.has(c));
+        menu.innerHTML =
+          regular.map((code) => `
+            <div class="sel-more-item ${(code === "网" || code === "词") ? "is-moved" : ""}">
+              <span class="sel-more-code">${code}</span>
+              <span>${CATS[code]}</span>
+            </div>
+          `).join("") +
+          `<div class="sel-more-divider"></div>` +
+          `<div class="sel-more-caption"><span>较少入固定词库（推荐「仅本次」）</span><span class="badge badge-change" style="padding:0 4px;font-size:9.5px;">新增</span></div>` +
+          rare.map((code) => `
+            <div class="sel-more-item is-demoted">
+              <span class="sel-more-code">${code}</span>
+              <span>${CATS[code]}</span>
+            </div>
+          `).join("") +
+          `<div class="sel-more-divider"></div>` +
+          `<button class="sel-more-manage" type="button">+ 自定义标签…</button>`;
+      } else {
+        menu.innerHTML =
+          moreCodes.map((code) => {
+            let cls = "";
+            if (syncMode === "planB" && code === "日") cls = "is-demoted";
+            return `
+              <div class="sel-more-item ${cls}">
+                <span class="sel-more-code">${code}</span>
+                <span>${CATS[code]}</span>
+              </div>
+            `;
+          }).join("") +
+          `<div class="sel-more-divider"></div>` +
+          `<button class="sel-more-manage" type="button">+ 自定义标签…</button>`;
+      }
+
+      const sel = document.getElementById("sync-inspector-select");
+      sel.innerHTML = list
+        .map((code) => `<option value="${code}">${CATS[code]}（${code}）</option>`)
+        .join("");
+      sel.value = "区";
+    }
+
+    document.querySelectorAll("[data-sync-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncMode = btn.dataset.syncMode;
+        document.querySelectorAll("[data-sync-mode]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.syncMode === syncMode)
+        );
+        renderSyncView();
+      });
+    });
+
+    renderCompareGrid();
+    renderModalDropdown();
+    renderSyncView();
+  </script>
+</body>
+</html>
