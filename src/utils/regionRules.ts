@@ -814,34 +814,74 @@ export function mergeRegionOrgSuffixSpans<T extends MergeableSpan>(
 ): T[] {
   if (spans.length === 0) return spans;
   const wlRanges = findWhitelistRanges(text, whitelist);
-  const out = spans.map((s) => ({ ...s }));
-  for (let i = 0; i < out.length; i += 1) {
-    const cur = out[i];
+  const out: T[] = [];
+  let i = 0;
+  while (i < spans.length) {
+    const cur = spans[i];
     if (
       cur.category !== "region" ||
       cur.customCode !== undefined ||
       regionAdminLevelBounds(cur.text) === null
     ) {
+      out.push({ ...cur });
+      i += 1;
       continue;
     }
-    const nextStart = i + 1 < out.length ? out[i + 1].start : text.length;
-    const extLen = matchRegionOrgSuffixLen(text.slice(cur.end));
-    if (extLen === null) continue;
-    const newEnd = cur.end + extLen;
-    if (newEnd > nextStart) continue;
+    const regionEnd = cur.end;
+    const extLen = matchRegionOrgSuffixLen(text.slice(regionEnd));
+    if (extLen === null) {
+      out.push({ ...cur });
+      i += 1;
+      continue;
+    }
+    const newEnd = regionEnd + extLen;
+
+    let absorbNext = false;
+    if (i + 1 < spans.length && spans[i + 1].start < newEnd) {
+      const nxt = spans[i + 1];
+      const canAbsorb =
+        nxt.start === regionEnd &&
+        nxt.end <= newEnd &&
+        nxt.category === "org" &&
+        nxt.customCode === undefined &&
+        (i + 2 === spans.length || spans[i + 2].start >= newEnd);
+      if (!canAbsorb) {
+        out.push({ ...cur });
+        i += 1;
+        continue;
+      }
+      absorbNext = true;
+    }
+
     const fullText = text.slice(cur.start, newEnd);
-    if (whitelist.has(fullText) || wlRanges.some(([ws, we]) => ws < newEnd && cur.start < we)) {
+    const blockedByWhitelist =
+      whitelist.has(fullText) ||
+      wlRanges.some(([ws, we]) => ws < newEnd && cur.start < we && !(ws >= regionEnd && we <= newEnd));
+    if (blockedByWhitelist) {
+      out.push({ ...cur });
+      i += 1;
       continue;
     }
-    out[i] = {
+
+    const nextSource = absorbNext ? spans[i + 1].source : undefined;
+    const source =
+      absorbNext && (nextSource === "dict" || cur.source === "dict")
+        ? "dict"
+        : cur.source === "model"
+        ? "regex"
+        : cur.source;
+    const confidence = source === "dict" || cur.source === "model" ? undefined : cur.confidence;
+
+    out.push({
       ...cur,
       end: newEnd,
       text: fullText,
       category: "org",
       customCode: undefined,
-      source: cur.source === "model" ? "regex" : cur.source,
-      confidence: cur.source === "model" ? undefined : cur.confidence,
-    };
+      source,
+      confidence,
+    });
+    i += absorbNext ? 2 : 1;
   }
   return out;
 }

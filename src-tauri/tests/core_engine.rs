@@ -6,7 +6,7 @@ use wuming_redaction_lib::domain::{
 use wuming_redaction_lib::redactor::dictionary::{
     parse_dict_dsl, serialize_dict_dsl, DepartmentConfig,
 };
-use wuming_redaction_lib::redactor::engine::redact_batch;
+use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch};
 use wuming_redaction_lib::redactor::rules::{is_valid_cn_id_card, is_valid_luhn, is_valid_uscc};
 use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
 
@@ -638,7 +638,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     assert_eq!(b_lines[7], "H: 〔区01〕〔企05〕", "existing dict org span must not be overwritten: {b_lines:?}");
     assert_eq!(b_lines[8], "I: 〔区03〕人民政府", "generic region without admin level must not merge: {b_lines:?}");
 
-    // 6. Whitelist protects full org or suffix.
+    // 6. Whitelist protects full org, while bare-suffix whitelist only protects standalone suffix.
     let wl_full = vec!["北京市人民政府".to_string()];
     let wl_out = redact_batch(
         &[DocInput { id: "w1".into(), name: "w1.txt".into(), content: "北京市人民政府".into() }],
@@ -657,7 +657,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         &on_cfg,
         false,
     );
-    assert_eq!(wl_suf_out.results[0].redacted_text, "〔区01〕人民政府");
+    assert_eq!(wl_suf_out.results[0].redacted_text, "〔企01〕");
 
     let wl_mid = vec!["永仁县".to_string()];
     let wl_mid_out = redact_batch(
@@ -678,4 +678,97 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         false,
     );
     assert_eq!(custom_out.results[0].redacted_text, "〔城01〕人民政府");
+}
+
+#[test]
+fn test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge() {
+    let on_cfg = RuleConfig {
+        region_merge_adjacent: true,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+
+    // Default whitelist contains `发改委`/`国资委`; user added `审计局`/`财政局` to both whitelist and dict.
+    let whitelist: Vec<String> = ["发改委", "国资委", "审计局", "财政局"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let dict = parse_dict_dsl(
+        "大理白族自治州 | 大理州 => 区\n审计局 => 企\n财政局 => 企\n华东能源集团有限公司 => 企",
+        &HashSet::new(),
+    );
+
+    let text = concat!(
+        "云南省楚雄彝族自治州永仁县莲池乡人民政府\n",
+        "丽江市宁蒗彝族自治县宁利乡人民政府\n",
+        "丽江市宁蒗彝族自治县审计局\n",
+        "丽江市宁蒗彝族自治县财政局\n",
+        "大理州审计局\n",
+        "云南省发改委\n",
+        "昆明市国资委\n",
+        "请财政局、审计局协助复核\n",
+        "根据发改委最新通知执行\n",
+        "赴云南省华东能源集团有限公司调研"
+    );
+
+    let out = redact_batch(
+        &[DocInput {
+            id: "fb35-36".into(),
+            name: "fb35-36.txt".into(),
+            content: text.into(),
+        }],
+        &whitelist,
+        &dict,
+        &on_cfg,
+        false,
+    );
+    let lines: Vec<&str> = out.results[0].redacted_text.lines().collect();
+    assert_eq!(lines[0], "〔企01〕", "莲池乡人民政府: {lines:?}");
+    assert_eq!(lines[1], "〔企02〕", "宁利乡人民政府: {lines:?}");
+    assert_eq!(lines[2], "〔企03〕", "宁蒗审计局 merged: {lines:?}");
+    assert_eq!(lines[3], "〔企04〕", "宁蒗财政局 merged: {lines:?}");
+    assert_eq!(lines[4], "〔企05〕", "大理州审计局 merged: {lines:?}");
+    assert_eq!(lines[5], "〔企06〕", "云南省发改委 merged despite default wl: {lines:?}");
+    assert_eq!(lines[6], "〔企07〕", "昆明市国资委 merged despite default wl: {lines:?}");
+    assert_eq!(lines[7], "请财政局、审计局协助复核", "standalone whitelisted suffix protected: {lines:?}");
+    assert_eq!(lines[8], "根据发改委最新通知执行", "standalone default wl protected: {lines:?}");
+    assert_eq!(lines[9], "赴〔区01〕〔企08〕调研", "company must not merge with region: {lines:?}");
+
+    // Export safety check via apply_mappings_safely
+    let wl_set: HashSet<String> = whitelist.into_iter().collect();
+    let exported = apply_mappings_safely(
+        "丽江市宁蒗彝族自治县审计局与大理州审计局联合印发，请财政局、审计局协助复核。",
+        &out.results[0].mappings,
+        &on_cfg,
+        &wl_set,
+    );
+    assert_eq!(exported, "〔企03〕与〔企05〕联合印发，请财政局、审计局协助复核。");
+
+    // When `审计局 => 企` is NOT shadowed by whitelist, adjacent dict Org suffix is absorbed cleanly!
+    let clean_wl: Vec<String> = ["发改委", "国资委"].into_iter().map(String::from).collect();
+    let out_absorbed = redact_batch(
+        &[DocInput {
+            id: "fb35-abs".into(),
+            name: "fb35-abs.txt".into(),
+            content: "丽江市宁蒗彝族自治县审计局、丽江市宁蒗彝族自治县财政局、请审计局协助".into(),
+        }],
+        &clean_wl,
+        &dict,
+        &on_cfg,
+        false,
+    );
+    assert_eq!(
+        out_absorbed.results[0].redacted_text,
+        "〔企01〕、〔企02〕、请〔企03〕协助",
+        "adjacent dict Org suffix must absorb into merged org"
+    );
+    assert_eq!(
+        out_absorbed.results[0]
+            .mappings
+            .iter()
+            .find(|m| m.orig == "丽江市宁蒗彝族自治县审计局")
+            .map(|m| m.source),
+        Some(MatchSource::Dict),
+        "merged span preserves Dict source priority for Office export"
+    );
 }

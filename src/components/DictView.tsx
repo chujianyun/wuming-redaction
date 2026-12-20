@@ -29,6 +29,8 @@ interface DictViewProps {
   onResetDefault: () => void;
   onAddWhitelist: (term: string) => void;
   onRemoveWhitelist: (term: string) => void;
+  onRemoveWhitelistTerms?: (terms: string[]) => void;
+  onNotify?: (message: string) => void;
 }
 
 const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
@@ -68,6 +70,8 @@ export const DictView: React.FC<DictViewProps> = ({
   onResetDefault,
   onAddWhitelist,
   onRemoveWhitelist,
+  onRemoveWhitelistTerms,
+  onNotify,
 }) => {
   const [mode, setMode] = useState<"visual" | "text">("visual");
   const [forceTextMode, setForceTextMode] = useState(false);
@@ -297,6 +301,18 @@ export const DictView: React.FC<DictViewProps> = ({
     setBatchDeleteMode(null);
   }, [activeProfileId]);
 
+  const removeConflictingWhitelist = (terms: string[]): string[] => {
+    const unique = Array.from(new Set(terms.map((t) => t.trim()).filter(Boolean)));
+    const conflicts = unique.filter((t) => whitelist.includes(t));
+    if (conflicts.length === 0) return [];
+    if (onRemoveWhitelistTerms) {
+      onRemoveWhitelistTerms(conflicts);
+    } else {
+      conflicts.forEach((t) => onRemoveWhitelist(t));
+    }
+    return conflicts;
+  };
+
   const handleQuickAdd = () => {
     const primary = newPrimary.trim();
     if (!primary) return;
@@ -306,6 +322,10 @@ export const DictView: React.FC<DictViewProps> = ({
       .filter((s) => s && s !== primary);
     const nextGroups = [buildGroupForCode(primary, aliases, newCode), ...groups];
     onChangeDictRaw(serializeDictDsl(nextGroups));
+    const removed = removeConflictingWhitelist([primary, ...aliases]);
+    if (removed.length > 0 && onNotify) {
+      onNotify(`已将「${primary}」加入必脱词库（已自动从白名单移出冲突项：${removed.join("、")}）`);
+    }
     setLastDeletedDict(null);
     setNewPrimary("");
     setNewAliases("");
@@ -321,6 +341,7 @@ export const DictView: React.FC<DictViewProps> = ({
     if (lines.length === 0) return;
     const existingPrimaries = new Set(groups.map((g) => g.primary));
     const additions: ReturnType<typeof buildGroupForCode>[] = [];
+    const addedTerms: string[] = [];
     let skipped = 0;
     for (const line of lines) {
       const cols = line
@@ -338,20 +359,28 @@ export const DictView: React.FC<DictViewProps> = ({
         new Set(cols.slice(1).filter((a) => a && a !== primary))
       );
       additions.push(buildGroupForCode(primary, uniqueAliases, batchPasteCode));
+      addedTerms.push(primary, ...uniqueAliases);
     }
+    let removed: string[] = [];
     if (additions.length > 0) {
       onChangeDictRaw(serializeDictDsl([...additions, ...groups]));
+      removed = removeConflictingWhitelist(addedTerms);
       setPage(1);
     }
     setLastCategoryChange(null);
     setLastDeletedDict(null);
-    setBatchPasteNotice(
+    const conflictNote =
+      removed.length > 0 ? `，已自动从白名单移出冲突项：${removed.join("、")}` : "";
+    const noticeMsg =
       additions.length > 0
         ? skipped > 0
-          ? `已批量导入 ${additions.length} 条词条（自动跳过 ${skipped} 条重复项）`
-          : `已批量导入 ${additions.length} 条词条`
-        : `粘贴的 ${skipped} 条词条均已存在，未重复导入`
-    );
+          ? `已批量导入 ${additions.length} 条词条（自动跳过 ${skipped} 条重复项${conflictNote}）`
+          : `已批量导入 ${additions.length} 条词条${conflictNote}`
+        : `粘贴的 ${skipped} 条词条均已存在，未重复导入`;
+    setBatchPasteNotice(noticeMsg);
+    if (removed.length > 0 && onNotify) {
+      onNotify(noticeMsg);
+    }
     if (batchPasteRef.current) batchPasteRef.current.value = "";
     setShowBatchPaste(false);
   };
@@ -401,6 +430,10 @@ export const DictView: React.FC<DictViewProps> = ({
           : g
       );
       onChangeDictRaw(serializeDictDsl(next));
+      const removed = removeConflictingWhitelist([alias]);
+      if (removed.length > 0 && onNotify) {
+        onNotify(`已添加简称「${alias}」（已自动从白名单移出冲突项）`);
+      }
     }
     setAddingAliasIdx(null);
     setInlineAliasVal("");

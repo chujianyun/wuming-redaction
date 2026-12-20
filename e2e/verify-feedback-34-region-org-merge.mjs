@@ -221,9 +221,9 @@ try {
     await context.close();
   });
 
-  await step("3. 白名单拦截验证（后缀在白名单中时不升级合并）", async () => {
+  await step("3. 白名单精准作用域验证（完整机构名拦截，泛化后缀仅保护单独出现）", async () => {
     const { context, page } = await openApp({
-      whitelist: ["人民政府"],
+      whitelist: ["北京市人民政府"],
       settings: {
         ...BASE_SETTINGS,
         rules: { regionMergeOrgSuffix: true },
@@ -231,8 +231,23 @@ try {
     });
     await createDocWithText(page, "北京市人民政府");
     const preview = (await page.locator(".preview-surface").innerText()).trim();
-    assert.equal(preview, "〔区01〕人民政府", `白名单后缀不应被吞并：${preview}`);
+    assert.equal(preview, "北京市人民政府", `完整机构白名单应保留原文：${preview}`);
     await context.close();
+
+    const { context: ctx2, page: page2 } = await openApp({
+      whitelist: ["人民政府"],
+      settings: {
+        ...BASE_SETTINGS,
+        rules: { regionMergeOrgSuffix: true },
+      },
+    });
+    await createDocWithText(page2, "北京市人民政府\n请人民政府研究");
+    const lines = (await page2.locator(".preview-surface").innerText())
+      .split("\n")
+      .map((l) => l.trim());
+    assert.equal(lines[0], "〔企01〕", `泛化后缀白名单不阻断完整地域+机关合并：${lines[0]}`);
+    assert.equal(lines[1], "请人民政府研究", `单独出现的白名单后缀仍受保护：${lines[1]}`);
+    await ctx2.close();
   });
 
   assert.equal(errors.length, 0, `页面存在控制台/运行时错误：${errors.join("; ")}`);
