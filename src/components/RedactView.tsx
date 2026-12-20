@@ -22,6 +22,12 @@ import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
+import {
+  MORE_DICT_CATS,
+  MORE_RARE_DICT_CATS,
+  MORE_REGULAR_DICT_CATS,
+  QUICK_DICT_CATS,
+} from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
@@ -117,33 +123,6 @@ const SOURCE_LABEL: Record<string, string> = {
   regex: "确定性正则",
   model: "本地模型建议",
 };
-
-const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
-  { code: "企", label: "单位", title: "单位 / 企业" },
-  { code: "人", label: "人名", title: "人名" },
-  { code: "项", label: "项目", title: "项目 / 产品" },
-  { code: "区", label: "地域", title: "地域 / 行政区划" },
-  { code: "址", label: "地址", title: "地址" },
-  { code: "敏", label: "敏感词", title: "自定义敏感词 / 专有词" },
-];
-
-const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
-  { code: "域", label: "域名" },
-  { code: "链", label: "网址链接" },
-  { code: "车", label: "车牌号" },
-  { code: "账", label: "账号昵称" },
-  { code: "日", label: "日期" },
-  { code: "文", label: "公文文号" },
-  { code: "密", label: "密钥/密级" },
-  { code: "号", label: "电话号码" },
-  { code: "证", label: "证件号" },
-  { code: "卡", label: "银行卡号" },
-  { code: "码", label: "信用代码" },
-  { code: "邮", label: "邮箱" },
-  { code: "金", label: "金额" },
-  { code: "网", label: "内网IP" },
-  { code: "词", label: "专词/其他" },
-];
 
 interface SelectionPopoverState {
   pane: "source" | "preview";
@@ -1138,7 +1117,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       className="selection-more-menu"
                       data-testid="selection-more-menu"
                     >
-                      {MORE_DICT_CATS.map((c) => (
+                      {MORE_REGULAR_DICT_CATS.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          className="selection-more-item"
+                          data-testid={`selection-cat-${c.code}`}
+                          onClick={() => handlePickSelectionCategory(c.code)}
+                        >
+                          <span className="selection-more-code">{c.code}</span>
+                          <span className="selection-more-name">{c.label}</span>
+                        </button>
+                      ))}
+                      <div className="selection-more-divider" aria-hidden="true" />
+                      <div
+                        className="selection-more-caption"
+                        data-testid="selection-more-rare-caption"
+                      >
+                        较少入固定词库（推荐「仅本次」）
+                      </div>
+                      {MORE_RARE_DICT_CATS.map((c) => (
                         <button
                           key={c.code}
                           type="button"
@@ -1518,7 +1516,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       className="selection-more-menu"
                       data-testid="selection-more-menu"
                     >
-                      {MORE_DICT_CATS.map((c) => (
+                      {MORE_REGULAR_DICT_CATS.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          className="selection-more-item"
+                          data-testid={`selection-cat-${c.code}`}
+                          onClick={() => handlePickSelectionCategory(c.code)}
+                        >
+                          <span className="selection-more-code">{c.code}</span>
+                          <span className="selection-more-name">{c.label}</span>
+                        </button>
+                      ))}
+                      <div className="selection-more-divider" aria-hidden="true" />
+                      <div
+                        className="selection-more-caption"
+                        data-testid="selection-more-rare-caption"
+                      >
+                        较少入固定词库（推荐「仅本次」）
+                      </div>
+                      {MORE_RARE_DICT_CATS.map((c) => (
                         <button
                           key={c.code}
                           type="button"
