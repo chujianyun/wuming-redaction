@@ -23,10 +23,9 @@ import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
 import {
-  MORE_DICT_CATS,
-  MORE_RARE_DICT_CATS,
   MORE_REGULAR_DICT_CATS,
   QUICK_DICT_CATS,
+  detectSelectionSessionHint,
 } from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
@@ -586,8 +585,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
       estimatedHalfWidth + 10,
       Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
     );
+    const hasHint = detectSelectionSessionHint(validTerm) !== null;
+    const minSpaceAbove = hasHint ? 118 : 88;
     const spaceAbove = rect.top - paneRect.top;
-    const placement: "above" | "below" = spaceAbove >= 88 ? "above" : "below";
+    const placement: "above" | "below" = spaceAbove >= minSpaceAbove ? "above" : "below";
     const top =
       placement === "above"
         ? rect.top - paneRect.top - 10
@@ -636,8 +637,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
       estimatedHalfWidth + 10,
       Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
     );
+    const hasHint = detectSelectionSessionHint(validTerm) !== null;
+    const minSpaceAbove = hasHint ? 118 : 88;
     const spaceAbove = rect.top - paneRect.top;
-    const placement: "above" | "below" = spaceAbove >= 88 ? "above" : "below";
+    const placement: "above" | "below" = spaceAbove >= minSpaceAbove ? "above" : "below";
     const top =
       placement === "above"
         ? rect.top - paneRect.top - 10
@@ -676,12 +679,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
     onQuickAddSelectionTerm(term, catCode);
   };
 
+  const selectionSessionHint = selectionPopover
+    ? detectSelectionSessionHint(selectionPopover.term)
+    : null;
+
   const handlePickSelectionSessionOnly = () => {
     if (!selectionPopover) return;
     const { term, pane } = selectionPopover;
+    const hintKind = detectSelectionSessionHint(term);
     closeSelectionPopover();
     clearSelectionRange(pane);
-    onQuickSessionRedactTerm(term);
+    onQuickSessionRedactTerm(term, hintKind ?? "term");
   };
 
   const neuralBackendSummary = (() => {
@@ -1067,7 +1075,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
           {selectionPopover?.pane === "source" && (
             <div
-              className={`selection-popover placement-${selectionPopover.placement}`}
+              className={`selection-popover placement-${selectionPopover.placement}${selectionSessionHint ? " has-session-hint" : ""}`}
               data-testid="source-selection-popover"
               style={{
                 left: `${selectionPopover.left}px`,
@@ -1076,112 +1084,112 @@ export const RedactView: React.FC<RedactViewProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => e.stopPropagation()}
             >
-              <span className="selection-popover-label" title={selectionPopover.term}>
-                设为脱敏词
-              </span>
-              <div className="selection-popover-cats">
-                {QUICK_DICT_CATS.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    className="selection-cat-btn"
-                    data-testid={`selection-cat-${c.code}`}
-                    title={`按「${c.title}」加入必脱词库`}
-                    onClick={() => handlePickSelectionCategory(c.code)}
-                  >
-                    {c.code}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="selection-cat-btn selection-session-btn"
-                  data-testid="selection-session-only-btn"
-                  title="仅在当前会话脱敏该词，不写入永久词库"
-                  onClick={handlePickSelectionSessionOnly}
-                >
-                  仅本次
-                </button>
-                <div className="selection-more-wrap">
-                  <button
-                    type="button"
-                    className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
-                    data-testid="selection-cat-more"
-                    title="更多实体分类"
-                    aria-expanded={moreMenuOpen}
-                    onClick={() => setMoreMenuOpen((prev) => !prev)}
-                  >
-                    更多 ▾
-                  </button>
-                  {moreMenuOpen && (
-                    <div
-                      className="selection-more-menu"
-                      data-testid="selection-more-menu"
+              <div className="selection-popover-row">
+                <span className="selection-popover-label" title={selectionPopover.term}>
+                  设为脱敏词
+                </span>
+                <div className="selection-popover-cats">
+                  {QUICK_DICT_CATS.map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      className="selection-cat-btn"
+                      data-testid={`selection-cat-${c.code}`}
+                      title={`按「${c.title}」加入必脱词库`}
+                      onClick={() => handlePickSelectionCategory(c.code)}
                     >
-                      {MORE_REGULAR_DICT_CATS.map((c) => (
-                        <button
-                          key={c.code}
-                          type="button"
-                          className="selection-more-item"
-                          data-testid={`selection-cat-${c.code}`}
-                          onClick={() => handlePickSelectionCategory(c.code)}
-                        >
-                          <span className="selection-more-code">{c.code}</span>
-                          <span className="selection-more-name">{c.label}</span>
-                        </button>
-                      ))}
-                      <div className="selection-more-divider" aria-hidden="true" />
+                      {c.code}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`selection-cat-btn selection-session-btn${selectionSessionHint ? " recommended" : ""}`}
+                    data-testid="selection-session-only-btn"
+                    title={
+                      selectionSessionHint === "date"
+                        ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
+                        : selectionSessionHint === "amount"
+                          ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
+                          : "仅在当前会话脱敏该词，不写入永久词库"
+                    }
+                    onClick={handlePickSelectionSessionOnly}
+                  >
+                    仅本次
+                  </button>
+                  <div className="selection-more-wrap">
+                    <button
+                      type="button"
+                      className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
+                      data-testid="selection-cat-more"
+                      title="更多实体分类"
+                      aria-expanded={moreMenuOpen}
+                      onClick={() => setMoreMenuOpen((prev) => !prev)}
+                    >
+                      更多 ▾
+                    </button>
+                    {moreMenuOpen && (
                       <div
-                        className="selection-more-caption"
-                        data-testid="selection-more-rare-caption"
+                        className="selection-more-menu"
+                        data-testid="selection-more-menu"
                       >
-                        较少入固定词库（推荐「仅本次」）
-                      </div>
-                      {MORE_RARE_DICT_CATS.map((c) => (
+                        {MORE_REGULAR_DICT_CATS.map((c) => (
+                          <button
+                            key={c.code}
+                            type="button"
+                            className="selection-more-item"
+                            data-testid={`selection-cat-${c.code}`}
+                            onClick={() => handlePickSelectionCategory(c.code)}
+                          >
+                            <span className="selection-more-code">{c.code}</span>
+                            <span className="selection-more-name">{c.label}</span>
+                          </button>
+                        ))}
+                        {customTags.length > 0 && (
+                          <>
+                            <div className="selection-more-divider" aria-hidden="true" />
+                            {customTags.map((t) => (
+                              <button
+                                key={t.code}
+                                type="button"
+                                className="selection-more-item"
+                                data-testid={`selection-cat-${t.code}`}
+                                onClick={() => handlePickSelectionCategory(t.code)}
+                              >
+                                <span className="selection-more-code">{t.code}</span>
+                                <span className="selection-more-name">{t.label}</span>
+                              </button>
+                            ))}
+                          </>
+                        )}
+                        <div className="selection-more-divider" aria-hidden="true" />
                         <button
-                          key={c.code}
                           type="button"
-                          className="selection-more-item"
-                          data-testid={`selection-cat-${c.code}`}
-                          onClick={() => handlePickSelectionCategory(c.code)}
+                          className="selection-more-manage"
+                          data-testid="selection-manage-custom-tags"
+                          onClick={() => {
+                            closeSelectionPopover();
+                            clearSelectionRange("source");
+                            onOpenCustomTagSettings();
+                          }}
                         >
-                          <span className="selection-more-code">{c.code}</span>
-                          <span className="selection-more-name">{c.label}</span>
+                          + 在设置中管理自定义标签
                         </button>
-                      ))}
-                      {customTags.length > 0 && (
-                        <>
-                          <div className="selection-more-divider" aria-hidden="true" />
-                          {customTags.map((t) => (
-                            <button
-                              key={t.code}
-                              type="button"
-                              className="selection-more-item"
-                              data-testid={`selection-cat-${t.code}`}
-                              onClick={() => handlePickSelectionCategory(t.code)}
-                            >
-                              <span className="selection-more-code">{t.code}</span>
-                              <span className="selection-more-name">{t.label}</span>
-                            </button>
-                          ))}
-                        </>
-                      )}
-                      <div className="selection-more-divider" aria-hidden="true" />
-                      <button
-                        type="button"
-                        className="selection-more-manage"
-                        data-testid="selection-manage-custom-tags"
-                        onClick={() => {
-                          closeSelectionPopover();
-                          clearSelectionRange("source");
-                          onOpenCustomTagSettings();
-                        }}
-                      >
-                        + 在设置中管理自定义标签
-                      </button>
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+              {selectionSessionHint && (
+                <div
+                  className="selection-popover-hint"
+                  data-testid="selection-session-hint"
+                  role="note"
+                >
+                  {selectionSessionHint === "date"
+                    ? "识别为日期 · 建议选择「仅本次」脱敏"
+                    : "识别为金额 · 建议选择「仅本次」脱敏"}
+                </div>
+              )}
             </div>
           )}
           <div className="pane-footer">
@@ -1466,7 +1474,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           {selectionPopover?.pane === "preview" && (
             <div
-              className={`selection-popover placement-${selectionPopover.placement}`}
+              className={`selection-popover placement-${selectionPopover.placement}${selectionSessionHint ? " has-session-hint" : ""}`}
               data-testid="preview-selection-popover"
               style={{
                 left: `${selectionPopover.left}px`,
@@ -1475,113 +1483,113 @@ export const RedactView: React.FC<RedactViewProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => e.stopPropagation()}
             >
-              <span className="selection-popover-label" title={selectionPopover.term}>
-                设为脱敏词
-              </span>
-              <div className="selection-popover-cats">
-                {QUICK_DICT_CATS.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    className="selection-cat-btn"
-                    data-testid={`selection-cat-${c.code}`}
-                    title={`按「${c.title}」加入必脱词库`}
-                    onClick={() => handlePickSelectionCategory(c.code)}
-                  >
-                    {c.code}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="selection-cat-btn selection-session-btn"
-                  data-testid="selection-session-only-btn"
-                  title="仅在当前会话脱敏该词，不写入永久词库"
-                  onClick={handlePickSelectionSessionOnly}
-                >
-                  仅本次
-                </button>
-                <div className="selection-more-wrap">
-                  <button
-                    type="button"
-                    className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
-                    data-testid="selection-cat-more"
-                    title="更多实体分类"
-                    aria-expanded={moreMenuOpen}
-                    onClick={() => setMoreMenuOpen((prev) => !prev)}
-                  >
-                    更多 ▾
-                  </button>
-                  {moreMenuOpen && (
-                    <div
-                      className="selection-more-menu"
-                      data-testid="selection-more-menu"
+              <div className="selection-popover-row">
+                <span className="selection-popover-label" title={selectionPopover.term}>
+                  设为脱敏词
+                </span>
+                <div className="selection-popover-cats">
+                  {QUICK_DICT_CATS.map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      className="selection-cat-btn"
+                      data-testid={`selection-cat-${c.code}`}
+                      title={`按「${c.title}」加入必脱词库`}
+                      onClick={() => handlePickSelectionCategory(c.code)}
                     >
-                      {MORE_REGULAR_DICT_CATS.map((c) => (
-                        <button
-                          key={c.code}
-                          type="button"
-                          className="selection-more-item"
-                          data-testid={`selection-cat-${c.code}`}
-                          onClick={() => handlePickSelectionCategory(c.code)}
-                        >
-                          <span className="selection-more-code">{c.code}</span>
-                          <span className="selection-more-name">{c.label}</span>
-                        </button>
-                      ))}
-                      <div className="selection-more-divider" aria-hidden="true" />
+                      {c.code}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`selection-cat-btn selection-session-btn${selectionSessionHint ? " recommended" : ""}`}
+                    data-testid="selection-session-only-btn"
+                    title={
+                      selectionSessionHint === "date"
+                        ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
+                        : selectionSessionHint === "amount"
+                          ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
+                          : "仅在当前会话脱敏该词，不写入永久词库"
+                    }
+                    onClick={handlePickSelectionSessionOnly}
+                  >
+                    仅本次
+                  </button>
+                  <div className="selection-more-wrap">
+                    <button
+                      type="button"
+                      className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
+                      data-testid="selection-cat-more"
+                      title="更多实体分类"
+                      aria-expanded={moreMenuOpen}
+                      onClick={() => setMoreMenuOpen((prev) => !prev)}
+                    >
+                      更多 ▾
+                    </button>
+                    {moreMenuOpen && (
                       <div
-                        className="selection-more-caption"
-                        data-testid="selection-more-rare-caption"
+                        className="selection-more-menu"
+                        data-testid="selection-more-menu"
                       >
-                        较少入固定词库（推荐「仅本次」）
-                      </div>
-                      {MORE_RARE_DICT_CATS.map((c) => (
+                        {MORE_REGULAR_DICT_CATS.map((c) => (
+                          <button
+                            key={c.code}
+                            type="button"
+                            className="selection-more-item"
+                            data-testid={`selection-cat-${c.code}`}
+                            onClick={() => handlePickSelectionCategory(c.code)}
+                          >
+                            <span className="selection-more-code">{c.code}</span>
+                            <span className="selection-more-name">{c.label}</span>
+                          </button>
+                        ))}
+                        {customTags.length > 0 && (
+                          <>
+                            <div className="selection-more-divider" aria-hidden="true" />
+                            {customTags.map((t) => (
+                              <button
+                                key={t.code}
+                                type="button"
+                                className="selection-more-item"
+                                data-testid={`selection-cat-${t.code}`}
+                                onClick={() => handlePickSelectionCategory(t.code)}
+                              >
+                                <span className="selection-more-code">{t.code}</span>
+                                <span className="selection-more-name">{t.label}</span>
+                              </button>
+                            ))}
+                          </>
+                        )}
+                        <div className="selection-more-divider" aria-hidden="true" />
                         <button
-                          key={c.code}
                           type="button"
-                          className="selection-more-item"
-                          data-testid={`selection-cat-${c.code}`}
-                          onClick={() => handlePickSelectionCategory(c.code)}
+                          className="selection-more-manage"
+                          data-testid="selection-manage-custom-tags"
+                          onClick={() => {
+                            setSelectionPopover(null);
+                            setMoreMenuOpen(false);
+                            window.getSelection()?.removeAllRanges();
+                            onOpenCustomTagSettings();
+                          }}
                         >
-                          <span className="selection-more-code">{c.code}</span>
-                          <span className="selection-more-name">{c.label}</span>
+                          + 在设置中管理自定义标签
                         </button>
-                      ))}
-                      {customTags.length > 0 && (
-                        <>
-                          <div className="selection-more-divider" aria-hidden="true" />
-                          {customTags.map((t) => (
-                            <button
-                              key={t.code}
-                              type="button"
-                              className="selection-more-item"
-                              data-testid={`selection-cat-${t.code}`}
-                              onClick={() => handlePickSelectionCategory(t.code)}
-                            >
-                              <span className="selection-more-code">{t.code}</span>
-                              <span className="selection-more-name">{t.label}</span>
-                            </button>
-                          ))}
-                        </>
-                      )}
-                      <div className="selection-more-divider" aria-hidden="true" />
-                      <button
-                        type="button"
-                        className="selection-more-manage"
-                        data-testid="selection-manage-custom-tags"
-                        onClick={() => {
-                          setSelectionPopover(null);
-                          setMoreMenuOpen(false);
-                          window.getSelection()?.removeAllRanges();
-                          onOpenCustomTagSettings();
-                        }}
-                      >
-                        + 在设置中管理自定义标签
-                      </button>
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+              {selectionSessionHint && (
+                <div
+                  className="selection-popover-hint"
+                  data-testid="selection-session-hint"
+                  role="note"
+                >
+                  {selectionSessionHint === "date"
+                    ? "识别为日期 · 建议选择「仅本次」脱敏"
+                    : "识别为金额 · 建议选择「仅本次」脱敏"}
+                </div>
+              )}
             </div>
           )}
 
@@ -1772,7 +1780,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           {c.label}（{c.code}）
                         </option>
                       ))}
-                      {MORE_DICT_CATS.map((c) => (
+                      {MORE_REGULAR_DICT_CATS.map((c) => (
                         <option key={c.code} value={c.code}>
                           {c.label}（{c.code}）
                         </option>

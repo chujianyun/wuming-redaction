@@ -1,8 +1,8 @@
-// 端到端验证反馈 #38：
-// 1. 「修改词库词条」弹窗 21 项内置分类顺序为：1-19 项常规固定词库分类，末尾 20/21 为「日期（日）」「金额（金）」
-// 2. 选中「日期（日）」或「金额（金）」时展示非阻塞浅琥珀色提示（推荐「仅本次」），保存按钮仍可用；切回常规分类提示消失
-// 3. 正文划词浮层「更多 ▾」菜单同步新顺序，底部增加弱分隔线与「较少入固定词库（推荐「仅本次」）」提示
-// 4. 从「仅本次」点击「加入词库…」打开弹窗时，分类顺序与非阻塞提示完全同步
+// 端到端验证反馈 #38（已按反馈 #39 / v0.3.43 最新行为更新）：
+// 1. 「修改词库词条」弹窗默认展示 19 项常规固定词库分类（不含「日期（日）」「金额（金）」）
+// 2. 编辑历史 `=> 日` 词条时，弹窗按需在末尾动态回显「日期（日）」（20 项）并展示非阻塞「仅本次」提示
+// 3. 正文划词浮层「更多 ▾」仅保留 13 项常规分类，不再包含底部「较少入固定词库」提示与「日 / 金」
+// 4. 从「仅本次」点击「加入词库…」打开弹窗时，同样为精简的 19 项常规分类
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -18,14 +18,12 @@ const CHROME_PATH =
 const SETTINGS_KEY = "wuming_redaction_settings_v1";
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-const EXPECTED_ALL_CODES = [
+const EXPECTED_REGULAR_CODES = [
   "企", "人", "项", "区", "址", "敏",
   "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网", "词",
-  "日", "金",
 ];
 const EXPECTED_MORE_CODES = [
   "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网", "词",
-  "日", "金",
 ];
 
 const vite = spawn(path.resolve("node_modules/.bin/vite"), [
@@ -81,16 +79,16 @@ async function openApp({ width = 1280, height = 820, dictRaw = "" } = {}) {
 
 try {
   const { context, page } = await openApp({
-    dictRaw: "昆明市官渡区 => 区\n",
+    dictRaw: "昆明市官渡区 => 区\n2025年3月 => 日\n",
   });
 
   await page.getByRole("button", { name: "+ 空白" }).click();
   const textarea = page.locator('[data-testid="redact-source-textarea"]');
   await textarea.waitFor({ state: "visible" });
-  await textarea.fill("昆明市官渡区采购测试项目名称，相关说明如下。");
+  await textarea.fill("昆明市官渡区采购测试项目名称，参考周期为2025年3月。");
   await page.waitForTimeout(350);
 
-  // 1. 点击右侧占位符打开「修改词库词条」弹窗，校验 21 项顺序
+  // 1. 常规词条弹窗：严格 19 项常规分类，无提示条
   const regionToken = page.locator('.preview-surface .tok', { hasText: /区0?1/ }).first();
   await regionToken.waitFor({ state: "visible" });
   await regionToken.click();
@@ -102,45 +100,32 @@ try {
   const optionValues = await catSelect.locator("option").evaluateAll((els) =>
     els.map((el) => el.value)
   );
-  assert.deepEqual(
-    optionValues,
-    EXPECTED_ALL_CODES,
-    `Unexpected modal category order: ${JSON.stringify(optionValues)}`
-  );
+  assert.deepEqual(optionValues, EXPECTED_REGULAR_CODES);
   assert.equal(await modal.locator('[data-testid="add-dict-rare-cat-tip"]').count(), 0);
-  await page.screenshot({
-    path: path.join(OUT_DIR, "01-edit-dict-modal-category-order.png"),
-    fullPage: false,
-  });
-  console.log("PASS 01: edit dict modal category order (21 items, 日/金 at bottom)");
+  await modal.locator('[data-testid="add-dict-cancel-btn"]').click();
+  await modal.waitFor({ state: "hidden" });
+  console.log("PASS 01: regular edit dict modal shows 19 regular categories without 日/金");
 
-  // 2. 选择「日」-> 非阻塞提示可见且保存可用；切「金」仍可见；切「网」消失；再切回「日」截图
-  await catSelect.selectOption("日");
+  // 2. 历史 => 日 词条弹窗：按需回显「日」（20 项）且展示非阻塞提示
+  const legacyDateToken = page.locator('.preview-surface .tok', { hasText: /日0?1/ }).first();
+  await legacyDateToken.waitFor({ state: "visible" });
+  await legacyDateToken.click();
+  await page.locator('[data-testid="inspector-edit-dict-btn"]').click();
+  await modal.waitFor({ state: "visible" });
+  const legacyOptionValues = await catSelect.locator("option").evaluateAll((els) =>
+    els.map((el) => el.value)
+  );
+  assert.deepEqual(legacyOptionValues, [...EXPECTED_REGULAR_CODES, "日"]);
+  assert.equal(await catSelect.inputValue(), "日");
   const tip = modal.locator('[data-testid="add-dict-rare-cat-tip"]');
   await tip.waitFor({ state: "visible" });
   assert.match(await tip.innerText(), /仅本次/);
-  assert.match(await modal.locator('[data-testid="add-dict-preview"]').innerText(), /昆明市官渡区 => 日/);
   assert.equal(await modal.locator('[data-testid="add-dict-confirm-btn"]').isDisabled(), false);
-
-  await catSelect.selectOption("金");
-  assert.equal(await tip.isVisible(), true);
-  assert.match(await modal.locator('[data-testid="add-dict-preview"]').innerText(), /昆明市官渡区 => 金/);
-
-  await catSelect.selectOption("网");
-  assert.equal(await tip.count(), 0);
-
-  await catSelect.selectOption("日");
-  await tip.waitFor({ state: "visible" });
-  await page.screenshot({
-    path: path.join(OUT_DIR, "02-edit-dict-modal-rare-category-tip.png"),
-    fullPage: false,
-  });
-  console.log("PASS 02: non-blocking rare category tip toggles cleanly for 日/金 vs 网");
-
   await modal.locator('[data-testid="add-dict-cancel-btn"]').click();
   await modal.waitFor({ state: "hidden" });
+  console.log("PASS 02: legacy => 日 entry echoes compat option & non-blocking tip");
 
-  // 3. 在左侧原文拖选「测试项目名称」，展开「更多 ▾」，校验顺序、分隔线与小字说明
+  // 3. 划词浮层「更多 ▾」：仅 13 项常规分类，无底部提示与 日/金
   const targetTerm = "测试项目名称";
   await textarea.evaluate((el, term) => {
     const idx = el.value.indexOf(term);
@@ -161,31 +146,13 @@ try {
     .evaluateAll((els) =>
       els.map((el) => el.getAttribute("data-testid")?.replace("selection-cat-", ""))
     );
-  assert.deepEqual(
-    moreCodes,
-    EXPECTED_MORE_CODES,
-    `Unexpected selection more menu order: ${JSON.stringify(moreCodes)}`
-  );
+  assert.deepEqual(moreCodes, EXPECTED_MORE_CODES);
+  assert.equal(await moreMenu.locator('[data-testid="selection-more-rare-caption"]').count(), 0);
+  assert.equal(await moreMenu.locator('[data-testid="selection-cat-日"]').count(), 0);
+  assert.equal(await moreMenu.locator('[data-testid="selection-cat-金"]').count(), 0);
+  console.log("PASS 03: selection more menu cleanly contains 13 regular categories");
 
-  const captionCheck = await moreMenu.evaluate((menu) => {
-    const caption = menu.querySelector('[data-testid="selection-more-rare-caption"]');
-    const dateBtn = menu.querySelector('[data-testid="selection-cat-日"]');
-    if (!caption || !dateBtn) return { ok: false, reason: "missing node" };
-    return {
-      ok: caption.nextElementSibling === dateBtn,
-      text: caption.textContent?.trim() || "",
-    };
-  });
-  assert.equal(captionCheck.ok, true, `Caption not directly before 日: ${JSON.stringify(captionCheck)}`);
-  assert.match(captionCheck.text, /仅本次/);
-
-  await page.screenshot({
-    path: path.join(OUT_DIR, "03-selection-more-menu-divider-and-order.png"),
-    fullPage: false,
-  });
-  console.log("PASS 03: selection more menu synced order, divider & caption verified");
-
-  // 4. 点「仅本次」-> 点击生成的占位符 -> 点「加入词库…」校验弹窗同步
+  // 4. 点「仅本次」-> 点击占位符 -> 点「加入词库…」校验仍为 19 项常规分类
   await popover.locator('[data-testid="selection-session-only-btn"]').click();
   await popover.waitFor({ state: "hidden" });
   await page.waitForTimeout(250);
@@ -195,23 +162,15 @@ try {
   await sessionToken.click();
   await page.locator('[data-testid="inspector-upgrade-dict-btn"]').click();
   await modal.waitFor({ state: "visible" });
-
   const upgradeOptionValues = await modal
     .locator('[data-testid="add-dict-cat-select"] option')
     .evaluateAll((els) => els.map((el) => el.value));
-  assert.deepEqual(upgradeOptionValues, EXPECTED_ALL_CODES);
-
-  await modal.locator('[data-testid="add-dict-cat-select"]').selectOption("金");
-  await modal.locator('[data-testid="add-dict-rare-cat-tip"]').waitFor({ state: "visible" });
-  await page.screenshot({
-    path: path.join(OUT_DIR, "04-session-upgrade-modal-synced.png"),
-    fullPage: false,
-  });
-  console.log("PASS 04: session upgrade modal category order & rare tip synced");
+  assert.deepEqual(upgradeOptionValues, EXPECTED_REGULAR_CODES);
+  console.log("PASS 04: session upgrade modal synced to 19 regular categories");
 
   await context.close();
   assert.deepEqual(errors, [], `Console/Page errors: ${errors.join("\n")}`);
-  console.log("ALL FEEDBACK #38 E2E CHECKS PASSED (0 errors)");
+  console.log("ALL FEEDBACK #38 (UPDATED FOR #39) E2E CHECKS PASSED (0 errors)");
 } finally {
   await browser.close();
   vite.kill("SIGTERM");

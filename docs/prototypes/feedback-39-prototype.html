@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #39 方案与交互原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f2f4f8;
+      --surface-elevated: #fafbfd;
+      --border: #dfe4ec;
+      --border-strong: #c8d0dc;
+      --ink: #161b26;
+      --ink-secondary: #4e5969;
+      --ink-muted: #7c8798;
+      --accent: #1f5fd6;
+      --accent-soft: #ebf2ff;
+      --accent-border: #bed4ff;
+      --change-bg: #fff4ea;
+      --change-border: #f6b87c;
+      --change-ink: #b54708;
+      --ok-bg: #ecfdf3;
+      --ok-border: #a6f4c5;
+      --ok-ink: #067647;
+      --warn-bg: #fef6e4;
+      --warn-border: #f2d28b;
+      --warn-ink: #8c5300;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-ink: #b42318;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --radius: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.12);
+      --shadow-lg: 0 18px 46px rgba(15, 23, 42, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 650;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .brand .sub {
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .tab-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--ink);
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 24px 24px 64px;
+    }
+
+    .view-panel { display: none; }
+    .view-panel.active { display: block; animation: fadeIn 0.16s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      line-height: 1.4;
+    }
+    .badge-del {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-ink);
+    }
+    .badge-new {
+      background: var(--change-bg);
+      border-color: var(--change-border);
+      color: var(--change-ink);
+    }
+    .badge-compat {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-ink);
+    }
+    .badge-sync {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .badge-neutral {
+      background: var(--surface-subtle);
+      border-color: var(--border);
+      color: var(--ink-secondary);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card + .card { margin-top: 16px; }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Hero feedback banner */
+    .feedback-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--change-border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .feedback-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .feedback-quote {
+      margin: 6px 0 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .feedback-sub {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .rationale-box {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .rationale-box h3 {
+      margin: 0 0 6px;
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rationale-box p {
+      margin: 0;
+      font-size: 12.8px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    /* Change List */
+    .change-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .change-item {
+      display: flex;
+      gap: 12px;
+      padding: 13px 15px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      align-items: flex-start;
+    }
+    .change-item.is-del {
+      border-color: var(--danger-border);
+      background: #fffafa;
+    }
+    .change-item.is-new {
+      border-color: var(--change-border);
+      background: #fffcf8;
+    }
+    .change-item.is-sync {
+      border-color: var(--accent-border);
+      background: #fafcff;
+    }
+    .change-item.is-compat {
+      border-color: var(--ok-border);
+      background: #f9fefb;
+    }
+    .change-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .change-body { flex: 1; min-width: 0; }
+    .change-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .change-desc {
+      font-size: 12.8px;
+      color: var(--ink-secondary);
+      margin: 0;
+    }
+    code.inline {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    /* Static comparison mockups */
+    .compare-col {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .compare-col-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .compare-col-head strong { font-size: 13.5px; }
+    .height-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border);
+    }
+
+    /* Realistic App Selection More Menu */
+    .mock-more-menu {
+      width: 240px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px;
+      padding: 7px;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      box-shadow: var(--shadow-md);
+      position: relative;
+    }
+    .mock-more-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      font-family: inherit;
+      text-align: left;
+    }
+    .mock-more-item:hover {
+      background: var(--surface-subtle);
+      border-color: var(--border);
+    }
+    .mock-more-code {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .mock-more-name {
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-more-divider {
+      grid-column: 1 / -1;
+      height: 1px;
+      background: var(--border);
+      margin: 3px 2px;
+    }
+    .mock-more-caption {
+      grid-column: 1 / -1;
+      padding: 1px 4px 2px;
+      font-size: 11px;
+      line-height: 1.3;
+      color: var(--ink-muted);
+    }
+    .mock-more-manage {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 8px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+    }
+    .removed-block {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px;
+      border: 1.5px dashed #ef4444;
+      background: rgba(254, 242, 242, 0.72);
+      border-radius: 6px;
+      padding: 4px;
+      position: relative;
+    }
+    .removed-block::after {
+      content: "拟删除（-64px）";
+      position: absolute;
+      right: -8px;
+      top: -10px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 650;
+      padding: 1px 6px;
+      border-radius: 999px;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.28);
+    }
+    .removed-block .mock-more-item {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+    .kept-note {
+      width: 100%;
+      font-size: 12px;
+      color: var(--ok-ink);
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .del-note {
+      width: 100%;
+      font-size: 12px;
+      color: var(--danger-ink);
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    /* Interactive Sandbox */
+    .quick-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .quick-bar .label {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-right: 2px;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { background: var(--surface-subtle); }
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(0.95); }
+    .btn-amber {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-ink);
+    }
+    .btn-amber:hover { filter: brightness(0.97); }
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+    .btn-ghost:hover { background: var(--surface-subtle); color: var(--ink); }
+
+    .sandbox-stage {
+      position: relative;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 28px 24px 120px;
+      min-height: 290px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+    .sandbox-doc-title {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sandbox-text {
+      font-size: 15px;
+      line-height: 2;
+      color: var(--ink);
+      user-select: text;
+    }
+    .sel-target {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: #f3f5f9;
+      border-bottom: 1.5px dashed #b8c2d3;
+      cursor: pointer;
+      transition: background 0.14s ease;
+    }
+    .sel-target:hover { background: #e8eefb; }
+    .sel-target.is-selected {
+      background: #dbeafe;
+      border-bottom-color: var(--accent);
+      color: #0b3a8f;
+    }
+    .sel-target.is-selected-rare {
+      background: #fef3c7;
+      border-bottom-color: #d97706;
+      color: #7c3a00;
+    }
+    .tok-redacted {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      background: #ebf2ff;
+      color: #1f5fd6;
+      border: 1px solid #bed4ff;
+      margin: 0 1px;
+    }
+    .tok-redacted.kind-date,
+    .tok-redacted.kind-amount {
+      background: #fef6e4;
+      color: #8c5300;
+      border-color: #f2d28b;
+    }
+
+    /* Interactive Selection Popover */
+    .live-popover-wrap {
+      margin-top: 26px;
+      display: flex;
+      justify-content: flex-start;
+      align-items: flex-start;
+      min-height: 82px;
+      position: relative;
+    }
+    .live-popover {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: stretch;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      box-shadow: var(--shadow-lg);
+      padding: 6px 8px;
+      gap: 6px;
+      position: relative;
+      max-width: 100%;
+    }
+    .live-popover.has-hint {
+      border-color: #f2b76b;
+      box-shadow: 0 18px 46px rgba(180, 83, 9, 0.14);
+    }
+    .live-popover-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .live-popover-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      padding-right: 6px;
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .live-popover-cats {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .pop-cat-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 25px;
+      min-width: 27px;
+      padding: 0 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-family: inherit;
+      color: var(--ink);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .pop-cat-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .pop-session-btn {
+      margin-left: 2px;
+      padding: 0 9px;
+    }
+    .pop-session-btn.recommended {
+      background: var(--warn-bg);
+      border-color: #e6ad55;
+      color: var(--warn-ink);
+      font-weight: 650;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+    }
+    .pop-more-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+    .pop-more-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .pop-more-dropdown {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 7px);
+      z-index: 30;
+    }
+    .live-hint-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-ink);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .live-hint-bar strong { font-weight: 650; }
+    .live-status {
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Modal Mockup */
+    .modal-mock {
+      max-width: 520px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    .modal-mock-head {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    .modal-mock-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .field-input, .field-select {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--ink);
+      background: #fff;
+    }
+    .field-pill {
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .modal-tip {
+      padding: 8px 11px;
+      border-radius: 7px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-ink);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .modal-preview {
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .modal-preview code {
+      display: block;
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .modal-mock-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-elevated);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Checklist Table */
+    .tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .tbl th, .tbl td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .tbl th {
+      background: var(--surface-elevated);
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tbl tr:last-child td { border-bottom: none; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      background: #161b26;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-tag">反馈 #39</span>
+      <h1>划词菜单精简与「仅本次」按需提示方案</h1>
+      <span class="sub">v0.3.42 → v0.3.43 原型核实</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="overview">1. 方案总览 &amp; 变动清单</button>
+      <button type="button" class="tab-btn" data-tab="popover">2. 划词浮层与「更多 ▾」对比</button>
+      <button type="button" class="tab-btn" data-tab="modal">3. 词库弹窗与历史兼容</button>
+      <button type="button" class="tab-btn" data-tab="checklist">4. 研发与验收清单</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: Overview -->
+    <section class="view-panel active" id="panel-overview">
+      <div class="feedback-banner">
+        <div>
+          <div class="feedback-meta">
+            <span class="badge badge-neutral">来源版本：v0.3.42（Windows 10.0 x64）</span>
+            <span class="badge badge-neutral">反馈人：cxysg@126.com</span>
+            <span class="badge badge-new">关联跟进：反馈 #38 后续</span>
+          </div>
+          <p class="feedback-quote">“为了界面简洁，建议删除。或在划词时提示：建议选择‘仅本次’”</p>
+          <p class="feedback-sub">截图红框叉掉了划词浮层「更多 ▾」底部的「较少入固定词库（推荐「仅本次」）」说明行与 <strong>[日] 日期 / [金] 金额</strong> 两项。</p>
+        </div>
+        <span class="badge badge-compat" style="padding:5px 11px;font-size:12px;">结论：全部采纳并做克制优化</span>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">理性分析：为什么这样改最合理？</h2>
+        </div>
+        <div class="grid-3">
+          <div class="rationale-box">
+            <h3>1. 采纳删除菜单冗余区块</h3>
+            <p>具体日期、金额多为单份文档的一次性数据，在固定词库菜单里常驻「较少入固定词库」+ 两个几乎不用的按钮，既拉高弹窗约 64px，又增加用户每次找标签的视觉负担。</p>
+          </div>
+          <div class="rationale-box">
+            <h3>2. 提示“按需触发”，而非常驻</h3>
+            <p>用户划常规单位、人名时保持极简单行零打扰；仅当选中文本本身符合日期或金额特征时，才高亮「仅本次」并附一行紧凑提示，避免常驻文案变成新噪音。</p>
+          </div>
+          <div class="rationale-box">
+            <h3>3. 历史词条与 DSL 零破坏</h3>
+            <p>已有的 <code class="inline">=&gt; 日</code> / <code class="inline">=&gt; 金</code> 历史词条或待确认金额弹窗仍需保留编辑回显，防止保存时静默改写为 <code class="inline">词</code>；文本模式 DSL 仍 100% 兼容。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">核心变动清单（共 4 项）</h2>
+          <span class="badge badge-neutral">点击顶部 Tab 可直接体验交互</span>
+        </div>
+        <div class="change-list">
+          <div class="change-item is-del">
+            <span class="change-num">1</span>
+            <div class="change-body">
+              <div class="change-title">
+                <span>划词浮层「更多 ▾」移除日期/金额区块</span>
+                <span class="badge badge-del">已删除</span>
+              </div>
+              <p class="change-desc">左右两侧（原文编辑区 + 脱敏预览区）划词浮层的「更多 ▾」菜单中，彻底移除分隔线、<code class="inline">较少入固定词库（推荐「仅本次」）</code> 说明行及 <code class="inline">[日] 日期</code> / <code class="inline">[金] 金额</code> 两项，仅保留 13 个常规内置分类 + 自定义标签 + 管理入口，菜单高度减少约 64px。</p>
+            </div>
+          </div>
+
+          <div class="change-item is-new">
+            <span class="change-num">2</span>
+            <div class="change-body">
+              <div class="change-title">
+                <span>划词命中日期/金额时，智能高亮「仅本次」并展示紧凑提示</span>
+                <span class="badge badge-new">新增智能引导</span>
+              </div>
+              <p class="change-desc">划词时复用现有日期/金额规则做轻量特征检测：划常规词保持单行无提示；划日期（如 <code class="inline">2026年12月20日</code>、<code class="inline">2026-12-20</code>、<code class="inline">3月15日</code>）或金额（如 <code class="inline">380万元</code>、<code class="inline">¥12,500</code>、<code class="inline">人民币伍万元</code>）时，<code class="inline">仅本次</code> 按钮切为柔和琥珀推荐态，浮层底部出现一行提示 <code class="inline">识别为日期 · 建议选「仅本次」脱敏</code>（或金额），点击后自动按 <code class="inline">date</code> / <code class="inline">amount</code> 生成精准占位符 <code class="inline">〔日01〕</code> / <code class="inline">〔金01〕</code>（而非 <code class="inline">〔词01〕</code>）。</p>
+            </div>
+          </div>
+
+          <div class="change-item is-sync">
+            <span class="change-num">3</span>
+            <div class="change-body">
+              <div class="change-title">
+                <span>检视器下拉与词库弹窗默认选项精简为 19 项常规分类</span>
+                <span class="badge badge-sync">同步精简</span>
+              </div>
+              <p class="change-desc">右侧检视器「存为词库」下拉框与「修改/加入词库」弹窗（<code class="inline">AddToDictModal</code>）默认仅展示 19 项常规内置分类（+ 自定义标签），不再展示 <code class="inline">日期（日）</code> 与 <code class="inline">金额（金）</code>。</p>
+            </div>
+          </div>
+
+          <div class="change-item is-compat">
+            <span class="change-num">4</span>
+            <div class="change-body">
+              <div class="change-title">
+                <span>历史 <code class="inline">=&gt; 日</code> / <code class="inline">=&gt; 金</code> 词条与待确认金额按需回显兼容</span>
+                <span class="badge badge-compat">按需兼容</span>
+              </div>
+              <p class="change-desc">仅当历史词库已存在 <code class="inline">=&gt; 日</code> / <code class="inline">=&gt; 金</code> 进入「修改词库…」，或从待确认金额卡片点击「脱敏并加入词库…」时，弹窗下拉才动态在末尾回显对应当前分类并保留非阻塞琥珀色提示，杜绝误篡改；词库文本模式 DSL 仍完整支持。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Popover & More Menu Comparison + Interactive Sandbox -->
+    <section class="view-panel" id="panel-popover">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">静态对比：「更多 ▾」菜单（v0.3.42 vs v0.3.43）</h2>
+          <span class="badge badge-del">移除底部冗余区块 · 高度 -64px</span>
+        </div>
+        <div class="grid-2">
+          <!-- Before -->
+          <div class="compare-col">
+            <div class="compare-col-head">
+              <strong>v0.3.42 现状（用户截图叉掉处）</strong>
+              <span class="height-pill">含 15 项 + 说明行</span>
+            </div>
+            <div class="mock-more-menu" aria-label="v0.3.42 更多菜单">
+              <div class="mock-more-item"><span class="mock-more-code">域</span><span class="mock-more-name">域名</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">链</span><span class="mock-more-name">网址链接</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">车</span><span class="mock-more-name">车牌号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">账</span><span class="mock-more-name">账号昵称</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">文</span><span class="mock-more-name">公文文号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">密</span><span class="mock-more-name">密钥/密级</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">号</span><span class="mock-more-name">电话号码</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">证</span><span class="mock-more-name">证件号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">卡</span><span class="mock-more-name">银行卡号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">码</span><span class="mock-more-name">信用代码</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">邮</span><span class="mock-more-name">邮箱</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">网</span><span class="mock-more-name">内网IP</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">词</span><span class="mock-more-name">专词/其他</span></div>
+              <div class="removed-block">
+                <div class="mock-more-caption">较少入固定词库（推荐「仅本次」）</div>
+                <div class="mock-more-item"><span class="mock-more-code">日</span><span class="mock-more-name">日期</span></div>
+                <div class="mock-more-item"><span class="mock-more-code">金</span><span class="mock-more-name">金额</span></div>
+              </div>
+              <div class="mock-more-divider"></div>
+              <div class="mock-more-manage">+ 在设置中管理自定义标签</div>
+            </div>
+            <div class="del-note">每次展开「更多 ▾」都会看到常驻的弱引导与低频日期/金额项，略显冗杂。</div>
+          </div>
+
+          <!-- After -->
+          <div class="compare-col">
+            <div class="compare-col-head">
+              <strong>v0.3.43 优化后（极简菜单）</strong>
+              <span class="height-pill">仅 13 项常规分类</span>
+            </div>
+            <div class="mock-more-menu" aria-label="v0.3.43 更多菜单">
+              <div class="mock-more-item"><span class="mock-more-code">域</span><span class="mock-more-name">域名</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">链</span><span class="mock-more-name">网址链接</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">车</span><span class="mock-more-name">车牌号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">账</span><span class="mock-more-name">账号昵称</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">文</span><span class="mock-more-name">公文文号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">密</span><span class="mock-more-name">密钥/密级</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">号</span><span class="mock-more-name">电话号码</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">证</span><span class="mock-more-name">证件号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">卡</span><span class="mock-more-name">银行卡号</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">码</span><span class="mock-more-name">信用代码</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">邮</span><span class="mock-more-name">邮箱</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">网</span><span class="mock-more-name">内网IP</span></div>
+              <div class="mock-more-item"><span class="mock-more-code">词</span><span class="mock-more-name">专词/其他</span></div>
+              <div class="mock-more-divider"></div>
+              <div class="mock-more-manage">+ 在设置中管理自定义标签</div>
+            </div>
+            <div class="kept-note">菜单高度精简约 64px；若用户划词选中日期/金额，则由浮层按需智能引导至「仅本次」。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">真实可交互划词体验区</h2>
+          <span class="badge badge-new">试试切换不同词条，或直接用鼠标选中正文</span>
+        </div>
+
+        <div class="quick-bar">
+          <span class="label">快捷模拟划词：</span>
+          <button type="button" class="btn" id="btn-pick-org">选中单位「星河人工智能有限公司」</button>
+          <button type="button" class="btn btn-amber" id="btn-pick-date">选中日期「2026年12月20日」</button>
+          <button type="button" class="btn btn-amber" id="btn-pick-amount">选中金额「380万元」</button>
+          <button type="button" class="btn" id="btn-toggle-more">展开 / 收起「更多 ▾」</button>
+          <button type="button" class="btn btn-ghost" id="btn-reset-sandbox">重置演示</button>
+        </div>
+
+        <div class="sandbox-stage" id="sandbox-stage">
+          <div class="sandbox-doc-title">
+            <span>示例合同正文（点击带虚线词条，或用鼠标直接划选任意日期/金额/词条）</span>
+            <span class="badge badge-neutral" id="selection-kind-badge">当前选中：2026年12月20日（识别为日期）</span>
+          </div>
+
+          <div class="sandbox-text" id="sandbox-text">
+            甲方 <span class="sel-target" data-term="星河人工智能有限公司">星河人工智能有限公司</span>
+            委派代表 <span class="sel-target" data-term="张明远">张明远</span>
+            于 <span class="sel-target is-selected-rare" data-term="2026年12月20日">2026年12月20日</span>
+            签署补充协议，约定本期项目合同总额为
+            <span class="sel-target" data-term="380万元">380万元</span>，
+            尾款须于 <span class="sel-target" data-term="2027-03-15">2027-03-15</span>
+            前支付（参考报价 <span class="sel-target" data-term="¥12,500">¥12,500</span>）。
+          </div>
+
+          <div class="live-popover-wrap" id="live-popover-wrap">
+            <div class="live-popover has-hint" id="live-popover">
+              <div class="live-popover-row">
+                <span class="live-popover-label" id="pop-label" title="2026年12月20日">设为脱敏词</span>
+                <div class="live-popover-cats">
+                  <button type="button" class="pop-cat-btn" data-cat="企">企</button>
+                  <button type="button" class="pop-cat-btn" data-cat="人">人</button>
+                  <button type="button" class="pop-cat-btn" data-cat="项">项</button>
+                  <button type="button" class="pop-cat-btn" data-cat="区">区</button>
+                  <button type="button" class="pop-cat-btn" data-cat="址">址</button>
+                  <button type="button" class="pop-cat-btn" data-cat="敏">敏</button>
+                  <button type="button" class="pop-cat-btn pop-session-btn recommended" id="pop-session-btn">仅本次</button>
+                  <div class="pop-more-wrap">
+                    <button type="button" class="pop-cat-btn pop-more-btn" id="pop-more-btn">更多 ▾</button>
+                    <div class="mock-more-menu pop-more-dropdown" id="pop-more-dropdown" style="display:none;">
+                      <button type="button" class="mock-more-item" data-cat="域"><span class="mock-more-code">域</span><span class="mock-more-name">域名</span></button>
+                      <button type="button" class="mock-more-item" data-cat="链"><span class="mock-more-code">链</span><span class="mock-more-name">网址链接</span></button>
+                      <button type="button" class="mock-more-item" data-cat="车"><span class="mock-more-code">车</span><span class="mock-more-name">车牌号</span></button>
+                      <button type="button" class="mock-more-item" data-cat="账"><span class="mock-more-code">账</span><span class="mock-more-name">账号昵称</span></button>
+                      <button type="button" class="mock-more-item" data-cat="文"><span class="mock-more-code">文</span><span class="mock-more-name">公文文号</span></button>
+                      <button type="button" class="mock-more-item" data-cat="密"><span class="mock-more-code">密</span><span class="mock-more-name">密钥/密级</span></button>
+                      <button type="button" class="mock-more-item" data-cat="号"><span class="mock-more-code">号</span><span class="mock-more-name">电话号码</span></button>
+                      <button type="button" class="mock-more-item" data-cat="证"><span class="mock-more-code">证</span><span class="mock-more-name">证件号</span></button>
+                      <button type="button" class="mock-more-item" data-cat="卡"><span class="mock-more-code">卡</span><span class="mock-more-name">银行卡号</span></button>
+                      <button type="button" class="mock-more-item" data-cat="码"><span class="mock-more-code">码</span><span class="mock-more-name">信用代码</span></button>
+                      <button type="button" class="mock-more-item" data-cat="邮"><span class="mock-more-code">邮</span><span class="mock-more-name">邮箱</span></button>
+                      <button type="button" class="mock-more-item" data-cat="网"><span class="mock-more-code">网</span><span class="mock-more-name">内网IP</span></button>
+                      <button type="button" class="mock-more-item" data-cat="词"><span class="mock-more-code">词</span><span class="mock-more-name">专词/其他</span></button>
+                      <div class="mock-more-divider"></div>
+                      <div class="mock-more-manage">+ 在设置中管理自定义标签</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="live-hint-bar" id="live-hint-bar">
+                <span>提示：</span><strong id="live-hint-text">识别为日期 · 建议选「仅本次」脱敏（不写入固定词库，生成 〔日01〕）</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="live-status">
+          <span id="sandbox-status-text">当前状态：等待操作。点击「仅本次」可查看精准占位符替换效果。</span>
+          <span class="badge badge-neutral" id="sandbox-counter">已仅本次脱敏：0 项</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Modal & Backward Compatibility -->
+    <section class="view-panel" id="panel-modal">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">交互演示：词库弹窗与历史词条按需兼容</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn active" id="mode-regular">常规词条（星河科技 =&gt; 企）</button>
+            <button type="button" class="btn btn-amber" id="mode-legacy">历史兼容词条（2025年3月 =&gt; 日）</button>
+            <button type="button" class="btn btn-amber" id="mode-legacy-amount">待确认金额（12,800 =&gt; 金）</button>
+          </div>
+        </div>
+
+        <div class="modal-mock" id="modal-mock">
+          <div class="modal-mock-head">
+            <span id="modal-title">修改词库词条</span>
+            <span class="badge badge-sync" id="modal-badge">默认 19 项常规分类</span>
+          </div>
+          <div class="modal-mock-body">
+            <div>
+              <div class="field-label">
+                <span>主词（全称）</span>
+                <span style="font-weight:400;color:var(--ink-muted);">可直接修正错别字或识别边界</span>
+              </div>
+              <input type="text" class="field-input" id="modal-primary-input" value="星河科技" />
+            </div>
+
+            <div class="grid-2" style="gap:12px;">
+              <div>
+                <div class="field-label"><span>实体分类</span></div>
+                <select class="field-select" id="modal-cat-select"></select>
+              </div>
+              <div>
+                <div class="field-label"><span>所属词库包</span></div>
+                <div class="field-pill">默认词库（基础词库）</div>
+              </div>
+            </div>
+
+            <div class="modal-tip" id="modal-rare-tip" style="display:none;">
+              提示：具体日期与金额通常具有一次性，建议在正文中划词选「仅本次」脱敏，一般无需写入固定词库。
+            </div>
+
+            <div>
+              <div class="field-label">
+                <span>简称 / 别称（选填）</span>
+                <span style="font-weight:400;color:var(--ink-muted);">逗号、顿号或 | 隔开</span>
+              </div>
+              <input type="text" class="field-input" id="modal-aliases-input" value="星河" placeholder="如：星河科技, 星河" />
+            </div>
+
+            <div class="modal-preview">
+              <span id="modal-preview-label">修改预览（保存后立即生效并重新脱敏当前文档）：</span>
+              <code id="modal-preview-dsl">星河科技 | 星河 =&gt; 企</code>
+            </div>
+          </div>
+          <div class="modal-mock-foot">
+            <span style="font-size:12px;color:var(--danger-ink);">移出词库</span>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn">取消</button>
+              <button type="button" class="btn btn-primary" id="modal-save-btn">保存修改</button>
+            </div>
+          </div>
+        </div>
+
+        <p style="text-align:center;font-size:12.5px;color:var(--ink-muted);margin:14px 0 0;" id="modal-foot-note">
+          常规场景下拉框仅包含 19 项固定词库常用分类，彻底隐藏「日期（日）」与「金额（金）」。
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 4: Implementation & Verification Checklist -->
+    <section class="view-panel" id="panel-checklist">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">确认研发后的代码改动范围（最小必要修改）</h2>
+          <span class="badge badge-neutral">目标版本：v0.3.43</span>
+        </div>
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:260px;">文件</th>
+              <th style="width:120px;">变动类型</th>
+              <th>拟改动内容</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="inline">src/utils/dictCategories.ts</code></td>
+              <td><span class="badge badge-sync">重构精简</span></td>
+              <td>将常规 19 项作为默认菜单/下拉导出；分离 <code class="inline">RARE_COMPAT_DICT_CATS</code>（仅用于按需兼容回显）并新增轻量的选中文本特征检测函数（复用现有日期/金额识别规则，判断 <code class="inline">"date" | "amount" | null</code>）。</td>
+            </tr>
+            <tr>
+              <td><code class="inline">src/components/RedactView.tsx</code></td>
+              <td><span class="badge badge-new">删除 + 引导</span></td>
+              <td>左右两侧划词浮层「更多 ▾」移除分隔线、小字说明与 <code class="inline">日/金</code> 两项；浮层打开时若选中文本识别为日期或金额，高亮「仅本次」并展示一行紧凑提示条，点击「仅本次」传入对应 <code class="inline">"date"</code> / <code class="inline">"amount"</code> 分类；检视器「存为词库」下拉同步精简为 19 项。</td>
+            </tr>
+            <tr>
+              <td><code class="inline">src/components/AddToDictModal.tsx</code></td>
+              <td><span class="badge badge-compat">精简 + 兼容</span></td>
+              <td>默认只列 19 项常规分类（+ 自定义标签）；仅当 <code class="inline">initialCatCode</code> 为 <code class="inline">日</code> 或 <code class="inline">金</code> 时动态在末尾追加该项并保留琥珀色非阻塞提示，防止历史词条被静默改写为 <code class="inline">词</code>。</td>
+            </tr>
+            <tr>
+              <td><code class="inline">src/styles/app.css</code></td>
+              <td><span class="badge badge-new">样式微调</span></td>
+              <td>移除无用的 <code class="inline">.selection-more-caption</code>；新增划词浮层紧凑提示条与「仅本次」推荐态柔和琥珀高亮样式。</td>
+            </tr>
+            <tr>
+              <td><code class="inline">e2e/verify-feedback-39.mjs</code><br><code class="inline">e2e/verify-feedback-38.mjs</code></td>
+              <td><span class="badge badge-neutral">测试验收</span></td>
+              <td>更新 #38 历史断言以匹配新行为，新增 #39 专项 E2E 覆盖：精简「更多 ▾」菜单、划常规词零提示、划日期/金额出现引导且生成 <code class="inline">〔日01〕</code> / <code class="inline">〔金01〕</code>、弹窗常规 19 项与历史词条兼容回显。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">自动交付流水线（确认后执行）</h2>
+        </div>
+        <div class="change-list">
+          <div class="change-item">
+            <span class="change-num">1</span>
+            <div class="change-body">
+              <div class="change-title">关闭本原型页并切分支研发</div>
+              <p class="change-desc">自动关闭 ego 浏览器中的本原型 tab，新建分支 <code class="inline">feat/feedback-39-clean-selection-menu</code> 完成全部改动。</p>
+            </div>
+          </div>
+          <div class="change-item">
+            <span class="change-num">2</span>
+            <div class="change-body">
+              <div class="change-title">类型检查、构建与 E2E 截图测试报告</div>
+              <p class="change-desc">运行 <code class="inline">pnpm typecheck &amp;&amp; pnpm build</code>、<code class="inline">node e2e/verify-feedback-39.mjs</code> 及主回归测试，生成带截图的 Markdown 测试报告。</p>
+            </div>
+          </div>
+          <div class="change-item">
+            <span class="change-num">3</span>
+            <div class="change-body">
+              <div class="change-title">合并 main、打包发布与官网同步</div>
+              <p class="change-desc">升级版本号到 <code class="inline">v0.3.43</code>，合并回 <code class="inline">main</code> 推送远端，打包上传 OSS / GitHub Release 并同步官网版本清单。</p>
+            </div>
+          </div>
+          <div class="change-item">
+            <span class="change-num">4</span>
+            <div class="change-body">
+              <div class="change-title">Admin API 回写反馈状态</div>
+              <p class="change-desc">通过 Admin API 将反馈 <code class="inline">#39</code> 状态更新为 <code class="inline">resolved</code>。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // Tab switching
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const panels = document.querySelectorAll('.view-panel');
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        panels.forEach((p) => p.classList.toggle('active', p.id === `panel-${target}`));
+      });
+    });
+
+    // Toast helper
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // Lightweight date / amount detector mirroring planned helper
+    function detectSelectionKind(raw) {
+      const s = (raw || '').trim();
+      if (!s) return null;
+      const dateRe = /^(?:(?:19|20)\d{2}(?:年(?:1[0-2]|0?[1-9])月(?:\d{1,2}[日号])?|[-/.](?:1[0-2]|0?[1-9])(?:[-/.](?:3[01]|[12]\d|0?[1-9]))?)|(?:1[0-2]|0?[1-9])月(?:3[01]|[12]\d|0?[1-9])[日号]|(?:19|20)\d{2}年)$/;
+      if (dateRe.test(s)) return 'date';
+      const amtRe = /^(?:(?:¥|￥|\$|€|£|RMB|CNY|USD)\s*\d+(?:,\d{3})*(?:\.\d+)?(?:\s*[万亿]?元)?|\d+(?:,\d{3})*(?:\.\d+)?\s*(?:万|亿)?(?:元|人民币|美元|美金)|人民币[零壹贰叁肆伍陆柒捌玖拾佰仟万亿圆元角分整正]+|[零壹贰叁肆伍陆柒捌玖拾佰仟万亿]+(?:元|圆)(?:[零壹贰叁肆伍陆柒捌玖角分]*[整正]?)?)$/;
+      if (amtRe.test(s)) return 'amount';
+      return null;
+    }
+
+    // Interactive Sandbox
+    const initialDocHTML = document.getElementById('sandbox-text').innerHTML;
+    let currentTerm = '2026年12月20日';
+    let currentKind = 'date';
+    let redactedCount = { date: 0, amount: 0, other: 0 };
+    const moreDropdown = document.getElementById('pop-more-dropdown');
+    const moreBtn = document.getElementById('pop-more-btn');
+
+    function setMoreOpen(open) {
+      moreDropdown.style.display = open ? 'grid' : 'none';
+      moreBtn.classList.toggle('active', open);
+    }
+
+    function selectTerm(term) {
+      const clean = (term || '').trim();
+      if (!clean) return;
+      currentTerm = clean;
+      currentKind = detectSelectionKind(clean);
+
+      document.querySelectorAll('#sandbox-text .sel-target').forEach((el) => {
+        el.classList.remove('is-selected', 'is-selected-rare');
+        if (el.dataset.term === clean) {
+          el.classList.add(currentKind ? 'is-selected-rare' : 'is-selected');
+        }
+      });
+
+      const pop = document.getElementById('live-popover');
+      const label = document.getElementById('pop-label');
+      const sessionBtn = document.getElementById('pop-session-btn');
+      const hintBar = document.getElementById('live-hint-bar');
+      const hintText = document.getElementById('live-hint-text');
+      const badge = document.getElementById('selection-kind-badge');
+
+      label.title = clean;
+
+      if (currentKind === 'date') {
+        pop.classList.add('has-hint');
+        sessionBtn.classList.add('recommended');
+        hintBar.style.display = 'flex';
+        hintText.textContent = '识别为日期 · 建议选「仅本次」脱敏（不写入固定词库，生成 〔日01〕）';
+        badge.textContent = `当前选中：${clean}（识别为日期）`;
+      } else if (currentKind === 'amount') {
+        pop.classList.add('has-hint');
+        sessionBtn.classList.add('recommended');
+        hintBar.style.display = 'flex';
+        hintText.textContent = '识别为金额 · 建议选「仅本次」脱敏（不写入固定词库，生成 〔金01〕）';
+        badge.textContent = `当前选中：${clean}（识别为金额）`;
+      } else {
+        pop.classList.remove('has-hint');
+        sessionBtn.classList.remove('recommended');
+        hintBar.style.display = 'none';
+        badge.textContent = `当前选中：${clean}（常规词条，零打扰）`;
+      }
+
+      document.getElementById('sandbox-status-text').textContent =
+        currentKind
+          ? `检测到「${clean}」属于${currentKind === 'date' ? '日期' : '金额'}，已高亮推荐「仅本次」。`
+          : `已选中常规词「${clean}」，浮层保持单行简洁状态，可直接入库或点「更多 ▾」。`;
+    }
+
+    function updateCounter() {
+      const total = redactedCount.date + redactedCount.amount + redactedCount.other;
+      document.getElementById('sandbox-counter').textContent = `已仅本次脱敏：${total} 项`;
+    }
+
+    function applySessionRedact() {
+      const kind = currentKind || 'other';
+      redactedCount[kind] += 1;
+      const idx = String(redactedCount[kind]).padStart(2, '0');
+      const code = kind === 'date' ? '日' : kind === 'amount' ? '金' : '词';
+      const token = `〔${code}${idx}〕`;
+
+      let replaced = false;
+      document.querySelectorAll('#sandbox-text .sel-target').forEach((el) => {
+        if (el.dataset.term === currentTerm) {
+          const span = document.createElement('span');
+          span.className = `tok-redacted kind-${kind}`;
+          span.title = `仅本次会话脱敏（原文：${currentTerm}）`;
+          span.textContent = token;
+          el.replaceWith(span);
+          replaced = true;
+        }
+      });
+
+      setMoreOpen(false);
+      updateCounter();
+      const msg = replaced
+        ? `已仅在本次会话脱敏「${currentTerm}」→ ${token}（不写入固定词库）`
+        : `模拟结果：「${currentTerm}」→ ${token}（仅本次生效，不写入固定词库）`;
+      document.getElementById('sandbox-status-text').textContent = msg;
+      showToast(msg);
+    }
+
+    function bindTargetClicks() {
+      document.querySelectorAll('#sandbox-text .sel-target').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectTerm(el.dataset.term);
+        });
+      });
+    }
+    bindTargetClicks();
+
+    // Real text selection support inside sandbox
+    document.getElementById('sandbox-text').addEventListener('mouseup', () => {
+      const sel = window.getSelection()?.toString().trim();
+      if (sel && sel.length <= 24) {
+        selectTerm(sel);
+      }
+    });
+
+    document.getElementById('btn-pick-org').addEventListener('click', () => {
+      setMoreOpen(false);
+      selectTerm('星河人工智能有限公司');
+    });
+    document.getElementById('btn-pick-date').addEventListener('click', () => {
+      setMoreOpen(false);
+      selectTerm('2026年12月20日');
+    });
+    document.getElementById('btn-pick-amount').addEventListener('click', () => {
+      setMoreOpen(false);
+      selectTerm('380万元');
+    });
+    document.getElementById('btn-toggle-more').addEventListener('click', () => {
+      setMoreOpen(moreDropdown.style.display === 'none');
+    });
+    document.getElementById('btn-reset-sandbox').addEventListener('click', () => {
+      document.getElementById('sandbox-text').innerHTML = initialDocHTML;
+      bindTargetClicks();
+      redactedCount = { date: 0, amount: 0, other: 0 };
+      updateCounter();
+      setMoreOpen(false);
+      selectTerm('2026年12月20日');
+      showToast('已重置演示文段');
+    });
+
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMoreOpen(moreDropdown.style.display === 'none');
+    });
+
+    document.getElementById('pop-session-btn').addEventListener('click', applySessionRedact);
+
+    document.querySelectorAll('[data-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = btn.dataset.cat;
+        setMoreOpen(false);
+        const msg = `已按「${cat}」加入固定词库：${currentTerm} => ${cat}`;
+        document.getElementById('sandbox-status-text').textContent = msg;
+        showToast(msg);
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.pop-more-wrap') && e.target.id !== 'btn-toggle-more') {
+        setMoreOpen(false);
+      }
+    });
+
+    // Tab 3: Modal Compatibility Switcher
+    const REGULAR_CATS = [
+      ['企', '单位'], ['人', '人名'], ['项', '项目'], ['区', '地域'], ['址', '地址'], ['敏', '敏感词'],
+      ['域', '域名'], ['链', '网址链接'], ['车', '车牌号'], ['账', '账号昵称'], ['文', '公文文号'],
+      ['密', '密钥/密级'], ['号', '电话号码'], ['证', '证件号'], ['卡', '银行卡号'], ['码', '信用代码'],
+      ['邮', '邮箱'], ['网', '内网IP'], ['词', '专词/其他'],
+    ];
+
+    const modalCatSelect = document.getElementById('modal-cat-select');
+    const modalPrimaryInput = document.getElementById('modal-primary-input');
+    const modalAliasesInput = document.getElementById('modal-aliases-input');
+    const modalRareTip = document.getElementById('modal-rare-tip');
+    const modalPreviewDsl = document.getElementById('modal-preview-dsl');
+    const modalBadge = document.getElementById('modal-badge');
+    const modalTitle = document.getElementById('modal-title');
+    const modalFootNote = document.getElementById('modal-foot-note');
+
+    function updateModalPreview() {
+      const p = modalPrimaryInput.value.trim() || '（请输入主词）';
+      const aliases = modalAliasesInput.value
+        .split(/[|,，、]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const code = modalCatSelect.value;
+      modalPreviewDsl.textContent = `${[p, ...aliases].join(' | ')} => ${code}`;
+      modalRareTip.style.display = code === '日' || code === '金' ? 'block' : 'none';
+    }
+
+    function setModalScenario(kind) {
+      document.getElementById('mode-regular').classList.toggle('active', kind === 'regular');
+      document.getElementById('mode-legacy').classList.toggle('active', kind === 'legacy-date');
+      document.getElementById('mode-legacy-amount').classList.toggle('active', kind === 'legacy-amount');
+
+      modalCatSelect.innerHTML = '';
+      REGULAR_CATS.forEach(([code, label]) => {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = `${label}（${code}）`;
+        modalCatSelect.appendChild(opt);
+      });
+
+      if (kind === 'regular') {
+        modalTitle.textContent = '修改词库词条';
+        modalBadge.className = 'badge badge-sync';
+        modalBadge.textContent = '默认 19 项常规分类';
+        modalPrimaryInput.value = '星河科技';
+        modalAliasesInput.value = '星河';
+        modalCatSelect.value = '企';
+        modalFootNote.textContent = '常规场景下拉框仅包含 19 项固定词库常用分类，彻底隐藏「日期（日）」与「金额（金）」。';
+      } else if (kind === 'legacy-date') {
+        const opt = document.createElement('option');
+        opt.value = '日';
+        opt.textContent = '日期（日 · 历史兼容）';
+        modalCatSelect.appendChild(opt);
+        modalTitle.textContent = '修改词库词条';
+        modalBadge.className = 'badge badge-compat';
+        modalBadge.textContent = '按需回显历史分类（20 项）';
+        modalPrimaryInput.value = '2025年3月';
+        modalAliasesInput.value = '';
+        modalCatSelect.value = '日';
+        modalFootNote.textContent = '仅当编辑历史 => 日 词条时才在末尾回显「日期（日）」，避免保存时静默篡改为「词」。';
+      } else {
+        const opt = document.createElement('option');
+        opt.value = '金';
+        opt.textContent = '金额（金 · 兼容回显）';
+        modalCatSelect.appendChild(opt);
+        modalTitle.textContent = '脱敏并加入词库';
+        modalBadge.className = 'badge badge-compat';
+        modalBadge.textContent = '按需回显待确认金额（20 项）';
+        modalPrimaryInput.value = '12,800';
+        modalAliasesInput.value = '';
+        modalCatSelect.value = '金';
+        modalFootNote.textContent = '从待确认金额卡片打开弹窗时按需回显「金额（金）」并保留提示，不影响极少数特殊入库需求。';
+      }
+      updateModalPreview();
+    }
+
+    document.getElementById('mode-regular').addEventListener('click', () => setModalScenario('regular'));
+    document.getElementById('mode-legacy').addEventListener('click', () => setModalScenario('legacy-date'));
+    document.getElementById('mode-legacy-amount').addEventListener('click', () => setModalScenario('legacy-amount'));
+    modalCatSelect.addEventListener('change', updateModalPreview);
+    modalPrimaryInput.addEventListener('input', updateModalPreview);
+    modalAliasesInput.addEventListener('input', updateModalPreview);
+    document.getElementById('modal-save-btn').addEventListener('click', () => {
+      showToast(`预览保存：${modalPreviewDsl.textContent}`);
+    });
+
+    setModalScenario('regular');
+  </script>
+</body>
+</html>

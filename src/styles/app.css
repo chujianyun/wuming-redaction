@@ -1374,8 +1374,9 @@ textarea {
 .selection-popover {
   position: absolute;
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
   padding: 5px 8px 5px 10px;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
@@ -1384,6 +1385,26 @@ textarea {
   z-index: 24;
   white-space: nowrap;
   user-select: none;
+}
+
+.selection-popover.has-session-hint {
+  border-color: var(--amber-border);
+}
+
+.selection-popover-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selection-popover-hint {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  color: var(--amber-ink);
+  font-size: 11.5px;
+  line-height: 1.35;
 }
 
 .selection-popover.placement-above {
@@ -1486,14 +1507,6 @@ textarea {
   height: 1px;
   background: var(--border-hairline);
   margin: 3px 2px;
-}
-
-.selection-more-caption {
-  grid-column: 1 / -1;
-  padding: 1px 4px 2px;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--ink-muted);
 }
 
 .selection-more-manage {
@@ -3940,6 +3953,13 @@ textarea {
   border-left: 1px solid var(--border-hairline);
   margin-left: 2px;
   padding-left: 8px;
+}
+
+.selection-session-btn.recommended {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber-ink);
+  font-weight: var(--fw-semibold);
 }
 
 .sheet.export-sheet {
