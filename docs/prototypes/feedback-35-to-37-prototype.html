@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #35–#37 方案与交互原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f2f4f8;
+      --surface-elevated: #fafbfd;
+      --border: #dfe4ec;
+      --border-strong: #c8d0dc;
+      --ink: #161b26;
+      --ink-secondary: #4e5969;
+      --ink-muted: #7c8798;
+      --accent: #1f5fd6;
+      --accent-soft: #ebf2ff;
+      --accent-border: #bed4ff;
+      --change-bg: #fff4ea;
+      --change-border: #f6b87c;
+      --change-ink: #b54708;
+      --ok-bg: #ecfdf3;
+      --ok-border: #a6f4c5;
+      --ok-ink: #067647;
+      --warn-bg: #fef6e4;
+      --warn-border: #f2d28b;
+      --warn-ink: #8c5300;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-ink: #b42318;
+      --tok-region-bg: #e7f0ff;
+      --tok-region-border: #bdd4ff;
+      --tok-region-ink: #1d4ed8;
+      --tok-org-bg: #eef2ff;
+      --tok-org-border: #c7d2fe;
+      --tok-org-ink: #4338ca;
+      --tok-alias-bg: #f3e8ff;
+      --tok-alias-border: #d8b4fe;
+      --tok-alias-ink: #7e22ce;
+      --tok-dict-bg: #e8f5ee;
+      --tok-dict-border: #b6dec8;
+      --tok-dict-ink: #146c43;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --radius: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 650;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .brand .sub {
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface-subtle);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      white-space: nowrap;
+    }
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+      box-shadow: var(--shadow-sm);
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Badges */
+    .badge-new {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--change-bg);
+      border: 1px solid var(--change-border);
+      color: var(--change-ink);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.45;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .badge-ok {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-ink);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-warn {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-ink);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-danger {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-ink);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-neutral {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink);
+    }
+
+    /* Section Header */
+    .section-head {
+      margin-bottom: 18px;
+    }
+    .section-head h2 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .section-head h2 span.dim {
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+    }
+
+    /* Hairline Grid Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    .card + .card {
+      margin-top: 16px;
+    }
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-elevated);
+      border-radius: var(--radius) var(--radius) 0 0;
+      flex-wrap: wrap;
+    }
+    .card-header h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-body {
+      padding: 16px;
+    }
+
+    /* Callout change box */
+    .change-highlight {
+      outline: 1.5px dashed var(--change-border);
+      outline-offset: 2px;
+      background: var(--change-bg) !important;
+      border-radius: 6px;
+    }
+
+    /* Overview layout */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .fb-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .fb-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .fb-quote {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface-subtle);
+      border-left: 3px solid var(--border-strong);
+      padding: 6px 10px;
+      border-radius: 0 5px 5px 0;
+    }
+    .fb-desc {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    .kv-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .kv-list li {
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .kv-list li:last-child { border-bottom: none; padding-bottom: 0; }
+    .kv-list li:first-child { padding-top: 0; }
+    .kv-label {
+      flex: 0 0 128px;
+      font-weight: 600;
+      color: var(--ink);
+      font-size: 12.5px;
+    }
+    .kv-val {
+      flex: 1;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+    }
+
+    .boundary-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .boundary-list li { margin-bottom: 6px; }
+    .boundary-list li strong { color: var(--ink); }
+
+    /* Token chips matching desktop app */
+    .tok {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 6px;
+      margin: 0 1px;
+      height: 22px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      vertical-align: middle;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .tok-region {
+      background: var(--tok-region-bg);
+      border-color: var(--tok-region-border);
+      color: var(--tok-region-ink);
+    }
+    .tok-org {
+      background: var(--tok-org-bg);
+      border-color: var(--tok-org-border);
+      color: var(--tok-org-ink);
+    }
+    .tok-dict {
+      background: var(--tok-dict-bg);
+      border-color: var(--tok-dict-border);
+      color: var(--tok-dict-ink);
+    }
+    .tok-alias {
+      background: var(--tok-alias-bg);
+      border-color: var(--tok-alias-border);
+      color: var(--tok-alias-ink);
+    }
+    .tok-session {
+      background: #fdf2f8;
+      border-color: #fbcfe8;
+      color: #9d174d;
+    }
+    .suspect-mark {
+      background: #fef3c7;
+      border-bottom: 2px wavy #d97706;
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    /* Interactive Demo Toolbar */
+    .demo-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .demo-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .demo-btn:hover {
+      background: var(--surface-subtle);
+      border-color: var(--ink-muted);
+    }
+    .demo-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .demo-btn.primary:hover {
+      background: #1950b8;
+    }
+
+    /* Desktop App Simulation (Tab 2: #37) */
+    .app-shell {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      position: relative;
+    }
+    .app-titlebar {
+      height: 44px;
+      padding: 0 14px;
+      background: #f3f5f8;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .app-seg {
+      display: inline-flex;
+      background: #e6eaf1;
+      padding: 2px;
+      border-radius: 7px;
+      gap: 2px;
+    }
+    .app-seg span {
+      padding: 4px 12px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+    .app-seg span.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .app-panes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 430px;
+    }
+    @media (max-width: 820px) {
+      .app-panes { grid-template-columns: 1fr; }
+    }
+    .app-pane {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      min-width: 0;
+    }
+    .app-pane + .app-pane {
+      border-left: 1px solid var(--border);
+    }
+    .app-pane-header {
+      height: 40px;
+      padding: 0 14px;
+      background: #f7f8fa;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .app-pane-title {
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .app-pane-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .app-readonly-bar {
+      padding: 6px 14px;
+      background: #f3f5f8;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .app-editor-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 330px;
+      background: #f9fafc;
+    }
+    .app-backdrop {
+      position: absolute;
+      inset: 0;
+      padding: 16px 18px;
+      font-size: 15px;
+      line-height: 1.95;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      pointer-events: none;
+      color: var(--ink);
+      font-family: var(--font-ui);
+    }
+    .app-backdrop .src-tok {
+      color: #1d4ed8;
+      background: rgba(31, 95, 214, 0.06);
+      border-radius: 3px;
+    }
+    .app-backdrop .src-org {
+      color: #4338ca;
+      background: rgba(67, 56, 202, 0.08);
+      border-radius: 3px;
+    }
+    .app-backdrop .src-dict {
+      color: #146c43;
+      background: rgba(20, 108, 67, 0.08);
+      border-radius: 3px;
+    }
+    .app-backdrop .src-suspect {
+      background: #fef3c7;
+      border-bottom: 2px wavy #d97706;
+    }
+    .app-textarea {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 330px;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 16px 18px;
+      font-size: 15px;
+      line-height: 1.95;
+      font-family: var(--font-ui);
+      background: transparent;
+      color: transparent;
+      caret-color: var(--ink);
+      cursor: text;
+    }
+    .app-textarea::selection {
+      background: rgba(31, 95, 214, 0.24);
+      color: transparent;
+    }
+    .app-preview {
+      padding: 16px 18px;
+      font-size: 15px;
+      line-height: 1.95;
+      white-space: pre-wrap;
+      flex: 1;
+      background: #fff;
+      user-select: text;
+    }
+    .app-footer {
+      height: 38px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border);
+      background: #f7f8fa;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Selection Popover (exact match to desktop app) */
+    .selection-popover {
+      position: absolute;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px 5px 10px;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      box-shadow: var(--shadow-md);
+      z-index: 35;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .selection-popover.open { display: inline-flex; }
+    .selection-popover.placement-above { transform: translate(-50%, -100%); }
+    .selection-popover.placement-below { transform: translate(-50%, 0); }
+    .selection-popover-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      padding-right: 6px;
+      border-right: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .selection-popover-cats {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sel-cat-btn {
+      height: 24px;
+      min-width: 26px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .sel-cat-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .sel-cat-session {
+      color: #9d174d;
+    }
+    .sel-more-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+    .sel-more-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      width: 204px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      box-shadow: var(--shadow-md);
+      padding: 5px;
+      display: none;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px;
+      z-index: 40;
+    }
+    .sel-more-menu.open { display: grid; }
+    .sel-more-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 12px;
+      color: var(--ink);
+      cursor: pointer;
+      text-align: left;
+    }
+    .sel-more-item:hover {
+      background: var(--surface-subtle);
+      border-color: var(--border);
+    }
+    .sel-more-code {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* Toast */
+    .toast-bar {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #161b26;
+      color: #ffffff;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease, transform 150ms ease;
+      z-index: 60;
+    }
+    .toast-bar.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast-undo {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .toast-undo:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Simulator controls (Tab 3) */
+    .sim-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 860px) {
+      .sim-controls { grid-template-columns: 1fr; }
+    }
+    .ctrl-box {
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .ctrl-box h4 {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      padding: 3px 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-row input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    table.diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.diff-table th {
+      text-align: left;
+      padding: 9px 12px;
+      background: var(--surface-elevated);
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      color: var(--ink-secondary);
+      font-size: 12px;
+    }
+    table.diff-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    table.diff-table tr:last-child td { border-bottom: none; }
+    table.diff-table tr.row-changed {
+      background: #fffaf5;
+    }
+    table.diff-table tr.row-guard {
+      background: #f8fafc;
+    }
+
+    /* Settings / Dict mockup (Tab 4) */
+    .setting-mock {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+      background: var(--surface);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .setting-mock-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .setting-mock-desc {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
+    .setting-mock-note {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--change-bg);
+      border: 1px dashed var(--change-border);
+      color: var(--change-ink);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .dict-toast-preview {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: #161b26;
+      color: #fff;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .state-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .chip-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-size: 11.5px;
+    }
+    .chip-item button {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 12px;
+    }
+    .chip-item button:hover { color: var(--danger-ink); }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-tag">v0.3.40 → v0.3.41</span>
+    <h1>反馈 #35–#37 方案与交互原型</h1>
+    <span class="sub">悟鸣文档脱敏专家 · 变动项均以橙色「变动 / NEW」标注</span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="overview">1. 总览与方案取舍</button>
+    <button class="tab-btn" data-tab="left-sel">2. 左侧划词入库体验 (#37)</button>
+    <button class="tab-btn" data-tab="merge-sim">3. 地域+机关后缀合并对照 (#35/#36)</button>
+    <button class="tab-btn" data-tab="ui-diff">4. 设置与词库冲突提示变动</button>
+  </nav>
+</header>
+
+<main class="container">
+
+  <!-- TAB 1: Overview -->
+  <section class="panel active" id="panel-overview">
+    <div class="section-head">
+      <h2>3 条开放反馈诊断 <span class="dim">· 均合理，且顺带揪出一个默认开箱 Bug</span></h2>
+      <p>来源：<code>redaction</code> 管理中台 open 反馈（2026-12-19 ～ 2026-12-20，Windows x64 v0.3.40，同一位高频深度用户真实测试文稿）。</p>
+    </div>
+
+    <div class="grid-3">
+      <article class="fb-card">
+        <div class="fb-meta">
+          <span>反馈 <strong>#35</strong> · 12-19 19:22</span>
+          <span class="badge-ok">合理 · 必改</span>
+        </div>
+        <p class="fb-quote">“在自定义词库加入审计局、财政局，但没有和地域名匹配为单位名”</p>
+        <p class="fb-desc">
+          用户已把 <code>审计局</code>、<code>财政局</code> 录入词库，期待 <code>丽江市宁蒗彝族自治县审计局</code> 整体变成 <code>〔企〕</code>。实际被拆成 <code>〔区04〕审计局</code> 与 <code>〔区05a〕审计局</code>。
+        </p>
+      </article>
+
+      <article class="fb-card">
+        <div class="fb-meta">
+          <span>反馈 <strong>#36</strong> · 12-20 09:13</span>
+          <span class="badge-ok">合理 · 必改</span>
+        </div>
+        <p class="fb-quote">“见图片：地区+单位后缀，不会合并为单位”</p>
+        <p class="fb-desc">
+          设置中已同时开启「合并连续多级地域名」和「合并地域与紧随的机关单位后缀」，但 <code>审计局</code> / <code>财政局</code> 未合并，而同文档中的 <code>人民政府</code> 却正常合并为 <code>〔企01〕–〔企03〕</code>。
+        </p>
+      </article>
+
+      <article class="fb-card">
+        <div class="fb-meta">
+          <span>反馈 <strong>#37</strong> · 12-20 09:22</span>
+          <span class="badge-ok">合理 · 高频毛刺</span>
+        </div>
+        <p class="fb-quote">“左侧文档也能‘划词入库’”</p>
+        <p class="fb-desc">
+          右侧预览区把复合地名/机构拆成多段占位符芯片后，用户<strong>无法跨芯片拖选整词</strong>；左侧原文保持完整文字，却不支持划词入库，只能切去词库页手动敲字。
+        </p>
+      </article>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h3>已核验根因（源码定位）</h3>
+          <span class="badge-new">3 层根因叠加</span>
+        </div>
+        <div class="card-body">
+          <ul class="kv-list">
+            <li>
+              <span class="kv-label">根因 ① 白名单裸后缀误阻断</span>
+              <span class="kv-val">
+                <code>regions.rs:983</code> 与 <code>regionRules.ts:833</code> 用区间交集检查白名单，只要纯后缀在白名单中，整条「地域 + 后缀」都会跳过合并。<br />
+                <strong>更严重的是：</strong>默认开箱白名单 <code>DEFAULT_WHITELIST</code> 内置了 <code>发改委</code>、<code>国资委</code>，导致 <code>云南省发改委</code>、<code>昆明市国资委</code> 开箱即无法合并。
+              </span>
+            </li>
+            <li>
+              <span class="kv-label">根因 ② 词库/白名单冲突静默</span>
+              <span class="kv-val">
+                <code>DictView.tsx</code> 手动新增或批量粘贴必脱词时未自动移出同名白名单，导致 <code>dictionary.rs:292</code> 静默忽略该词条，用户完全不知为何没生效。
+              </span>
+            </li>
+            <li>
+              <span class="kv-label">根因 ③ 相邻 Org 后缀未吸收</span>
+              <span class="kv-val">
+                即使用户将 <code>审计局 => 企</code> / <code>财政局 => 企</code> 加入必脱词库（或离线模型识别为 <code>Org</code>），合并器因 <code>new_end > next_start</code> 直接放弃，结果碎成 <code>〔区04〕〔企04〕</code> 两个标记。
+              </span>
+            </li>
+            <li>
+              <span class="kv-label">根因 ④ 左侧缺少划词浮层</span>
+              <span class="kv-val">
+                <code>RedactView.tsx</code> 目前仅在右侧 <code>previewSurfaceRef</code> 绑定 <code>onMouseUp</code> / <code>onKeyUp</code> 划词事件，左侧 <code>sourceTextareaRef</code> 未接入；且 <code>selectionchange</code> 监听只看 <code>window.getSelection()</code>。
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>克制边界与取舍（Trade-off）</h3>
+          <span class="badge-neutral">先做减法</span>
+        </div>
+        <div class="card-body">
+          <div style="margin-bottom: 12px;">
+            <strong style="font-size:12.5px;color:var(--ok-ink);">本期会做（精确打穿高频毛刺）</strong>
+            <ul class="boundary-list" style="margin-top:6px;">
+              <li><strong>白名单精准作用域：</strong>放行仅落在纯后缀内部 <code>[region_end..new_end]</code> 的白名单命中；完整机构白名单（如 <code>大理州审计局</code>、<code>北京市人民政府</code>）、跨边界白名单及向后延伸白名单仍严格阻断合并；单独出现的 <code>财政局</code>、<code>发改委</code> 仍受白名单保护。</li>
+              <li><strong>吸收相邻白名单级 Org 后缀：</strong>紧邻地域且完整落入内置机关后缀表（如 <code>审计局</code>、<code>财政局</code>）的 <code>Org</code> span 自动吸收合并为一个 <code>〔企〕</code>。</li>
+              <li><strong>词库与白名单冲突自愈提示：</strong>在词库页添加/批量粘贴必脱词时自动移出同名白名单并 Toast 提示（与划词入库体验统一）。</li>
+              <li><strong>左侧原文划词入库：</strong>复用同一套轻浮层与撤销 Toast，允许<strong>跨已标蓝原文</strong>拖选整词（单行 ≤ 40 字）。</li>
+            </ul>
+          </div>
+          <div>
+            <strong style="font-size:12.5px;color:var(--danger-ink);">本期坚决不做（防过度设计与误杀）</strong>
+            <ul class="boundary-list" style="margin-top:6px;">
+              <li><strong>不做「地域 + 任意词库单位」无脑合并：</strong>如 <code>赴云南省华东能源集团有限公司调研</code> 必须保留 <code>〔区〕〔企〕</code>，防止破坏企业别名共指。</li>
+              <li><strong>不把左侧改为富文本编辑器：</strong>继续沿用透明 <code>&lt;textarea&gt;</code> + 背景高亮层方案，用轻量镜像测算选区坐标，零侵入、不丢原生编辑/撤销能力。</li>
+              <li><strong>不支持跨行划词入库 &amp; 不在左侧加点击核对卡片：</strong>避免全选/复制和只读选词时误弹遮挡。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>本次改动文件清单</h3>
+        <span class="badge-new">前后端严格对称</span>
+      </div>
+      <div class="card-body">
+        <div class="grid-2" style="gap:12px;">
+          <ul class="kv-list">
+            <li><span class="kv-label"><code>regions.rs</code></span><span class="kv-val">调整白名单交集判断 + 允许吸收紧邻的内置后缀 <code>Org</code> span（补齐单测）。</span></li>
+            <li><span class="kv-label"><code>regionRules.ts</code></span><span class="kv-val">与 Rust 后端 <code>merge_region_org_suffix_spans</code> 保持 1:1 镜像同步。</span></li>
+            <li><span class="kv-label"><code>DictView.tsx</code></span><span class="kv-val">手动新增/批量粘贴必脱词时，检测并自动移出同名白名单，明确提示用户。</span></li>
+          </ul>
+          <ul class="kv-list">
+            <li><span class="kv-label"><code>RedactView.tsx</code></span><span class="kv-val"><code>SelectionPopoverState</code> 增加 <code>pane</code> 字段，左侧 <code>textarea</code> 接入划词浮层与镜像定位；标题栏元信息微调为 <code>划选可入库 · 124 字</code>。</span></li>
+            <li><span class="kv-label"><code>useLinkedScroll.ts</code></span><span class="kv-val">导出共享 <code>MIRRORED_STYLES</code>，新增轻量的 <code>measureTextareaSelectionRect</code>（仅填充至 <code>end + 1</code>）。</span></li>
+            <li><span class="kv-label"><code>Modals.tsx</code></span><span class="kv-val">「合并地域与紧随的机关单位后缀」说明补充白名单作用域提示。</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Interactive Left Pane Selection (#37) -->
+  <section class="panel" id="panel-left-sel">
+    <div class="section-head">
+      <h2>交互体验 · 左侧原文划词入库 <span class="dim">（反馈 #37）</span></h2>
+      <p>在下方<strong>左侧原文区直接用鼠标拖选任意单行文字</strong>（支持跨已标蓝的复合地名/机构），弹出与右侧一致的轻量划词浮层；点击分类后右侧预览立即更新并支持撤销。</p>
+    </div>
+
+    <div class="demo-toolbar">
+      <button class="demo-btn primary" id="demo-sel-gov">模拟划选「云南省楚雄彝族自治州永仁县莲池乡人民政府」</button>
+      <button class="demo-btn" id="demo-sel-fin">模拟划选「丽江市宁蒗彝族自治县财政局」</button>
+      <button class="demo-btn" id="demo-sel-comp">模拟划选「莫停之科技有限公司」</button>
+      <button class="demo-btn" id="demo-sel-reset">重置示例词库</button>
+    </div>
+
+    <div class="app-shell" id="demo-app-shell">
+      <div class="app-titlebar">
+        <div style="font-weight:600;color:var(--ink-secondary);">悟鸣文档脱敏专家（1:1 仿真演示）</div>
+        <div class="app-seg">
+          <span class="active">批量脱敏 1 份</span>
+          <span>批量还原</span>
+        </div>
+        <div style="font-size:12px;color:var(--ink-muted);">词库：通用 · <span style="color:#15803d;">● 本地模型 · 就绪</span></div>
+      </div>
+
+      <div class="app-panes">
+        <!-- Left Pane -->
+        <section class="app-pane" id="sim-source-pane">
+          <div class="app-pane-header">
+            <span class="app-pane-title">原文 · 测试文稿111.docx</span>
+            <span class="app-pane-meta change-highlight">
+              <span class="badge-new">变动</span>
+              <span>划选可入库 · 124 字</span>
+            </span>
+          </div>
+          <div class="app-readonly-bar">
+            <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+            <span class="demo-btn" style="padding:2px 8px;font-size:11.5px;">转为纯文本副本编辑</span>
+          </div>
+          <div class="app-editor-wrap" id="sim-source-wrap">
+            <div class="app-backdrop" id="sim-source-backdrop" aria-hidden="true"></div>
+            <textarea
+              id="sim-source-textarea"
+              class="app-textarea"
+              readonly
+              aria-label="左侧原文区"
+            ></textarea>
+          </div>
+          <div class="app-footer">
+            <span>支持跨已标蓝原文拖选整词（单行 ≤ 40 字）；Escape / 滚动 / 右键自动收起</span>
+            <span>复制原文</span>
+          </div>
+
+          <!-- Left Pane Selection Popover -->
+          <div class="selection-popover" id="sim-popover">
+            <span class="selection-popover-label">
+              <span class="badge-new" style="font-size:10px;padding:0 4px;">NEW</span>
+              设为脱敏词
+            </span>
+            <div class="selection-popover-cats">
+              <button type="button" class="sel-cat-btn" data-code="人">人</button>
+              <button type="button" class="sel-cat-btn" data-code="企">企</button>
+              <button type="button" class="sel-cat-btn" data-code="项">项</button>
+              <button type="button" class="sel-cat-btn" data-code="敏">敏</button>
+              <button type="button" class="sel-cat-btn sel-cat-session" data-code="__SESSION__">仅本次</button>
+              <div class="sel-more-wrap">
+                <button type="button" class="sel-cat-btn" id="sim-more-btn">更多 ▾</button>
+                <div class="sel-more-menu" id="sim-more-menu">
+                  <button type="button" class="sel-more-item" data-code="区"><span class="sel-more-code">区</span><span>地域</span></button>
+                  <button type="button" class="sel-more-item" data-code="址"><span class="sel-more-code">址</span><span>地址</span></button>
+                  <button type="button" class="sel-more-item" data-code="域"><span class="sel-more-code">域</span><span>域名</span></button>
+                  <button type="button" class="sel-more-item" data-code="词"><span class="sel-more-code">词</span><span>自定义词</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Pane -->
+        <section class="app-pane">
+          <div class="app-pane-header">
+            <span class="app-pane-title">脱敏预览（点击标记核对 · 划选漏词入库）</span>
+            <span class="app-pane-meta" id="sim-right-count">本份识别 12 处</span>
+          </div>
+          <div class="app-readonly-bar" style="background:#fff;">
+            <span style="color:var(--ink-muted);">标准占位符 · 拟真假数据 · 不可逆掩码</span>
+            <span style="font-size:11.5px;color:var(--accent);">当前演示按「已修复合并引擎」渲染</span>
+          </div>
+          <div class="app-preview" id="sim-preview-surface"></div>
+          <div class="app-footer">
+            <span>入库记录（实时生效）：<span id="sim-added-count">0</span> 条</span>
+            <span>复制脱敏文本</span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <h3>当前演示已入库词条</h3>
+        <span class="badge-neutral">与右侧划词完全共享同一处理链路</span>
+      </div>
+      <div class="card-body">
+        <div class="state-chips" id="sim-dict-chips">
+          <span style="color:var(--ink-muted);">尚未手动划词入库 — 请在左侧原文拖选任意词条体验。</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Region + Org Suffix Merge Simulator (#35 / #36) -->
+  <section class="panel" id="panel-merge-sim">
+    <div class="section-head">
+      <h2>白盒对照 · 地域 + 机关单位后缀合并引擎 <span class="dim">（反馈 #35 / #36）</span></h2>
+      <p>自由切换白名单、必脱词库与设置开关，实时对比 <strong>v0.3.40（修复前）</strong> vs <strong>v0.3.41（修复后）</strong> 在用户真实文稿与关键边界用例上的行为差异。</p>
+    </div>
+
+    <div class="sim-controls">
+      <div class="ctrl-box">
+        <h4>永不脱敏白名单 <span class="badge-neutral">测试裸后缀 vs 全称</span></h4>
+        <label class="check-row"><input type="checkbox" id="wl-audit" checked /> <code>审计局</code>（用户复现 #36 疑似配置）</label>
+        <label class="check-row"><input type="checkbox" id="wl-finance" checked /> <code>财政局</code>（用户复现 #36 疑似配置）</label>
+        <label class="check-row"><input type="checkbox" id="wl-fgw" checked /> <code>发改委</code>（<strong>默认内置！</strong>开箱 Bug）</label>
+        <label class="check-row"><input type="checkbox" id="wl-gzw" checked /> <code>国资委</code>（<strong>默认内置！</strong>开箱 Bug）</label>
+        <label class="check-row"><input type="checkbox" id="wl-dali-audit" /> <code>大理州审计局</code>（具体全称，必须拦）</label>
+      </div>
+
+      <div class="ctrl-box">
+        <h4>自定义必脱词库 <span class="badge-neutral">测试 #35</span></h4>
+        <label class="check-row"><input type="checkbox" id="dict-audit" checked /> <code>审计局 =&gt; 企</code>（用户截图 #35）</label>
+        <label class="check-row"><input type="checkbox" id="dict-finance" checked /> <code>财政局 =&gt; 企</code>（用户截图 #35）</label>
+        <div style="margin-top:8px;font-size:11.5px;color:var(--ink-muted);line-height:1.45;">
+          注意：在旧版中，如果同名白名单存在，词库项会被 <code>dictionary.rs:292</code> 静默忽略；即使不在白名单，也会因 <code>new_end &gt; next_start</code> 碎成两个标记。
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <h4>策略开关 <span class="badge-neutral">偏好设置</span></h4>
+        <label class="check-row"><input type="checkbox" id="opt-merge-adj" checked /> 合并连续多级地域名</label>
+        <label class="check-row"><input type="checkbox" id="opt-merge-org" checked /> 合并地域与紧随的机关单位后缀</label>
+        <label class="check-row"><input type="checkbox" id="opt-org-rule" checked /> 顶部「单位」规则开启</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>14 条关键用例实时对比</h3>
+        <span id="sim-diff-summary" class="badge-new">当前差异：0 处</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th style="width:30%;">原文用例</th>
+              <th style="width:27%;">v0.3.40 修复前</th>
+              <th style="width:27%;">v0.3.41 修复后 <span class="badge-new">NEW</span></th>
+              <th style="width:16%;">说明</th>
+            </tr>
+          </thead>
+          <tbody id="sim-diff-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Settings & Dict Conflict UI Diff -->
+  <section class="panel" id="panel-ui-diff">
+    <div class="section-head">
+      <h2>设置与词库冲突提示变动 <span class="dim">· 最小文案增补，不新增多余开关</span></h2>
+      <p>避免“改了底层逻辑但用户找不到原因”，所有新增提示均用橙色虚线框明确标出。</p>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>偏好设置 → 脱敏与还原</h3>
+        <span class="badge-new">文案微调</span>
+      </div>
+      <div class="card-body">
+        <div class="setting-mock">
+          <div style="flex:1;">
+            <div class="setting-mock-title">
+              合并地域与紧随的机关单位后缀
+              <span class="badge-neutral">既有开关</span>
+            </div>
+            <div class="setting-mock-desc">
+              仅在顶部「单位」规则开启时生效。将已脱敏地域紧随的高置信度党政/基层机关及职能部门后缀（如人民政府、人民法院、财政局、村委会等，可带办公厅/办公室）整体升级为一个单位标记；关闭后保留「地域标记 + 明文后缀」，更利于外部 AI 理解机构角色及同地域指代。
+            </div>
+            <div class="setting-mock-note">
+              <span class="badge-new" style="margin-right:4px;">NEW 补充说明</span>
+              白名单仅加入泛化后缀（如「发改委」「财政局」）时，只保护单独出现的后缀词，不阻断「云南省发改委」「宁蒗县财政局」等完整机构合并；如需放行某具体单位，请将完整名称（如「北京市人民政府」）加入白名单。
+            </div>
+          </div>
+          <div style="padding-top:4px;">
+            <input type="checkbox" checked disabled style="width:16px;height:16px;accent-color:var(--accent);" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>词库页 → 添加 / 批量粘贴必脱词遇白名单冲突</h3>
+        <span class="badge-new">行为与提示统一</span>
+      </div>
+      <div class="card-body">
+        <p style="margin:0 0 10px;font-size:13px;color:var(--ink-secondary);">
+          现状问题：在词库页直接新增或批量粘贴 <code>审计局</code>、<code>财政局</code>，如果它们已在右侧「永不脱敏白名单」中，系统会<strong>毫无提示地静默忽略</strong>，导致用户以为词库功能坏了（#35）。
+        </p>
+        <div class="grid-2">
+          <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface-elevated);">
+            <div style="font-size:12px;font-weight:600;color:var(--danger-ink);margin-bottom:6px;">v0.3.40 修复前</div>
+            <div style="font-size:12.5px;color:var(--ink-secondary);">
+              添加 <code>审计局 =&gt; 企</code> → 词条出现在列表里，但白名单中依然保留 <code>审计局</code>；实际脱敏时该词条被跳过，<strong>无任何反馈</strong>。
+            </div>
+          </div>
+          <div class="change-highlight" style="border-radius:8px;padding:12px;">
+            <div style="font-size:12px;font-weight:600;color:var(--change-ink);margin-bottom:6px;">
+              v0.3.41 修复后 <span class="badge-new">NEW</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink);">
+              自动将同名项从白名单移出（与划词入库一致），并弹出明确提示：
+            </div>
+            <div class="dict-toast-preview">
+              <span>已将「审计局」加入必脱词库（已自动从白名单移出冲突项）</span>
+              <span style="font-size:11.5px;opacity:0.8;border:1px solid rgba(255,255,255,0.28);padding:2px 7px;border-radius:4px;">撤销</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>预览工作区 → 左侧原文面板标题栏</h3>
+        <span class="badge-new">1 处轻量提示</span>
+      </div>
+      <div class="card-body">
+        <div class="grid-2">
+          <div style="border:1px solid var(--border);border-radius:8px;padding:10px 14px;display:flex;justify-content:space-between;background:#f7f8fa;">
+            <strong style="font-size:13px;">原文 · 测试文稿111.docx</strong>
+            <span style="font-size:12px;color:var(--ink-muted);">124 字</span>
+          </div>
+          <div class="change-highlight" style="border-radius:8px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13px;">原文 · 测试文稿111.docx</strong>
+            <span style="font-size:12px;color:var(--change-ink);font-weight:600;">
+              <span class="badge-new" style="margin-right:4px;">NEW</span>划选可入库 · 124 字
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast-bar" id="toast-bar">
+  <span id="toast-text"></span>
+  <button type="button" class="toast-undo" id="toast-undo-btn" style="display:none;">撤销</button>
+</div>
+
+<script>
+  // Tab switching
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${id}`));
+      hidePopover();
+    });
+  });
+
+  // Toast helper
+  let toastTimer = null;
+  let lastUndoFn = null;
+  function showToast(msg, onUndo) {
+    const bar = document.getElementById('toast-bar');
+    const txt = document.getElementById('toast-text');
+    const undoBtn = document.getElementById('toast-undo-btn');
+    txt.textContent = msg;
+    lastUndoFn = onUndo || null;
+    undoBtn.style.display = onUndo ? 'inline-flex' : 'none';
+    bar.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      bar.classList.remove('show');
+    }, 4500);
+  }
+  document.getElementById('toast-undo-btn').addEventListener('click', () => {
+    if (lastUndoFn) lastUndoFn();
+    document.getElementById('toast-bar').classList.remove('show');
+  });
+
+  // =========================================================
+  // TAB 2: Interactive Left-Pane Selection Demo (#37)
+  // =========================================================
+  const SAMPLE_LINES = [
+    '莫停之科技有限公司',
+    '昆明市官渡区',
+    '大理州人民政府',
+    '昆明市关度区',
+    '云南省楚雄彝族自治州永仁县莲池乡',
+    '云南省楚雄彝族自治州永仁县莲池乡人民政府',
+    '丽江市宁蒗彝族自治县宁利乡人民政府',
+    '丽江市宁蒗彝族自治县审计局',
+    '丽江市宁蒗彝族自治县财政局',
+    '大理州审计局',
+  ];
+  const SAMPLE_TEXT = SAMPLE_LINES.join('\n');
+
+  const BASE_SPANS_TEMPLATE = [
+    { text: '莫停之科技有限公司', kind: 'suspect' },
+    { text: '昆明市官渡区', kind: 'region', token: '〔区01〕' },
+    { text: '大理州人民政府', kind: 'org', token: '〔企01〕' },
+    { text: '昆明市', kind: 'region', token: '〔区02〕' },
+    { text: '云南省楚雄彝族自治州永仁县莲池乡人民政府', kind: 'org', token: '〔企02〕' },
+    { text: '云南省楚雄彝族自治州永仁县莲池乡', kind: 'region', token: '〔区03〕' },
+    { text: '丽江市宁蒗彝族自治县宁利乡人民政府', kind: 'org', token: '〔企03〕' },
+    { text: '丽江市宁蒗彝族自治县审计局', kind: 'org', token: '〔企04〕' },
+    { text: '丽江市宁蒗彝族自治县财政局', kind: 'org', token: '〔企05〕' },
+    { text: '大理州审计局', kind: 'org', token: '〔企06〕' },
+  ];
+
+  let customEntries = []; // { term, code, sessionOnly }
+  let activeSelectedTerm = '';
+
+  const sourceTextarea = document.getElementById('sim-source-textarea');
+  const sourceBackdrop = document.getElementById('sim-source-backdrop');
+  const previewSurface = document.getElementById('sim-preview-surface');
+  const sourcePane = document.getElementById('sim-source-pane');
+  const popover = document.getElementById('sim-popover');
+  const moreMenu = document.getElementById('sim-more-menu');
+  const moreBtn = document.getElementById('sim-more-btn');
+
+  sourceTextarea.value = SAMPLE_TEXT;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function computeDemoSpans() {
+    // Collect candidates: custom entries have highest priority, longer wins
+    const cands = [];
+    const counters = {};
+    const nextTok = (code) => {
+      counters[code] = (counters[code] || 0) + 1;
+      const n = String(counters[code]).padStart(2, '0');
+      return `〔${code}${n}〕`;
+    };
+
+    for (const ce of customEntries) {
+      let idx = 0;
+      while ((idx = SAMPLE_TEXT.indexOf(ce.term, idx)) !== -1) {
+        cands.push({
+          start: idx,
+          end: idx + ce.term.length,
+          text: ce.term,
+          kind: ce.sessionOnly ? 'session' : 'dict',
+          code: ce.sessionOnly ? '词' : ce.code,
+          priority: 3,
+        });
+        idx += ce.term.length;
+      }
+    }
+    for (const bt of BASE_SPANS_TEMPLATE) {
+      let idx = 0;
+      while ((idx = SAMPLE_TEXT.indexOf(bt.text, idx)) !== -1) {
+        cands.push({
+          start: idx,
+          end: idx + bt.text.length,
+          text: bt.text,
+          kind: bt.kind,
+          token: bt.token,
+          priority: bt.kind === 'suspect' ? 1 : 2,
+        });
+        idx += bt.text.length;
+      }
+    }
+
+    cands.sort((a, b) => (b.priority - a.priority) || ((b.end - b.start) - (a.end - a.start)) || (a.start - b.start));
+    const accepted = [];
+    for (const c of cands) {
+      if (accepted.some((x) => !(c.end <= x.start || c.start >= x.end))) continue;
+      accepted.push(c);
+    }
+    accepted.sort((a, b) => a.start - b.start);
+
+    const tokenMap = new Map();
+    for (const s of accepted) {
+      if (s.kind === 'dict' || s.kind === 'session') {
+        const key = `${s.code}:${s.text}`;
+        if (!tokenMap.has(key)) tokenMap.set(key, nextTok(s.code));
+        s.token = tokenMap.get(key);
+      }
+    }
+    return accepted;
+  }
+
+  function renderDemo() {
+    const spans = computeDemoSpans();
+    let leftHtml = '';
+    let rightHtml = '';
+    let cursor = 0;
+    let count = 0;
+
+    for (const s of spans) {
+      if (s.start > cursor) {
+        const plain = escapeHtml(SAMPLE_TEXT.slice(cursor, s.start));
+        leftHtml += plain;
+        rightHtml += plain;
+      }
+      const raw = escapeHtml(s.text);
+      if (s.kind === 'suspect') {
+        leftHtml += `<span class="src-suspect">${raw}</span>`;
+        rightHtml += `<span class="suspect-mark" title="待确认">${raw}</span>`;
+      } else if (s.kind === 'dict' || s.kind === 'session') {
+        count++;
+        leftHtml += `<span class="src-dict">${raw}</span>`;
+        const cls = s.kind === 'session' ? 'tok-session' : 'tok-dict';
+        rightHtml += `<span class="tok ${cls}" title="划词入库：${raw}">${s.token}</span>`;
+      } else if (s.kind === 'org') {
+        count++;
+        leftHtml += `<span class="src-org">${raw}</span>`;
+        rightHtml += `<span class="tok tok-org" title="地域+机关后缀合并：${raw}">${s.token}</span>`;
+      } else {
+        count++;
+        leftHtml += `<span class="src-tok">${raw}</span>`;
+        rightHtml += `<span class="tok tok-region" title="${raw}">${s.token}</span>`;
+      }
+      cursor = s.end;
+    }
+    if (cursor < SAMPLE_TEXT.length) {
+      const tail = escapeHtml(SAMPLE_TEXT.slice(cursor));
+      leftHtml += tail;
+      rightHtml += tail;
+    }
+    sourceBackdrop.innerHTML = leftHtml;
+    previewSurface.innerHTML = rightHtml;
+    document.getElementById('sim-right-count').textContent = `本份识别 ${count} 处`;
+    document.getElementById('sim-added-count').textContent = String(customEntries.length);
+
+    const chipsEl = document.getElementById('sim-dict-chips');
+    if (customEntries.length === 0) {
+      chipsEl.innerHTML = '<span style="color:var(--ink-muted);">尚未手动划词入库 — 请在左侧原文拖选任意词条体验。</span>';
+    } else {
+      chipsEl.innerHTML = customEntries.map((ce, i) => `
+        <span class="chip-item">
+          <span class="tok ${ce.sessionOnly ? 'tok-session' : 'tok-dict'}" style="height:18px;font-size:11px;padding:0 5px;">${ce.sessionOnly ? '仅本次' : ce.code}</span>
+          <span>${escapeHtml(ce.term)}</span>
+          <button type="button" data-del="${i}" title="移除">×</button>
+        </span>
+      `).join('');
+      chipsEl.querySelectorAll('button[data-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          customEntries.splice(Number(b.dataset.del), 1);
+          renderDemo();
+        });
+      });
+    }
+  }
+
+  function measureTextareaSelectionRect(textarea, start, end) {
+    const mirror = document.createElement('div');
+    const cs = window.getComputedStyle(textarea);
+    const props = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left'];
+    props.forEach((p) => mirror.style.setProperty(p, cs.getPropertyValue(p)));
+    Object.assign(mirror.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      visibility: 'hidden',
+      pointerEvents: 'none',
+      boxSizing: 'border-box',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'break-word',
+      width: `${textarea.getBoundingClientRect().width}px`,
+    });
+    const before = document.createTextNode(textarea.value.slice(0, start));
+    const mid = document.createElement('span');
+    mid.textContent = textarea.value.slice(start, end) || ' ';
+    mirror.appendChild(before);
+    mirror.appendChild(mid);
+    document.body.appendChild(mirror);
+    try {
+      const mRect = mirror.getBoundingClientRect();
+      const sRect = mid.getBoundingClientRect();
+      const tRect = textarea.getBoundingClientRect();
+      return {
+        left: tRect.left + (sRect.left - mRect.left),
+        right: tRect.left + (sRect.right - mRect.left),
+        top: tRect.top + (sRect.top - mRect.top) - textarea.scrollTop,
+        bottom: tRect.top + (sRect.bottom - mRect.top) - textarea.scrollTop,
+        width: sRect.width,
+        height: sRect.height,
+      };
+    } finally {
+      mirror.remove();
+    }
+  }
+
+  function hidePopover() {
+    popover.classList.remove('open');
+    moreMenu.classList.remove('open');
+  }
+
+  function openPopoverForRange(start, end) {
+    const raw = sourceTextarea.value.slice(start, end);
+    if (!raw || /[\r\n]/.test(raw)) {
+      hidePopover();
+      return;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed || Array.from(trimmed).length > 40) {
+      hidePopover();
+      return;
+    }
+    activeSelectedTerm = trimmed;
+    const rect = measureTextareaSelectionRect(sourceTextarea, start, end);
+    const paneRect = sourcePane.getBoundingClientRect();
+    const half = 185;
+    const rawLeft = rect.left - paneRect.left + rect.width / 2;
+    const left = Math.max(half, Math.min(paneRect.width - half, rawLeft));
+    const spaceAbove = rect.top - paneRect.top;
+    const placement = spaceAbove >= 88 ? 'above' : 'below';
+    const top = placement === 'above' ? (rect.top - paneRect.top - 8) : (rect.bottom - paneRect.top + 8);
+    popover.className = `selection-popover open placement-${placement}`;
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+  }
+
+  function handleLeftSelection() {
+    const s = sourceTextarea.selectionStart;
+    const e = sourceTextarea.selectionEnd;
+    if (s === e) {
+      hidePopover();
+      return;
+    }
+    openPopoverForRange(s, e);
+  }
+
+  sourceTextarea.addEventListener('mouseup', () => setTimeout(handleLeftSelection, 0));
+  sourceTextarea.addEventListener('keyup', handleLeftSelection);
+  sourceTextarea.addEventListener('scroll', hidePopover);
+  sourceTextarea.addEventListener('contextmenu', hidePopover);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePopover(); });
+  document.addEventListener('mousedown', (e) => {
+    if (!popover.contains(e.target) && e.target !== sourceTextarea) {
+      hidePopover();
+    }
+  });
+
+  moreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    moreMenu.classList.toggle('open');
+  });
+
+  function applyQuickAdd(code) {
+    if (!activeSelectedTerm) return;
+    const term = activeSelectedTerm;
+    const sessionOnly = code === '__SESSION__';
+    const prev = [...customEntries];
+    const idx = customEntries.findIndex((x) => x.term === term);
+    if (idx >= 0) customEntries.splice(idx, 1);
+    customEntries.unshift({ term, code: sessionOnly ? '词' : code, sessionOnly });
+    hidePopover();
+    renderDemo();
+    const label = sessionOnly ? '仅本次会话脱敏' : `按 [${code}] 加入必脱词库`;
+    showToast(`已将「${term}」${label}`, () => {
+      customEntries = prev;
+      renderDemo();
+      showToast(`已撤销「${term}」的划词入库`);
+    });
+  }
+
+  popover.querySelectorAll('[data-code]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyQuickAdd(btn.dataset.code);
+    });
+  });
+
+  function simulateSelectPhrase(phrase) {
+    const start = SAMPLE_TEXT.indexOf(phrase);
+    if (start < 0) return;
+    const end = start + phrase.length;
+    sourceTextarea.focus();
+    sourceTextarea.setSelectionRange(start, end);
+    openPopoverForRange(start, end);
+  }
+  document.getElementById('demo-sel-gov').addEventListener('click', () => simulateSelectPhrase('云南省楚雄彝族自治州永仁县莲池乡人民政府'));
+  document.getElementById('demo-sel-fin').addEventListener('click', () => simulateSelectPhrase('丽江市宁蒗彝族自治县财政局'));
+  document.getElementById('demo-sel-comp').addEventListener('click', () => simulateSelectPhrase('莫停之科技有限公司'));
+  document.getElementById('demo-sel-reset').addEventListener('click', () => {
+    customEntries = [];
+    hidePopover();
+    renderDemo();
+    showToast('已重置示例词库');
+  });
+
+  renderDemo();
+
+  // =========================================================
+  // TAB 3: Region + Org Suffix Merge Simulator (#35 / #36)
+  // =========================================================
+  const TEST_CASES = [
+    { text: '大理州人民政府', region: '大理州', suffix: '人民政府', note: '用户文稿 · 正常基准', kind: 'merge' },
+    { text: '云南省楚雄彝族自治州永仁县莲池乡人民政府', region: '云南省楚雄彝族自治州永仁县莲池乡', suffix: '人民政府', note: '用户文稿 · 多级合并', kind: 'merge' },
+    { text: '丽江市宁蒗彝族自治县宁利乡人民政府', region: '丽江市宁蒗彝族自治县宁利乡', suffix: '人民政府', note: '用户文稿 · 多级合并', kind: 'merge' },
+    { text: '丽江市宁蒗彝族自治县审计局', region: '丽江市宁蒗彝族自治县', suffix: '审计局', note: '反馈 #35/#36 核心复现', kind: 'merge' },
+    { text: '丽江市宁蒗彝族自治县财政局', region: '丽江市宁蒗彝族自治县', suffix: '财政局', note: '反馈 #35/#36 核心复现', kind: 'merge' },
+    { text: '大理州审计局', region: '大理州', suffix: '审计局', note: '反馈 #35/#36 核心复现', kind: 'merge' },
+    { text: '云南省发改委', region: '云南省', suffix: '发改委', note: '默认白名单开箱 Bug', kind: 'merge' },
+    { text: '昆明市国资委', region: '昆明市', suffix: '国资委', note: '默认白名单开箱 Bug', kind: 'merge' },
+    { text: '请财政局、审计局协助复核', region: null, suffix: '财政局/审计局', note: '独立泛指后缀（不误脱）', kind: 'bare' },
+    { text: '根据发改委最新通知执行', region: null, suffix: '发改委', note: '默认白名单独立保护', kind: 'bare' },
+    { text: '赴云南省华东能源集团有限公司调研', region: '云南省', suffix: '华东能源集团有限公司', note: '防误合并（保留别名共指）', kind: 'guard-company' },
+    { text: '北京市人民政府', region: '北京市', suffix: '人民政府', note: '完整机构白名单（保持原保护）', kind: 'guard-full' },
+    { text: '昆明市官渡区', region: '昆明市官渡区', suffix: null, note: '用户文稿 · 纯地域', kind: 'plain-region' },
+    { text: '昆明市关度区', region: '昆明市', suffix: '关度区', note: '用户文稿 · 错别字未命中', kind: 'plain-region' },
+  ];
+
+  function tok(label, cls) {
+    return `<span class="tok ${cls}">${escapeHtml(label)}</span>`;
+  }
+
+  function renderSim() {
+    const wlSet = new Set();
+    if (document.getElementById('wl-audit').checked) wlSet.add('审计局');
+    if (document.getElementById('wl-finance').checked) wlSet.add('财政局');
+    if (document.getElementById('wl-fgw').checked) wlSet.add('发改委');
+    if (document.getElementById('wl-gzw').checked) wlSet.add('国资委');
+    if (document.getElementById('wl-dali-audit').checked) wlSet.add('大理州审计局');
+
+    const dictSet = new Set();
+    if (document.getElementById('dict-audit').checked) dictSet.add('审计局');
+    if (document.getElementById('dict-finance').checked) dictSet.add('财政局');
+
+    const mergeAdj = document.getElementById('opt-merge-adj').checked;
+    const mergeOrg = document.getElementById('opt-merge-org').checked;
+    const orgRule = document.getElementById('opt-org-rule').checked;
+
+    const tbody = document.getElementById('sim-diff-tbody');
+    let diffCount = 0;
+
+    tbody.innerHTML = TEST_CASES.map((tc) => {
+      let oldHtml = '';
+      let newHtml = '';
+
+      if (tc.kind === 'merge') {
+        const regLabel = mergeAdj ? tok('〔区01〕', 'tok-region') : `${tok('〔区01〕', 'tok-region')}${tok('〔区02〕', 'tok-region')}`;
+        const fullWhitelisted = wlSet.has(tc.text);
+        const sufWhitelisted = wlSet.has(tc.suffix);
+        const sufInDict = dictSet.has(tc.suffix);
+
+        // Old v0.3.40 behavior
+        if (!mergeOrg || !orgRule || fullWhitelisted) {
+          oldHtml = `${regLabel}${escapeHtml(tc.suffix)}`;
+        } else if (sufWhitelisted) {
+          // BUG: bare suffix whitelist blocked whole merge!
+          oldHtml = `${regLabel}${escapeHtml(tc.suffix)}`;
+        } else if (sufInDict) {
+          // BUG: adjacent dict org blocked merge (new_end > next_start)!
+          oldHtml = `${regLabel}${tok('〔企02〕', 'tok-dict')}`;
+        } else {
+          oldHtml = tok('〔企01〕', 'tok-org');
+        }
+
+        // New v0.3.41 behavior
+        if (!mergeOrg || !orgRule || fullWhitelisted) {
+          newHtml = `${regLabel}${escapeHtml(tc.suffix)}`;
+        } else {
+          // Pure suffix whitelist no longer blocks merge; adjacent dict org suffix is absorbed!
+          newHtml = tok('〔企01〕', 'tok-org');
+        }
+      } else if (tc.kind === 'bare') {
+        if (tc.text.includes('财政局')) {
+          const finOld = dictSet.has('财政局') && !wlSet.has('财政局') ? tok('〔企〕', 'tok-dict') : '财政局';
+          const audOld = dictSet.has('审计局') && !wlSet.has('审计局') ? tok('〔企〕', 'tok-dict') : '审计局';
+          // New: if user manually puts 财政局 in dict, DictView removes it from whitelist so it takes effect
+          const finNew = dictSet.has('财政局') ? tok('〔企〕', 'tok-dict') : '财政局';
+          const audNew = dictSet.has('审计局') ? tok('〔企〕', 'tok-dict') : '审计局';
+          oldHtml = `请${finOld}、${audOld}协助复核`;
+          newHtml = `请${finNew}、${audNew}协助复核`;
+        } else {
+          oldHtml = escapeHtml(tc.text);
+          newHtml = escapeHtml(tc.text);
+        }
+      } else if (tc.kind === 'guard-company') {
+        oldHtml = `赴${tok('〔区01〕', 'tok-region')}${tok('〔企01〕', 'tok-dict')}调研`;
+        newHtml = oldHtml;
+      } else if (tc.kind === 'guard-full') {
+        oldHtml = mergeOrg && orgRule ? tok('〔企01〕', 'tok-org') : `${tok('〔区01〕', 'tok-region')}人民政府`;
+        newHtml = oldHtml;
+      } else {
+        if (tc.suffix) {
+          oldHtml = `${tok('〔区01〕', 'tok-region')}${escapeHtml(tc.suffix)}`;
+        } else {
+          oldHtml = mergeAdj ? tok('〔区01〕', 'tok-region') : `${tok('〔区01〕', 'tok-region')}${tok('〔区02〕', 'tok-region')}`;
+        }
+        newHtml = oldHtml;
+      }
+
+      const changed = oldHtml !== newHtml;
+      if (changed) diffCount++;
+      const rowCls = changed ? 'row-changed' : (tc.kind.startsWith('guard') || tc.kind === 'bare' ? 'row-guard' : '');
+      const statusBadge = changed
+        ? `<span class="badge-new">已修复</span>`
+        : `<span class="badge-neutral">${escapeHtml(tc.note)}</span>`;
+
+      return `
+        <tr class="${rowCls}">
+          <td><strong>${escapeHtml(tc.text)}</strong>${changed ? `<div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(tc.note)}</div>` : ''}</td>
+          <td>${oldHtml}</td>
+          <td>${newHtml}</td>
+          <td>${statusBadge}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const summaryEl = document.getElementById('sim-diff-summary');
+    summaryEl.textContent = `当前修复差异：${diffCount} 处`;
+    summaryEl.className = diffCount > 0 ? 'badge-new' : 'badge-ok';
+  }
+
+  document.querySelectorAll('.sim-controls input').forEach((el) => {
+    el.addEventListener('change', renderSim);
+  });
+  renderSim();
+</script>
+</body>
+</html>

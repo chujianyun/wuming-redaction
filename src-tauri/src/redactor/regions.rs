@@ -944,13 +944,18 @@ fn match_region_org_suffix_len(rest: &str) -> Option<usize> {
 /// Guards:
 /// - Skips regions with custom tag codes (`custom_code.is_some()`).
 /// - Skips generic regions with no administrative level (`region_admin_level_bounds == None`).
-/// - Never overlaps the next accepted span (`new_end <= next_start`).
-/// - Never crosses or subsumes any whitelist entry (`wl_ranges` or exact full text).
-/// - Preserves `MatchSource::Dict` so Office export (`apply_mappings_safely`) prefers the merged
-///   org entry over shorter dict region entries.
+/// - Allows absorbing a single immediately-adjacent `Org` span (`custom_code.is_none()`) whose
+///   bounds lie completely within the matched suffix (`spans[i + 1].start == region_end &&
+///   spans[i + 1].end <= new_end`), without invading any subsequent span.
+/// - Allows bare-suffix whitelist entries fully contained inside `[region_end..new_end]` (e.g.
+///   `发改委`, `国资委`, `财政局`, `审计局`), while still blocking full-org whitelist entries
+///   (e.g. `北京市人民政府`, `大理州审计局`), cross-boundary entries, or entries extending past
+///   `new_end`.
+/// - Preserves `MatchSource::Dict` if either side is from the dictionary so Office export
+///   (`apply_mappings_safely`) prefers the merged org entry over shorter dict entries.
 pub fn merge_region_org_suffix_spans(
     text: &str,
-    mut spans: Vec<Span>,
+    spans: Vec<Span>,
     whitelist: &HashSet<String>,
 ) -> Vec<Span> {
     if spans.is_empty() {
@@ -958,43 +963,83 @@ pub fn merge_region_org_suffix_spans(
     }
     let wl_ranges = find_whitelist_ranges(text, whitelist);
     let len = spans.len();
-    for i in 0..len {
-        let is_eligible = spans[i].category == EntityCategory::Region
-            && spans[i].custom_code.is_none()
-            && region_admin_level_bounds(&spans[i].text).is_some();
+    let mut out = Vec::with_capacity(len);
+    let mut i = 0usize;
+
+    while i < len {
+        let cur = &spans[i];
+        let is_eligible = cur.category == EntityCategory::Region
+            && cur.custom_code.is_none()
+            && region_admin_level_bounds(&cur.text).is_some();
         if !is_eligible {
+            out.push(cur.clone());
+            i += 1;
             continue;
         }
-        let next_start = if i + 1 < len {
-            spans[i + 1].start
-        } else {
-            text.len()
-        };
-        let rest = &text[spans[i].end..];
+        let region_end = cur.end;
+        let rest = &text[region_end..];
         let Some(ext_len) = match_region_org_suffix_len(rest) else {
+            out.push(cur.clone());
+            i += 1;
             continue;
         };
-        let new_end = spans[i].end + ext_len;
-        if new_end > next_start {
-            continue;
+        let new_end = region_end + ext_len;
+
+        // Check whether the suffix overlaps a subsequent span; only allow absorbing a single
+        // immediately-adjacent built-in-suffix Org span with no custom tag code.
+        let mut absorb_next = false;
+        if i + 1 < len && spans[i + 1].start < new_end {
+            let nxt = &spans[i + 1];
+            let can_absorb = nxt.start == region_end
+                && nxt.end <= new_end
+                && nxt.category == EntityCategory::Org
+                && nxt.custom_code.is_none()
+                && (i + 2 == len || spans[i + 2].start >= new_end);
+            if !can_absorb {
+                out.push(cur.clone());
+                i += 1;
+                continue;
+            }
+            absorb_next = true;
         }
-        let start = spans[i].start;
+
+        let start = cur.start;
         let full_text = &text[start..new_end];
-        if whitelist.contains(full_text)
-            || wl_ranges.iter().any(|&(ws, we)| ws < new_end && start < we)
-        {
+        let blocked_by_whitelist = whitelist.contains(full_text)
+            || wl_ranges
+                .iter()
+                .any(|&(ws, we)| ws < new_end && start < we && !(ws >= region_end && we <= new_end));
+        if blocked_by_whitelist {
+            out.push(cur.clone());
+            i += 1;
             continue;
         }
-        spans[i].end = new_end;
-        spans[i].text = full_text.to_string();
-        spans[i].category = EntityCategory::Org;
-        spans[i].custom_code = None;
-        if spans[i].source == MatchSource::Model {
-            spans[i].source = MatchSource::Regex;
-            spans[i].confidence = None;
+
+        let mut merged = cur.clone();
+        merged.end = new_end;
+        merged.text = full_text.to_string();
+        merged.category = EntityCategory::Org;
+        merged.custom_code = None;
+        if absorb_next {
+            let nxt_source = spans[i + 1].source;
+            if nxt_source == MatchSource::Dict || merged.source == MatchSource::Dict {
+                merged.source = MatchSource::Dict;
+                merged.confidence = None;
+            } else if merged.source == MatchSource::Model {
+                merged.source = MatchSource::Regex;
+                merged.confidence = None;
+            }
+            i += 2;
+        } else {
+            if merged.source == MatchSource::Model {
+                merged.source = MatchSource::Regex;
+                merged.confidence = None;
+            }
+            i += 1;
         }
+        out.push(merged);
     }
-    spans
+    out
 }
 
 #[cfg(test)]
@@ -1209,7 +1254,7 @@ mod tests {
             ]
         );
 
-        // Whitelist blocks full or suffix matches.
+        // Whitelist blocks full-org, cross-boundary, and extending entries, but allows bare-suffix entries.
         let wl_full: HashSet<String> = ["北京市人民政府".to_string()].into_iter().collect();
         let wl_text = "北京市人民政府";
         let wl_base = find_region_spans(
@@ -1225,7 +1270,9 @@ mod tests {
         assert_eq!(wl_merged[0].category, EntityCategory::Region);
         assert_eq!(wl_merged[0].text, "北京市");
 
-        let wl_suf: HashSet<String> = ["人民政府".to_string()].into_iter().collect();
+        let wl_suf: HashSet<String> = ["人民政府".to_string(), "发改委".to_string(), "国资委".to_string()]
+            .into_iter()
+            .collect();
         let wl_merged_suf = merge_region_org_suffix_spans(
             wl_text,
             find_region_spans(
@@ -1239,7 +1286,89 @@ mod tests {
             ),
             &wl_suf,
         );
-        assert_eq!(wl_merged_suf[0].category, EntityCategory::Region);
-        assert_eq!(wl_merged_suf[0].text, "北京市");
+        assert_eq!(wl_merged_suf[0].category, EntityCategory::Org);
+        assert_eq!(wl_merged_suf[0].text, "北京市人民政府");
+
+        let wl_cross_text = "丽江市宁蒗彝族自治县财政局";
+        let wl_cross: HashSet<String> = ["宁蒗彝族自治县财政局".to_string()].into_iter().collect();
+        let wl_merged_cross = merge_region_org_suffix_spans(
+            wl_cross_text,
+            find_region_spans(
+                wl_cross_text,
+                RegionRuleOptions {
+                    admin: true,
+                    town: true,
+                    merge_adjacent: true,
+                },
+                &HashSet::new(),
+            ),
+            &wl_cross,
+        );
+        assert_eq!(wl_merged_cross[0].category, EntityCategory::Region);
+        assert_eq!(wl_merged_cross[0].text, "丽江市宁蒗彝族自治县");
+
+        let wl_ext_text = "永仁县财政局驻村工作队";
+        let wl_ext: HashSet<String> = ["财政局驻村工作队".to_string()].into_iter().collect();
+        let wl_merged_ext = merge_region_org_suffix_spans(
+            wl_ext_text,
+            find_region_spans(
+                wl_ext_text,
+                RegionRuleOptions {
+                    admin: true,
+                    town: true,
+                    merge_adjacent: true,
+                },
+                &HashSet::new(),
+            ),
+            &wl_ext,
+        );
+        assert_eq!(wl_merged_ext[0].category, EntityCategory::Region);
+        assert_eq!(wl_merged_ext[0].text, "永仁县");
+
+        // Adjacent dict/model Org suffix inside matched suffix is absorbed; non-suffix company is not.
+        let adj_text = "永仁县审计局、赴云南省华东能源集团有限公司调研";
+        let mut adj_spans = find_region_spans(
+            adj_text,
+            RegionRuleOptions {
+                admin: true,
+                town: true,
+                merge_adjacent: true,
+            },
+            &HashSet::new(),
+        );
+        let audit_start = adj_text.find("审计局").unwrap();
+        let comp_start = adj_text.find("华东能源集团有限公司").unwrap();
+        adj_spans.push(Span {
+            start: audit_start,
+            end: audit_start + "审计局".len(),
+            text: "审计局".to_string(),
+            category: EntityCategory::Org,
+            custom_code: None,
+            source: MatchSource::Dict,
+            confidence: None,
+        });
+        adj_spans.push(Span {
+            start: comp_start,
+            end: comp_start + "华东能源集团有限公司".len(),
+            text: "华东能源集团有限公司".to_string(),
+            category: EntityCategory::Org,
+            custom_code: None,
+            source: MatchSource::Dict,
+            confidence: None,
+        });
+        adj_spans.sort_by_key(|s| s.start);
+        let adj_merged = merge_region_org_suffix_spans(adj_text, adj_spans, &HashSet::new());
+        let adj_summary: Vec<(&str, EntityCategory, MatchSource)> = adj_merged
+            .iter()
+            .map(|s| (s.text.as_str(), s.category, s.source))
+            .collect();
+        assert_eq!(
+            adj_summary,
+            vec![
+                ("永仁县审计局", EntityCategory::Org, MatchSource::Dict),
+                ("云南省", EntityCategory::Region, MatchSource::Regex),
+                ("华东能源集团有限公司", EntityCategory::Org, MatchSource::Dict),
+            ]
+        );
     }
 }

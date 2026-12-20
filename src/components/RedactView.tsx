@@ -24,7 +24,7 @@ import { ProfileSwitcher } from "./ProfileSwitcher";
 import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
-import { useLinkedScroll } from "../hooks/useLinkedScroll";
+import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
@@ -146,6 +146,7 @@ const MORE_DICT_CATS: Array<{ code: string; label: string }> = [
 ];
 
 interface SelectionPopoverState {
+  pane: "source" | "preview";
   term: string;
   left: number;
   top: number;
@@ -230,12 +231,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
       folderInputRef.current.setAttribute("directory", "");
     }
   }, []);
+  const sourcePaneRef = useRef<HTMLElement>(null);
   const previewPaneRef = useRef<HTMLElement>(null);
   const previewSurfaceRef = useRef<HTMLDivElement>(null);
   const previewScrollerRef = useRef<HTMLDivElement>(null);
   const sourceTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
+  const selectionPopoverPaneRef = useRef<"source" | "preview" | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
@@ -281,6 +284,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   });
 
   const closeSelectionPopover = useCallback(() => {
+    selectionPopoverPaneRef.current = null;
     setSelectionPopover(null);
     setMoreMenuOpen(false);
   }, []);
@@ -417,16 +421,32 @@ export const RedactView: React.FC<RedactViewProps> = ({
       }
     };
     const onSelectionChange = () => {
+      if (selectionPopoverPaneRef.current === "source") {
+        const ta = sourceTextareaRef.current;
+        if (!ta || ta.selectionStart === ta.selectionEnd) {
+          closeSelectionPopover();
+        }
+        return;
+      }
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) {
         closeSelectionPopover();
       }
     };
+    const onOutsideMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".selection-popover")) return;
+      if (selectionPopoverPaneRef.current === "source" && target !== sourceTextareaRef.current) {
+        closeSelectionPopover();
+      }
+    };
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("selectionchange", onSelectionChange);
+    document.addEventListener("mousedown", onOutsideMouseDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("selectionchange", onSelectionChange);
+      document.removeEventListener("mousedown", onOutsideMouseDown);
     };
   }, [closeSelectionPopover]);
 
@@ -591,12 +611,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
     const placement: "above" | "below" = spaceAbove >= 88 ? "above" : "below";
     const top =
       placement === "above"
-        ? rect.top - paneRect.top - 8
+        ? rect.top - paneRect.top - 10
         : rect.bottom - paneRect.top + 8;
 
     onSelectToken(null);
     setMoreMenuOpen(false);
+    selectionPopoverPaneRef.current = "preview";
     setSelectionPopover({
+      pane: "preview",
       term: validTerm,
       left: clampedLeft,
       top,
@@ -604,19 +626,82 @@ export const RedactView: React.FC<RedactViewProps> = ({
     });
   }, [closeSelectionPopover, onSelectToken]);
 
+  const handleSourceSelection = useCallback(() => {
+    const textarea = sourceTextareaRef.current;
+    const pane = sourcePaneRef.current;
+    if (!textarea || !pane || textarea.disabled) {
+      closeSelectionPopover();
+      return;
+    }
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    if (start === null || end === null || start >= end) {
+      closeSelectionPopover();
+      return;
+    }
+    const rawText = textarea.value.slice(start, end);
+    const validTerm = validatePreviewSelectionText(rawText);
+    if (!validTerm) {
+      closeSelectionPopover();
+      return;
+    }
+    const rect = measureTextareaSelectionRect(textarea, start, end);
+    if (!rect) {
+      closeSelectionPopover();
+      return;
+    }
+    const paneRect = pane.getBoundingClientRect();
+    const estimatedHalfWidth = Math.min(196, Math.max(120, paneRect.width / 2 - 12));
+    const rawLeft = rect.left - paneRect.left + rect.width / 2;
+    const clampedLeft = Math.max(
+      estimatedHalfWidth + 10,
+      Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
+    );
+    const spaceAbove = rect.top - paneRect.top;
+    const placement: "above" | "below" = spaceAbove >= 88 ? "above" : "below";
+    const top =
+      placement === "above"
+        ? rect.top - paneRect.top - 10
+        : rect.bottom - paneRect.top + 8;
+
+    onSelectToken(null);
+    setActiveSuspect(null);
+    setMoreMenuOpen(false);
+    selectionPopoverPaneRef.current = "source";
+    setSelectionPopover({
+      pane: "source",
+      term: validTerm,
+      left: clampedLeft,
+      top,
+      placement,
+    });
+  }, [closeSelectionPopover, onSelectToken]);
+
+  const clearSelectionRange = useCallback((pane: "source" | "preview") => {
+    if (pane === "source") {
+      const ta = sourceTextareaRef.current;
+      if (ta) {
+        const collapseAt = ta.selectionEnd;
+        ta.setSelectionRange(collapseAt, collapseAt);
+      }
+    } else {
+      window.getSelection()?.removeAllRanges();
+    }
+  }, []);
+
   const handlePickSelectionCategory = (catCode: string) => {
     if (!selectionPopover) return;
-    const term = selectionPopover.term;
+    const { term, pane } = selectionPopover;
     closeSelectionPopover();
-    window.getSelection()?.removeAllRanges();
+    clearSelectionRange(pane);
     onQuickAddSelectionTerm(term, catCode);
   };
 
   const handlePickSelectionSessionOnly = () => {
     if (!selectionPopover) return;
-    const term = selectionPopover.term;
+    const { term, pane } = selectionPopover;
     closeSelectionPopover();
-    window.getSelection()?.removeAllRanges();
+    clearSelectionRange(pane);
     onQuickSessionRedactTerm(term);
   };
 
@@ -914,13 +999,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </aside>
 
-        <section className="pane">
+        <section className="pane" ref={sourcePaneRef}>
           <div className="pane-header">
             <span className="pane-title">
               原文 · {activeDoc ? activeDoc.name : "未选择文档"}
             </span>
-            <span className="pane-meta">
-              {activeDoc ? `${activeDoc.content.length} 字` : ""}
+            <span className="pane-meta" data-testid="source-selection-hint">
+              {activeDoc ? `划选可入库 · ${activeDoc.content.length} 字` : ""}
             </span>
           </div>
           {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (() => {
@@ -984,12 +1069,123 @@ export const RedactView: React.FC<RedactViewProps> = ({
               disabled={!activeDoc}
               readOnly={isReadOnlyOffice}
               onChange={(e) => {
+                closeSelectionPopover();
                 if (activeDoc && !isReadOnlyOffice) {
                   onUpdateDocContent(activeDoc.id, e.target.value);
                 }
               }}
+              onMouseUp={handleSourceSelection}
+              onKeyUp={(e) => {
+                if (e.key === "Escape") {
+                  closeSelectionPopover();
+                  return;
+                }
+                handleSourceSelection();
+              }}
+              onScroll={closeSelectionPopover}
+              onContextMenu={closeSelectionPopover}
             />
           </div>
+          {selectionPopover?.pane === "source" && (
+            <div
+              className={`selection-popover placement-${selectionPopover.placement}`}
+              data-testid="source-selection-popover"
+              style={{
+                left: `${selectionPopover.left}px`,
+                top: `${selectionPopover.top}px`,
+              }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="selection-popover-label" title={selectionPopover.term}>
+                设为脱敏词
+              </span>
+              <div className="selection-popover-cats">
+                {QUICK_DICT_CATS.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    className="selection-cat-btn"
+                    data-testid={`selection-cat-${c.code}`}
+                    title={`按「${c.title}」加入必脱词库`}
+                    onClick={() => handlePickSelectionCategory(c.code)}
+                  >
+                    {c.code}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="selection-cat-btn selection-session-btn"
+                  data-testid="selection-session-only-btn"
+                  title="仅在当前会话脱敏该词，不写入永久词库"
+                  onClick={handlePickSelectionSessionOnly}
+                >
+                  仅本次
+                </button>
+                <div className="selection-more-wrap">
+                  <button
+                    type="button"
+                    className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
+                    data-testid="selection-cat-more"
+                    title="更多实体分类"
+                    aria-expanded={moreMenuOpen}
+                    onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  >
+                    更多 ▾
+                  </button>
+                  {moreMenuOpen && (
+                    <div
+                      className="selection-more-menu"
+                      data-testid="selection-more-menu"
+                    >
+                      {MORE_DICT_CATS.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          className="selection-more-item"
+                          data-testid={`selection-cat-${c.code}`}
+                          onClick={() => handlePickSelectionCategory(c.code)}
+                        >
+                          <span className="selection-more-code">{c.code}</span>
+                          <span className="selection-more-name">{c.label}</span>
+                        </button>
+                      ))}
+                      {customTags.length > 0 && (
+                        <>
+                          <div className="selection-more-divider" aria-hidden="true" />
+                          {customTags.map((t) => (
+                            <button
+                              key={t.code}
+                              type="button"
+                              className="selection-more-item"
+                              data-testid={`selection-cat-${t.code}`}
+                              onClick={() => handlePickSelectionCategory(t.code)}
+                            >
+                              <span className="selection-more-code">{t.code}</span>
+                              <span className="selection-more-name">{t.label}</span>
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      <div className="selection-more-divider" aria-hidden="true" />
+                      <button
+                        type="button"
+                        className="selection-more-manage"
+                        data-testid="selection-manage-custom-tags"
+                        onClick={() => {
+                          closeSelectionPopover();
+                          clearSelectionRange("source");
+                          onOpenCustomTagSettings();
+                        }}
+                      >
+                        + 在设置中管理自定义标签
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="pane-footer">
             <span className="pane-meta">
               {isReadOnlyOffice
@@ -1270,7 +1466,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           </div>
 
-          {selectionPopover && (
+          {selectionPopover?.pane === "preview" && (
             <div
               className={`selection-popover placement-${selectionPopover.placement}`}
               data-testid="preview-selection-popover"

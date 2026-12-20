@@ -3809,6 +3809,11 @@ export const App: React.FC = () => {
           onRemoveWhitelist={(term) =>
             applyWhitelistChange(whitelistRef.current.filter((item) => item !== term))
           }
+          onRemoveWhitelistTerms={(terms) => {
+            const drop = new Set(terms);
+            applyWhitelistChange(whitelistRef.current.filter((item) => !drop.has(item)));
+          }}
+          onNotify={showToast}
         />
       )}
 

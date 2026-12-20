@@ -23,7 +23,7 @@ interface LinkedScrollOptions {
   docKey: string | null;
 }
 
-const MIRRORED_STYLES = [
+export const MIRRORED_STYLES = [
   "font-family",
   "font-size",
   "font-weight",
@@ -65,6 +65,73 @@ function measureOffsets(root: HTMLElement, offsets: number[]): Array<number | nu
     const rect = range.getClientRects()[0];
     return rect && rect.height > 0 ? (rect.top + rect.bottom) / 2 - rootTop : null;
   });
+}
+
+/** Viewport-space bounding rect of `[start, end)` inside a textarea, or `null` if off-screen. */
+export function measureTextareaSelectionRect(
+  textarea: HTMLTextAreaElement,
+  start: number,
+  end: number
+): { left: number; right: number; top: number; bottom: number; width: number; height: number } | null {
+  const safeStart = Math.max(0, Math.min(start, textarea.value.length));
+  const safeEnd = Math.max(safeStart, Math.min(end, textarea.value.length));
+  if (safeStart >= safeEnd) return null;
+
+  const mirror = document.createElement("div");
+  const computed = window.getComputedStyle(textarea);
+  for (const prop of MIRRORED_STYLES) {
+    mirror.style.setProperty(prop, computed.getPropertyValue(prop));
+  }
+  const scrollbar = textarea.offsetWidth - textarea.clientWidth;
+  Object.assign(mirror.style, {
+    position: "fixed",
+    top: "0",
+    left: "0",
+    visibility: "hidden",
+    pointerEvents: "none",
+    boxSizing: "border-box",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    width: `${textarea.getBoundingClientRect().width - scrollbar}px`,
+  });
+  mirror.setAttribute("aria-hidden", "true");
+
+  const before = document.createTextNode(textarea.value.slice(0, safeStart));
+  const selected = document.createElement("span");
+  selected.textContent = textarea.value.slice(safeStart, safeEnd);
+  mirror.appendChild(before);
+  mirror.appendChild(selected);
+  // Keep one trailing character so wrapping matches the real textarea at the end of a line.
+  if (safeEnd < textarea.value.length) {
+    mirror.appendChild(document.createTextNode(textarea.value.slice(safeEnd, safeEnd + 1)));
+  }
+
+  document.body.appendChild(mirror);
+  try {
+    const mirrorRect = mirror.getBoundingClientRect();
+    const selRect = selected.getBoundingClientRect();
+    if (selRect.width === 0 && selRect.height === 0) return null;
+    const textareaRect = textarea.getBoundingClientRect();
+    const rect = {
+      left: textareaRect.left + (selRect.left - mirrorRect.left) - textarea.scrollLeft,
+      right: textareaRect.left + (selRect.right - mirrorRect.left) - textarea.scrollLeft,
+      top: textareaRect.top + (selRect.top - mirrorRect.top) - textarea.scrollTop,
+      bottom: textareaRect.top + (selRect.bottom - mirrorRect.top) - textarea.scrollTop,
+      width: selRect.width,
+      height: selRect.height,
+    };
+    if (
+      rect.bottom < textareaRect.top ||
+      rect.top > textareaRect.bottom ||
+      rect.right < textareaRect.left ||
+      rect.left > textareaRect.right
+    ) {
+      return null;
+    }
+    return rect;
+  } finally {
+    mirror.remove();
+  }
 }
 
 /** A textarea exposes no per-character geometry, so lay the same text out in a throwaway twin. */
