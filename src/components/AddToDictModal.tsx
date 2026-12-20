@@ -3,7 +3,11 @@ import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME } from "../api";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { CustomTag, RedactionProfileSummary } from "../types";
 import { findDictTermMatch, parseAliasesInput } from "../utils/dictUpsert";
-import { ADD_DICT_CAT_OPTIONS, isRareFixedDictCatCode } from "../utils/dictCategories";
+import {
+  ADD_DICT_CAT_OPTIONS,
+  findRareCompatDictCat,
+  isRareFixedDictCatCode,
+} from "../utils/dictCategories";
 
 export { ADD_DICT_CAT_OPTIONS };
 
@@ -60,8 +64,15 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
         list.push({ code: t.code, label: t.label });
       }
     }
+    if (isRareFixedDictCatCode(initialCatCode) && !seen.has(initialCatCode)) {
+      const compat = findRareCompatDictCat(initialCatCode);
+      if (compat) {
+        seen.add(compat.code);
+        list.push(compat);
+      }
+    }
     return list;
-  }, [customTags]);
+  }, [customTags, initialCatCode]);
 
   const resolveInitialCatCode = (code: string) =>
     catOptions.some((c) => c.code === code) ? code : "词";
