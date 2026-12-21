@@ -47,11 +47,10 @@ export const ADD_DICT_CAT_OPTIONS: Array<{ code: string; label: string }> = [
   ...MORE_REGULAR_DICT_CATS,
 ];
 
-/** 词库页顶部筛选栏常驻分类（其余 12 个扩展内置分类与自定义标签仅在词条数 > 0 或当前选中时动态浮现） */
-export const DICT_RESIDENT_FILTER_CODES = new Set<string>([
-  ...QUICK_DICT_CATS.map((c) => c.code),
-  "词",
-]);
+/** 词库页顶部筛选栏常驻分类（其余 13 个扩展内置分类与自定义标签仅在词条数 > 0 时浮现主行，全量分类始终可在行尾「更多分类 ▾」菜单查看与维护） */
+export const DICT_RESIDENT_FILTER_CODES = new Set<string>(
+  QUICK_DICT_CATS.map((c) => c.code)
+);
 
 const DICT_PLACEHOLDER_MAP: Record<string, { primary: string; batch: string }> = {
   企: {

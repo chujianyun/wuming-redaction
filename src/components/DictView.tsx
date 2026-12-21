@@ -121,6 +121,7 @@ export const DictView: React.FC<DictViewProps> = ({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const [overflowMenuAlignLeft, setOverflowMenuAlignLeft] = useState(false);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const filterBarRef = useRef<HTMLDivElement | null>(null);
   const filterMeasureRef = useRef<HTMLDivElement | null>(null);
@@ -748,9 +749,9 @@ export const DictView: React.FC<DictViewProps> = ({
     () =>
       allKnownCatOptions.filter((c) => {
         if (DICT_RESIDENT_FILTER_CODES.has(c.code)) return true;
-        return (categoryCounts.get(c.code) ?? 0) > 0 || filterCode === c.code;
+        return (categoryCounts.get(c.code) ?? 0) > 0;
       }),
-    [allKnownCatOptions, categoryCounts, filterCode]
+    [allKnownCatOptions, categoryCounts]
   );
 
   const allFilterItems = useMemo(
@@ -767,13 +768,23 @@ export const DictView: React.FC<DictViewProps> = ({
 
   const activeOverflowCandidate = useMemo(() => {
     if (filterCode === "all") return null;
-    return allFilterItems.find((item) => item.code === filterCode) ?? null;
-  }, [allFilterItems, filterCode]);
+    const match = allKnownCatOptions.find((c) => c.code === filterCode);
+    const label = match?.label ?? filterCode;
+    return {
+      code: filterCode,
+      label,
+      count: categoryCounts.get(filterCode) ?? 0,
+    };
+  }, [allKnownCatOptions, filterCode, categoryCounts]);
 
   const filterMeasureKey = useMemo(
     () =>
-      `${allFilterItems.map((i) => `${i.code}:${i.label}:${i.count}`).join("|")}|active:${filterCode}`,
-    [allFilterItems, filterCode]
+      `${allFilterItems.map((i) => `${i.code}:${i.label}:${i.count}`).join("|")}|active:${
+        activeOverflowCandidate
+          ? `${activeOverflowCandidate.code}:${activeOverflowCandidate.label}:${activeOverflowCandidate.count}`
+          : "all"
+      }`,
+    [allFilterItems, activeOverflowCandidate]
   );
 
   useLayoutEffect(() => {
@@ -787,20 +798,13 @@ export const DictView: React.FC<DictViewProps> = ({
       if (availWidth <= 0) return;
 
       const gap = 6;
-      const safetyPx = 2;
+      const safetyPx = 4;
       const itemEls = measure.querySelectorAll<HTMLElement>("[data-measure-item]");
       const itemWidths = Array.from(itemEls).map((el) =>
         Math.ceil(el.getBoundingClientRect().width)
       );
       const totalCount = itemWidths.length;
       if (totalCount === 0) return;
-
-      const totalAllWidth =
-        itemWidths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, totalCount - 1);
-      if (totalAllWidth + safetyPx <= availWidth) {
-        setVisibleFilterCount((prev) => (prev === totalCount ? prev : totalCount));
-        return;
-      }
 
       const idleMoreEl = measure.querySelector<HTMLElement>('[data-measure-more="idle"]');
       const activeMoreEl = measure.querySelector<HTMLElement>('[data-measure-more="active"]');
@@ -818,9 +822,10 @@ export const DictView: React.FC<DictViewProps> = ({
 
       const activeIdx = allFilterItems.findIndex((item) => item.code === filterCode);
       let nextK = 1;
-      for (let k = totalCount - 1; k >= 1; k -= 1) {
-        const isSelectedOverflowed = activeIdx >= k;
-        const moreWidth = isSelectedOverflowed ? activeMoreWidth : idleMoreWidth;
+      for (let k = totalCount; k >= 1; k -= 1) {
+        const isActiveVisibleOnBar =
+          filterCode === "all" || (activeIdx >= 0 && activeIdx < k);
+        const moreWidth = isActiveVisibleOnBar ? idleMoreWidth : activeMoreWidth;
         const usedWidth = prefixWidths[k] + gap * k + moreWidth;
         if (usedWidth + safetyPx <= availWidth) {
           nextK = k;
@@ -847,14 +852,37 @@ export const DictView: React.FC<DictViewProps> = ({
 
   const clampedVisibleCount = Math.max(1, Math.min(visibleFilterCount, allFilterItems.length));
   const visiblePills = allFilterItems.slice(0, clampedVisibleCount);
-  const overflowPills = allFilterItems.slice(clampedVisibleCount);
-  const activeOverflowItem = overflowPills.find((item) => item.code === filterCode) ?? null;
+  const isSelectedVisible = visiblePills.some((item) => item.code === filterCode);
+  const activeOverflowItem = !isSelectedVisible ? activeOverflowCandidate : null;
 
-  useEffect(() => {
-    if (overflowPills.length === 0 && overflowMenuOpen) {
-      setOverflowMenuOpen(false);
+  const moreMenuGroups = useMemo(() => {
+    const groupsList: Array<{
+      key: string;
+      title: string;
+      items: Array<{ code: string; label: string }>;
+    }> = [
+      { key: "quick", title: "常用分类", items: QUICK_DICT_CATS },
+      { key: "other", title: "其他分类", items: MORE_REGULAR_DICT_CATS },
+    ];
+    if (customTags.length > 0) {
+      groupsList.push({
+        key: "custom",
+        title: "自定义标签",
+        items: customTags.map((t) => ({ code: t.code, label: t.label })),
+      });
     }
-  }, [overflowPills.length, overflowMenuOpen]);
+    const activeRareCats = MORE_RARE_DICT_CATS.filter(
+      (c) => (categoryCounts.get(c.code) ?? 0) > 0 || filterCode === c.code
+    );
+    if (activeRareCats.length > 0) {
+      groupsList.push({
+        key: "rare",
+        title: "历史兼容",
+        items: activeRareCats,
+      });
+    }
+    return groupsList;
+  }, [customTags, categoryCounts, filterCode]);
 
   const activeCatMenuGroup = catMenu ? indexedGroups[catMenu.groupIdx] ?? null : null;
 
@@ -1083,7 +1111,7 @@ export const DictView: React.FC<DictViewProps> = ({
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="其他实体分类">
+                  <optgroup label="其他分类">
                     {MORE_REGULAR_DICT_CATS.map((c) => (
                       <option key={c.code} value={c.code}>
                         {c.label}（{c.code}）
@@ -1140,7 +1168,7 @@ export const DictView: React.FC<DictViewProps> = ({
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="其他实体分类">
+                      <optgroup label="其他分类">
                         {MORE_REGULAR_DICT_CATS.map((c) => (
                           <option key={c.code} value={c.code}>
                             导入为：{c.label}（{c.code}）
@@ -1230,71 +1258,93 @@ export const DictView: React.FC<DictViewProps> = ({
                         {item.label} ({item.count})
                       </button>
                     ))}
-                    {overflowPills.length > 0 && (
-                      <div
-                        className="dropdown-wrap dict-filter-more-wrap"
-                        ref={overflowMenuRef}
+                    <div
+                      className="dropdown-wrap dict-filter-more-wrap"
+                      ref={overflowMenuRef}
+                    >
+                      <button
+                        type="button"
+                        data-testid="dict-filter-more-btn"
+                        aria-haspopup="menu"
+                        aria-expanded={overflowMenuOpen}
+                        className={`filter-pill filter-pill-more${activeOverflowItem ? " active" : ""}`}
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setOverflowMenuOpen((prev) => {
+                            const next = !prev;
+                            if (next) {
+                              const rect = overflowMenuRef.current?.getBoundingClientRect();
+                              setOverflowMenuAlignLeft(Boolean(rect && rect.right < 392));
+                            }
+                            return next;
+                          });
+                        }}
                       >
-                        <button
-                          type="button"
-                          data-testid="dict-filter-more-btn"
-                          aria-haspopup="menu"
-                          aria-expanded={overflowMenuOpen}
-                          className={`filter-pill filter-pill-more${activeOverflowItem ? " active" : ""}`}
-                          onClick={() => {
-                            setMoreMenuOpen(false);
-                            setOverflowMenuOpen((v) => !v);
-                          }}
+                        {activeOverflowItem
+                          ? `${activeOverflowItem.label} (${activeOverflowItem.count}) ▾`
+                          : `${DICT_OVERFLOW_FILTER_LABEL} ▾`}
+                      </button>
+                      {overflowMenuOpen && (
+                        <div
+                          className={`dropdown-menu dict-filter-more-menu${overflowMenuAlignLeft || clampedVisibleCount <= 1 ? " align-left" : ""}`}
+                          role="menu"
+                          aria-label="更多分类筛选"
+                          data-testid="dict-filter-more-menu"
                         >
-                          {activeOverflowItem
-                            ? `${activeOverflowItem.label} (${activeOverflowItem.count}) ▾`
-                            : `${DICT_OVERFLOW_FILTER_LABEL} ▾`}
-                        </button>
-                        {overflowMenuOpen && (
-                          <div
-                            className={`dropdown-menu dict-filter-more-menu${clampedVisibleCount <= 1 ? " align-left" : ""}`}
-                            role="menu"
-                            aria-label="更多分类筛选"
-                            data-testid="dict-filter-more-menu"
-                          >
-                            {overflowPills.map((item) => {
-                              const isCurrent = filterCode === item.code;
-                              return (
-                                <button
-                                  key={item.code}
-                                  type="button"
-                                  role="menuitemradio"
-                                  aria-checked={isCurrent}
-                                  data-testid={`dict-filter-more-item-${item.code}`}
-                                  className={`dropdown-item dict-filter-more-item${isCurrent ? " is-active" : ""}`}
-                                  onClick={() => {
-                                    setFilterCode(item.code);
-                                    setOverflowMenuOpen(false);
-                                  }}
-                                >
-                                  <span className="dict-filter-more-item-label">
-                                    <span className={`cat-tag ${catTagClassForCode(item.code)}`}>
-                                      {item.code}
-                                    </span>
-                                    <span>{item.label}</span>
-                                  </span>
-                                  <span className="dict-filter-more-item-right">
-                                    <span className="dict-filter-more-item-count">
-                                      {item.count}
-                                    </span>
-                                    {isCurrent && (
-                                      <span className="dict-cat-menu-check" aria-hidden="true">
-                                        ✓
+                          {moreMenuGroups.map((group) => (
+                            <div key={group.key} className="dict-filter-more-group">
+                              <div className="dict-filter-more-group-header">
+                                <span>{group.title}</span>
+                                <span className="dict-filter-more-group-count">
+                                  {group.items.length} 项
+                                </span>
+                              </div>
+                              <div className="dict-filter-more-grid">
+                                {group.items.map((item) => {
+                                  const count = categoryCounts.get(item.code) ?? 0;
+                                  const isCurrent = filterCode === item.code;
+                                  return (
+                                    <button
+                                      key={item.code}
+                                      type="button"
+                                      role="menuitemradio"
+                                      aria-checked={isCurrent}
+                                      data-testid={`dict-filter-more-item-${item.code}`}
+                                      className={`dropdown-item dict-filter-more-item${isCurrent ? " is-active" : ""}${count === 0 ? " is-zero" : ""}`}
+                                      onClick={() => {
+                                        setFilterCode(item.code);
+                                        setOverflowMenuOpen(false);
+                                      }}
+                                    >
+                                      <span className="dict-filter-more-item-label">
+                                        <span className={`cat-tag ${catTagClassForCode(item.code)}`}>
+                                          {item.code}
+                                        </span>
+                                        <span className="dict-filter-more-item-name">
+                                          {item.label}
+                                        </span>
                                       </span>
-                                    )}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                                      <span className="dict-filter-more-item-right">
+                                        <span
+                                          className={`dict-filter-more-item-count${count === 0 ? " is-zero" : ""}`}
+                                        >
+                                          {count}
+                                        </span>
+                                        {isCurrent && (
+                                          <span className="dict-cat-menu-check" aria-hidden="true">
+                                            ✓
+                                          </span>
+                                        )}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1769,7 +1819,7 @@ export const DictView: React.FC<DictViewProps> = ({
             );
           })}
           <div className="dropdown-divider" />
-          <div className="dict-cat-menu-group-label">其他实体分类</div>
+          <div className="dict-cat-menu-group-label">其他分类</div>
           {MORE_REGULAR_DICT_CATS.map((c) => {
             const isCurrent = c.code === activeCatMenuGroup.code;
             return (
