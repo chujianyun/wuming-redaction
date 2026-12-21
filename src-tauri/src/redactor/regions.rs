@@ -42,10 +42,10 @@ fn matchers() -> &'static RegionMatchers {
             admin_patterns,
             autonomous_re: re(r"[\u{4e00}-\u{9fa5}]{2,12}(?:自治州|自治县|自治旗|特别行政区)"),
             dev_zone_re: re(
-                r"[\u{4e00}-\u{9fa5}]{2,10}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|深度合作区|新片区|新区)",
+                r"[\u{4e00}-\u{9fa5}]{2,12}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|深度合作区|新片区|新区)",
             ),
-            admin_fallback_re: re(r"[\u{4e00}-\u{9fa5}]{2,8}(?:市|县|盟)"),
-            town_re: re(r"[\u{4e00}-\u{9fa5}]{2,8}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)"),
+            admin_fallback_re: re(r"[\u{4e00}-\u{9fa5}]{2,10}(?:市|县|盟)"),
+            town_re: re(r"[\u{4e00}-\u{9fa5}]{2,12}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)"),
             cascade_generic_district_re: re(r"^(?:东区|西区|南区|北区|中区|城区|郊区|矿区)"),
         }
     })
@@ -99,6 +99,11 @@ const HARD_DELIM_CHARS: &[char] = &[
 ];
 
 const LEAD_PREFIX_CUES: &[&str] = &[
+    "中国证券监督管理委员会", "国家金融监督管理总局", "中国人民政治协商会议", "中国共产主义青年团",
+    "中国国民党革命委员会", "中华人民共和国", "台湾民主自治同盟", "中国农工民主党", "中国民主建国会",
+    "中国民主促进会", "国家税务总局", "中国人民银行", "中国民主同盟", "中国致公党", "中国共产党",
+    "中国证监会", "国家统计局", "九三学社", "共青团", "农工党", "致公党", "中共", "政协",
+    "民革", "民盟", "民建", "民进", "台盟",
     "新设", "增设", "设立", "成立", "组建", "挂牌", "撤销", "划归", "归属", "所属", "位于",
     "设在", "地处", "下辖", "管辖", "前往", "抄送", "报送", "印发", "覆盖", "包括", "包含",
     "涉及", "涵盖", "来自", "经过", "途经", "途径", "到达", "抵达", "返回", "离开", "推动",
@@ -227,7 +232,7 @@ fn overlaps_any(range: (usize, usize), claimed: &[(usize, usize)]) -> bool {
         .any(|&(s, e)| !(range.1 <= s || range.0 >= e))
 }
 
-fn find_whitelist_ranges(text: &str, whitelist: &HashSet<String>) -> Vec<(usize, usize)> {
+pub(crate) fn find_whitelist_ranges(text: &str, whitelist: &HashSet<String>) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     for term in whitelist {
         let t = term.trim();
@@ -491,11 +496,23 @@ pub fn find_region_spans(
                     next,
                     Some(
                         '村' | '亲' | '愁' | '音' | '土' | '间' | '野' | '绅' | '试' | '勇' | '愿'
-                            | '党' | '情' | '俗' | '邻' | '里' | '贤' | '约' | '风'
+                            | '情' | '俗' | '邻' | '里' | '贤' | '约' | '风'
                     )
                 )
             {
                 continue;
+            }
+            // Block dialect word `乡党` (fellow villager), while allowing party organ names such as
+            // `莲池乡党委`, `莲池乡党工委`, `莲池乡党支部`, `莲池乡党总支`, `莲池乡党政办`.
+            if suf == "乡" && next == Some('党') {
+                let after_party = next_char(text, end + '党'.len_utf8());
+                let is_party_org = matches!(
+                    after_party,
+                    Some('委' | '工' | '支' | '总' | '政' | '群' | '建' | '员' | '风' | '校' | '纪')
+                );
+                if !is_party_org {
+                    continue;
+                }
             }
             if suf == "镇"
                 && matches!(
@@ -781,266 +798,7 @@ pub fn merge_adjacent_region_spans(text: &str, spans: Vec<Span>) -> Vec<Span> {
     merged
 }
 
-/// High-confidence government, legislative, judicial, party/discipline, and public-institution
-/// suffixes allowed to merge with an immediately preceding `EntityCategory::Region` span when
-/// `region_merge_org_suffix && org` is enabled. Broad words like `公司`/`银行`/`医院`/`大学`/`中心`
-/// are deliberately excluded to avoid boundary over-capture.
-const REGION_ORG_SUFFIXES_RAW: &[&str] = &[
-    // ① 核心党政与政权机关（23 项）
-    "人民代表大会常务委员会",
-    "纪律检查委员会",
-    "高级人民法院",
-    "中级人民法院",
-    "人民代表大会",
-    "人大常委会",
-    "政协委员会",
-    "监察委员会",
-    "管理委员会",
-    "村民委员会",
-    "居民委员会",
-    "人民政府",
-    "人民法院",
-    "人民检察院",
-    "行政公署",
-    "纪委监委",
-    "街道办事处",
-    "管委会",
-    "办事处",
-    "村委会",
-    "居委会",
-    "政府",
-    "政协",
-    // ② 标准政府职能部门与基层机构（77 项）
-    "发展和改革委员会",
-    "人力资源和社会保障局",
-    "国有资产监督管理委员会",
-    "综合行政执法局",
-    "市场监督管理局",
-    "工业和信息化厅",
-    "工业和信息化局",
-    "文化和旅游厅",
-    "文化和旅游局",
-    "自然资源和规划局",
-    "卫生健康委员会",
-    "卫生健康局",
-    "住房和城乡建设局",
-    "退役军人事务局",
-    "地方金融监督管理局",
-    "政务服务管理局",
-    "机关事务管理局",
-    "发展和改革局",
-    "林业和草原局",
-    "交通运输厅",
-    "交通运输局",
-    "农业农村厅",
-    "农业农村局",
-    "生态环境厅",
-    "生态环境局",
-    "应急管理厅",
-    "应急管理局",
-    "科学技术厅",
-    "科学技术局",
-    "自然资源厅",
-    "自然资源局",
-    "行政审批局",
-    "市场监管局",
-    "医疗保障局",
-    "烟草专卖局",
-    "邮政管理局",
-    "金融监管局",
-    "公安厅",
-    "公安局",
-    "财政厅",
-    "财政局",
-    "教育厅",
-    "教育局",
-    "民政厅",
-    "民政局",
-    "司法厅",
-    "司法局",
-    "审计厅",
-    "审计局",
-    "商务厅",
-    "商务局",
-    "发改委",
-    "发改局",
-    "卫健委",
-    "卫健局",
-    "住建局",
-    "人社局",
-    "医保局",
-    "工信厅",
-    "工信局",
-    "科技厅",
-    "科技局",
-    "文旅厅",
-    "文旅局",
-    "林草局",
-    "城管局",
-    "国资委",
-    "税务局",
-    "统计局",
-    "水利局",
-    "水务局",
-    "数据局",
-    "信访局",
-    "气象局",
-    "地震局",
-    "司法所",
-    "派出所",
-    // ③ 群团组织与常见公共事业单位（19 项）
-    "疾病预防控制中心",
-    "公共资源交易中心",
-    "政务服务中心",
-    "融媒体中心",
-    "红十字会",
-    "行政学院",
-    "疾控中心",
-    "档案馆",
-    "总工会",
-    "工商联",
-    "社科联",
-    "团委",
-    "妇联",
-    "残联",
-    "科协",
-    "文联",
-    "作协",
-    "侨联",
-    "党校",
-];
-
-const REGION_ORG_TAIL_EXTENSIONS: &[&str] = &["办公厅", "办公室"];
-
-fn sorted_region_org_suffixes() -> &'static [&'static str] {
-    static SORTED: OnceLock<Vec<&'static str>> = OnceLock::new();
-    SORTED.get_or_init(|| {
-        let mut list: Vec<&'static str> = REGION_ORG_SUFFIXES_RAW.to_vec();
-        list.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-        list.dedup();
-        list
-    })
-}
-
-fn match_region_org_suffix_len(rest: &str) -> Option<usize> {
-    let matched = sorted_region_org_suffixes()
-        .iter()
-        .copied()
-        .find(|suf| rest.starts_with(suf))?;
-    let mut ext_len = matched.len();
-    let tail = &rest[ext_len..];
-    for ext in REGION_ORG_TAIL_EXTENSIONS {
-        if tail.starts_with(ext) {
-            ext_len += ext.len();
-            break;
-        }
-    }
-    Some(ext_len)
-}
-
-/// Upgrades a `Region` span followed immediately by a high-confidence government/institution suffix
-/// (plus optional `办公厅`/`办公室`) into a single `EntityCategory::Org` span.
-///
-/// Guards:
-/// - Skips regions with custom tag codes (`custom_code.is_some()`).
-/// - Skips generic regions with no administrative level (`region_admin_level_bounds == None`).
-/// - Allows absorbing a single immediately-adjacent `Org` span (`custom_code.is_none()`) whose
-///   bounds lie completely within the matched suffix (`spans[i + 1].start == region_end &&
-///   spans[i + 1].end <= new_end`), without invading any subsequent span.
-/// - Allows bare-suffix whitelist entries fully contained inside `[region_end..new_end]` (e.g.
-///   `发改委`, `国资委`, `财政局`, `审计局`), while still blocking full-org whitelist entries
-///   (e.g. `北京市人民政府`, `大理州审计局`), cross-boundary entries, or entries extending past
-///   `new_end`.
-/// - Preserves `MatchSource::Dict` if either side is from the dictionary so Office export
-///   (`apply_mappings_safely`) prefers the merged org entry over shorter dict entries.
-pub fn merge_region_org_suffix_spans(
-    text: &str,
-    spans: Vec<Span>,
-    whitelist: &HashSet<String>,
-) -> Vec<Span> {
-    if spans.is_empty() {
-        return spans;
-    }
-    let wl_ranges = find_whitelist_ranges(text, whitelist);
-    let len = spans.len();
-    let mut out = Vec::with_capacity(len);
-    let mut i = 0usize;
-
-    while i < len {
-        let cur = &spans[i];
-        let is_eligible = cur.category == EntityCategory::Region
-            && cur.custom_code.is_none()
-            && region_admin_level_bounds(&cur.text).is_some();
-        if !is_eligible {
-            out.push(cur.clone());
-            i += 1;
-            continue;
-        }
-        let region_end = cur.end;
-        let rest = &text[region_end..];
-        let Some(ext_len) = match_region_org_suffix_len(rest) else {
-            out.push(cur.clone());
-            i += 1;
-            continue;
-        };
-        let new_end = region_end + ext_len;
-
-        // Check whether the suffix overlaps a subsequent span; only allow absorbing a single
-        // immediately-adjacent built-in-suffix Org span with no custom tag code.
-        let mut absorb_next = false;
-        if i + 1 < len && spans[i + 1].start < new_end {
-            let nxt = &spans[i + 1];
-            let can_absorb = nxt.start == region_end
-                && nxt.end <= new_end
-                && nxt.category == EntityCategory::Org
-                && nxt.custom_code.is_none()
-                && (i + 2 == len || spans[i + 2].start >= new_end);
-            if !can_absorb {
-                out.push(cur.clone());
-                i += 1;
-                continue;
-            }
-            absorb_next = true;
-        }
-
-        let start = cur.start;
-        let full_text = &text[start..new_end];
-        let blocked_by_whitelist = whitelist.contains(full_text)
-            || wl_ranges
-                .iter()
-                .any(|&(ws, we)| ws < new_end && start < we && !(ws >= region_end && we <= new_end));
-        if blocked_by_whitelist {
-            out.push(cur.clone());
-            i += 1;
-            continue;
-        }
-
-        let mut merged = cur.clone();
-        merged.end = new_end;
-        merged.text = full_text.to_string();
-        merged.category = EntityCategory::Org;
-        merged.custom_code = None;
-        if absorb_next {
-            let nxt_source = spans[i + 1].source;
-            if nxt_source == MatchSource::Dict || merged.source == MatchSource::Dict {
-                merged.source = MatchSource::Dict;
-                merged.confidence = None;
-            } else if merged.source == MatchSource::Model {
-                merged.source = MatchSource::Regex;
-                merged.confidence = None;
-            }
-            i += 2;
-        } else {
-            if merged.source == MatchSource::Model {
-                merged.source = MatchSource::Regex;
-                merged.confidence = None;
-            }
-            i += 1;
-        }
-        out.push(merged);
-    }
-    out
-}
+pub use crate::redactor::public_org::merge_region_org_suffix_spans;
 
 #[cfg(test)]
 mod tests {
@@ -1227,8 +985,6 @@ mod tests {
 
     #[test]
     fn merges_region_org_suffixes_longest_first_and_respects_guards() {
-        assert_eq!(sorted_region_org_suffixes().len(), 119);
-
         let text = "云南省人民政府办公厅、永仁县财政局办公室、昆明市企业代表、云南省银行从业协会";
         let base = find_region_spans(
             text,

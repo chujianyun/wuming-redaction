@@ -110,8 +110,14 @@ try {
     "云南省楚雄彝族自治州永仁县莲池乡人民政府",
   ].join("\n");
 
-  await step("1. 默认关闭态复现反馈 #34 + 设置页开启态 + 深色暂停提示 + 开启态预览", async () => {
-    const { context, page } = await openApp({ dictRaw: FB34_DICT });
+  await step("1. 显式关闭态复现拆分行为 + 设置页开启态 + 开启态预览 + 地域下拉解耦提示", async () => {
+    const { context, page } = await openApp({
+      dictRaw: FB34_DICT,
+      settings: {
+        ...BASE_SETTINGS,
+        rules: { regionMergeOrgSuffix: false },
+      },
+    });
     await createDocWithText(page, FB34_TEXT);
 
     const defaultPreview = await page.locator(".preview-surface").innerText();
@@ -151,28 +157,23 @@ try {
     assert.equal(onLines[5], "〔企02〕", `第 6 行应升级为单位：${onLines[5]}`);
     await page.screenshot({ path: path.join(OUT_DIR, "04-feedback-34-merged-on.png") });
 
-    // 展开「地域 2/2 ▾」下拉菜单检查轻量联动提示（开启态）
+    // 展开「地域 2/2 ▾」下拉菜单检查解耦提示，再在深色设置页确认开关状态
     await page.locator('[data-testid="rule-group-region"] .rule-group-trigger').click();
     const menuHint = page.locator('[data-testid="region-menu-org-merge-hint"]');
     await menuHint.waitFor({ state: "visible" });
     const hintText = await menuHint.innerText();
-    assert.ok(hintText.includes("已开启地域+机关后缀合并") && hintText.includes("〔企01〕"), hintText);
+    assert.ok(hintText.includes("裸地名") && hintText.includes("单位"), hintText);
     await page.screenshot({ path: path.join(OUT_DIR, "06-region-dropdown-hint.png") });
 
-    // 关闭「单位」规则并在深色设置页核对暂停生效提示
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
-    await page.locator('[data-testid="rule-org"] input[type="checkbox"]').click();
-    await page.waitForTimeout(200);
     await page.locator('[data-testid="settings-btn"]').click();
     await page.locator('[data-testid="settings-nav-general"]').click();
     await page.locator('[data-testid="theme-mode-dark"]').click();
     await page.locator('[data-testid="settings-nav-rules"]').click();
-    const pausedRow = page.locator('[data-testid="region-merge-org-suffix-setting"]');
-    await pausedRow.scrollIntoViewIfNeeded();
-    const pausedHint = page.locator('[data-testid="region-merge-org-paused-hint"]');
-    await pausedHint.waitFor({ state: "visible" });
-    assert.ok((await pausedHint.innerText()).includes("暂停生效"));
+    const darkRow = page.locator('[data-testid="region-merge-org-suffix-setting"]');
+    await darkRow.scrollIntoViewIfNeeded();
+    await darkRow.waitFor({ state: "visible" });
     await page.screenshot({ path: path.join(OUT_DIR, "03-settings-org-merge-dark-paused.png") });
 
     await context.close();
@@ -212,10 +213,10 @@ try {
     assert.equal(lines[3], "D: 〔企04〕", lines[3]);
     assert.equal(lines[4], "E: 〔城01〕企业代表", lines[4]);
     assert.equal(lines[5], "F: 〔区01〕银行从业协会", lines[5]);
-    assert.equal(lines[6], "G: 〔区02〕党委、政府", lines[6]);
-    assert.equal(lines[7], "H: 〔区01〕〔企05〕", lines[7]);
-    assert.equal(lines[8], "I: 〔区03〕人民政府", lines[8]);
-    assert.equal(lines[9], "J: 〔企06〕", lines[9]);
+    assert.equal(lines[6], "G: 〔企05〕、政府", lines[6]);
+    assert.equal(lines[7], "H: 〔区01〕〔企06〕", lines[7]);
+    assert.equal(lines[8], "I: 〔区02〕人民政府", lines[8]);
+    assert.equal(lines[9], "J: 〔企07〕", lines[9]);
 
     await page.screenshot({ path: path.join(OUT_DIR, "05-boundary-matrix-on.png") });
     await context.close();

@@ -18,7 +18,18 @@ export interface RuleGroup {
 /** Single items sit directly in the bar; groups open a menu. */
 export const RULE_BAR: Array<RuleItem | RuleGroup> = [
   { key: "person", label: "人名", hint: "词库中的人名 + 本地模型识别" },
-  { key: "org", label: "单位", hint: "词库中的单位 + 本地模型识别" },
+  {
+    id: "org",
+    label: "单位",
+    items: [
+      { key: "org", label: "词库与模型单位", hint: "词库中的单位 + 本地模型识别" },
+      {
+        key: "regionMergeOrgSuffix",
+        label: "党政与公共机构",
+        hint: "党委/政府/人大/政协/司法/群团整词识别",
+      },
+    ],
+  },
   {
     id: "contact",
     label: "证件联系",
@@ -146,7 +157,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   placeholderStyle: "hex",
   keepAmountUnit: true,
   regionMergeAdjacent: true,
-  regionMergeOrgSuffix: false,
+  regionMergeOrgSuffix: true,
   redactionMode: "placeholder",
   amountProportionalScale: false,
   linkAliasTokens: true,
@@ -166,9 +177,10 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     raw.redactionMode === "synthetic" || raw.redactionMode === "mask"
       ? raw.redactionMode
       : "placeholder";
+  const org = raw.org ?? raw.orgPerson ?? true;
   return {
     person: raw.person ?? raw.orgPerson ?? true,
-    org: raw.org ?? raw.orgPerson ?? true,
+    org,
     phone: raw.phone ?? raw.contact ?? true,
     idCard: raw.idCard ?? raw.contact ?? true,
     passport: raw.passport ?? raw.contact ?? true,
@@ -193,7 +205,7 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     placeholderStyle: raw.placeholderStyle === "lenticular" ? "lenticular" : "hex",
     keepAmountUnit: raw.keepAmountUnit ?? true,
     regionMergeAdjacent: raw.regionMergeAdjacent ?? true,
-    regionMergeOrgSuffix: raw.regionMergeOrgSuffix ?? false,
+    regionMergeOrgSuffix: raw.regionMergeOrgSuffix ?? org,
     redactionMode,
     amountProportionalScale: raw.amountProportionalScale ?? false,
     linkAliasTokens: raw.linkAliasTokens ?? true,

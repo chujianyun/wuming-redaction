@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
 import { findContactExtraRanges } from "../utils/contactRules";
 import { findDateRanges } from "../utils/dateRules";
-import { findRegionRanges } from "../utils/regionRules";
+import { findRegionRanges, mergeAdjacentRegionSpans, type MergeableSpan } from "../utils/regionRules";
+import { resolvePublicOrgSpans } from "../utils/publicOrgRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
 import { findUrlAndDomainRanges } from "../utils/urlRules";
 
@@ -105,6 +106,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
               <span className="rule-menu-hint">{item.hint}</span>
             </label>
           ))}
+          {group.id === "org" && <OrgMenuPreview rules={rules} />}
           {group.id === "contact" && <ContactMenuPreview rules={rules} />}
           {group.id === "date" && <DateMenuPreview rules={rules} />}
           {group.id === "region" && <RegionMenuPreview rules={rules} />}
@@ -112,6 +114,103 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
         </div>
       )}
     </div>
+  );
+};
+
+const ORG_PREVIEW_SAMPLE = "中共云南省委宣传部 ｜ 云南省人民政府";
+
+const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
+  const parts = useMemo(() => {
+    const baseRegions: MergeableSpan[] =
+      rules.regionAdmin || rules.regionTown
+        ? mergeAdjacentRegionSpans(
+            ORG_PREVIEW_SAMPLE,
+            findRegionRanges(
+              ORG_PREVIEW_SAMPLE,
+              {
+                admin: rules.regionAdmin,
+                town: rules.regionTown,
+                mergeAdjacent: false,
+              },
+              EMPTY_WHITELIST
+            ).map((r) => ({ ...r, source: "regex" as const }))
+          )
+        : [];
+    const spans = rules.regionMergeOrgSuffix
+      ? resolvePublicOrgSpans(
+          ORG_PREVIEW_SAMPLE,
+          baseRegions,
+          EMPTY_WHITELIST,
+          !rules.regionAdmin || !rules.regionTown,
+          rules.regionMergeAdjacent
+        )
+      : baseRegions;
+
+    const counters = new Map<string, number>();
+    const origToTok = new Map<string, string>();
+    const out: Array<{ key: string; text: string; isToken: boolean }> = [];
+    let cursor = 0;
+    for (const s of spans) {
+      if (s.start > cursor) {
+        out.push({
+          key: `p-${cursor}`,
+          text: ORG_PREVIEW_SAMPLE.slice(cursor, s.start),
+          isToken: false,
+        });
+      }
+      let token = origToTok.get(s.text);
+      if (!token) {
+        const code = s.category === "org" ? "企" : "区";
+        const next = (counters.get(code) ?? 0) + 1;
+        counters.set(code, next);
+        token =
+          rules.placeholderStyle === "lenticular"
+            ? `【${code}${String(next).padStart(2, "0")}】`
+            : `〔${code}${String(next).padStart(2, "0")}〕`;
+        origToTok.set(s.text, token);
+      }
+      out.push({ key: `t-${s.start}`, text: token, isToken: true });
+      cursor = s.end;
+    }
+    if (cursor < ORG_PREVIEW_SAMPLE.length) {
+      out.push({
+        key: `p-${cursor}`,
+        text: ORG_PREVIEW_SAMPLE.slice(cursor),
+        isToken: false,
+      });
+    }
+    return out;
+  }, [
+    rules.regionMergeOrgSuffix,
+    rules.regionAdmin,
+    rules.regionTown,
+    rules.regionMergeAdjacent,
+    rules.placeholderStyle,
+  ]);
+
+  return (
+    <>
+      <div className="rule-menu-divider" />
+      <div className="rule-menu-preview" data-testid="org-menu-preview">
+        <div className="rule-menu-preview-label">当前效果（党政与公共机构）</div>
+        <div className="rule-menu-preview-text">
+          {parts.map((p) =>
+            p.isToken ? (
+              <span key={p.key} className="rule-menu-mini-tok">
+                {p.text}
+              </span>
+            ) : (
+              <React.Fragment key={p.key}>{p.text}</React.Fragment>
+            )
+          )}
+        </div>
+        <div className="rule-menu-org-hint" data-testid="org-menu-merge-hint">
+          {rules.regionMergeOrgSuffix
+            ? "关闭「地域」也不影响公共机构整词识别，且不会误脱散落裸地名"
+            : "已关闭公共机构整词识别：保留机关后缀明文，便于外部 AI 识别机构角色"}
+        </div>
+      </div>
+    </>
   );
 };
 
@@ -300,21 +399,7 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
           )}
         </div>
         <div className="rule-menu-org-hint" data-testid="region-menu-org-merge-hint">
-          {rules.regionMergeOrgSuffix && rules.org ? (
-            <>
-              已开启地域+机关后缀合并：紧随地域的机关名称将合并为{" "}
-              {rules.placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
-              （可在偏好设置调整）
-            </>
-          ) : rules.regionMergeOrgSuffix && !rules.org ? (
-            <>已开启地域+机关后缀合并，但顶部「单位」规则关闭，暂不生效</>
-          ) : (
-            <>
-              如需将「莲池乡人民政府」等合并为单位{" "}
-              {rules.placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
-              ，可在「偏好设置 → 脱敏策略」开启
-            </>
-          )}
+          仅控制正文散落裸地名脱敏；党委/政府等公共机构整词识别请在顶部「单位」下拉调整
         </div>
       </div>
     </>

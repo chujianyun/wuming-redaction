@@ -9,7 +9,8 @@ use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
-use crate::redactor::regions::{merge_adjacent_region_spans, merge_region_org_suffix_spans};
+use crate::redactor::public_org::resolve_public_org_spans;
+use crate::redactor::regions::merge_adjacent_region_spans;
 use crate::redactor::rules::{
     detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
 };
@@ -659,8 +660,14 @@ fn redact_batch_internal(
         } else {
             accepted
         };
-        let accepted = if config.region_merge_org_suffix && config.org {
-            merge_region_org_suffix_spans(&doc.content, accepted, &whitelist_set)
+        let accepted = if config.region_merge_org_suffix {
+            resolve_public_org_spans(
+                &doc.content,
+                accepted,
+                &whitelist_set,
+                !config.region_admin || !config.region_town,
+                config.region_merge_adjacent,
+            )
         } else {
             accepted
         };
@@ -793,8 +800,14 @@ fn redact_batch_internal(
             } else {
                 stem_accepted
             };
-            let stem_accepted = if config.region_merge_org_suffix && config.org {
-                merge_region_org_suffix_spans(orig_stem, stem_accepted, &whitelist_set)
+            let stem_accepted = if config.region_merge_org_suffix {
+                resolve_public_org_spans(
+                    orig_stem,
+                    stem_accepted,
+                    &whitelist_set,
+                    !config.region_admin || !config.region_town,
+                    config.region_merge_adjacent,
+                )
             } else {
                 stem_accepted
             };
@@ -1003,6 +1016,26 @@ pub fn apply_mappings_safely(
 
     if candidates.is_empty() {
         return text.to_string();
+    }
+
+    // Inside `apply_mappings_safely`, every candidate corresponds to an already-allocated mapping.
+    // Never let a strictly shorter inner Region candidate (e.g. standalone Dict `云南省` matched via
+    // `find_regex_spans`) tear apart a longer allocated Org mapping (`中国共产党云南省委员会宣传部`).
+    let org_ranges: Vec<(usize, usize)> = candidates
+        .iter()
+        .filter(|s| s.category == EntityCategory::Org)
+        .map(|s| (s.start, s.end))
+        .collect();
+    if !org_ranges.is_empty() {
+        candidates.retain(|s| {
+            if s.category == EntityCategory::Region {
+                !org_ranges
+                    .iter()
+                    .any(|&(os, oe)| os <= s.start && s.end <= oe && (oe - os) > (s.end - s.start))
+            } else {
+                true
+            }
+        });
     }
 
     let accepted = resolve_overlaps(candidates);

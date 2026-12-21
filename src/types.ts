@@ -110,6 +110,7 @@ export type PlatformOs = "mac" | "win";
 export type RuleKey =
   | "person"
   | "org"
+  | "regionMergeOrgSuffix"
   | "phone"
   | "idCard"
   | "passport"
@@ -136,7 +137,6 @@ export interface RuleConfig extends Record<RuleKey, boolean> {
   placeholderStyle: PlaceholderStyle;
   keepAmountUnit: boolean;
   regionMergeAdjacent: boolean;
-  regionMergeOrgSuffix: boolean;
   redactionMode: RedactionMode;
   amountProportionalScale: boolean;
   linkAliasTokens: boolean;
