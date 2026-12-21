@@ -253,6 +253,117 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: &[&str] = &[
     "作协",
     "侨联",
     "党校",
+    // ③ 政府组成部门、挂牌机构与高频直属事业单位补全（全国通用标准名称 + 常见简称）
+    // 教育体育系
+    "教育体育厅",
+    "教育体育局",
+    "教育和体育局",
+    "体育局",
+    "教体局",
+    // 民族宗教系
+    "民族宗教事务委员会",
+    "民族宗教事务局",
+    "民族事务委员会",
+    "宗教事务局",
+    "民宗委",
+    "民宗局",
+    // 广电与新闻出版系
+    "广播电视局",
+    "广电局",
+    "新闻出版广电局",
+    "新闻出版局",
+    "版权局",
+    "文化广电旅游局",
+    "文化广电和旅游局",
+    // 粮食能源系
+    "粮食和物资储备局",
+    "粮食和储备局",
+    "粮食局",
+    "粮储局",
+    "能源局",
+    // 档案公务员密码系
+    "档案局",
+    "公务员局",
+    "国家密码管理局",
+    "密码管理局",
+    // 网信数据与政务系
+    "互联网信息办公室",
+    "公共资源交易管理局",
+    "政务服务和大数据管理局",
+    "大数据管理局",
+    "数据管理局",
+    // 国防动员与人防系
+    "人民防空办公室",
+    "人防办",
+    "国防动员办公室",
+    "国动办",
+    "国防科技工业办公室",
+    // 无线电中小企业外专系
+    "无线电管理办公室",
+    "无线电管理局",
+    "中小企业局",
+    "中小企业发展促进局",
+    "外国专家局",
+    // 农林牧渔水系
+    "畜牧兽医局",
+    "农业局",
+    "林业局",
+    "水利厅",
+    "林业和草原厅",
+    "海洋和渔业局",
+    "海洋与渔业局",
+    "渔业局",
+    "乡村振兴局",
+    // 文物医药卫健药监系
+    "文物局",
+    "中医药管理局",
+    "中医药局",
+    "防治艾滋病局",
+    "疾病预防控制局",
+    "疾控局",
+    "药品监督管理局",
+    "药监局",
+    "食品药品监督管理局",
+    // 知识产权投资搬迁方志系
+    "知识产权局",
+    "投资促进局",
+    "招商引资局",
+    "搬迁安置办公室",
+    "地方志办公室",
+    "地方志编纂委员会办公室",
+    "史志办公室",
+    // 扶贫侨务新闻金融口岸法制系
+    "扶贫开发办公室",
+    "扶贫办",
+    "侨务办公室",
+    "侨办",
+    "新闻办公室",
+    "金融办公室",
+    "金融工作办公室",
+    "地方金融管理局",
+    "口岸办公室",
+    "台湾事务办公室",
+    "港澳事务办公室",
+    "法制办公室",
+    // 地方交通城管与省级厅补全
+    "地方民航发展局",
+    "地方铁路发展局",
+    "城市管理局",
+    "综合执法局",
+    "人力资源和社会保障厅",
+    "住房和城乡建设厅",
+    "退役军人事务厅",
+    "国家安全厅",
+    // 高专有度直属事业单位
+    "广播电视台",
+    "住房公积金管理中心",
+    "行政管理干部学校",
+    "干部学院",
+    "社会主义学院",
+    "机关事务服务中心",
+    "机关事务中心",
+    "社会保险事业中心",
+    "就业服务中心",
 ];
 
 /// Slot 4A Tier-2: Department suffixes valid ONLY immediately after a public `Body`
@@ -305,6 +416,9 @@ const TIER2_BODY_ONLY_DEPTS_RAW: &[&str] = &[
     "台办",
     "外办",
     "农办",
+    "接待处",
+    "参事室",
+    "文史研究馆",
 ];
 
 /// Slot 4 for VerticalSystem prefixes (`国家税务总局楚雄市税务局`, `中国人民银行云南省分行`, etc.).
@@ -374,8 +488,14 @@ const COMPOSITIONAL_DEPT_TAILS: &[&str] = &[
     "综合组",
 ];
 
-/// Slot 4B direct office suffixes for `<theme: 2..=8 Han> + suffix` (e.g. `巡视工作联络办公室`).
-const COMPOSITIONAL_OFFICE_SUFFIXES: &[&str] = &["工作联络办公室", "联络办公室", "工作办公室"];
+/// Slot 4B direct office suffixes for `<theme: 2..=8 Han> + suffix` (e.g. `巡视工作联络办公室`,
+/// and strong-body scoped `<Region>人民政府<theme>办公室` like `新闻办公室`/`侨务办公室`).
+const COMPOSITIONAL_OFFICE_SUFFIXES: &[&str] = &[
+    "工作联络办公室",
+    "联络办公室",
+    "工作办公室",
+    "办公室",
+];
 
 /// Single-char function/clause characters forbidden inside a Slot 4B `<theme>` modifier.
 /// Note: `'和'` is intentionally allowed (e.g. `网络安全和信息化`, `发展和改革`).
@@ -395,6 +515,9 @@ const THEME_STOP_WORDS: &[&str] = &[
     "协助", "督导", "检查", "调研", "考察", "通知", "通报", "公告", "公示", "意见", "方案", "办法",
     "规定", "条例", "会议", "文件", "精神", "同志", "书记", "主任", "委员", "代表", "成员", "人员",
     "干部", "职工", "群众", "主持", "出席", "参加", "前往", "赴",
+    "下设", "内设", "新设", "所属", "下属", "部门", "领导", "办公",
+    "有关", "相关", "各级", "各地", "全体", "全部", "部分", "临时",
+    "合署", "原设", "增设",
 ];
 
 /// Right-boundary characters blocking bare `<Region> + 委` (without `中共` prefix and without a
@@ -446,10 +569,21 @@ fn ends_with_tail_ext(s: &str) -> bool {
 }
 
 fn append_optional_tail(rest: &str, base_len: usize) -> usize {
-    if ends_with_tail_ext(&rest[..base_len]) {
+    let base = &rest[..base_len];
+    if ends_with_tail_ext(base) {
         return base_len;
     }
     let tail = &rest[base_len..];
+    // Complete abbreviated `*办` suffixes when immediately followed by `公室`/`公厅`
+    // (e.g. `金融办` + `公室` -> `金融办公室`), preventing half-word splits.
+    if base.ends_with('办') {
+        for rem in ["公室", "公厅"] {
+            if tail.starts_with(rem) {
+                return base_len + rem.len();
+            }
+        }
+        return base_len;
+    }
     for ext in ORG_TAIL_EXTENSIONS {
         if tail.starts_with(ext) {
             return base_len + ext.len();
@@ -548,30 +682,97 @@ fn match_compositional_dept_len(rest: &str) -> Option<usize> {
     None
 }
 
-/// Matches a department right after a strong public `Body` (Tier-1 + Tier-2 + Slot 4B + Tail).
-fn match_dept_after_body_len(rest: &str) -> Option<usize> {
-    let mut best: Option<usize> = None;
-    if let Some(suf) = sorted_body_dept_suffixes()
+/// Controlled bracket folding for joint-office and ethnic-medicine agency names,
+/// e.g. `新闻出版（版权）局` -> `新闻出版局`, `中（彝）医药管理局` -> `中医药管理局`,
+/// `文化（体育）和旅游局` -> `文化和旅游局`. Only matches when the dictionary suffix
+/// spans strictly across both sides of the parenthetical segment.
+fn match_suffix_list_bracketed_len(rest: &str, suffixes: &[&str]) -> Option<usize> {
+    let mut prefix_chars = 0usize;
+    let mut open_byte = None;
+    let mut open_ch = '\0';
+    for (idx, ch) in rest.char_indices() {
+        if ch == '（' || ch == '(' {
+            open_byte = Some(idx);
+            open_ch = ch;
+            break;
+        }
+        if !is_han(ch) || prefix_chars >= 12 {
+            return None;
+        }
+        prefix_chars += 1;
+    }
+    let open_idx = open_byte?;
+    if prefix_chars == 0 {
+        return None;
+    }
+    let close_ch = if open_ch == '（' { '）' } else { ')' };
+    let inner_start = open_idx + open_ch.len_utf8();
+    let mut inner_chars = 0usize;
+    let mut close_byte = None;
+    for (rel_idx, ch) in rest[inner_start..].char_indices() {
+        if ch == close_ch {
+            close_byte = Some(inner_start + rel_idx);
+            break;
+        }
+        if !is_han(ch) || THEME_STOP_CHARS.contains(&ch) || inner_chars >= 4 {
+            return None;
+        }
+        inner_chars += 1;
+    }
+    let close_idx = close_byte?;
+    if inner_chars == 0 {
+        return None;
+    }
+    let after_start = close_idx + close_ch.len_utf8();
+    let after = &rest[after_start..];
+    if !after.chars().next().is_some_and(is_han) {
+        return None;
+    }
+    let mut after_han_end = 0usize;
+    let mut after_han_count = 0usize;
+    for (idx, ch) in after.char_indices() {
+        if !is_han(ch) || after_han_count >= 24 {
+            break;
+        }
+        after_han_count += 1;
+        after_han_end = idx + ch.len_utf8();
+    }
+    let prefix = &rest[..open_idx];
+    let normalized = format!("{prefix}{}", &after[..after_han_end]);
+    let bracket_seg_len = after_start - open_idx;
+    let matched = suffixes
         .iter()
         .copied()
-        .find(|s| rest.starts_with(s))
-    {
-        best = Some(append_optional_tail(rest, suf.len()));
+        .find(|s| normalized.starts_with(s) && s.len() > prefix.len())?;
+    Some(append_optional_tail(rest, matched.len() + bracket_seg_len))
+}
+
+fn match_suffix_list_len(rest: &str, suffixes: &[&str]) -> Option<usize> {
+    if let Some(suf) = suffixes.iter().copied().find(|s| rest.starts_with(s)) {
+        return Some(append_optional_tail(rest, suf.len()));
     }
-    if let Some(comp_len) = match_compositional_dept_len(rest) {
-        if best.is_none_or(|b| comp_len > b) {
-            best = Some(comp_len);
+    match_suffix_list_bracketed_len(rest, suffixes)
+}
+
+/// Matches a department right after a strong public `Body` (Tier-1 + Tier-2 + Slot 4B + Tail).
+fn match_dept_after_body_len(rest: &str) -> Option<usize> {
+    match_dept_after_body_len_opts(rest, true)
+}
+
+fn match_dept_after_body_len_opts(rest: &str, allow_compositional: bool) -> Option<usize> {
+    let mut best: Option<usize> = match_suffix_list_len(rest, sorted_body_dept_suffixes());
+    if allow_compositional {
+        if let Some(comp_len) = match_compositional_dept_len(rest) {
+            if best.is_none_or(|b| comp_len > b) {
+                best = Some(comp_len);
+            }
         }
     }
     best
 }
 
 fn match_tier1_direct_len(rest: &str) -> Option<usize> {
-    let matched = sorted_tier1_suffixes()
-        .iter()
-        .copied()
-        .find(|s| rest.starts_with(s))?;
-    Some(append_optional_tail(rest, matched.len()))
+    match_suffix_list_len(rest, sorted_tier1_suffixes())
 }
 
 fn match_left_prefix(text: &str, region_start: usize) -> Option<(PrefixKind, usize)> {
@@ -707,7 +908,9 @@ fn propose_public_org(
     {
         let wei_len = '委'.len_utf8();
         let after_wei = &rest[wei_len..];
-        let dept_len = match_dept_after_body_len(after_wei);
+        let allow_comp = ccp_start.is_some()
+            || next_char(after_wei, 0).is_none_or(|c| !BARE_WEI_NEXT_BLOCKED.contains(&c));
+        let dept_len = match_dept_after_body_len_opts(after_wei, allow_comp);
         if let Some(dlen) = dept_len {
             let start = ccp_start.unwrap_or(region_start);
             consider(
@@ -1319,6 +1522,155 @@ mod tests {
         assert!(
             detect_public_orgs_only(standalone).is_empty(),
             "standalone generic organ names without region anchor must not trigger"
+        );
+    }
+
+    #[test]
+    fn covers_all_67_chuxiong_gov_agencies_half_word_fix_brackets_and_guards() {
+        // 66 out of 67 agencies from zf部门单位后缀名.docx must match as whole Org spans.
+        // Only bare `<Region>接待处` is intentionally excluded from Tier-1 to avoid false positives;
+        // strong-body forms (`人民政府接待处` / `中共楚雄州委接待处`) are matched as whole Orgs.
+        let expected_full = [
+            // 三、州委机关挂牌机构
+            "楚雄彝族自治州档案局",
+            "楚雄彝族自治州公务员局",
+            "楚雄彝族自治州人民政府新闻办公室",
+            "楚雄彝族自治州新闻出版（版权）局",
+            "楚雄彝族自治州人民政府侨务办公室",
+            "楚雄彝族自治州互联网信息办公室",
+            "楚雄彝族自治州国家保密局",
+            "楚雄彝族自治州国家密码管理局",
+            // 四、州政府工作部门
+            "楚雄彝族自治州人民政府办公室",
+            "楚雄彝族自治州发展和改革委员会",
+            "楚雄彝族自治州工业和信息化局",
+            "楚雄彝族自治州教育体育局",
+            "楚雄彝族自治州科学技术局",
+            "楚雄彝族自治州民族宗教事务委员会",
+            "楚雄彝族自治州公安局",
+            "楚雄彝族自治州民政局",
+            "楚雄彝族自治州司法局",
+            "楚雄彝族自治州财政局",
+            "楚雄彝族自治州人力资源和社会保障局",
+            "楚雄彝族自治州自然资源和规划局",
+            "楚雄彝族自治州生态环境局",
+            "楚雄彝族自治州住房和城乡建设局",
+            "楚雄彝族自治州交通运输局",
+            "楚雄彝族自治州农业农村局",
+            "楚雄彝族自治州水务局",
+            "楚雄彝族自治州商务局",
+            "楚雄彝族自治州文化和旅游局",
+            "楚雄彝族自治州卫生健康委员会",
+            "楚雄彝族自治州退役军人事务局",
+            "楚雄彝族自治州应急管理局",
+            "楚雄彝族自治州审计局",
+            "楚雄彝族自治州人民政府外事办公室",
+            "楚雄彝族自治州人民政府研究室",
+            "楚雄彝族自治州市场监督管理局",
+            "楚雄彝族自治州广播电视局",
+            "楚雄彝族自治州林业和草原局",
+            "楚雄彝族自治州统计局",
+            "楚雄彝族自治州人民政府扶贫开发办公室",
+            "楚雄彝族自治州机关事务管理局",
+            "楚雄彝族自治州信访局",
+            "楚雄彝族自治州医疗保障局",
+            "楚雄彝族自治州政务服务管理局",
+            // 五、州政府工作部门挂牌机构
+            "楚雄彝族自治州粮食和物资储备局",
+            "楚雄彝族自治州能源局",
+            "楚雄彝族自治州无线电管理办公室",
+            "楚雄彝族自治州中小企业局",
+            "楚雄彝族自治州外国专家局",
+            "楚雄彝族自治州人民政府国有资产监督管理委员会",
+            "楚雄彝族自治州人民政府金融办公室",
+            "楚雄彝族自治州人民防空办公室",
+            "楚雄彝族自治州地方民航发展局",
+            "楚雄彝族自治州地方铁路发展局",
+            "楚雄彝族自治州畜牧兽医局",
+            "楚雄彝族自治州文物局",
+            "楚雄彝族自治州中（彝）医药管理局",
+            "楚雄彝族自治州防治艾滋病局",
+            "楚雄彝族自治州人民政府食品安全委员会办公室",
+            "楚雄彝族自治州知识产权局",
+            "楚雄彝族自治州公共资源交易管理局",
+            // 六、州委直属事业单位（行政管理干部学校；接待处仅限强主体后）
+            "楚雄彝族自治州行政管理干部学校",
+            // 七、州政府直属事业单位
+            "楚雄彝族自治州广播电视台",
+            "楚雄彝族自治州投资促进局",
+            "楚雄彝族自治州搬迁安置办公室",
+            "楚雄彝族自治州地方志办公室",
+            "楚雄彝族自治州地震局",
+            "楚雄彝族自治州住房公积金管理中心",
+            // 额外变体：半词修复 / 半角括号 / 民族医药 / 强主体后接待处与办公室
+            "昆明市网信办公室",
+            "永仁县人防办公室",
+            "永仁县编委办公室",
+            "楚雄彝族自治州新闻出版(版权)局",
+            "拉萨市中（藏）医药管理局",
+            "昆明市文化（体育）和旅游局",
+            "楚雄彝族自治州人民政府接待处",
+            "中共楚雄州委接待处",
+            "云南省人民政府驻京办公室",
+            "云南省人民政府法制办公室",
+            "云南省人民政府参事室",
+            "云南省人民政府文史研究馆",
+            "云南省国防动员办公室",
+            "永仁县乡村振兴局",
+        ];
+        for case in expected_full {
+            assert_eq!(
+                detect_public_orgs_only(case),
+                vec![case.to_string()],
+                "gov org case failed: {case}"
+            );
+        }
+
+        // Bare `<Region>接待处` stays out of Tier-1.
+        assert!(detect_public_orgs_only("楚雄彝族自治州接待处").is_empty());
+
+        // Bracket boundary guards: trailing bracket `(筹)` and leading bracket `(以下简称本省)`.
+        assert_eq!(
+            detect_public_orgs_only("云南省财政局（筹）"),
+            vec!["云南省财政局".to_string()]
+        );
+        assert!(detect_public_orgs_only("云南省（以下简称本省）财政局").is_empty());
+
+        // Strict false-positive guards for commercial / prose expressions.
+        let false_positives = [
+            "北京办公室",
+            "上海销售办公室",
+            "北京接待处",
+            "上海购物中心",
+            "昆明研发中心",
+            "云南省多处",
+            "云南省深处",
+            "云南省布局",
+            "昆明新格局",
+            "云南省委托第三方办公室",
+            "永仁县委派工作组办公室",
+        ];
+        for prose in false_positives {
+            assert!(
+                detect_public_orgs_only(prose).is_empty(),
+                "unexpected false positive for: {prose}"
+            );
+        }
+
+        // Strong-body Slot 4B must stop before verbs/clause markers.
+        assert_eq!(
+            detect_public_orgs_only("云南省人民政府召开办公室会议"),
+            vec!["云南省人民政府".to_string()]
+        );
+        assert_eq!(
+            detect_public_orgs_only("云南省人民政府下设办公室"),
+            vec!["云南省人民政府".to_string()]
+        );
+
+        // `永仁县委外事办公室` starts with `外` (in BARE_WEI_NEXT_BLOCKED), exact Tier-1 lookup must still work.
+        assert_eq!(
+            detect_public_orgs_only("永仁县委外事办公室"),
+            vec!["永仁县委外事办公室".to_string()]
         );
     }
 }

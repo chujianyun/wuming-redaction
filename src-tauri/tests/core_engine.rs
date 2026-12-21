@@ -1089,3 +1089,64 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn gov_org_suffixes_half_word_fix_brackets_and_guards_end_to_end() {
+    let cfg = RuleConfig {
+        region_admin: false,
+        region_town: false,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+
+    let text = concat!(
+        "楚雄彝族自治州人民政府金融办公室、",
+        "楚雄彝族自治州人民政府新闻办公室、",
+        "楚雄彝族自治州人民政府侨务办公室、",
+        "楚雄彝族自治州人民政府扶贫开发办公室、",
+        "楚雄彝族自治州新闻出版（版权）局、",
+        "楚雄彝族自治州中（彝）医药管理局、",
+        "楚雄彝族自治州住房公积金管理中心、",
+        "楚雄彝族自治州广播电视台、",
+        "楚雄彝族自治州档案局、",
+        "楚雄彝族自治州教育体育局、",
+        "楚雄彝族自治州民族宗教事务委员会、",
+        "楚雄彝族自治州广播电视局、",
+        "楚雄彝族自治州粮食和物资储备局、",
+        "楚雄彝族自治州无线电管理办公室、",
+        "楚雄彝族自治州人民防空办公室、",
+        "楚雄彝族自治州知识产权局、",
+        "楚雄彝族自治州公共资源交易管理局、",
+        "楚雄彝族自治州地方志办公室、",
+        "楚雄彝族自治州行政管理干部学校、",
+        "楚雄彝族自治州人民政府接待处，",
+        "另在北京办公室、上海购物中心、云南省多处和云南省布局不触发误报。"
+    );
+
+    let out = redact_batch(
+        &[DocInput {
+            id: "gov".into(),
+            name: "gov.txt".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        false,
+    );
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(!redacted.contains("〕公室") && !redacted.contains("〕公厅"), "half-word split residue found in: {redacted}");
+    assert!(!redacted.contains("新闻出版（版权）局"));
+    assert!(!redacted.contains("中（彝）医药管理局"));
+    assert!(!redacted.contains("住房公积金管理中心"));
+    assert!(!redacted.contains("楚雄彝族自治州"));
+    assert_eq!(out.global_mappings.len(), 20, "expected 20 org mappings, got: {:?}", out.global_mappings);
+    assert!(redacted.contains("北京办公室"));
+    assert!(redacted.contains("上海购物中心"));
+    assert!(redacted.contains("云南省多处"));
+    assert!(redacted.contains("云南省布局"));
+
+    let restored = restore_document("gov", redacted, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text);
+}
