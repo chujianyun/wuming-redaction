@@ -221,6 +221,103 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
   "作协",
   "侨联",
   "党校",
+  // 政府组成部门、挂牌机构与高频直属事业单位补全（全国通用标准名称 + 常见简称）
+  "教育体育厅",
+  "教育体育局",
+  "教育和体育局",
+  "体育局",
+  "教体局",
+  "民族宗教事务委员会",
+  "民族宗教事务局",
+  "民族事务委员会",
+  "宗教事务局",
+  "民宗委",
+  "民宗局",
+  "广播电视局",
+  "广电局",
+  "新闻出版广电局",
+  "新闻出版局",
+  "版权局",
+  "文化广电旅游局",
+  "文化广电和旅游局",
+  "粮食和物资储备局",
+  "粮食和储备局",
+  "粮食局",
+  "粮储局",
+  "能源局",
+  "档案局",
+  "公务员局",
+  "国家密码管理局",
+  "密码管理局",
+  "互联网信息办公室",
+  "公共资源交易管理局",
+  "政务服务和大数据管理局",
+  "大数据管理局",
+  "数据管理局",
+  "人民防空办公室",
+  "人防办",
+  "国防动员办公室",
+  "国动办",
+  "国防科技工业办公室",
+  "无线电管理办公室",
+  "无线电管理局",
+  "中小企业局",
+  "中小企业发展促进局",
+  "外国专家局",
+  "畜牧兽医局",
+  "农业局",
+  "林业局",
+  "水利厅",
+  "林业和草原厅",
+  "海洋和渔业局",
+  "海洋与渔业局",
+  "渔业局",
+  "乡村振兴局",
+  "文物局",
+  "中医药管理局",
+  "中医药局",
+  "防治艾滋病局",
+  "疾病预防控制局",
+  "疾控局",
+  "药品监督管理局",
+  "药监局",
+  "食品药品监督管理局",
+  "知识产权局",
+  "投资促进局",
+  "招商引资局",
+  "搬迁安置办公室",
+  "地方志办公室",
+  "地方志编纂委员会办公室",
+  "史志办公室",
+  "扶贫开发办公室",
+  "扶贫办",
+  "侨务办公室",
+  "侨办",
+  "新闻办公室",
+  "金融办公室",
+  "金融工作办公室",
+  "地方金融管理局",
+  "口岸办公室",
+  "台湾事务办公室",
+  "港澳事务办公室",
+  "法制办公室",
+  "地方民航发展局",
+  "地方铁路发展局",
+  "城市管理局",
+  "综合执法局",
+  "人力资源和社会保障厅",
+  "住房和城乡建设厅",
+  "退役军人事务厅",
+  "国家安全厅",
+  "广播电视台",
+  "住房公积金管理中心",
+  "行政管理干部学校",
+  "干部学院",
+  "社会主义学院",
+  "机关事务服务中心",
+  "机关事务中心",
+  "社会保险事业中心",
+  "就业服务中心",
 ];
 
 const TIER2_BODY_ONLY_DEPTS_RAW: readonly string[] = [
@@ -270,6 +367,9 @@ const TIER2_BODY_ONLY_DEPTS_RAW: readonly string[] = [
   "台办",
   "外办",
   "农办",
+  "接待处",
+  "参事室",
+  "文史研究馆",
 ];
 
 const VERTICAL_SYSTEM_TAILS: readonly string[] = [
@@ -335,6 +435,7 @@ const COMPOSITIONAL_OFFICE_SUFFIXES: readonly string[] = [
   "工作联络办公室",
   "联络办公室",
   "工作办公室",
+  "办公室",
 ];
 
 const THEME_STOP_CHARS = new Set<string>([
@@ -352,6 +453,9 @@ const THEME_STOP_WORDS: readonly string[] = [
   "协助", "督导", "检查", "调研", "考察", "通知", "通报", "公告", "公示", "意见", "方案", "办法",
   "规定", "条例", "会议", "文件", "精神", "同志", "书记", "主任", "委员", "代表", "成员", "人员",
   "干部", "职工", "群众", "主持", "出席", "参加", "前往", "赴",
+  "下设", "内设", "新设", "所属", "下属", "部门", "领导", "办公",
+  "有关", "相关", "各级", "各地", "全体", "全部", "部分", "临时",
+  "合署", "原设", "增设",
 ];
 
 const BARE_WEI_NEXT_BLOCKED = new Set<string>([
@@ -384,8 +488,15 @@ function endsWithTailExt(s: string): boolean {
 }
 
 function appendOptionalTail(rest: string, baseLen: number): number {
-  if (endsWithTailExt(rest.slice(0, baseLen))) return baseLen;
+  const base = rest.slice(0, baseLen);
+  if (endsWithTailExt(base)) return baseLen;
   const tail = rest.slice(baseLen);
+  if (base.endsWith("办")) {
+    for (const rem of ["公室", "公厅"]) {
+      if (tail.startsWith(rem)) return baseLen + rem.length;
+    }
+    return baseLen;
+  }
   for (const ext of ORG_TAIL_EXTENSIONS) {
     if (tail.startsWith(ext)) return baseLen + ext.length;
   }
@@ -445,23 +556,64 @@ function matchCompositionalDeptLen(rest: string): number | null {
   return null;
 }
 
-function matchDeptAfterBodyLen(rest: string): number | null {
-  let best: number | null = null;
-  const suf = SORTED_BODY_DEPT_SUFFIXES.find((s) => rest.startsWith(s));
-  if (suf) {
-    best = appendOptionalTail(rest, suf.length);
+function matchSuffixListBracketedLen(rest: string, suffixes: readonly string[]): number | null {
+  let openIdx = -1;
+  let openCh = "";
+  for (let i = 0; i < rest.length; i += 1) {
+    const ch = rest[i];
+    if (ch === "（" || ch === "(") {
+      openIdx = i;
+      openCh = ch;
+      break;
+    }
+    if (!isHanChar(ch) || i >= 12) return null;
   }
-  const compLen = matchCompositionalDeptLen(rest);
-  if (compLen !== null && (best === null || compLen > best)) {
-    best = compLen;
+  if (openIdx <= 0) return null;
+  const closeCh = openCh === "（" ? "）" : ")";
+  const innerStart = openIdx + 1;
+  let closeIdx = -1;
+  for (let i = innerStart; i < rest.length; i += 1) {
+    const ch = rest[i];
+    if (ch === closeCh) {
+      closeIdx = i;
+      break;
+    }
+    if (!isHanChar(ch) || THEME_STOP_CHARS.has(ch) || i - innerStart >= 4) return null;
+  }
+  if (closeIdx <= innerStart) return null;
+  const afterStart = closeIdx + 1;
+  if (afterStart >= rest.length || !isHanChar(rest[afterStart])) return null;
+  let afterHanEnd = afterStart;
+  while (afterHanEnd < rest.length && afterHanEnd - afterStart < 24 && isHanChar(rest[afterHanEnd])) {
+    afterHanEnd += 1;
+  }
+  const prefix = rest.slice(0, openIdx);
+  const normalized = prefix + rest.slice(afterStart, afterHanEnd);
+  const bracketSegLen = afterStart - openIdx;
+  const matched = suffixes.find((s) => normalized.startsWith(s) && s.length > prefix.length);
+  if (!matched) return null;
+  return appendOptionalTail(rest, matched.length + bracketSegLen);
+}
+
+function matchSuffixListLen(rest: string, suffixes: readonly string[]): number | null {
+  const suf = suffixes.find((s) => rest.startsWith(s));
+  if (suf) return appendOptionalTail(rest, suf.length);
+  return matchSuffixListBracketedLen(rest, suffixes);
+}
+
+function matchDeptAfterBodyLen(rest: string, allowCompositional = true): number | null {
+  let best = matchSuffixListLen(rest, SORTED_BODY_DEPT_SUFFIXES);
+  if (allowCompositional) {
+    const compLen = matchCompositionalDeptLen(rest);
+    if (compLen !== null && (best === null || compLen > best)) {
+      best = compLen;
+    }
   }
   return best;
 }
 
 function matchTier1DirectLen(rest: string): number | null {
-  const matched = SORTED_TIER1_SUFFIXES.find((s) => rest.startsWith(s));
-  if (!matched) return null;
-  return appendOptionalTail(rest, matched.length);
+  return matchSuffixListLen(rest, SORTED_TIER1_SUFFIXES);
 }
 
 function matchLeftPrefix(text: string, regionStart: number): [PrefixKind, number] | null {
@@ -572,7 +724,8 @@ function proposePublicOrg(
   // Family 1b: Short connector `委`
   if (rest.startsWith("委") && !rest.startsWith("委员会") && regionSupportsWeiShort(regionText, bounds)) {
     const afterWei = rest.slice(1);
-    const deptLen = matchDeptAfterBodyLen(afterWei);
+    const allowComp = ccpStart !== null || !afterWei[0] || !BARE_WEI_NEXT_BLOCKED.has(afterWei[0]);
+    const deptLen = matchDeptAfterBodyLen(afterWei, allowComp);
     if (deptLen !== null) {
       best = consider(best, {
         start: ccpStart ?? regionStart,
