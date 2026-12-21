@@ -294,6 +294,17 @@ export type ComputePreference = "auto" | "cpu_only";
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type DropEffectStyle =
+  | "redact-swipe"
+  | "vault-shield"
+  | "privacy-scan"
+  | "ink-stamp"
+  | "ink-ripple"
+  | "magnetic-vortex"
+  | "bubble-pop"
+  | "mechanical-caps"
+  | "paper-confetti";
+
 export type MappingHistoryStorage = "memory_only" | "encrypted_local";
 
 export interface ResidualFinding {
@@ -426,6 +437,9 @@ export interface AppSettings {
   autoOpenFolder: boolean;
   autoAddModelTerms: boolean;
   themeMode: ThemeMode;
+  dropEffectEnabled: boolean;
+  dropEffectStyle: DropEffectStyle;
+  dropEffectSoundEnabled: boolean;
   customExportDir: string | null;
   scrubOfficeMetadata: boolean;
   redactExportFilename: boolean;

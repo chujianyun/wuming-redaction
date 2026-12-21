@@ -767,6 +767,21 @@ pub enum ThemeMode {
     Dark,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum DropEffectStyle {
+    #[default]
+    RedactSwipe,
+    VaultShield,
+    PrivacyScan,
+    InkStamp,
+    InkRipple,
+    MagneticVortex,
+    BubblePop,
+    MechanicalCaps,
+    PaperConfetti,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomTag {
@@ -811,6 +826,12 @@ pub struct AppSettings {
     pub auto_add_model_terms: bool,
     #[serde(default)]
     pub theme_mode: ThemeMode,
+    #[serde(default = "default_true")]
+    pub drop_effect_enabled: bool,
+    #[serde(default)]
+    pub drop_effect_style: DropEffectStyle,
+    #[serde(default)]
+    pub drop_effect_sound_enabled: bool,
     #[serde(default)]
     pub custom_export_dir: Option<String>,
     #[serde(default = "default_true")]
@@ -851,6 +872,9 @@ impl Default for AppSettings {
             auto_open_folder: true,
             auto_add_model_terms: false,
             theme_mode: ThemeMode::System,
+            drop_effect_enabled: true,
+            drop_effect_style: DropEffectStyle::RedactSwipe,
+            drop_effect_sound_enabled: false,
             custom_export_dir: None,
             scrub_office_metadata: true,
             redact_export_filename: true,

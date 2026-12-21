@@ -180,6 +180,12 @@ mod tests {
         assert!(loaded.auto_open_folder);
         assert!(!loaded.auto_add_model_terms);
         assert_eq!(loaded.theme_mode, crate::domain::ThemeMode::System);
+        assert!(loaded.drop_effect_enabled);
+        assert_eq!(
+            loaded.drop_effect_style,
+            crate::domain::DropEffectStyle::RedactSwipe
+        );
+        assert!(!loaded.drop_effect_sound_enabled);
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -202,6 +208,9 @@ mod tests {
             auto_open_folder: false,
             auto_add_model_terms: true,
             theme_mode: crate::domain::ThemeMode::Dark,
+            drop_effect_enabled: false,
+            drop_effect_style: crate::domain::DropEffectStyle::VaultShield,
+            drop_effect_sound_enabled: true,
             custom_export_dir: Some("/tmp/custom-redaction-exports".to_string()),
             ..AppSettings::default()
         };

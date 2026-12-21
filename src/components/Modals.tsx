@@ -10,6 +10,7 @@ import {
   DocRedactionResult,
   DocRestoreResult,
   DocumentMetadataSummary,
+  DropEffectStyle,
   EntityCategory,
   ExecutionProviderKind,
   ExportAuditSummary,
@@ -31,6 +32,14 @@ import {
   isValidCustomTagCode,
 } from "../types";
 import { buildReleaseNotesUrl } from "../api";
+import {
+  createDropEffectEngine,
+  DROP_EFFECT_OPTIONS,
+  DropEffectEngine,
+  getDropEffectOption,
+  playDropEffectSound,
+  prefersReducedMotion,
+} from "../utils/dropEffects";
 import { countSuspects } from "../utils/review";
 import { computeEffectiveExportStem, splitFilenameStem } from "../utils/exportFilename";
 import {
@@ -101,6 +110,158 @@ function originLabel(origin: OfflineModelInfo["installOrigin"]): string | null {
   }
 }
 
+interface DropEffectSettingsSectionProps {
+  enabled: boolean;
+  style: DropEffectStyle;
+  soundEnabled: boolean;
+  onToggleEnabled: (enabled: boolean) => void;
+  onChangeStyle: (style: DropEffectStyle) => void;
+  onToggleSound: (enabled: boolean) => void;
+}
+
+const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
+  enabled,
+  style,
+  soundEnabled,
+  onToggleEnabled,
+  onChangeStyle,
+  onToggleSound,
+}) => {
+  const stripRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<DropEffectEngine | null>(null);
+  const activeOption = getDropEffectOption(style);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const engine = createDropEffectEngine(canvas, () => stripRef.current?.getBoundingClientRect() ?? null);
+    engineRef.current = engine;
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const playPreview = (targetStyle: DropEffectStyle, count: number) => {
+    if (prefersReducedMotion()) return;
+    const strip = stripRef.current;
+    const engine = engineRef.current;
+    if (!strip || !engine) return;
+    const rect = strip.getBoundingClientRect();
+    engine.resize();
+    engine.trigger(targetStyle, rect.width * 0.74, rect.height * 0.5, count);
+    playDropEffectSound(targetStyle, count, soundEnabled);
+  };
+
+  return (
+    <div className="drop-effect-settings" data-testid="drop-effect-settings">
+      <div className="setting-row drop-effect-head-row">
+        <div>
+          <div className="setting-title">文件拖入特效</div>
+          <div className="setting-desc">
+            拖拽文件或文件夹进窗口时播放轻量解压动效，松手即止、不阻塞操作；自动遵循系统「减弱动态效果」。
+          </div>
+        </div>
+        <input
+          type="checkbox"
+          data-testid="drop-effect-enabled-toggle"
+          checked={enabled}
+          onChange={(e) => onToggleEnabled(e.target.checked)}
+        />
+      </div>
+
+      <div className={`drop-effect-body ${enabled ? "" : "is-disabled"}`}>
+        <div className="drop-effect-toolbar">
+          <span className="drop-effect-label">特效样式</span>
+          <div className="drop-effect-preview-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              data-testid="drop-effect-preview-btn"
+              disabled={!enabled}
+              onClick={() => playPreview(style, 1)}
+            >
+              试播当前样式
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="drop-effect-preview-batch-btn"
+              disabled={!enabled}
+              onClick={() => playPreview(style, 5)}
+            >
+              批量 5 份
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="drop-effect-style-grid"
+          data-testid="drop-effect-style-grid"
+          role="radiogroup"
+          aria-label="拖入特效样式"
+        >
+          {DROP_EFFECT_OPTIONS.map((opt) => {
+            const active = style === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!enabled}
+                data-testid={`drop-effect-style-${opt.id}`}
+                className={`drop-effect-style-opt ${active ? "active" : ""}`}
+                onClick={() => {
+                  onChangeStyle(opt.id);
+                  playPreview(opt.id, 1);
+                }}
+              >
+                <span className="drop-effect-style-opt-head">
+                  <span>{opt.name}</span>
+                  {opt.recommended && <span className="drop-effect-rec-badge">推荐</span>}
+                </span>
+                <span className="drop-effect-style-opt-sub">
+                  {opt.mood} · {opt.duration}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          ref={stripRef}
+          className="drop-effect-preview-strip"
+          data-testid="drop-effect-preview-strip"
+        >
+          <canvas ref={canvasRef} className="drop-effect-preview-canvas" aria-hidden="true" />
+          <div className="drop-effect-preview-meta">
+            <div className="drop-effect-preview-title">实时预览：{activeOption.name}</div>
+            <div className="drop-effect-preview-sub">{activeOption.desc}</div>
+          </div>
+        </div>
+
+        <div className="setting-row drop-effect-sound-row">
+          <div>
+            <div className="setting-title">微音效反馈</div>
+            <div className="setting-desc">
+              拖入松手时播放本地合成轻音效，默认关闭以免打扰办公环境。
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            data-testid="drop-effect-sound-toggle"
+            checked={soundEnabled}
+            disabled={!enabled}
+            onChange={(e) => onToggleSound(e.target.checked)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface SettingsSheetProps {
   open: boolean;
   initialTab?: "models" | "rules" | "security" | "general";
@@ -128,6 +289,9 @@ interface SettingsSheetProps {
   exportStorageStats: ExportStorageStats | null;
   cleaningOldBatches: boolean;
   themeMode: ThemeMode;
+  dropEffectEnabled: boolean;
+  dropEffectStyle: DropEffectStyle;
+  dropEffectSoundEnabled: boolean;
   appVersion: string;
   autoCheckUpdates: boolean;
   updateStatus: UpdateStatus;
@@ -167,6 +331,9 @@ interface SettingsSheetProps {
   onResetExportDir: () => void;
   onCleanupOldBatches: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
+  onToggleDropEffectEnabled: (enabled: boolean) => void;
+  onChangeDropEffectStyle: (style: DropEffectStyle) => void;
+  onToggleDropEffectSound: (enabled: boolean) => void;
   onOpenModelsDir: () => void;
   onOpenOfflineModelsPage: () => void;
   onCopyOfflineModelsUrl: () => void;
@@ -206,6 +373,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   exportStorageStats,
   cleaningOldBatches,
   themeMode,
+  dropEffectEnabled,
+  dropEffectStyle,
+  dropEffectSoundEnabled,
   appVersion,
   autoCheckUpdates,
   updateStatus,
@@ -245,6 +415,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onResetExportDir,
   onCleanupOldBatches,
   onChangeThemeMode,
+  onToggleDropEffectEnabled,
+  onChangeDropEffectStyle,
+  onToggleDropEffectSound,
   onOpenModelsDir,
   onOpenOfflineModelsPage,
   onCopyOfflineModelsUrl,
@@ -1558,6 +1731,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     ))}
                   </div>
                 </div>
+
+                <DropEffectSettingsSection
+                  enabled={dropEffectEnabled}
+                  style={dropEffectStyle}
+                  soundEnabled={dropEffectSoundEnabled}
+                  onToggleEnabled={onToggleDropEffectEnabled}
+                  onChangeStyle={onChangeDropEffectStyle}
+                  onToggleSound={onToggleDropEffectSound}
+                />
 
                 <div className="update-section" data-testid="software-update-section">
                   <div className="update-section-head">

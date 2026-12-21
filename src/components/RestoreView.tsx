@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
-import { DocRestoreResult, MappingEntry, RestoreDoc, WmapCandidate } from "../types";
+import { DocRestoreResult, DropEffectStyle, MappingEntry, RestoreDoc, WmapCandidate } from "../types";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
 
@@ -12,6 +12,7 @@ interface RestoreViewProps {
   globalMappingCount: number;
   highlightRestored: boolean;
   isDraggingFile?: boolean;
+  dropEffectStyle?: DropEffectStyle | "none";
   matchedWmaps?: WmapCandidate[];
   activeLoadedWmapPath?: string | null;
   onUnlockMatchedWmap?: (candidate: WmapCandidate) => void;
@@ -19,7 +20,11 @@ interface RestoreViewProps {
   onSelectRestoreDoc: (id: string) => void;
   onAddRestoreFiles: () => void;
   onAddRestoreFolder: () => void;
-  onDropRestoreLocalFiles: (files: FileList, fromFolder?: boolean) => void;
+  onDropRestoreLocalFiles: (
+    files: FileList,
+    fromFolder?: boolean,
+    dropPoint?: { x: number; y: number }
+  ) => void;
   onAddBlankRestoreDoc: (initialText?: string) => void;
   onRemoveRestoreDoc: (id: string) => void;
   onUpdateAiText: (id: string, text: string) => void;
@@ -41,6 +46,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   globalMappingCount,
   highlightRestored,
   isDraggingFile = false,
+  dropEffectStyle = "redact-swipe",
   matchedWmaps = [],
   activeLoadedWmapPath = null,
   onUnlockMatchedWmap,
@@ -270,6 +276,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 isDraggingFile ? "drag-over" : ""
               }`}
               data-testid="restore-dropzone"
+              data-drop-style={dropEffectStyle}
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
                   onAddRestoreFiles();
@@ -281,7 +288,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               onDrop={(e) => {
                 e.preventDefault();
                 if (!("__TAURI_INTERNALS__" in window) && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                  onDropRestoreLocalFiles(e.dataTransfer.files);
+                  onDropRestoreLocalFiles(e.dataTransfer.files, false, {
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
                 }
               }}
             >

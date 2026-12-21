@@ -1,0 +1,3679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>拖入解压 / 趣味特效方案 · 悟鸣文档脱敏专家</title>
+<style>
+  :root {
+    --bg-stage: #eef0f4;
+    --bg-window: #f7f8fa;
+    --bg-titlebar: #f2f3f6;
+    --bg-sidebar: #f4f5f8;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f3f4f7;
+    --bg-hover: #eaecef;
+    --bg-selected: #e6eef9;
+
+    --ink-primary: #181a1f;
+    --ink-secondary: #525866;
+    --ink-muted: #868d9c;
+
+    --border-hairline: #e2e5ec;
+    --border-strong: #cfd4de;
+
+    --accent: #1f5fd6;
+    --accent-hover: #1950b8;
+    --accent-soft: #ebf2ff;
+    --accent-border: #c4d8ff;
+
+    --amber-bg: #fef6e4;
+    --amber-border: #f2d28b;
+    --amber-ink: #8c5300;
+    --suspect-bg: #fff3a8;
+    --suspect-line: #c98a00;
+
+    --green-bg: #ecf8f2;
+    --green-border: #b7e4ce;
+    --green-ink: #156f44;
+
+    --red-bg: #fdf0f0;
+    --red-border: #f5c2c0;
+    --red-ink: #b42318;
+
+    --change-bg: #fff5ea;
+    --change-border: #f0a45d;
+    --change-ink: #b54708;
+
+    --tok-per-bg: #ebf2ff;
+    --tok-per-ink: #1950b8;
+    --tok-org-bg: #ecf8f2;
+    --tok-org-ink: #156f44;
+    --tok-amt-bg: #fef6e4;
+    --tok-amt-ink: #8c5300;
+
+    --radius-control: 6px;
+    --radius-pill: 5px;
+    --radius-card: 10px;
+    --shadow-window: 0 18px 50px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-modal: 0 22px 60px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.08);
+    --backdrop: rgba(15, 23, 42, 0.34);
+    --topbar-bg: rgba(255, 255, 255, 0.94);
+
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  :root[data-theme="dark"] {
+    --bg-stage: #0a0a0d;
+    --bg-window: #121215;
+    --bg-titlebar: #18181c;
+    --bg-sidebar: #151519;
+    --bg-surface: #1c1c21;
+    --bg-subtle: #222228;
+    --bg-hover: #2a2a33;
+    --bg-selected: #242d3f;
+
+    --ink-primary: #ededf1;
+    --ink-secondary: #b4b5be;
+    --ink-muted: #7f818d;
+
+    --border-hairline: #2b2b34;
+    --border-strong: #3b3c47;
+
+    --accent: #5b8ef5;
+    --accent-hover: #74a0f8;
+    --accent-soft: rgba(91, 142, 245, 0.14);
+    --accent-border: rgba(91, 142, 245, 0.36);
+
+    --amber-bg: rgba(240, 180, 90, 0.13);
+    --amber-border: rgba(240, 180, 90, 0.34);
+    --amber-ink: #f0b45a;
+    --suspect-bg: rgba(255, 214, 64, 0.2);
+    --suspect-line: #e0b12e;
+
+    --green-bg: rgba(94, 196, 134, 0.13);
+    --green-border: rgba(94, 196, 134, 0.34);
+    --green-ink: #5ec486;
+
+    --red-bg: rgba(248, 113, 113, 0.14);
+    --red-border: rgba(248, 113, 113, 0.35);
+    --red-ink: #f87171;
+
+    --change-bg: rgba(240, 164, 93, 0.14);
+    --change-border: rgba(240, 164, 93, 0.44);
+    --change-ink: #f5b87c;
+
+    --tok-per-bg: rgba(91, 142, 245, 0.18);
+    --tok-per-ink: #9cbcff;
+    --tok-org-bg: rgba(94, 196, 134, 0.16);
+    --tok-org-ink: #82d9a2;
+    --tok-amt-bg: rgba(240, 180, 90, 0.18);
+    --tok-amt-ink: #f5c982;
+
+    --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --shadow-card: none;
+    --shadow-modal: 0 26px 70px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    --backdrop: rgba(0, 0, 0, 0.6);
+    --topbar-bg: rgba(24, 24, 28, 0.92);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-ui);
+    background: var(--bg-stage);
+    color: var(--ink-primary);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  button, input, select { font-family: inherit; color: inherit; }
+
+  /* Sticky Prototype Topbar */
+  .proto-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 500;
+    background: var(--topbar-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .proto-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--ink-primary);
+    color: var(--bg-surface);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .proto-brand h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+  .proto-tabs {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .proto-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .proto-tab:hover { color: var(--ink-primary); }
+  .proto-tab.active {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .topbar-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  }
+  .topbar-chip:hover {
+    color: var(--ink-primary);
+    border-color: var(--ink-muted);
+  }
+  .topbar-chip.is-on {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .chip-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 99px;
+    background: var(--ink-muted);
+  }
+  .topbar-chip.is-on .chip-dot {
+    background: var(--accent);
+  }
+
+  /* Main Container */
+  .page-wrap {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 18px 20px 44px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Change annotation badges */
+  .tag-new,
+  .tag-pending {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    vertical-align: middle;
+    white-space: nowrap;
+    letter-spacing: 0.01em;
+  }
+  .tag-new {
+    background: var(--change-bg);
+    border: 1px solid var(--change-border);
+    color: var(--change-ink);
+  }
+  .tag-pending {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    color: var(--amber-ink);
+  }
+  .tag-rec {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: nowrap;
+  }
+
+  /* Style Selector Section */
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .section-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .style-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 1120px) {
+    .style-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  .style-card {
+    appearance: none;
+    text-align: left;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 9px;
+    padding: 10px 11px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-shadow: var(--shadow-card);
+    transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+    position: relative;
+  }
+  .style-card:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-subtle);
+  }
+  .style-card.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .style-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .style-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-primary);
+    flex-shrink: 0;
+  }
+  .style-card.active .style-icon {
+    background: var(--bg-surface);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .style-mood {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .style-card.active .style-mood {
+    color: var(--accent);
+  }
+  .style-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.3;
+  }
+  .style-desc {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    line-height: 1.38;
+  }
+
+  /* Playground Dock Bar */
+  .dock-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    box-shadow: var(--shadow-card);
+  }
+  .dock-files {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .dock-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    margin-right: 2px;
+  }
+  .mock-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  }
+  .mock-file-chip:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    transform: translateY(-1px);
+  }
+  .mock-file-chip:active,
+  .mock-file-chip.dragging {
+    cursor: grabbing;
+    opacity: 0.48;
+  }
+  .file-ext-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+    text-transform: uppercase;
+  }
+  .file-ext-pill.is-doc { color: #1f5fd6; border-color: #c4d8ff; background: #ebf2ff; }
+  .file-ext-pill.is-xls { color: #156f44; border-color: #b7e4ce; background: #ecf8f2; }
+  .file-ext-pill.is-dir { color: #8c5300; border-color: #f2d28b; background: #fef6e4; }
+  :root[data-theme="dark"] .file-ext-pill.is-doc { color: #9cbcff; border-color: rgba(91,142,245,0.4); background: rgba(91,142,245,0.14); }
+  :root[data-theme="dark"] .file-ext-pill.is-xls { color: #82d9a2; border-color: rgba(94,196,134,0.4); background: rgba(94,196,134,0.14); }
+  :root[data-theme="dark"] .file-ext-pill.is-dir { color: #f5c982; border-color: rgba(240,180,90,0.4); background: rgba(240,180,90,0.14); }
+
+  .dock-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons matching app.css */
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    border-radius: var(--radius-control);
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .btn:hover { background: var(--bg-hover); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-sm { padding: 4px 9px; font-size: 12px; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+  }
+  .btn-ghost:hover { background: var(--bg-hover); color: var(--ink-primary); }
+  .btn.is-toggled {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* App Window Mockup */
+  .app-window-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg-window);
+    box-shadow: var(--shadow-window);
+    border: 1px solid var(--border-hairline);
+    height: 560px;
+    display: flex;
+    flex-direction: column;
+  }
+  .fx-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 80;
+  }
+
+  /* Mockup Window Titlebar */
+  .mock-titlebar {
+    height: 46px;
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-hairline);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 14px;
+    gap: 10px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .titlebar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .traffic-lights {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+    margin-right: 4px;
+  }
+  .tl {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #d1d5db;
+  }
+  .tl-r { background: #ff5f57; }
+  .tl-y { background: #febc2e; }
+  .tl-g { background: #28c840; }
+  :root[data-theme="dark"] .tl-r { background: #d95a54; }
+  :root[data-theme="dark"] .tl-y { background: #d6a22e; }
+  :root[data-theme="dark"] .tl-g { background: #2ca842; }
+
+  .app-brand-mark {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: var(--ink-primary);
+    color: var(--bg-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .app-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+  .seg-tabs {
+    display: inline-flex;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-tab {
+    padding: 3px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    font-weight: 500;
+  }
+  .seg-tab.active {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+  .titlebar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .offline-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    color: var(--green-ink);
+    white-space: nowrap;
+  }
+  .offline-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green-ink);
+  }
+
+  /* Rules Strip */
+  .mock-rules-bar {
+    height: 36px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    overflow: hidden;
+  }
+  .rule-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rule-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    font-size: 11.5px;
+    color: var(--ink-primary);
+  }
+  .rule-pill .chk {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 11px;
+  }
+  .active-fx-status {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .active-fx-status strong {
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  /* Workspace 3-pane layout */
+  .mock-workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 288px minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    .mock-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+    .pane-preview { display: none; }
+  }
+  .pane-queue {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+  }
+  .dropzone {
+    margin: 12px 10px 8px;
+    padding: 20px 12px;
+    border: 1.5px dashed var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-size: 12px;
+    text-align: center;
+    line-height: 1.48;
+    position: relative;
+    transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: hidden;
+    user-select: none;
+  }
+  .dropzone.compact {
+    padding: 13px 10px;
+  }
+  .dropzone:hover,
+  .dropzone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .dropzone.drag-over {
+    border-style: solid;
+    transform: scale(1.015);
+  }
+  .dropzone.recoil {
+    animation: dropzoneRecoil 320ms cubic-bezier(0.22, 1.4, 0.36, 1);
+  }
+  @keyframes dropzoneRecoil {
+    0% { transform: scale(1); }
+    28% { transform: scale(0.965); }
+    65% { transform: scale(1.018); }
+    100% { transform: scale(1); }
+  }
+  .dropzone-hint-main {
+    font-weight: 600;
+    color: var(--ink-primary);
+    font-size: 12.5px;
+    margin-bottom: 3px;
+    display: block;
+  }
+  .dropzone.drag-over .dropzone-hint-main { color: var(--accent); }
+  .dropzone-hint-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    display: block;
+  }
+  .dropzone.drag-over .dropzone-hint-sub { color: var(--accent); opacity: 0.85; }
+
+  /* Subtle hover cues per effect */
+  .dropzone.drag-over[data-style="ink-stamp"] {
+    box-shadow: inset 0 0 0 2px var(--accent-border);
+  }
+  .dropzone.drag-over[data-style="redact-swipe"] {
+    border-style: solid;
+    box-shadow: inset 3px 0 0 0 var(--accent);
+  }
+  .dropzone.drag-over[data-style="privacy-scan"] {
+    border-style: solid;
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+  }
+  .dropzone.drag-over[data-style="vault-shield"] {
+    border-style: solid;
+    border-color: var(--green-border);
+    background: var(--green-bg);
+    color: var(--green-ink);
+  }
+  .dropzone.drag-over[data-style="ink-ripple"] {
+    border-style: dashed;
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .dropzone.drag-over[data-style="magnetic-vortex"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .dropzone.drag-over[data-style="bubble-pop"] {
+    border-style: dashed;
+    background: var(--accent-soft);
+  }
+  .dropzone.drag-over[data-style="mechanical-caps"] {
+    transform: translateY(2px) scale(0.985);
+    box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.14);
+  }
+  .dropzone.drag-over[data-style="paper-confetti"] {
+    border-color: var(--accent);
+    transform: translateY(-2px) scale(1.015);
+  }
+
+  .queue-top-actions {
+    margin: 0 10px 8px;
+    display: flex;
+    gap: 6px;
+  }
+  .queue-top-actions .btn { flex: 1; }
+  .queue-meta-bar {
+    padding: 4px 12px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .queue-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 9px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: default;
+    transition: background 0.12s ease;
+  }
+  .queue-item:hover { background: var(--bg-hover); }
+  .queue-item.active {
+    background: var(--bg-selected);
+    border-color: var(--accent-border);
+  }
+  .queue-item.is-entering {
+    animation: queueItemPop 380ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  }
+  @keyframes queueItemPop {
+    0% { opacity: 0; transform: translateY(-10px) scale(0.96); background: var(--accent-soft); }
+    65% { opacity: 1; transform: translateY(1px) scale(1.005); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .queue-item-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .queue-item-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .queue-item-meta {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .queue-footer {
+    padding: 10px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Source & Preview Panes */
+  .pane-doc {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg-surface);
+  }
+  .pane-source { border-right: 1px solid var(--border-hairline); }
+  .pane-header {
+    height: 36px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    flex-shrink: 0;
+  }
+  .pane-header-meta {
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pane-body {
+    flex: 1;
+    padding: 16px 18px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.85;
+    color: var(--ink-primary);
+  }
+  .doc-heading {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 10px;
+    color: var(--ink-primary);
+  }
+  .doc-p { margin: 0 0 10px; }
+  .src-mark {
+    border-radius: 3px;
+    padding: 1px 2px;
+  }
+  .src-mark.per { background: var(--tok-per-bg); }
+  .src-mark.org { background: var(--tok-org-bg); }
+  .src-mark.amt { background: var(--tok-amt-bg); }
+  .tok {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.55;
+    margin: 0 1px;
+  }
+  .tok.per { background: var(--tok-per-bg); color: var(--tok-per-ink); }
+  .tok.org { background: var(--tok-org-bg); color: var(--tok-org-ink); }
+  .tok.amt { background: var(--tok-amt-bg); color: var(--tok-amt-ink); }
+
+  /* Floating Mock Drag Ghost */
+  .drag-ghost {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 9999;
+    pointer-events: none;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--bg-surface);
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    transform: translate3d(-9999px, -9999px, 0) rotate(-3deg);
+    white-space: nowrap;
+  }
+  .drag-ghost.visible { display: inline-flex; }
+  .drag-ghost .count-badge {
+    background: var(--accent);
+    color: #fff;
+    border-radius: 99px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Subtle Toast inside app window */
+  .mock-toast {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    background: var(--ink-primary);
+    color: var(--bg-surface);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 99px;
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  }
+  .mock-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Settings Modal Overlay & Standalone Panel */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+    z-index: 120;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .sheet-backdrop.open { display: flex; }
+
+  .settings-sheet {
+    width: 100%;
+    max-width: 780px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: 92%;
+  }
+  .settings-sheet.standalone {
+    max-width: 900px;
+    margin: 0 auto;
+    box-shadow: var(--shadow-window);
+  }
+  .sheet-header {
+    height: 46px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .settings-layout {
+    display: grid;
+    grid-template-columns: 164px minmax(0, 1fr);
+    min-height: 360px;
+    flex: 1;
+    overflow: hidden;
+  }
+  @media (max-width: 680px) {
+    .settings-layout { grid-template-columns: 1fr; }
+    .settings-nav { flex-direction: row !important; border-right: none !important; border-bottom: 1px solid var(--border-hairline); }
+  }
+  .settings-nav {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-hairline);
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .settings-nav-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    text-align: left;
+    padding: 7px 11px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .settings-nav-btn.active {
+    background: var(--bg-selected);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .settings-content {
+    padding: 16px 20px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .setting-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-bottom: 2px;
+  }
+  .setting-desc {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    line-height: 1.48;
+  }
+  .setting-block-new {
+    background: var(--bg-subtle);
+    border: 1px solid var(--change-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .setting-block-new .setting-row {
+    border-bottom: 1px dashed var(--border-strong);
+    padding-bottom: 12px;
+  }
+  .setting-block-new .setting-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .radio-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .radio-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--ink-primary);
+  }
+
+  /* Toggle Switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .slider {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    background: var(--border-strong);
+    border-radius: 99px;
+    transition: background 0.16s ease;
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 3px;
+    top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    transition: transform 0.16s ease;
+  }
+  .switch input:checked + .slider {
+    background: var(--accent);
+  }
+  .switch input:checked + .slider::before {
+    transform: translateX(16px);
+  }
+
+  /* Mini Style Picker inside Settings */
+  .settings-style-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 680px) {
+    .settings-style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .settings-style-opt {
+    appearance: none;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    border-radius: 8px;
+    padding: 9px 10px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  .settings-style-opt:hover { border-color: var(--border-strong); }
+  .settings-style-opt.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .settings-style-opt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .settings-style-opt-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    line-height: 1.35;
+  }
+  .settings-preview-strip {
+    position: relative;
+    height: 112px;
+    border-radius: 8px;
+    border: 1px dashed var(--border-strong);
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    overflow: hidden;
+  }
+  .settings-preview-strip canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .settings-preview-meta {
+    position: relative;
+    z-index: 2;
+  }
+  .settings-preview-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .settings-preview-sub {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+  }
+  .sheet-footer {
+    height: 52px;
+    padding: 0 18px;
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    background: var(--bg-subtle);
+    flex-shrink: 0;
+  }
+
+  .dimmed-group {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* Design Spec Tab */
+  .spec-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 820px) {
+    .spec-grid { grid-template-columns: 1fr; }
+  }
+  .spec-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .spec-card h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .spec-card p, .spec-card li {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.65;
+    margin: 0;
+  }
+  .spec-card ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .spec-table-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    overflow-x: auto;
+    box-shadow: var(--shadow-card);
+    margin-bottom: 14px;
+  }
+  .spec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .spec-table th,
+  .spec-table td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: top;
+  }
+  .spec-table tr:last-child td { border-bottom: none; }
+  .spec-table th {
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+    font-weight: 600;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--bg-subtle);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-primary);
+  }
+  .footnote-hint {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app-footer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+</style>
+</head>
+<body>
+
+<header class="proto-topbar">
+  <div class="proto-brand">
+    <span class="proto-badge">原型预览</span>
+    <h1>拖入解压 / 趣味特效方案 · 悟鸣文档脱敏专家</h1>
+  </div>
+
+  <nav class="proto-tabs" role="tablist" aria-label="原型视图">
+    <button class="proto-tab active" data-tab="playground" role="tab" aria-selected="true">互动体验台</button>
+    <button class="proto-tab" data-tab="settings" role="tab" aria-selected="false">偏好设置入口</button>
+    <button class="proto-tab" data-tab="spec" role="tab" aria-selected="false">方案与取舍</button>
+  </nav>
+
+  <div class="proto-controls">
+    <button class="topbar-chip" id="btn-sound-toggle" type="button" title="Web Audio 轻量合成音效预览（默认关闭）">
+      <span class="chip-dot"></span>
+      <span>微音效预览：关</span>
+    </button>
+    <button class="topbar-chip" id="btn-theme-toggle" type="button" title="切换浅色 / 深色模式">
+      <span id="theme-label">深色模式</span>
+    </button>
+  </div>
+</header>
+
+<main class="page-wrap">
+
+  <!-- TAB 1: Interactive Playground -->
+  <section class="tab-panel active" id="panel-playground">
+    <div class="section-head">
+      <div class="section-title">
+        <span>选择拖入特效样式</span>
+        <span class="tag-new">按贴合度排序 · 9 款候选 + 关闭</span>
+      </div>
+      <div class="section-sub">第一排为脱敏与安全心智，第二排为通用解压与趣味；点击卡片即可试播</div>
+    </div>
+
+    <div class="style-grid" id="style-grid" role="radiogroup" aria-label="拖入特效样式"></div>
+
+    <div class="dock-bar">
+      <div class="dock-files">
+        <span class="dock-label">拖我进去试试：</span>
+        <div class="mock-file-chip" data-mock-file="2026年度合作协议.docx" data-count="1">
+          <span class="file-ext-pill is-doc">DOCX</span>
+          <span>2026年度合作协议.docx</span>
+        </div>
+        <div class="mock-file-chip" data-mock-file="研发部门薪酬明细.xlsx" data-count="1">
+          <span class="file-ext-pill is-xls">XLSX</span>
+          <span>研发部门薪酬明细.xlsx</span>
+        </div>
+        <div class="mock-file-chip" data-mock-file="政企投标资料（文件夹 · 5份）" data-count="5">
+          <span class="file-ext-pill is-dir">DIR</span>
+          <span>政企投标资料（5份）</span>
+        </div>
+      </div>
+
+      <div class="dock-actions">
+        <button class="btn btn-sm" id="btn-hover-demo" type="button">体验悬停态</button>
+        <button class="btn btn-sm btn-primary" id="btn-drop-one" type="button">拖入 1 份</button>
+        <button class="btn btn-sm" id="btn-drop-batch" type="button">批量拖入 5 份</button>
+        <button class="btn btn-sm" id="btn-carousel-new" type="button">只播新添 4 种</button>
+        <button class="btn btn-sm" id="btn-carousel" type="button">依次轮播 9 种</button>
+        <button class="btn btn-sm btn-ghost" id="btn-clear-queue" type="button">清空队列</button>
+      </div>
+    </div>
+
+    <div class="app-window-wrap" id="app-window">
+      <canvas class="fx-canvas" id="fx-canvas"></canvas>
+
+      <div class="mock-titlebar">
+        <div class="titlebar-left">
+          <div class="traffic-lights" aria-hidden="true">
+            <span class="tl tl-r"></span>
+            <span class="tl tl-y"></span>
+            <span class="tl tl-g"></span>
+          </div>
+          <span class="app-brand-mark">鸣</span>
+          <span class="app-title">悟鸣文档脱敏专家</span>
+        </div>
+
+        <div class="seg-tabs" aria-hidden="true">
+          <span class="seg-tab active">批量脱敏</span>
+          <span class="seg-tab">批量还原</span>
+          <span class="seg-tab">词库</span>
+        </div>
+
+        <div class="titlebar-right">
+          <span class="offline-pill"><span class="offline-dot"></span>本地离线</span>
+          <button class="btn btn-sm" id="btn-open-modal-settings" type="button">偏好设置</button>
+        </div>
+      </div>
+
+      <div class="mock-rules-bar">
+        <div class="rule-pills">
+          <span class="rule-pill"><span class="chk">✓</span>人名</span>
+          <span class="rule-pill"><span class="chk">✓</span>单位</span>
+          <span class="rule-pill"><span class="chk">✓</span>金额</span>
+          <span class="rule-pill"><span class="chk">✓</span>证件联系</span>
+          <span class="rule-pill"><span class="chk">✓</span>地址文号</span>
+        </div>
+        <div class="active-fx-status">
+          <span>当前样式：<strong id="status-style-name">墨迹盖章</strong></span>
+          <span>·</span>
+          <span id="status-duration">待机中（零占用）</span>
+        </div>
+      </div>
+
+      <div class="mock-workspace">
+        <aside class="pane-queue">
+          <div class="dropzone" id="mock-dropzone" data-style="ink-stamp">
+            <span class="dropzone-hint-main" id="dropzone-main-text">拖入文件或文件夹至此</span>
+            <span class="dropzone-hint-sub" id="dropzone-sub-text">支持 .docx / .xlsx / .pptx / .pdf / .md / .txt</span>
+          </div>
+          <div class="queue-top-actions">
+            <button class="btn btn-sm" type="button" id="btn-quick-pick-1">模拟选文件</button>
+            <button class="btn btn-sm" type="button" id="btn-quick-pick-5">模拟选目录</button>
+          </div>
+          <div class="queue-meta-bar">
+            <span id="queue-count-label">待脱敏队列（1）</span>
+            <span>点击「批量拖入」看多文件</span>
+          </div>
+          <div class="queue-list" id="queue-list"></div>
+          <div class="queue-footer">
+            <button class="btn btn-sm btn-primary" type="button" style="width:100%;" disabled>批量脱敏导出（演示环境）</button>
+          </div>
+        </aside>
+
+        <section class="pane-doc pane-source">
+          <div class="pane-header">
+            <span>原文对照</span>
+            <span class="pane-header-meta">2026年度合作协议.docx</span>
+          </div>
+          <div class="pane-body">
+            <div class="doc-heading">关于年度技术服务合作的补充说明</div>
+            <p class="doc-p">甲方：<span class="src-mark org">华东星辰数字科技有限公司</span>，项目负责人：<span class="src-mark per">林志远</span>，本年度框架采购预算为人民币 <span class="src-mark amt">286.5 万元</span>。</p>
+            <p class="doc-p">乙方：<span class="src-mark org">江南云帆软件技术有限公司</span>，对接人：<span class="src-mark per">陈书瑶</span>，双方确认在交付验收完成后 15 个工作日内完成首期结算 <span class="src-mark amt">85.95 万元</span>。</p>
+            <p class="doc-p" style="color:var(--ink-secondary);">提示：拖入文件时，动效仅绘制在窗口顶层的透明 <span class="mono">canvas</span> 上（<span class="mono">pointer-events: none</span>），650–900ms 内收束归零，完全不拦截鼠标点击与滚动。</p>
+          </div>
+        </section>
+
+        <section class="pane-doc pane-preview">
+          <div class="pane-header">
+            <span>脱敏预览</span>
+            <span class="pane-header-meta">命中 6 处 · 零外网请求</span>
+          </div>
+          <div class="pane-body">
+            <div class="doc-heading">关于年度技术服务合作的补充说明</div>
+            <p class="doc-p">甲方：<span class="tok org">〔单01〕</span>，项目负责人：<span class="tok per">〔人01〕</span>，本年度框架采购预算为人民币 <span class="tok amt">〔金01〕</span>。</p>
+            <p class="doc-p">乙方：<span class="tok org">〔单02〕</span>，对接人：<span class="tok per">〔人02〕</span>，双方确认在交付验收完成后 15 个工作日内完成首期结算 <span class="tok amt">〔金02〕</span>。</p>
+            <p class="doc-p" style="color:var(--ink-secondary);">你也可以直接从 Finder 拖拽真实本地文件到本窗口松开——本原型仅读取文件名与数量以触发对应位置特效，绝不上传或读取文件内容。</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="mock-toast" id="mock-toast"></div>
+
+      <!-- In-app Settings Modal (synced with playground) -->
+      <div class="sheet-backdrop" id="modal-settings-backdrop">
+        <div class="settings-sheet" role="dialog" aria-modal="true" aria-label="偏好设置">
+          <div class="sheet-header">
+            <span>偏好设置</span>
+            <button class="btn btn-sm btn-ghost" id="btn-close-modal-settings" type="button">✕</button>
+          </div>
+          <div class="settings-layout">
+            <nav class="settings-nav">
+              <button class="settings-nav-btn" type="button">离线模型</button>
+              <button class="settings-nav-btn" type="button">脱敏与还原</button>
+              <button class="settings-nav-btn" type="button">隐私与安全</button>
+              <button class="settings-nav-btn active" type="button">常规</button>
+            </nav>
+            <div class="settings-content" id="modal-settings-mount"></div>
+          </div>
+          <div class="sheet-footer">
+            <button class="btn btn-primary" id="btn-done-modal-settings" type="button">完成</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footnote-hint">
+      <span class="app-footer-pill">支持「浅色 / 深色」双主题实时对照 · 所有动效均为纯 Canvas 2D 本地绘制（零外部依赖 / 零 CDN）</span>
+      <span class="app-footer-pill">正式研发时将自动遵循系统 <span class="mono">prefers-reduced-motion</span></span>
+    </div>
+  </section>
+
+  <!-- TAB 2: Settings Entry Mockup -->
+  <section class="tab-panel" id="panel-settings">
+    <div class="section-head">
+      <div class="section-title">
+        <span>「偏好设置 → 常规」改动位置预览</span>
+        <span class="tag-new">橙框为本次拟新增模块</span>
+      </div>
+      <div class="section-sub">紧邻「外观主题」下方，不打扰主工作区界面；开关与样式选择与互动体验台实时同步</div>
+    </div>
+
+    <div class="settings-sheet standalone">
+      <div class="sheet-header">
+        <span>偏好设置</span>
+        <span style="font-size:12px;color:var(--ink-muted);font-weight:400;">位置：设置 → 常规</span>
+      </div>
+      <div class="settings-layout">
+        <nav class="settings-nav">
+          <button class="settings-nav-btn" type="button">离线模型</button>
+          <button class="settings-nav-btn" type="button">脱敏与还原</button>
+          <button class="settings-nav-btn" type="button">隐私与安全</button>
+          <button class="settings-nav-btn active" type="button">常规</button>
+        </nav>
+        <div class="settings-content" id="standalone-settings-mount"></div>
+      </div>
+      <div class="sheet-footer">
+        <button class="btn btn-sm" id="btn-goto-playground" type="button">回到互动体验台试拖</button>
+        <button class="btn btn-primary btn-sm" type="button">完成</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Design Rationale & Trade-offs -->
+  <section class="tab-panel" id="panel-spec">
+    <div class="spec-grid">
+      <div class="spec-card">
+        <h3>高频毛刺瞬间</h3>
+        <p>把一大批合同、表格或文件夹拖进脱敏窗口松开的那 0.5 秒，目前只有一条虚线框变蓝，缺少「已经稳稳接住、开始处理」的手感确认，批量整理时也少了一点解压的正反馈。</p>
+      </div>
+      <div class="spec-card">
+        <h3>诚实边界（本期坚决不做）</h3>
+        <ul>
+          <li><strong>已移除「碎纸机吞纸」</strong>：避免让用户误以为原文件被删除或损坏；所有动效均坚持传递「原件无损 + 敏感词隐身/受保护」的安全心智。</li>
+          <li><strong>不做常驻粒子/背景动画</strong>：待机时停止 <span class="mono">requestAnimationFrame</span>，零 CPU/GPU 占用，不干扰文档核对。</li>
+          <li><strong>不做阻塞式转场弹窗</strong>：动效层全程 <span class="mono">pointer-events: none</span>，松手后 650–900ms 内收束，可立即点击文件或继续拖入。</li>
+          <li><strong>不强行开启音效</strong>：办公环境怕外放尴尬，音效若保留也必须默认关闭，且标明待确认。</li>
+          <li><strong>不做花哨霓虹/AI 腔配色</strong>：全部复用软件原生纸墨、品牌蓝与低饱和辅助色，深浅主题自动适配。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="spec-table-wrap">
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>样式 ID</th>
+            <th>名称</th>
+            <th>气质定位</th>
+            <th>悬停态（Hover）</th>
+            <th>松手态（Drop）</th>
+            <th>时长</th>
+            <th>适用人群 / 推荐度</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="mono">redact-swipe</span></td>
+            <td><strong>脱敏划抹</strong> <span class="tag-rec">推荐默认</span> <span class="tag-new">新添</span></td>
+            <td>强贴题</td>
+            <td>三条淡文档骨架行 + 扫掠高亮</td>
+            <td>三条错峰遮挡墨条左→右滑抹，浮现 <span class="mono">〔人〕〔单〕〔金〕</span> 占位符微粒</td>
+            <td>~800ms</td>
+            <td>直白体现「原件完好、敏感词变占位符」，无删除误解</td>
+          </tr>
+          <tr>
+            <td><span class="mono">vault-shield</span></td>
+            <td><strong>护盾落锁</strong> <span class="tag-new">新添</span></td>
+            <td>安全落锁</td>
+            <td>轻柔旋转的虚线锁环刻度</td>
+            <td>双层精密圆环反向旋转回弹落锁，中央点亮对勾护盾与翠绿光圈</td>
+            <td>~840ms</td>
+            <td>政企 / 法务用户最喜欢的「进保险箱」安心手感</td>
+          </tr>
+          <tr>
+            <td><span class="mono">privacy-scan</span></td>
+            <td><strong>激光扫描</strong> <span class="tag-new">新添</span></td>
+            <td>科技安心</td>
+            <td>四角扫描取景框 + 柔和扫光线</td>
+            <td>品牌蓝扫描光束自上而下掠过，命中点亮起靶环与翠绿确认火花</td>
+            <td>~820ms</td>
+            <td>营造「逐行体检、已安全接住」的确定感</td>
+          </tr>
+          <tr>
+            <td><span class="mono">ink-stamp</span></td>
+            <td><strong>墨迹盖章</strong></td>
+            <td>受理仪式</td>
+            <td>角标定位线 + 纸面微压边框</td>
+            <td>「已受理 · 待脱敏」印章回弹落印 + 微墨点扩散 + 框体回弹</td>
+            <td>~780ms</td>
+            <td>政企 / 法务 / 日常办公克制有仪式感</td>
+          </tr>
+          <tr>
+            <td><span class="mono">ink-ripple</span></td>
+            <td><strong>墨韵涟漪</strong> <span class="tag-new">新添</span></td>
+            <td>治愈耐看</td>
+            <td>随光标轻柔呼吸的水面细环</td>
+            <td>墨滴轻落弹起微水珠，荡开 3 圈自然阻尼同心涟漪</td>
+            <td>~860ms</td>
+            <td>极简克制、高频拖入一整天也不腻</td>
+          </tr>
+          <tr>
+            <td><span class="mono">magnetic-vortex</span></td>
+            <td><strong>磁吸引力波</strong></td>
+            <td>物理丝滑</td>
+            <td>随光标收拢的同心引力波纹</td>
+            <td>文件粒子旋入队列中心 + 扩散光环 + 列表弹性入场</td>
+            <td>~760ms</td>
+            <td>偏好极简科技感与顺滑阻尼手感的重度用户</td>
+          </tr>
+          <tr>
+            <td><span class="mono">bubble-pop</span></td>
+            <td><strong>捏泡泡纸</strong></td>
+            <td>经典纯解压</td>
+            <td>半透明泡泡网格随指针位置微鼓起</td>
+            <td>从松手点连锁「啵-啵-啵」爆裂圈与微水珠弧线</td>
+            <td>~800ms</td>
+            <td>想要明显解压反馈、批量导入高频操作者</td>
+          </tr>
+          <tr>
+            <td><span class="mono">mechanical-caps</span></td>
+            <td><strong>机械键帽弹跳</strong></td>
+            <td>极客彩蛋</td>
+            <td>键帽按压微下沉阴影</td>
+            <td>带「人 / 单 / 金 / 密 / ⌘」字样的纸墨键帽抛物线弹跳落地</td>
+            <td>~900ms</td>
+            <td>开发者、键盘发烧友</td>
+          </tr>
+          <tr>
+            <td><span class="mono">paper-confetti</span></td>
+            <td><strong>折纸轻礼花</strong></td>
+            <td>轻盈欢快</td>
+            <td>微弱折纸屑朝投放区漂移</td>
+            <td>低饱和度几何折纸片带翻面阻尼轻盈散开</td>
+            <td>~880ms</td>
+            <td>喜欢轻松愉悦正反馈的普通办公用户</td>
+          </tr>
+          <tr>
+            <td><span class="mono">none</span></td>
+            <td><strong>关闭</strong></td>
+            <td>纯原生静音</td>
+            <td>仅虚线框变蓝</td>
+            <td>仅立即入队，无额外 Canvas 绘制</td>
+            <td>0ms</td>
+            <td>极致克制党 / 低配老旧办公机</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="spec-grid">
+      <div class="spec-card">
+        <h3>工程落地与取舍（Tauri 端）</h3>
+        <ul>
+          <li><strong>坐标来源</strong>：升级 <span class="mono">listenTauriFileDrop</span> 透出 <span class="mono">payload.position</span>（按 <span class="mono">devicePixelRatio</span> 换算为逻辑坐标），在真实松手点触发特效；「选择文件」对话框导入时以投放区中心作为默认锚点。</li>
+          <li><strong>零依赖轻量组件</strong>：新增独立 <span class="mono">DropEffectOverlay.tsx</span>，使用单一 <span class="mono">canvas</span>，不引入任何第三方动画/粒子库，包体增加 &lt; 10KB。</li>
+          <li><strong>设置持久化</strong>：在 <span class="mono">AppSettings</span> 增加 <span class="mono">dropEffectEnabled</span> 与 <span class="mono">dropEffectStyle</span>（可选 <span class="mono">dropEffectSoundEnabled</span>），默认跟随系统 <span class="mono">prefers-reduced-motion</span> 自动降级为静态高亮。</li>
+          <li><strong>取舍</strong>：不逐像素抓取系统拖拽缩略图（跨 macOS / Windows 权限差异大），改用统一轻量矢量图形，确保两端帧率与一致性。</li>
+        </ul>
+      </div>
+      <div class="spec-card">
+        <h3>需要你拍板的 3 个问题</h3>
+        <ul>
+          <li><strong>1. 保留哪些样式 + 默认哪款？</strong><br/>全部保留 9 款，还是精简为前排 3–5 款（脱敏划抹 / 护盾落锁 / 激光扫描 / 墨迹盖章 / 墨韵涟漪）？默认推荐「脱敏划抹」或「护盾落锁」。</li>
+          <li><strong>2. 功能默认开启还是默认关闭？</strong><br/>默认开启（配合克制的「脱敏划抹」提供即时确认），还是默认关闭由用户手动开启？</li>
+          <li><strong>3. 是否保留「微音效反馈」开关？</strong><br/>上方顶栏已提供 Web Audio 合成预览（默认关闭），确认需要则加入设置（同样默认关），不需要则纯视觉更干净。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Floating pointer drag ghost -->
+<div class="drag-ghost" id="drag-ghost">
+  <span class="file-ext-pill is-doc" id="ghost-ext">DOCX</span>
+  <span id="ghost-name">2026年度合作协议.docx</span>
+  <span class="count-badge" id="ghost-count" style="display:none;">5</span>
+</div>
+
+<script>
+(function () {
+  window.__protoErrors = [];
+  window.addEventListener("error", function (e) {
+    window.__protoErrors.push(String(e.message || e.error || e));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    window.__protoErrors.push(String(e.reason || e));
+  });
+
+  const STYLES = [
+    {
+      id: "redact-swipe",
+      name: "脱敏划抹",
+      mood: "推荐默认",
+      recommended: true,
+      isNewOption: true,
+      desc: "三条墨条左→右滑抹，浮现〔人〕〔单〕〔金〕占位符，原件无损",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h7.5"/><rect x="2.5" y="10.2" width="10.5" height="3" rx="1" fill="currentColor" stroke="none"/></svg>`,
+      duration: "800ms"
+    },
+    {
+      id: "vault-shield",
+      name: "护盾落锁",
+      mood: "安全落锁",
+      isNewOption: true,
+      desc: "双层精密圆环反向旋转落锁，点亮对勾护盾与安心光圈",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8l5 2.1v3.8c0 3.3-2.1 5.6-5 6.5-2.9-.9-5-3.2-5-6.5V3.9l5-2.1Z"/><path d="M5.7 8.1l1.6 1.6 3.1-3.2"/></svg>`,
+      duration: "840ms"
+    },
+    {
+      id: "privacy-scan",
+      name: "激光扫描",
+      mood: "科技安心",
+      isNewOption: true,
+      desc: "扫描光束自上而下掠过，命中点亮起靶环与翠绿确认点",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2"/><path d="M2.5 8h11"/></svg>`,
+      duration: "820ms"
+    },
+    {
+      id: "ink-stamp",
+      name: "墨迹盖章",
+      mood: "受理仪式",
+      desc: "回弹落印「已受理」印章 + 微墨点扩散，契合脱敏仪式感",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10V7.5a3 3 0 1 1 6 0V10"/><rect x="2.5" y="10" width="11" height="3" rx="1"/><path d="M3.5 14.5h9"/></svg>`,
+      duration: "780ms"
+    },
+    {
+      id: "ink-ripple",
+      name: "墨韵涟漪",
+      mood: "治愈耐看",
+      isNewOption: true,
+      desc: "墨滴轻落弹起微水珠，荡开 3 圈自然阻尼同心涟漪",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="3.8"/><circle cx="8" cy="8" r="6.3" opacity="0.5"/></svg>`,
+      duration: "860ms"
+    },
+    {
+      id: "magnetic-vortex",
+      name: "磁吸引力波",
+      mood: "物理丝滑",
+      desc: "粒子旋入投放区中心，激起克制扩散波纹",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="5" stroke-dasharray="2.5 2.5"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15"/></svg>`,
+      duration: "760ms"
+    },
+    {
+      id: "bubble-pop",
+      name: "捏泡泡纸",
+      mood: "经典解压",
+      desc: "悬停鼓起气泡格，松手连锁啵啵爆裂圈",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="5.2" r="2.6"/><circle cx="11.2" cy="6" r="2"/><circle cx="8.2" cy="11.2" r="2.4"/></svg>`,
+      duration: "800ms"
+    },
+    {
+      id: "mechanical-caps",
+      name: "机械键帽",
+      mood: "极客彩蛋",
+      desc: "纸墨键帽（人/单/金/密/⌘）抛物线弹跳落地",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><rect x="4.5" y="4.8" width="7" height="5.4" rx="1"/></svg>`,
+      duration: "900ms"
+    },
+    {
+      id: "paper-confetti",
+      name: "折纸轻礼花",
+      mood: "轻盈欢快",
+      desc: "低饱和度品牌色折纸片翻面飘散，克制不花哨",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 13.5L6 4.5l5.5 5.5-9 3.5Z"/><path d="M10.5 3l1.2-1M13 6l1.3-.3M8.5 2.5l-.3-1.2"/></svg>`,
+      duration: "880ms"
+    },
+    {
+      id: "none",
+      name: "关闭",
+      mood: "纯原生",
+      desc: "仅保留虚线框高亮，无额外 Canvas 动画",
+      icon: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>`,
+      duration: "0ms"
+    }
+  ];
+
+  const state = {
+    tab: "playground",
+    style: "redact-swipe",
+    enabled: true,
+    soundEnabled: false,
+    theme: "light",
+    hoverForced: false,
+    hoverActive: false,
+    pointerX: 144,
+    pointerY: 140,
+    queue: [
+      { id: "seed-1", name: "2026年度合作协议.docx", ext: "DOCX", size: "48 KB", hits: 6, isNew: false }
+    ],
+    seq: 2,
+    carouselTimer: null
+  };
+
+  // Web Audio subtle synthesizer (lazy init, default OFF)
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!state.soundEnabled) return null;
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function playEffectSound(styleId, count) {
+    const ctx = getAudioCtx();
+    if (!ctx || styleId === "none") return;
+    const now = ctx.currentTime;
+    try {
+      if (styleId === "ink-stamp") {
+        // Low soft paper thud
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(175, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.095);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      } else if (styleId === "redact-swipe") {
+        // Soft crisp marker-swipe filtered noise sweep
+        const len = Math.floor(ctx.sampleRate * 0.14);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const env = Math.sin((i / len) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.45;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(2400, now + 0.13);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        src.connect(filter).connect(gain).connect(ctx.destination);
+        src.start(now);
+      } else if (styleId === "privacy-scan") {
+        // Gentle sonar sweep + confirmation chime
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(480, now);
+        osc.frequency.exponentialRampToValueAtTime(960, now + 0.18);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.07, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+        const ping = ctx.createOscillator();
+        const pg = ctx.createGain();
+        ping.type = "triangle";
+        ping.frequency.setValueAtTime(1174.66, now + 0.16);
+        pg.gain.setValueAtTime(0.06, now + 0.16);
+        pg.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        ping.connect(pg).connect(ctx.destination);
+        ping.start(now + 0.16);
+        ping.stop(now + 0.36);
+      } else if (styleId === "vault-shield") {
+        // Tactile double-click mechanical latch + calm low chime
+        [0, 0.085].forEach((offset, idx) => {
+          const t = now + offset;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(idx === 0 ? 320 : 210, t);
+          osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 110 : 72, t + 0.045);
+          gain.gain.setValueAtTime(idx === 0 ? 0.14 : 0.18, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.06);
+        });
+      } else if (styleId === "ink-ripple") {
+        // Clean water-drop bloop
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(690, now + 0.12);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      } else if (styleId === "bubble-pop") {
+        const pops = Math.min(4, Math.max(2, count > 1 ? 4 : 2));
+        for (let i = 0; i < pops; i++) {
+          const t = now + i * 0.055;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const base = 360 + i * 85 + Math.random() * 40;
+          osc.frequency.setValueAtTime(base, t);
+          osc.frequency.exponentialRampToValueAtTime(base * 2.1, t + 0.042);
+          gain.gain.setValueAtTime(0.11, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.055);
+        }
+      } else if (styleId === "magnetic-vortex") {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.09, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      } else if (styleId === "mechanical-caps") {
+        // Tactile thocky clicks
+        const clicks = Math.min(3, count > 1 ? 3 : 2);
+        for (let i = 0; i < clicks; i++) {
+          const t = now + i * 0.065;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(280 + i * 45, t);
+          osc.frequency.exponentialRampToValueAtTime(85, t + 0.025);
+          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.035);
+        }
+      } else if (styleId === "paper-confetti") {
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          const t = now + i * 0.04;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.055, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.18);
+        });
+      }
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  // Palette helper reacting cleanly to Light/Dark
+  function getPalette() {
+    const dark = state.theme === "dark";
+    return dark
+      ? {
+          accent: "#5b8ef5",
+          accentSoft: "rgba(91, 142, 245, 0.22)",
+          ink: "#ededf1",
+          inkSub: "#9ca3af",
+          paper: "#23232a",
+          paperBorder: "#454754",
+          green: "#5ec486",
+          amber: "#f0b45a",
+          red: "#f07167",
+          stamp: "#5b8ef5",
+          mosaicDark: "#d4d4d8",
+          mosaicMid: "#5b8ef5",
+          mosaicLight: "#5ec486",
+          bubbleStroke: "rgba(156, 188, 255, 0.65)",
+          bubbleFill: "rgba(91, 142, 245, 0.18)",
+          bubbleShine: "rgba(255, 255, 255, 0.55)"
+        }
+      : {
+          accent: "#1f5fd6",
+          accentSoft: "rgba(31, 95, 214, 0.14)",
+          ink: "#181a1f",
+          inkSub: "#6b7280",
+          paper: "#ffffff",
+          paperBorder: "#cbd2df",
+          green: "#156f44",
+          amber: "#c98a00",
+          red: "#b42318",
+          stamp: "#1f5fd6",
+          mosaicDark: "#242833",
+          mosaicMid: "#1f5fd6",
+          mosaicLight: "#156f44",
+          bubbleStroke: "rgba(31, 95, 214, 0.55)",
+          bubbleFill: "rgba(31, 95, 214, 0.10)",
+          bubbleShine: "rgba(255, 255, 255, 0.85)"
+        };
+  }
+
+  // Reusable Canvas FX Engine
+  function createFxEngine(canvasEl, getAnchorRect) {
+    const ctx = canvasEl.getContext("2d");
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let effects = [];
+    let rafId = null;
+    let isHovering = false;
+    let hoverStyle = "ink-stamp";
+    let hoverPoint = { x: 144, y: 150 };
+    let hoverPhase = 0;
+    let lastTs = 0;
+
+    function resize() {
+      const rect = canvasEl.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = rect.width;
+      height = rect.height;
+      canvasEl.width = Math.round(width * dpr);
+      canvasEl.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function ensureLoop() {
+      if (rafId !== null) return;
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function setHover(active, styleId, x, y) {
+      isHovering = Boolean(active && styleId !== "none");
+      hoverStyle = styleId;
+      if (typeof x === "number" && typeof y === "number") {
+        hoverPoint.x = x;
+        hoverPoint.y = y;
+      }
+      if (isHovering) {
+        resize();
+        ensureLoop();
+      }
+    }
+
+    function getAnchor() {
+      const r = getAnchorRect ? getAnchorRect() : null;
+      const c = canvasEl.getBoundingClientRect();
+      if (r && c.width > 0) {
+        return {
+          x: r.left - c.left,
+          y: r.top - c.top,
+          w: r.width,
+          h: r.height,
+          cx: r.left - c.left + r.width / 2,
+          cy: r.top - c.top + r.height / 2
+        };
+      }
+      return { x: 12, y: 12, w: Math.max(180, width - 24), h: Math.max(80, height - 24), cx: width / 2, cy: height / 2 };
+    }
+
+    function trigger(styleId, x, y, count = 1) {
+      if (styleId === "none") return;
+      resize();
+      const anchor = getAnchor();
+      const ox = typeof x === "number" ? x : anchor.cx;
+      const oy = typeof y === "number" ? y : anchor.cy;
+      const now = performance.now();
+      const p = getPalette();
+
+      if (styleId === "ink-stamp") {
+        const dots = [];
+        const dotCount = count > 1 ? 26 : 16;
+        for (let i = 0; i < dotCount; i++) {
+          const ang = (Math.PI * 2 * i) / dotCount + (Math.random() - 0.5) * 0.35;
+          const speed = 55 + Math.random() * (count > 1 ? 105 : 75);
+          dots.push({
+            ang,
+            dist: 36 + Math.random() * 14,
+            speed,
+            size: 1.5 + Math.random() * 2.6,
+            alpha: 0.45 + Math.random() * 0.4
+          });
+        }
+        effects.push({
+          kind: "ink-stamp",
+          start: now,
+          dur: 820,
+          x: ox,
+          y: oy,
+          label: count > 1 ? `已接收 ${count} 份` : "已受理",
+          sub: "LOCAL · 待脱敏",
+          rot: (Math.random() - 0.5) * 0.22 - 0.08,
+          dots,
+          color: p.stamp
+        });
+      } else if (styleId === "redact-swipe") {
+        const labels = count > 1 ? ["〔人〕", "〔单〕", "〔金〕", "〔证〕", "〔址〕"] : ["〔人〕", "〔单〕", "〔金〕"];
+        const barColors = [p.accent, p.green, p.amber];
+        const bars = [0, 1, 2].map((i) => ({
+          yOffset: (i - 1) * 20,
+          w: i === 1 ? 116 : i === 0 ? 132 : 98,
+          delay: i * 0.08,
+          color: barColors[i % barColors.length],
+          label: labels[i % labels.length]
+        }));
+        const chips = labels.map((label, i) => ({
+          label,
+          x: ox + (i - (labels.length - 1) / 2) * 34 + (Math.random() - 0.5) * 10,
+          y: oy + ((i % 3) - 1) * 16,
+          vy: -(36 + Math.random() * 22),
+          delay: 0.16 + i * 0.06,
+          color: barColors[i % barColors.length]
+        }));
+        effects.push({
+          kind: "redact-swipe",
+          start: now,
+          dur: 840,
+          x: ox,
+          y: oy,
+          bars,
+          chips,
+          paper: p.paper,
+          ink: p.ink
+        });
+      } else if (styleId === "privacy-scan") {
+        const nodeCount = count > 1 ? 7 : 5;
+        const nodes = [];
+        for (let i = 0; i < nodeCount; i++) {
+          nodes.push({
+            x: ox + (Math.random() - 0.5) * 116,
+            y: oy - 36 + (i / Math.max(1, nodeCount - 1)) * 72 + (Math.random() - 0.5) * 10,
+            pingAt: 0.12 + (i / nodeCount) * 0.44
+          });
+        }
+        effects.push({
+          kind: "privacy-scan",
+          start: now,
+          dur: 840,
+          x: ox,
+          y: oy,
+          w: 148,
+          h: 92,
+          nodes,
+          accent: p.accent,
+          green: p.green
+        });
+      } else if (styleId === "vault-shield") {
+        effects.push({
+          kind: "vault-shield",
+          start: now,
+          dur: 860,
+          x: ox,
+          y: oy,
+          accent: p.accent,
+          green: p.green,
+          paper: p.paper,
+          label: count > 1 ? `${count}` : ""
+        });
+      } else if (styleId === "ink-ripple") {
+        const droplets = Array.from({ length: count > 1 ? 6 : 4 }, (_, i) => {
+          const ang = -Math.PI / 2 + (i - (count > 1 ? 2.5 : 1.5)) * 0.38;
+          return {
+            vx: Math.cos(ang) * (36 + Math.random() * 28),
+            vy: Math.sin(ang) * (72 + Math.random() * 34),
+            r: 2.2 + Math.random() * 1.8
+          };
+        });
+        effects.push({
+          kind: "ink-ripple",
+          start: now,
+          dur: 880,
+          x: ox,
+          y: oy,
+          color: p.accent,
+          green: p.green,
+          rings: count > 1 ? 4 : 3,
+          droplets
+        });
+      } else if (styleId === "magnetic-vortex") {
+        const nodes = [];
+        const total = count > 1 ? 26 : 16;
+        for (let i = 0; i < total; i++) {
+          nodes.push({
+            baseAng: (Math.PI * 2 * i) / total,
+            radius: 56 + Math.random() * (count > 1 ? 82 : 52),
+            size: 2.8 + Math.random() * 2.8,
+            spin: (i % 2 === 0 ? 1 : 1.35) * (Math.PI * 1.45),
+            color: i % 3 === 0 ? p.green : i % 3 === 1 ? p.accent : p.amber
+          });
+        }
+        effects.push({
+          kind: "magnetic-vortex",
+          start: now,
+          dur: 780,
+          x: ox,
+          y: oy,
+          count,
+          nodes,
+          color: p.accent
+        });
+      } else if (styleId === "bubble-pop") {
+        const bubbles = [];
+        const total = count > 1 ? 16 : 10;
+        for (let i = 0; i < total; i++) {
+          const ring = i < 4 ? 18 : i < 10 ? 48 : 82;
+          const ang = Math.random() * Math.PI * 2;
+          bubbles.push({
+            x: ox + Math.cos(ang) * (ring + (Math.random() - 0.5) * 20),
+            y: oy + Math.sin(ang) * (ring * 0.78 + (Math.random() - 0.5) * 18),
+            r: 9 + Math.random() * 10,
+            delay: i * (count > 1 ? 30 : 38),
+            dur: 340 + Math.random() * 120,
+            drops: Array.from({ length: 5 }, (_, k) => ({
+              ang: (Math.PI * 2 * k) / 5 + Math.random() * 0.6,
+              dist: 14 + Math.random() * 16
+            }))
+          });
+        }
+        effects.push({
+          kind: "bubble-pop",
+          start: now,
+          dur: 840,
+          bubbles,
+          stroke: p.bubbleStroke,
+          fill: p.bubbleFill,
+          shine: p.bubbleShine
+        });
+      } else if (styleId === "mechanical-caps") {
+        const glyphs = count > 1 ? ["人", "单", "金", "密", "⌘", "证", "✓"] : ["人", "单", "金", "密", "⌘"];
+        const caps = glyphs.map((glyph, i) => {
+          const spread = (i - (glyphs.length - 1) / 2);
+          return {
+            glyph,
+            x: ox + spread * 14,
+            y: oy + 4,
+            vx: spread * (42 + Math.random() * 18) + (Math.random() - 0.5) * 24,
+            vy: -(165 + Math.random() * 95),
+            rot: spread * 0.12,
+            vr: (Math.random() - 0.5) * 6,
+            floorY: oy + 52 + (i % 2) * 14,
+            bounced: false,
+            accent: i === glyphs.length - 1 || glyph === "密"
+          };
+        });
+        effects.push({
+          kind: "mechanical-caps",
+          start: now,
+          dur: 920,
+          caps,
+          paper: p.paper,
+          border: p.paperBorder,
+          ink: p.ink,
+          accent: p.accent
+        });
+      } else if (styleId === "paper-confetti") {
+        const confetti = [];
+        const colors = [p.accent, p.green, p.amber, p.inkSub, p.red];
+        const total = count > 1 ? 40 : 24;
+        for (let i = 0; i < total; i++) {
+          const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.15;
+          const speed = 110 + Math.random() * (count > 1 ? 210 : 155);
+          confetti.push({
+            x: ox + (Math.random() - 0.5) * 16,
+            y: oy + (Math.random() - 0.5) * 10,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed - 35,
+            w: 6 + Math.random() * 5,
+            h: 4 + Math.random() * 4,
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 10,
+            flipPhase: Math.random() * Math.PI * 2,
+            flipSpeed: 7 + Math.random() * 6,
+            shape: i % 3, // 0 rect, 1 triangle, 2 diamond
+            color: colors[i % colors.length]
+          });
+        }
+        effects.push({
+          kind: "paper-confetti",
+          start: now,
+          dur: 900,
+          confetti
+        });
+      }
+
+      ensureLoop();
+    }
+
+    function drawHover(dt) {
+      if (!isHovering) return;
+      hoverPhase += dt;
+      const p = getPalette();
+      const a = getAnchor();
+      ctx.save();
+
+      if (hoverStyle === "ink-stamp") {
+        // Registration crosshair corners around dropzone
+        const m = 6 + Math.sin(hoverPhase * 5) * 1.8;
+        const len = 12;
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.72;
+        const corners = [
+          [a.x + m, a.y + m, 1, 1],
+          [a.x + a.w - m, a.y + m, -1, 1],
+          [a.x + m, a.y + a.h - m, 1, -1],
+          [a.x + a.w - m, a.y + a.h - m, -1, -1]
+        ];
+        corners.forEach(([cx, cy, dx, dy]) => {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + dy * len);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx + dx * len, cy);
+          ctx.stroke();
+        });
+      } else if (hoverStyle === "redact-swipe") {
+        // Three subtle skeleton document lines with moving highlight sweep
+        const widths = [0.68, 0.54, 0.62];
+        const sweep = (hoverPhase * 0.9) % 1;
+        widths.forEach((ratio, i) => {
+          const ly = a.cy + (i - 1) * 14;
+          const lw = Math.min(180, (a.w - 44) * ratio);
+          const lx = a.cx - lw / 2;
+          ctx.globalAlpha = 0.2;
+          ctx.fillStyle = p.accent;
+          roundRect(ctx, lx, ly - 3, lw, 6, 3);
+          ctx.fill();
+          ctx.globalAlpha = 0.45;
+          roundRect(ctx, lx + sweep * Math.max(10, lw - 34), ly - 3, Math.min(34, lw), 6, 3);
+          ctx.fill();
+        });
+      } else if (hoverStyle === "privacy-scan") {
+        const m = 6;
+        const len = 12;
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 1.8;
+        ctx.globalAlpha = 0.7;
+        [[a.x + m, a.y + m, 1, 1], [a.x + a.w - m, a.y + m, -1, 1], [a.x + m, a.y + a.h - m, 1, -1], [a.x + a.w - m, a.y + a.h - m, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + dy * len);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx + dx * len, cy);
+          ctx.stroke();
+        });
+        const sy = a.y + 8 + ((Math.sin(hoverPhase * 3.2) + 1) / 2) * (a.h - 16);
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(a.x + 12, sy);
+        ctx.lineTo(a.x + a.w - 12, sy);
+        ctx.stroke();
+      } else if (hoverStyle === "vault-shield") {
+        ctx.translate(a.cx, a.cy);
+        ctx.rotate(hoverPhase * 0.9);
+        ctx.strokeStyle = p.green;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 6]);
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(a.w, a.h) * 0.34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (hoverStyle === "ink-ripple") {
+        const r = 14 + ((hoverPhase * 28) % 34);
+        const alpha = Math.max(0, 1 - (r - 14) / 34) * 0.45;
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(hoverPoint.x, hoverPoint.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (hoverStyle === "magnetic-vortex") {
+        for (let i = 0; i < 3; i++) {
+          const t = 1 - ((hoverPhase * 0.9 + i / 3) % 1);
+          const r = 10 + t * Math.min(a.w, a.h) * 0.56;
+          ctx.strokeStyle = p.accent;
+          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = (1 - Math.abs(t - 0.5) * 1.8) * 0.55;
+          ctx.beginPath();
+          ctx.arc(a.cx, a.cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (hoverStyle === "bubble-pop") {
+        // Soft bubble grid gently inflating near pointer
+        const step = 22;
+        for (let gx = a.x + 16; gx < a.x + a.w - 10; gx += step) {
+          for (let gy = a.y + 14; gy < a.y + a.h - 10; gy += step) {
+            const dist = Math.hypot(gx - hoverPoint.x, gy - hoverPoint.y);
+            const swell = Math.max(0, 1 - dist / 95);
+            const r = 5.5 + swell * 3.8 + Math.sin(hoverPhase * 4 + gx * 0.1) * 0.6;
+            ctx.beginPath();
+            ctx.arc(gx, gy, r, 0, Math.PI * 2);
+            ctx.fillStyle = p.bubbleFill;
+            ctx.globalAlpha = 0.25 + swell * 0.48;
+            ctx.fill();
+            ctx.strokeStyle = p.bubbleStroke;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+      } else if (hoverStyle === "mechanical-caps") {
+        ctx.strokeStyle = p.accent;
+        ctx.globalAlpha = 0.35 + Math.sin(hoverPhase * 5) * 0.12;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(a.x + 5, a.y + 5, a.w - 10, a.h - 10);
+      } else if (hoverStyle === "paper-confetti") {
+        for (let i = 0; i < 6; i++) {
+          const t = (hoverPhase * 0.6 + i * 0.17) % 1;
+          const fx = a.x + 24 + ((i * 47) % Math.max(60, a.w - 48)) + Math.sin(hoverPhase * 3 + i) * 6;
+          const fy = a.y + 10 + t * (a.h - 20);
+          ctx.fillStyle = i % 2 === 0 ? p.accent : p.amber;
+          ctx.globalAlpha = Math.sin(t * Math.PI) * 0.42;
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(hoverPhase * 2 + i);
+          ctx.fillRect(-3.5, -2.5, 7, 5);
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawInkStamp(fx, t) {
+      // Spring scale down from 2.2 -> 1.0
+      let scale = 1;
+      let alpha = 1;
+      if (t < 0.18) {
+        const u = t / 0.18;
+        scale = 2.05 - 1.08 * (1 - Math.pow(1 - u, 3));
+        alpha = u;
+      } else if (t < 0.28) {
+        const u = (t - 0.18) / 0.10;
+        scale = 0.97 + 0.045 * Math.sin(u * Math.PI);
+      } else if (t > 0.66) {
+        alpha = Math.max(0, 1 - (t - 0.66) / 0.34);
+        scale = 1 + (t - 0.66) * 0.06;
+      }
+
+      // Impact ring
+      if (t > 0.14 && t < 0.56) {
+        const rt = (t - 0.14) / 0.42;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 26 + rt * 58, 0, Math.PI * 2);
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.2 * (1 - rt);
+        ctx.globalAlpha = (1 - rt) * 0.38;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Ink splatter dots
+      if (t > 0.14) {
+        const dt = (t - 0.14) / 0.86;
+        const ease = 1 - Math.pow(1 - dt, 3);
+        ctx.save();
+        ctx.fillStyle = fx.color;
+        fx.dots.forEach((d) => {
+          const r = d.dist + ease * d.speed * 0.55;
+          ctx.globalAlpha = d.alpha * Math.max(0, 1 - dt * 1.15);
+          ctx.beginPath();
+          ctx.arc(fx.x + Math.cos(d.ang) * r, fx.y + Math.sin(d.ang) * r, d.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      // Rounded rectangular stamp
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.rotate(fx.rot);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha * 0.94;
+
+      const w = fx.label.length > 4 ? 124 : 104;
+      const h = 44;
+      ctx.fillStyle = state.theme === "dark" ? "rgba(18, 18, 21, 0.84)" : "rgba(255, 255, 255, 0.88)";
+      roundRect(ctx, -w / 2, -h / 2, w, h, 7);
+      ctx.fill();
+
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = 2.2;
+      roundRect(ctx, -w / 2, -h / 2, w, h, 7);
+      ctx.stroke();
+
+      ctx.lineWidth = 0.9;
+      ctx.globalAlpha = alpha * 0.55;
+      roundRect(ctx, -w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 4);
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = fx.color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(fx.label, 0, -4);
+      ctx.font = '600 8.5px "SF Mono", ui-monospace, Menlo, monospace';
+      ctx.fillText(fx.sub, 0, 12);
+      ctx.restore();
+    }
+
+    function drawRedactSwipe(fx, t, elapsedSec) {
+      const fadeOut = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+      // Staggered smooth redaction bars sweeping left-to-right
+      fx.bars.forEach((b) => {
+        const bt = Math.max(0, Math.min(1, (t - b.delay) / 0.28));
+        if (bt <= 0) return;
+        const ease = 1 - Math.pow(1 - bt, 3);
+        const lx = fx.x - b.w / 2;
+        const ly = fx.y + b.yOffset - 6;
+        const curW = b.w * ease;
+        ctx.save();
+        ctx.globalAlpha = fadeOut * 0.22;
+        ctx.fillStyle = b.color;
+        roundRect(ctx, lx, ly, curW, 12, 5);
+        ctx.fill();
+        ctx.globalAlpha = fadeOut * 0.92;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1.6;
+        roundRect(ctx, lx, ly, curW, 12, 5);
+        ctx.stroke();
+        // Leading brush glint
+        if (bt > 0.05 && bt < 0.95) {
+          ctx.fillStyle = b.color;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(lx + curW, ly + 6, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Miniature placeholder token chips rising cleanly
+      fx.chips.forEach((c) => {
+        const ct = (t - c.delay) / 0.62;
+        if (ct < 0 || ct > 1) return;
+        const ease = 1 - Math.pow(1 - Math.min(1, ct * 1.6), 3);
+        const y = c.y + c.vy * ease * 0.85;
+        const a = ct < 0.2 ? ct / 0.2 : ct > 0.65 ? Math.max(0, 1 - (ct - 0.65) / 0.35) : 1;
+        ctx.save();
+        ctx.translate(c.x, y);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = fx.paper;
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = 1.3;
+        roundRect(ctx, -20, -10, 40, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = c.color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText(c.label, 0, 0.5);
+        ctx.restore();
+      });
+    }
+
+    function drawPrivacyScan(fx, t) {
+      const fade = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+      const hw = fx.w / 2;
+      const hh = fx.h / 2;
+      // Corner scanner frame
+      ctx.save();
+      ctx.globalAlpha = fade * 0.75;
+      ctx.strokeStyle = fx.accent;
+      ctx.lineWidth = 2;
+      const l = 12;
+      [
+        [fx.x - hw, fx.y - hh, 1, 1],
+        [fx.x + hw, fx.y - hh, -1, 1],
+        [fx.x - hw, fx.y + hh, 1, -1],
+        [fx.x + hw, fx.y + hh, -1, -1]
+      ].forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * l);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * l, cy);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // Sweeping scan beam + soft trailing gradient
+      const beamT = Math.min(1, t / 0.6);
+      const beamY = fx.y - hh + beamT * fx.h;
+      if (t < 0.7) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(0, beamY - 26, 0, beamY);
+        grad.addColorStop(0, "rgba(31, 95, 214, 0)");
+        grad.addColorStop(1, state.theme === "dark" ? "rgba(91, 142, 245, 0.28)" : "rgba(31, 95, 214, 0.22)");
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = fade;
+        ctx.fillRect(fx.x - hw + 2, Math.max(fx.y - hh, beamY - 26), fx.w - 4, Math.min(26, beamY - (fx.y - hh)));
+
+        ctx.strokeStyle = fx.accent;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(fx.x - hw + 2, beamY);
+        ctx.lineTo(fx.x + hw - 2, beamY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Detected entity pings with emerald check dot
+      fx.nodes.forEach((n) => {
+        const nt = (t - n.pingAt) / 0.44;
+        if (nt < 0 || nt > 1) return;
+        ctx.save();
+        ctx.strokeStyle = fx.green;
+        ctx.lineWidth = 1.6 * (1 - nt);
+        ctx.globalAlpha = (1 - nt) * 0.85;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 4 + nt * 18, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = fx.green;
+        ctx.globalAlpha = fade * (1 - Math.max(0, (nt - 0.55) / 0.45));
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function drawVaultShield(fx, t) {
+      const fade = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+      const spinT = Math.min(1, t / 0.46);
+      const easeOut = 1 - Math.pow(1 - spinT, 3);
+      const scale = t < 0.24 ? 0.7 + 0.36 * (1 - Math.pow(1 - t / 0.24, 3)) : t < 0.36 ? 1.06 - 0.06 * ((t - 0.24) / 0.12) : 1;
+
+      // Emerald security shockwave after lock
+      if (t > 0.34) {
+        const rt = (t - 0.34) / 0.66;
+        ctx.save();
+        ctx.strokeStyle = fx.green;
+        ctx.lineWidth = 2.2 * (1 - rt);
+        ctx.globalAlpha = (1 - rt) * 0.5;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 28 + (1 - Math.pow(1 - rt, 3)) * 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = fade;
+
+      // Outer counter-rotating ring
+      ctx.save();
+      ctx.rotate((1 - easeOut) * -Math.PI * 0.85);
+      ctx.strokeStyle = t > 0.34 ? fx.green : fx.accent;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Inner solid dial ring
+      ctx.save();
+      ctx.rotate((1 - easeOut) * Math.PI * 0.65);
+      ctx.fillStyle = state.theme === "dark" ? "rgba(18, 18, 21, 0.88)" : "rgba(255, 255, 255, 0.92)";
+      ctx.strokeStyle = t > 0.34 ? fx.green : fx.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp shield + check mark
+      const col = t > 0.34 ? fx.green : fx.accent;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = fade * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(11, -8.5);
+      ctx.lineTo(11, 0.5);
+      ctx.quadraticCurveTo(11, 9, 0, 13.5);
+      ctx.quadraticCurveTo(-11, 9, -11, 0.5);
+      ctx.lineTo(-11, -8.5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+
+      // Check stroke drawn in after lock
+      const chkT = Math.max(0, Math.min(1, (t - 0.28) / 0.18));
+      if (chkT > 0) {
+        ctx.beginPath();
+        ctx.lineCap = "round";
+        ctx.moveTo(-4.8, 0.2);
+        if (chkT < 0.45) {
+          const u = chkT / 0.45;
+          ctx.lineTo(-4.8 + 3.4 * u, 0.2 + 3.4 * u);
+        } else {
+          const u = (chkT - 0.45) / 0.55;
+          ctx.lineTo(-1.4, 3.6);
+          ctx.lineTo(-1.4 + 6.6 * u, 3.6 - 7 * u);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawInkRipple(fx, t, elapsedSec) {
+      // Three naturally damped concentric ripples
+      for (let i = 0; i < fx.rings; i++) {
+        const delay = i * 0.12;
+        const rt = (t - delay) / (1 - delay);
+        if (rt <= 0 || rt >= 1) continue;
+        const ease = 1 - Math.pow(1 - rt, 2.6);
+        const r = 6 + ease * (72 + i * 24);
+        ctx.save();
+        ctx.strokeStyle = i === 1 ? fx.green : fx.color;
+        ctx.lineWidth = (2.6 - i * 0.45) * (1 - rt * 0.72);
+        ctx.globalAlpha = Math.pow(1 - rt, 1.35) * (0.72 - i * 0.14);
+        ctx.beginPath();
+        ctx.ellipse(fx.x, fx.y, r, r * 0.76, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Soft central ink dot fading
+      if (t < 0.35) {
+        const u = t / 0.35;
+        ctx.save();
+        ctx.fillStyle = fx.color;
+        ctx.globalAlpha = (1 - u) * 0.85;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 7 * (1 - u * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Rebounding glossy crown droplets
+      const fade = t > 0.5 ? Math.max(0, 1 - (t - 0.5) / 0.5) : 1;
+      ctx.save();
+      fx.droplets.forEach((d) => {
+        const dx = fx.x + d.vx * elapsedSec;
+        const dy = fx.y + d.vy * elapsedSec + 0.5 * 360 * elapsedSec * elapsedSec;
+        ctx.globalAlpha = fade * 0.78;
+        ctx.fillStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function drawMagneticVortex(fx, t) {
+      // Shockwave rings expanding after implosion
+      const easeInOut = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      if (t > 0.25) {
+        const rt = (t - 0.25) / 0.75;
+        ctx.save();
+        ctx.strokeStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 12 + (1 - Math.pow(1 - rt, 3)) * 88, 0, Math.PI * 2);
+        ctx.lineWidth = 2.4 * (1 - rt);
+        ctx.globalAlpha = (1 - rt) * 0.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 6 + (1 - Math.pow(1 - rt, 2)) * 52, 0, Math.PI * 2);
+        ctx.lineWidth = 1.4 * (1 - rt);
+        ctx.globalAlpha = (1 - rt) * 0.45;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Spiraling particles pulled cleanly into center
+      const pT = Math.min(1, t / 0.68);
+      const shrink = Math.pow(1 - pT, 2.2);
+      ctx.save();
+      fx.nodes.forEach((n) => {
+        const r = n.radius * shrink;
+        const ang = n.baseAng + easeInOut * n.spin;
+        const px = fx.x + Math.cos(ang) * r;
+        const py = fx.y + Math.sin(ang) * r * 0.78;
+        ctx.globalAlpha = (1 - Math.max(0, (pT - 0.7) / 0.3)) * 0.88;
+        ctx.fillStyle = n.color;
+        ctx.beginPath();
+        ctx.arc(px, py, n.size * (0.45 + 0.55 * shrink), 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // Core flash dot
+      if (t > 0.28 && t < 0.7) {
+        const ft = 1 - Math.abs((t - 0.44) / 0.26);
+        if (ft > 0) {
+          ctx.save();
+          ctx.fillStyle = fx.color;
+          ctx.globalAlpha = ft * 0.65;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, 8 + ft * 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawBubblePop(fx, now) {
+      ctx.save();
+      fx.bubbles.forEach((b) => {
+        const bt = (now - fx.start - b.delay) / b.dur;
+        if (bt < 0 || bt > 1) return;
+        if (bt < 0.28) {
+          // Swell before pop
+          const u = bt / 0.28;
+          const r = b.r * (0.85 + 0.38 * u);
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = fx.fill;
+          ctx.strokeStyle = fx.stroke;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = fx.shine;
+          ctx.globalAlpha = 0.75;
+          ctx.beginPath();
+          ctx.arc(b.x - r * 0.32, b.y - r * 0.32, r * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Crisp pop ring + micro droplets
+          const u = (bt - 0.28) / 0.72;
+          const r = b.r * (1.23 + u * 0.95);
+          ctx.strokeStyle = fx.stroke;
+          ctx.lineWidth = 2.0 * (1 - u);
+          ctx.globalAlpha = (1 - u) * 0.82;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = fx.stroke;
+          b.drops.forEach((d) => {
+            const dx = b.x + Math.cos(d.ang) * (b.r * 0.8 + u * d.dist);
+            const dy = b.y + Math.sin(d.ang) * (b.r * 0.8 + u * d.dist);
+            ctx.globalAlpha = (1 - u) * 0.75;
+            ctx.beginPath();
+            ctx.arc(dx, dy, 1.8 * (1 - u * 0.4), 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+      });
+      ctx.restore();
+    }
+
+    function drawMechanicalCaps(fx, t, elapsedSec) {
+      const fade = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+      const g = 740;
+      ctx.save();
+      fx.caps.forEach((c) => {
+        const dt = elapsedSec;
+        const x = c.x + c.vx * dt;
+        // Analytical projectile with single floor bounce
+        let y = c.y + c.vy * dt + 0.5 * g * dt * dt;
+        if (y > c.floorY) {
+          const overshoot = y - c.floorY;
+          y = c.floorY - overshoot * 0.34;
+        }
+        const size = 26;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(c.rot + c.vr * Math.min(dt, 0.55));
+        ctx.globalAlpha = fade;
+
+        // Keycap base shadow lip
+        ctx.fillStyle = c.accent ? fx.accent : fx.border;
+        roundRect(ctx, -size / 2, -size / 2 + 3, size, size, 6);
+        ctx.fill();
+
+        // Keycap top surface
+        ctx.fillStyle = fx.paper;
+        ctx.strokeStyle = c.accent ? fx.accent : fx.border;
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, -size / 2, -size / 2, size, size - 2, 5.5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Legend glyph
+        ctx.fillStyle = c.accent ? fx.accent : fx.ink;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText(c.glyph, 0, -1);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    function drawPaperConfetti(fx, t, elapsedSec) {
+      const fade = t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1;
+      ctx.save();
+      fx.confetti.forEach((p) => {
+        const drag = 1 - Math.exp(-elapsedSec * 2.2);
+        const x = p.x + p.vx * drag * 0.56;
+        const y = p.y + p.vy * drag * 0.52 + 0.5 * 290 * elapsedSec * elapsedSec;
+        const flip = Math.cos(p.flipPhase + elapsedSec * p.flipSpeed);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.rot + p.vr * elapsedSec);
+        ctx.scale(1, Math.max(0.18, Math.abs(flip)));
+        ctx.globalAlpha = fade * 0.92;
+        ctx.fillStyle = p.color;
+
+        if (p.shape === 0) {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        } else if (p.shape === 1) {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.w / 2);
+          ctx.lineTo(p.w / 2, p.w / 2);
+          ctx.lineTo(-p.w / 2, p.w / 2);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.w / 2);
+          ctx.lineTo(p.h / 2, 0);
+          ctx.lineTo(0, p.w / 2);
+          ctx.lineTo(-p.h / 2, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    }
+
+    function tick(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      ctx.clearRect(0, 0, width, height);
+
+      drawHover(dt);
+
+      const alive = [];
+      for (const fx of effects) {
+        const elapsedMs = ts - fx.start;
+        const t = elapsedMs / fx.dur;
+        if (t >= 1) continue;
+        const elapsedSec = elapsedMs / 1000;
+        if (fx.kind === "ink-stamp") drawInkStamp(fx, t);
+        else if (fx.kind === "redact-swipe") drawRedactSwipe(fx, t, elapsedSec);
+        else if (fx.kind === "privacy-scan") drawPrivacyScan(fx, t);
+        else if (fx.kind === "vault-shield") drawVaultShield(fx, t);
+        else if (fx.kind === "ink-ripple") drawInkRipple(fx, t, elapsedSec);
+        else if (fx.kind === "magnetic-vortex") drawMagneticVortex(fx, t);
+        else if (fx.kind === "bubble-pop") drawBubblePop(fx, ts);
+        else if (fx.kind === "mechanical-caps") drawMechanicalCaps(fx, t, elapsedSec);
+        else if (fx.kind === "paper-confetti") drawPaperConfetti(fx, t, elapsedSec);
+        alive.push(fx);
+      }
+      effects = alive;
+
+      if (isHovering || effects.length > 0) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+        ctx.clearRect(0, 0, width, height);
+        updateStatusIdle();
+      }
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    return {
+      resize,
+      setHover,
+      trigger,
+      hasActive: () => isHovering || effects.length > 0,
+      getMetrics: () => ({ width, height, dpr, activeEffects: effects.length })
+    };
+  }
+
+  const mainCanvas = document.getElementById("fx-canvas");
+  const mockDropzone = document.getElementById("mock-dropzone");
+  const appWindow = document.getElementById("app-window");
+  const mainFx = createFxEngine(mainCanvas, () => mockDropzone.getBoundingClientRect());
+  window.__protoFx = mainFx;
+
+  let settingsEngines = [];
+
+  function updateStatusIdle() {
+    const el = document.getElementById("status-duration");
+    if (!el) return;
+    if (mainFx && mainFx.hasActive && !state.hoverActive && !state.hoverForced && mainFx.getMetrics().activeEffects > 0) {
+      const eff = effectiveStyleId();
+      el.textContent = `播放中 · ${getStyleMeta(eff).duration}`;
+      return;
+    }
+    if (state.hoverActive || state.hoverForced) {
+      el.textContent = "悬停态预览中";
+    } else if (!state.enabled || state.style === "none") {
+      el.textContent = "特效已关闭（纯原生）";
+    } else {
+      el.textContent = "待机中（零占用）";
+    }
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("mock-toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => t.classList.remove("show"), 1900);
+  }
+
+  function getStyleMeta(id) {
+    return STYLES.find((s) => s.id === id) || STYLES[0];
+  }
+
+  function effectiveStyleId() {
+    return state.enabled ? state.style : "none";
+  }
+
+  function renderStyleGrid() {
+    const grid = document.getElementById("style-grid");
+    grid.innerHTML = STYLES.map((s) => {
+      const isActive = (s.id === "none" && !state.enabled) || (state.enabled && state.style === s.id);
+      return `
+        <button type="button" class="style-card ${isActive ? "active" : ""}" data-select-style="${s.id}" role="radio" aria-checked="${isActive}">
+          <div class="style-card-top">
+            <span class="style-icon">${s.icon}</span>
+            <span class="style-mood">${s.isNewOption ? '<span class="tag-new" style="margin-right:3px;">新添</span>' : ""}${s.mood}</span>
+          </div>
+          <div class="style-name">${s.name}</div>
+          <div class="style-desc">${s.desc}</div>
+        </button>
+      `;
+    }).join("");
+
+    grid.querySelectorAll("[data-select-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-select-style");
+        stopCarousel();
+        if (id === "none") {
+          state.enabled = false;
+        } else {
+          state.enabled = true;
+          state.style = id;
+        }
+        syncAllUI();
+        if (id !== "none") {
+          triggerDropAtDropzone(1, `已切换并试播「${getStyleMeta(id).name}」`, false);
+        } else {
+          showToast("已切换为「关闭」（纯原生虚线框高亮）");
+        }
+      });
+    });
+  }
+
+  function renderQueue() {
+    const list = document.getElementById("queue-list");
+    document.getElementById("queue-count-label").textContent = `待脱敏队列（${state.queue.length}）`;
+    mockDropzone.classList.toggle("compact", state.queue.length >= 2);
+    if (state.queue.length === 0) {
+      list.innerHTML = `<div style="padding:20px 10px;text-align:center;font-size:12px;color:var(--ink-muted);">队列已空，拖入文件或点「拖入 1 份」试播</div>`;
+      return;
+    }
+    list.innerHTML = state.queue.map((item, idx) => `
+      <div class="queue-item ${idx === 0 ? "active" : ""} ${item.isNew ? "is-entering" : ""}" style="${item.isNew ? `animation-delay:${Math.min(idx * 45, 220)}ms` : ""}">
+        <span class="file-ext-pill ${item.ext === "XLSX" ? "is-xls" : item.ext === "PDF" ? "is-dir" : "is-doc"}">${item.ext}</span>
+        <div class="queue-item-body">
+          <div class="queue-item-name">${item.name}</div>
+          <div class="queue-item-meta">${item.size} · 命中 ${item.hits} 处敏感词</div>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function appendMockFiles(namesOrCount) {
+    const templates = [
+      { name: "2026年度合作协议.docx", ext: "DOCX", size: "48 KB", hits: 6 },
+      { name: "研发部门薪酬明细.xlsx", ext: "XLSX", size: "126 KB", hits: 19 },
+      { name: "政企项目投标书.pdf", ext: "PDF", size: "2.4 MB", hits: 31 },
+      { name: "客户访谈纪要.md", ext: "MD", size: "14 KB", hits: 8 },
+      { name: "年度审计补充说明.docx", ext: "DOCX", size: "92 KB", hits: 14 }
+    ];
+    let added = [];
+    if (Array.isArray(namesOrCount)) {
+      added = namesOrCount.map((n, i) => {
+        const extMatch = /\.([a-z0-9]+)$/i.exec(n);
+        const ext = extMatch ? extMatch[1].toUpperCase().slice(0, 4) : "FILE";
+        return {
+          id: `doc-${state.seq++}`,
+          name: n,
+          ext,
+          size: `${24 + i * 17} KB`,
+          hits: 4 + (i * 5) % 18,
+          isNew: true
+        };
+      });
+    } else {
+      for (let i = 0; i < namesOrCount; i++) {
+        const t = templates[(state.seq + i) % templates.length];
+        added.push({
+          id: `doc-${state.seq++}`,
+          name: namesOrCount === 1 ? t.name : `${t.name.replace(/\.[^.]+$/, "")}_${state.seq - 1}.${t.ext.toLowerCase()}`,
+          ext: t.ext,
+          size: t.size,
+          hits: t.hits,
+          isNew: true
+        });
+      }
+    }
+    state.queue = [...added, ...state.queue.map((d) => ({ ...d, isNew: false }))].slice(0, 14);
+    renderQueue();
+  }
+
+  function triggerDropAt(clientX, clientY, count, toastMsg, shouldAppend = true, fileNames = null) {
+    const winRect = appWindow.getBoundingClientRect();
+    const x = clientX - winRect.left;
+    const y = clientY - winRect.top;
+    const eff = effectiveStyleId();
+
+    mockDropzone.classList.remove("recoil");
+    void mockDropzone.offsetWidth;
+    if (eff !== "none") {
+      mockDropzone.classList.add("recoil");
+      document.getElementById("status-duration").textContent = `播放中 · ${getStyleMeta(eff).duration}`;
+    }
+
+    mainFx.trigger(eff, x, y, count);
+    playEffectSound(eff, count);
+    if (shouldAppend) appendMockFiles(fileNames || count);
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function triggerDropAtDropzone(count, toastMsg, shouldAppend = true) {
+    const r = mockDropzone.getBoundingClientRect();
+    triggerDropAt(r.left + r.width / 2, r.top + r.height / 2, count, toastMsg, shouldAppend);
+  }
+
+  function buildSettingsHTML(prefix) {
+    const enabled = state.enabled;
+    const activeMeta = getStyleMeta(state.style);
+    const selectableStyles = STYLES.filter((s) => s.id !== "none");
+
+    return `
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">外观主题</div>
+          <div class="setting-desc">默认跟随系统深浅色，支持无闪烁即时切换。</div>
+        </div>
+        <div class="radio-group">
+          <label class="radio-label"><input type="radio" name="${prefix}-theme" value="light" ${state.theme === "light" ? "checked" : ""}/>浅色</label>
+          <label class="radio-label"><input type="radio" name="${prefix}-theme" value="dark" ${state.theme === "dark" ? "checked" : ""}/>深色</label>
+        </div>
+      </div>
+
+      <div class="setting-block-new">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">
+              <span>文件拖入特效</span>
+              <span class="tag-new">新增</span>
+            </div>
+            <div class="setting-desc">拖拽文件/文件夹进窗口时播放轻量解压动效，松手即止、不阻塞操作。自动遵循系统「减弱动态效果」。</div>
+          </div>
+          <label class="switch" aria-label="开启文件拖入特效">
+            <input type="checkbox" data-setting-toggle="enabled" ${enabled ? "checked" : ""} />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row ${enabled ? "" : "dimmed-group"}" style="flex-direction:column;align-items:stretch;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div class="setting-title" style="margin-bottom:0;">
+              <span>特效样式</span>
+              <span class="tag-new">新增</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-setting-replay="1">试播当前样式</button>
+          </div>
+          <div class="settings-style-grid">
+            ${selectableStyles.map((s) => `
+              <button type="button" class="settings-style-opt ${state.style === s.id ? "active" : ""}" data-setting-style="${s.id}">
+                <span class="settings-style-opt-head">
+                  <span>${s.name}</span>
+                  ${s.recommended ? '<span class="tag-rec">推荐</span>' : s.isNewOption ? '<span class="tag-new">新添</span>' : ""}
+                </span>
+                <span class="settings-style-opt-sub">${s.mood} · ${s.duration}</span>
+              </button>
+            `).join("")}
+          </div>
+          <div class="settings-preview-strip" data-preview-strip="${prefix}">
+            <canvas data-preview-canvas="${prefix}"></canvas>
+            <div class="settings-preview-meta">
+              <div class="settings-preview-title">实时预览：${activeMeta.name}</div>
+              <div class="settings-preview-sub">${activeMeta.desc}</div>
+            </div>
+            <button type="button" class="btn btn-sm" data-setting-replay="5" style="position:relative;z-index:2;">批量 5 份</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">
+              <span>微音效反馈</span>
+              <span class="tag-pending">待确认</span>
+            </div>
+            <div class="setting-desc">可选 Web Audio 本地合成轻音效（盖章沉响 / 划抹声 / 落锁咔哒），默认关闭以免打扰办公环境。</div>
+          </div>
+          <label class="switch" aria-label="开启微音效反馈">
+            <input type="checkbox" data-setting-toggle="sound" ${state.soundEnabled ? "checked" : ""} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-row" style="opacity:0.72;">
+        <div>
+          <div class="setting-title">软件更新</div>
+          <div class="setting-desc">启动后静默检查经 Ed25519 签名校验的新版本，不打断当前会话。</div>
+        </div>
+        <button class="btn btn-sm" type="button" disabled>检查更新</button>
+      </div>
+    `;
+  }
+
+  function mountSettingsPanels() {
+    settingsEngines = [];
+    const mounts = [
+      { id: "modal-settings-mount", prefix: "modal" },
+      { id: "standalone-settings-mount", prefix: "standalone" }
+    ];
+
+    mounts.forEach(({ id, prefix }) => {
+      const container = document.getElementById(id);
+      if (!container) return;
+      container.innerHTML = buildSettingsHTML(prefix);
+
+      const canvas = container.querySelector(`[data-preview-canvas="${prefix}"]`);
+      const strip = container.querySelector(`[data-preview-strip="${prefix}"]`);
+      const miniEngine = canvas ? createFxEngine(canvas, () => strip.getBoundingClientRect()) : null;
+      if (miniEngine) settingsEngines.push({ prefix, engine: miniEngine, strip });
+
+      container.querySelectorAll(`input[name="${prefix}-theme"]`).forEach((radio) => {
+        radio.addEventListener("change", () => {
+          setTheme(radio.value);
+        });
+      });
+
+      const enToggle = container.querySelector('[data-setting-toggle="enabled"]');
+      if (enToggle) {
+        enToggle.addEventListener("change", () => {
+          state.enabled = enToggle.checked;
+          syncAllUI();
+        });
+      }
+
+      const sdToggle = container.querySelector('[data-setting-toggle="sound"]');
+      if (sdToggle) {
+        sdToggle.addEventListener("change", () => {
+          state.soundEnabled = sdToggle.checked;
+          syncAllUI();
+        });
+      }
+
+      container.querySelectorAll("[data-setting-style]").forEach((opt) => {
+        opt.addEventListener("click", () => {
+          state.enabled = true;
+          state.style = opt.getAttribute("data-setting-style");
+          syncAllUI();
+          const found = settingsEngines.find((e) => e.prefix === prefix);
+          if (found) {
+            const sr = found.strip.getBoundingClientRect();
+            found.engine.resize();
+            found.engine.trigger(state.style, sr.width * 0.62, sr.height * 0.5, 1);
+            playEffectSound(state.style, 1);
+          }
+        });
+      });
+
+      container.querySelectorAll("[data-setting-replay]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const count = Number(btn.getAttribute("data-setting-replay")) || 1;
+          const found = settingsEngines.find((e) => e.prefix === prefix);
+          if (found && state.enabled) {
+            const sr = found.strip.getBoundingClientRect();
+            found.engine.resize();
+            found.engine.trigger(state.style, sr.width * 0.58, sr.height * 0.5, count);
+            playEffectSound(state.style, count);
+          }
+        });
+      });
+    });
+  }
+
+  function syncAllUI() {
+    const eff = effectiveStyleId();
+    const meta = getStyleMeta(eff);
+    document.getElementById("status-style-name").textContent = meta.name;
+    mockDropzone.setAttribute("data-style", eff);
+
+    const soundBtn = document.getElementById("btn-sound-toggle");
+    soundBtn.classList.toggle("is-on", state.soundEnabled);
+    soundBtn.querySelector("span:last-child").textContent = `微音效预览：${state.soundEnabled ? "开" : "关"}`;
+
+    document.getElementById("theme-label").textContent = state.theme === "dark" ? "浅色模式" : "深色模式";
+    document.documentElement.setAttribute("data-theme", state.theme);
+
+    const hoverBtn = document.getElementById("btn-hover-demo");
+    hoverBtn.classList.toggle("is-toggled", state.hoverForced);
+    hoverBtn.textContent = state.hoverForced ? "退出悬停态" : "体验悬停态";
+
+    const hoveringNow = state.hoverActive || state.hoverForced;
+    mockDropzone.classList.toggle("drag-over", hoveringNow);
+    document.getElementById("dropzone-main-text").textContent = hoveringNow
+      ? `松开即可导入（${meta.name}）`
+      : "拖入文件或文件夹至此";
+    document.getElementById("dropzone-sub-text").textContent = hoveringNow
+      ? "实时悬停状态预览中 · 释放鼠标触发松手特效"
+      : "支持 .docx / .xlsx / .pptx / .pdf / .md / .txt";
+
+    renderStyleGrid();
+    mountSettingsPanels();
+    updateStatusIdle();
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === "dark" ? "dark" : "light";
+    syncAllUI();
+  }
+
+  function stopCarousel() {
+    if (state.carouselTimer) {
+      clearInterval(state.carouselTimer);
+      state.carouselTimer = null;
+      const allBtn = document.getElementById("btn-carousel");
+      const newBtn = document.getElementById("btn-carousel-new");
+      if (allBtn) {
+        allBtn.textContent = "依次轮播 9 种";
+        allBtn.classList.remove("is-toggled");
+      }
+      if (newBtn) {
+        newBtn.textContent = "只播新添 4 种";
+        newBtn.classList.remove("is-toggled");
+      }
+    }
+  }
+
+  // Topbar tabs
+  function switchTab(tabName) {
+    state.tab = tabName;
+    document.querySelectorAll(".proto-tab").forEach((b) => {
+      const on = b.getAttribute("data-tab") === tabName;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === `panel-${tabName}`);
+    });
+    if (tabName === "playground") {
+      requestAnimationFrame(() => mainFx.resize());
+    } else if (tabName === "settings") {
+      requestAnimationFrame(() => settingsEngines.forEach((e) => e.engine.resize()));
+    }
+  }
+
+  document.querySelectorAll(".proto-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+  });
+  document.getElementById("btn-goto-playground").addEventListener("click", () => switchTab("playground"));
+
+  // Topbar switches
+  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+    setTheme(state.theme === "dark" ? "light" : "dark");
+  });
+  document.getElementById("btn-sound-toggle").addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    syncAllUI();
+    if (state.soundEnabled) playEffectSound(effectiveStyleId(), 1);
+  });
+
+  // In-app settings modal
+  const modalBackdrop = document.getElementById("modal-settings-backdrop");
+  document.getElementById("btn-open-modal-settings").addEventListener("click", () => {
+    modalBackdrop.classList.add("open");
+    requestAnimationFrame(() => settingsEngines.forEach((e) => e.engine.resize()));
+  });
+  document.getElementById("btn-close-modal-settings").addEventListener("click", () => modalBackdrop.classList.remove("open"));
+  document.getElementById("btn-done-modal-settings").addEventListener("click", () => modalBackdrop.classList.remove("open"));
+  modalBackdrop.addEventListener("click", (e) => {
+    if (e.target === modalBackdrop) modalBackdrop.classList.remove("open");
+  });
+
+  // Playground Action Buttons
+  document.getElementById("btn-hover-demo").addEventListener("click", () => {
+    state.hoverForced = !state.hoverForced;
+    if (state.hoverForced && !state.enabled) {
+      state.enabled = true;
+    }
+    const r = mockDropzone.getBoundingClientRect();
+    const w = appWindow.getBoundingClientRect();
+    mainFx.setHover(state.hoverForced, effectiveStyleId(), r.left - w.left + r.width / 2, r.top - w.top + r.height / 2);
+    syncAllUI();
+  });
+
+  document.getElementById("btn-drop-one").addEventListener("click", () => {
+    stopCarousel();
+    state.hoverForced = false;
+    mainFx.setHover(false, effectiveStyleId());
+    syncAllUI();
+    triggerDropAtDropzone(1, `已导入 1 份文档 · ${getStyleMeta(effectiveStyleId()).name}`);
+  });
+
+  document.getElementById("btn-drop-batch").addEventListener("click", () => {
+    stopCarousel();
+    state.hoverForced = false;
+    mainFx.setHover(false, effectiveStyleId());
+    syncAllUI();
+    triggerDropAtDropzone(5, `已批量导入 5 份文档 · ${getStyleMeta(effectiveStyleId()).name}`);
+  });
+
+  document.getElementById("btn-quick-pick-1").addEventListener("click", () => {
+    triggerDropAtDropzone(1, `模拟选择文件导入 · ${getStyleMeta(effectiveStyleId()).name}`);
+  });
+  document.getElementById("btn-quick-pick-5").addEventListener("click", () => {
+    triggerDropAtDropzone(5, `模拟选择文件夹导入 · ${getStyleMeta(effectiveStyleId()).name}`);
+  });
+
+  document.getElementById("btn-clear-queue").addEventListener("click", () => {
+    state.queue = [];
+    renderQueue();
+    showToast("已清空演示队列");
+  });
+
+  function startCarousel(list, triggerBtn, labelPrefix) {
+    const wasRunning = triggerBtn.classList.contains("is-toggled");
+    stopCarousel();
+    if (wasRunning) return;
+    state.hoverForced = false;
+    mainFx.setHover(false, effectiveStyleId());
+    state.enabled = true;
+    let idx = 0;
+    triggerBtn.textContent = "停止轮播";
+    triggerBtn.classList.add("is-toggled");
+
+    const step = () => {
+      const s = list[idx % list.length];
+      state.style = s.id;
+      syncAllUI();
+      triggerDropAtDropzone(idx % 3 === 2 ? 5 : 1, `${labelPrefix} ${idx % list.length + 1}/${list.length}：${s.name}`, false);
+      idx++;
+    };
+    step();
+    state.carouselTimer = setInterval(step, 1180);
+  }
+
+  document.getElementById("btn-carousel-new").addEventListener("click", () => {
+    const newOnly = STYLES.filter((s) => s.isNewOption);
+    startCarousel(newOnly, document.getElementById("btn-carousel-new"), "新添轮播");
+  });
+
+  document.getElementById("btn-carousel").addEventListener("click", () => {
+    const onlyFx = STYLES.filter((s) => s.id !== "none");
+    startCarousel(onlyFx, document.getElementById("btn-carousel"), "轮播");
+  });
+
+  // Pointer Events Draggable Mock Files
+  const ghost = document.getElementById("drag-ghost");
+  const ghostExt = document.getElementById("ghost-ext");
+  const ghostName = document.getElementById("ghost-name");
+  const ghostCount = document.getElementById("ghost-count");
+  let activeDrag = null;
+
+  document.querySelectorAll(".mock-file-chip").forEach((chip) => {
+    chip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      stopCarousel();
+      e.preventDefault();
+      const name = chip.getAttribute("data-mock-file");
+      const count = Number(chip.getAttribute("data-count")) || 1;
+      const extPill = chip.querySelector(".file-ext-pill");
+      activeDrag = { chip, name, count };
+      chip.classList.add("dragging");
+      ghostExt.textContent = extPill.textContent;
+      ghostExt.className = extPill.className;
+      ghostName.textContent = name;
+      ghostCount.style.display = count > 1 ? "inline-block" : "none";
+      ghostCount.textContent = String(count);
+      ghost.classList.add("visible");
+      moveGhost(e.clientX, e.clientY);
+      chip.setPointerCapture(e.pointerId);
+    });
+
+    chip.addEventListener("pointermove", (e) => {
+      if (!activeDrag || activeDrag.chip !== chip) return;
+      moveGhost(e.clientX, e.clientY);
+    });
+
+    const endDrag = (e) => {
+      if (!activeDrag || activeDrag.chip !== chip) return;
+      const dragInfo = activeDrag;
+      activeDrag = null;
+      chip.classList.remove("dragging");
+      ghost.classList.remove("visible");
+
+      const wr = appWindow.getBoundingClientRect();
+      const inside =
+        e.clientX >= wr.left &&
+        e.clientX <= wr.right &&
+        e.clientY >= wr.top &&
+        e.clientY <= wr.bottom;
+
+      state.hoverActive = false;
+      mainFx.setHover(false, effectiveStyleId());
+      mockDropzone.classList.remove("drag-over");
+      syncAllUI();
+
+      if (inside) {
+        const names = dragInfo.count > 1
+          ? ["投标函.docx", "报价表.xlsx", "法人授权.pdf", "资质附件.docx", "交付计划.md"]
+          : [dragInfo.name];
+        triggerDropAt(
+          e.clientX,
+          e.clientY,
+          dragInfo.count,
+          `已拖入「${dragInfo.name}」 · ${getStyleMeta(effectiveStyleId()).name}`,
+          true,
+          names
+        );
+      }
+    };
+
+    chip.addEventListener("pointerup", endDrag);
+    chip.addEventListener("pointercancel", endDrag);
+  });
+
+  function moveGhost(clientX, clientY) {
+    ghost.style.transform = `translate3d(${Math.round(clientX + 12)}px, ${Math.round(clientY - 16)}px, 0) rotate(-3deg)`;
+    const wr = appWindow.getBoundingClientRect();
+    const inside =
+      clientX >= wr.left &&
+      clientX <= wr.right &&
+      clientY >= wr.top &&
+      clientY <= wr.bottom;
+    if (inside !== state.hoverActive) {
+      state.hoverActive = inside;
+      mockDropzone.classList.toggle("drag-over", inside || state.hoverForced);
+      updateStatusIdle();
+    }
+    if (inside) {
+      mainFx.setHover(true, effectiveStyleId(), clientX - wr.left, clientY - wr.top);
+    } else if (!state.hoverForced) {
+      mainFx.setHover(false, effectiveStyleId());
+    }
+  }
+
+  // Real OS Finder Drag-and-Drop onto appWindow
+  let osDragDepth = 0;
+  appWindow.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    osDragDepth++;
+    state.hoverActive = true;
+    const wr = appWindow.getBoundingClientRect();
+    mainFx.setHover(true, effectiveStyleId(), e.clientX - wr.left, e.clientY - wr.top);
+    mockDropzone.classList.add("drag-over");
+    updateStatusIdle();
+  });
+  appWindow.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    const wr = appWindow.getBoundingClientRect();
+    mainFx.setHover(true, effectiveStyleId(), e.clientX - wr.left, e.clientY - wr.top);
+  });
+  appWindow.addEventListener("dragleave", () => {
+    osDragDepth = Math.max(0, osDragDepth - 1);
+    if (osDragDepth === 0) {
+      state.hoverActive = false;
+      mainFx.setHover(state.hoverForced, effectiveStyleId());
+      mockDropzone.classList.toggle("drag-over", state.hoverForced);
+      updateStatusIdle();
+    }
+  });
+  appWindow.addEventListener("drop", (e) => {
+    e.preventDefault();
+    osDragDepth = 0;
+    state.hoverActive = false;
+    mainFx.setHover(false, effectiveStyleId());
+    const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    const names = files.length > 0 ? files.map((f) => f.name) : ["拖入的本地文件.docx"];
+    triggerDropAt(
+      e.clientX,
+      e.clientY,
+      names.length,
+      `已接收 ${names.length} 份本地文件（未读取内容）`,
+      true,
+      names
+    );
+    syncAllUI();
+  });
+
+  // Escape closes modal
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalBackdrop.classList.contains("open")) {
+      modalBackdrop.classList.remove("open");
+    }
+  });
+
+  // Initial render
+  renderQueue();
+  syncAllUI();
+})();
+</script>
+</body>
+</html>

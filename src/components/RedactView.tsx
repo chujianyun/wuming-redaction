@@ -5,6 +5,7 @@ import {
   CustomTag,
   DiscoveredTerm,
   DocRedactionResult,
+  DropEffectStyle,
   EntityCategory,
   ExecutionProviderKind,
   MappingEntry,
@@ -65,6 +66,7 @@ interface RedactViewProps {
   autoAddModelTerms: boolean;
   appendGuardPrompt: boolean;
   isDraggingFile?: boolean;
+  dropEffectStyle?: DropEffectStyle | "none";
   profiles: RedactionProfileSummary[];
   activeProfileId: string;
   onSelectProfile: (profileId: string) => void;
@@ -84,7 +86,11 @@ interface RedactViewProps {
   onLoadSampleDocs: () => void;
   onAddFiles: () => void;
   onAddFolder: () => void;
-  onDropLocalFiles: (files: FileList, fromFolder?: boolean) => void;
+  onDropLocalFiles: (
+    files: FileList,
+    fromFolder?: boolean,
+    dropPoint?: { x: number; y: number }
+  ) => void;
   onRemoveDoc: (id: string) => void;
   onClearQueue: () => void;
   onUpdateDocContent: (id: string, content: string) => void;
@@ -151,6 +157,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   autoAddModelTerms,
   appendGuardPrompt,
   isDraggingFile = false,
+  dropEffectStyle = "redact-swipe",
   profiles,
   activeProfileId,
   onSelectProfile,
@@ -850,6 +857,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 isDraggingFile ? "drag-over" : ""
               }`}
               data-tour="import"
+              data-drop-style={dropEffectStyle}
               onClick={() => {
                 if ("__TAURI_INTERNALS__" in window) {
                   onAddFiles();
@@ -861,7 +869,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               onDrop={(e) => {
                 e.preventDefault();
                 if (!("__TAURI_INTERNALS__" in window) && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                  onDropLocalFiles(e.dataTransfer.files);
+                  onDropLocalFiles(e.dataTransfer.files, false, { x: e.clientX, y: e.clientY });
                 }
               }}
             >
