@@ -631,7 +631,7 @@ textarea {
 .rule-switches {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 11px;
   flex-wrap: wrap;
 }
 

@@ -370,7 +370,10 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
         name: "云南省楚雄彝族自治州永仁县莲池乡测试文稿.docx".into(),
         content: content.into(),
     }];
-    let cfg = RuleConfig::default();
+    let cfg = RuleConfig {
+        region_merge_org_suffix: false,
+        ..RuleConfig::default()
+    };
     let out = redact_batch(&docs, &[], &dict, &cfg, false);
     let res = &out.results[0];
     let lines: Vec<&str> = res.redacted_text.lines().collect();
@@ -473,7 +476,10 @@ fn license_plates_and_social_accounts_redact_and_round_trip() {
         "未填项：微信昵称：无，抖音昵称：暂无。"
     );
     let docs = [DocInput { id: "d".into(), name: "contacts.txt".into(), content: content.into() }];
-    let cfg = RuleConfig::default();
+    let cfg = RuleConfig {
+        region_merge_org_suffix: false,
+        ..RuleConfig::default()
+    };
     let out = redact_batch(&docs, &[], &[], &cfg, false);
     let redacted = &out.results[0].redacted_text;
 
@@ -507,10 +513,12 @@ fn license_plates_and_social_accounts_redact_and_round_trip() {
 fn feedback_34_region_org_suffix_merge_and_boundaries() {
     use wuming_redaction_lib::redactor::engine::apply_mappings_safely;
 
-    // 0. Legacy settings.json without `regionMergeOrgSuffix` deserializes to false.
+    // 0. Legacy settings.json without `regionMergeOrgSuffix` inherits `org` (true by default, false when org=false).
     let legacy: RuleConfig = serde_json::from_str(r#"{"regionAdmin":true,"regionTown":true}"#).unwrap();
-    assert!(!legacy.region_merge_org_suffix);
-    assert!(!RuleConfig::default().region_merge_org_suffix);
+    assert!(legacy.region_merge_org_suffix);
+    let legacy_org_off: RuleConfig = serde_json::from_str(r#"{"org":false}"#).unwrap();
+    assert!(!legacy_org_off.region_merge_org_suffix);
+    assert!(RuleConfig::default().region_merge_org_suffix);
 
     let dict = parse_dict_dsl(
         concat!(
@@ -537,8 +545,11 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         content: content.into(),
     }];
 
-    // 1. Default (OFF): preserves region + plain suffix and alias linking.
-    let off_cfg = RuleConfig::default();
+    // 1. Explicitly OFF: preserves region + plain suffix and alias linking.
+    let off_cfg = RuleConfig {
+        region_merge_org_suffix: false,
+        ..RuleConfig::default()
+    };
     let off_out = redact_batch(&docs, &[], &dict, &off_cfg, false);
     let off_lines: Vec<&str> = off_out.results[0].redacted_text.lines().collect();
     assert_eq!(off_lines[1], "〔区01〕");
@@ -593,16 +604,17 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     );
     assert_eq!(leaf_out.results[0].redacted_text, "〔区01〕〔区02〕〔区03〕〔企01〕");
 
-    // 4. `org: false` pauses merging even when `region_merge_org_suffix: true`.
-    let no_org_cfg = RuleConfig {
+    // 4. `org: false` with `region_merge_org_suffix: true` keeps public-org recognition independent
+    //    (turning off the top-bar「单位」group sets both `org` and `region_merge_org_suffix` to false).
+    let both_off_cfg = RuleConfig {
         org: false,
-        region_merge_org_suffix: true,
+        region_merge_org_suffix: false,
         ..RuleConfig::default()
     };
-    let no_org_out = redact_batch(&docs, &[], &dict, &no_org_cfg, false);
-    let no_org_lines: Vec<&str> = no_org_out.results[0].redacted_text.lines().collect();
-    assert_eq!(no_org_lines[2], "〔区02a〕人民政府");
-    assert_eq!(no_org_lines[5], "〔区04〕人民政府");
+    let both_off_out = redact_batch(&docs, &[], &dict, &both_off_cfg, false);
+    let both_off_lines: Vec<&str> = both_off_out.results[0].redacted_text.lines().collect();
+    assert_eq!(both_off_lines[2], "〔区02a〕人民政府");
+    assert_eq!(both_off_lines[5], "〔区04〕人民政府");
 
     // 5. Departments, public institutions, tail extensions, and negative/boundary matrix.
     let b_dict = parse_dict_dsl(
@@ -618,7 +630,8 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         "F: 云南省银行从业协会\n",
         "G: 永仁县党委、政府\n",
         "H: 云南省昆明市人民政府\n",
-        "I: 华东人民政府"
+        "I: 华东人民政府\n",
+        "J: 永仁县、政府"
     );
     let b_out = redact_batch(
         &[DocInput { id: "b".into(), name: "b.txt".into(), content: b_content.into() }],
@@ -634,9 +647,10 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     assert_eq!(b_lines[3], "D: 〔企04〕", "public institution: {b_lines:?}");
     assert_eq!(b_lines[4], "E: 〔城01〕企业代表", "generic 企业 must not merge: {b_lines:?}");
     assert_eq!(b_lines[5], "F: 〔区01〕银行从业协会", "generic 银行 must not merge: {b_lines:?}");
-    assert_eq!(b_lines[6], "G: 〔区02〕党委、政府", "non-adjacent 党委、 must not merge: {b_lines:?}");
-    assert_eq!(b_lines[7], "H: 〔区01〕〔企05〕", "existing dict org span must not be overwritten: {b_lines:?}");
-    assert_eq!(b_lines[8], "I: 〔区03〕人民政府", "generic region without admin level must not merge: {b_lines:?}");
+    assert_eq!(b_lines[6], "G: 〔企05〕、政府", "bare region + 党委 now merges cleanly while punctuation stops 政府: {b_lines:?}");
+    assert_eq!(b_lines[7], "H: 〔区01〕〔企06〕", "existing dict org span must not be overwritten: {b_lines:?}");
+    assert_eq!(b_lines[8], "I: 〔区02〕人民政府", "generic region without admin level must not merge: {b_lines:?}");
+    assert_eq!(b_lines[9], "J: 〔区03〕、政府", "punctuation-separated 政府 must not merge: {b_lines:?}");
 
     // 6. Whitelist protects full org, while bare-suffix whitelist only protects standalone suffix.
     let wl_full = vec!["北京市人民政府".to_string()];
@@ -771,4 +785,289 @@ fn test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge() {
         Some(MatchSource::Dict),
         "merged span preserves Dict source priority for Office export"
     );
+}
+
+#[test]
+fn feedback_42_43_universal_public_org_engine_and_docx_export() {
+    use std::io::Write;
+    use wuming_redaction_lib::formats::audit::audit_exported_file;
+    use wuming_redaction_lib::formats::docx::{read_docx_text, transform_docx_file_with_full_options};
+    use wuming_redaction_lib::formats::OfficeTransformOptions;
+    use wuming_redaction_lib::redactor::engine::apply_mappings_safely;
+
+    // 1. Exact reproduction of Feedback #42 screenshots:
+    //    `region_admin = false, region_town = false`, user dict has region terms & fragmented org terms.
+    let fb42_dict = parse_dict_dsl(
+        concat!(
+            "中国共产党 => 企\n",
+            "委员会宣传部 => 企\n",
+            "云南省 => 区\n",
+            "楚雄彝族自治州 | 楚雄州 => 区\n",
+            "永仁县 => 区\n",
+            "楚雄市 => 区\n",
+            "龙川镇 => 区"
+        ),
+        &HashSet::new(),
+    );
+    let fb42_cfg = RuleConfig {
+        region_admin: false,
+        region_town: false,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+    let fb42_content = concat!(
+        "中国共产党云南省委员会宣传部\n",
+        "中国共产党楚雄彝族自治州委员会宣传部\n",
+        "中国共产党永仁县委员会宣传部\n",
+        "中共云南省委宣传部\n",
+        "中共楚雄州委宣传部\n",
+        "中共永仁县委宣传部\n",
+        "中国共产党楚雄市龙川镇委员会\n",
+        "中共楚雄市龙川镇党委"
+    );
+    let fb42_docs = [DocInput {
+        id: "fb42".into(),
+        name: "中共云南省委宣传部汇报材料.docx".into(),
+        content: fb42_content.into(),
+    }];
+    let fb42_out = redact_batch(&fb42_docs, &[], &fb42_dict, &fb42_cfg, false);
+    let fb42_lines: Vec<&str> = fb42_out.results[0].redacted_text.lines().collect();
+    assert_eq!(
+        fb42_lines,
+        vec![
+            "〔企01〕",
+            "〔企02〕",
+            "〔企03〕",
+            "〔企04〕",
+            "〔企05〕",
+            "〔企06〕",
+            "〔企07〕",
+            "〔企08〕",
+        ],
+        "All 8 Feedback #42 party org cases must merge into single Org tokens: {fb42_lines:?}"
+    );
+    // Filename stem reuses the allocated token for `中共云南省委宣传部`.
+    assert_eq!(fb42_out.results[0].redacted_name_stem, "〔企04〕汇报材料");
+    // Promoted spans that absorbed Dict fragments must preserve Dict priority for export safety.
+    assert_eq!(
+        fb42_out.global_mappings
+            .iter()
+            .find(|m| m.orig == "中国共产党云南省委员会宣传部")
+            .map(|m| m.source),
+        Some(MatchSource::Dict)
+    );
+    let fb42_restored = restore_document(
+        "fb42",
+        &fb42_out.results[0].redacted_text,
+        &fb42_out.global_mappings,
+        true,
+    );
+    assert_eq!(fb42_restored.restored_text, fb42_content);
+
+    // 2. Decoupling test: `region_admin = false, region_town = false` + EMPTY dictionary.
+    //    Public orgs across all 8 sectors + all 19 Feedback #43 suffixes + short names MUST redact
+    //    to 〔企XX〕, while bare standalone regions in the same document stay completely plain!
+    let all_19_and_sectors = concat!(
+        "中国共产党永仁县委员会办公室\n",
+        "中国共产党永仁县委员会组织部\n",
+        "中国共产党永仁县委员会宣传部\n",
+        "中国共产党永仁县委员会统一战线工作部\n",
+        "中国共产党永仁县委员会政法委员会\n",
+        "中国共产党永仁县委员会政策研究室\n",
+        "中国共产党永仁县委员会网络安全和信息化委员会办公室\n",
+        "中国共产党永仁县委员会机构编制委员会办公室\n",
+        "中国共产党永仁县委员会机关工作委员会\n",
+        "中国共产党永仁县委员会机要和保密局\n",
+        "中国共产党永仁县委员会巡察工作领导小组办公室\n",
+        "中国共产党永仁县委员会老干部局\n",
+        "中国共产党永仁县委员会全面深化改革委员会办公室\n",
+        "中国共产党永仁县委员会国家安全委员会办公室\n",
+        "中国共产党永仁县委员会财经委员会办公室\n",
+        "中国共产党永仁县委员会外事工作委员会办公室\n",
+        "中国共产党永仁县委员会审计委员会办公室\n",
+        "中国共产党永仁县委员会教育工作领导小组秘书组\n",
+        "中国共产党永仁县委员会巡视工作联络办公室\n",
+        "中共楚雄州委宣传部\n",
+        "中共永仁县莲池乡党委\n",
+        "中共龙川镇党委\n",
+        "中国共产党龙川镇委员会\n",
+        "中共楚雄市鹿城街道党工委\n",
+        "中国共产党楚雄市鹿城街道工作委员会\n",
+        "中共云南省委社会工作部\n",
+        "中共云南省委办公厅\n",
+        "中共云南省纪委\n",
+        "中共永仁县纪委监委\n",
+        "中共云南省委党校\n",
+        "中共永仁县委信访局\n",
+        "云南省委宣传部\n",
+        "楚雄州委组织部\n",
+        "永仁县委办公室\n",
+        "龙川镇党委\n",
+        "云南省人大常委会法制工作委员会\n",
+        "永仁县人民政府防汛抗旱指挥部办公室\n",
+        "中国人民政治协商会议云南省委员会提案委员会\n",
+        "政协云南省委员会办公厅\n",
+        "民盟云南省委员会\n",
+        "共青团永仁县委员会\n",
+        "国家税务总局楚雄市税务局\n",
+        "中国人民银行云南省分行\n",
+        "散落裸地名：云南省楚雄彝族自治州永仁县莲池乡和楚雄州均不脱敏。"
+    );
+    let decoupled_out = redact_batch(
+        &[DocInput {
+            id: "decoupled".into(),
+            name: "decoupled.txt".into(),
+            content: all_19_and_sectors.into(),
+        }],
+        &[],
+        &[],
+        &fb42_cfg,
+        false,
+    );
+    let d_lines: Vec<&str> = decoupled_out.results[0].redacted_text.lines().collect();
+    assert_eq!(d_lines.len(), 44);
+    for (idx, line) in d_lines[..43].iter().enumerate() {
+        assert!(
+            line.starts_with("〔企") && line.ends_with('〕'),
+            "Line {idx} should be a single 〔企XX〕 token, got: {line}"
+        );
+    }
+    assert_eq!(
+        d_lines[43],
+        "散落裸地名：云南省楚雄彝族自治州永仁县莲池乡和楚雄州均不脱敏。",
+        "Unabsorbed bare regions must remain untouched when 地域 0/2 is off"
+    );
+
+    // 3. Zero-false-positive & clause-boundary guard matrix (with region_admin & region_town ON).
+    let on_cfg = RuleConfig::default();
+    let guard_content = concat!(
+        "1. 北京市办公室与上海市研究室（另含北京办公室）\n",
+        "2. 云南省委托第三方评估\n",
+        "3. 永仁县委派工作组核查\n",
+        "4. 昆明市委任干部\n",
+        "5. 永仁县委员代表发言\n",
+        "6. 中国共产党云南省委员会召开安全生产委员会会议\n",
+        "7. 云南省人民政府关于成立防汛抗旱指挥部的通知\n",
+        "8. 请办公室、宣传部、组织部、党委、委员会落实\n",
+        "9. 老乡党聚会活动"
+    );
+    let guard_out = redact_batch(
+        &[DocInput {
+            id: "guard".into(),
+            name: "guard.txt".into(),
+            content: guard_content.into(),
+        }],
+        &[],
+        &[],
+        &on_cfg,
+        false,
+    );
+    let g_lines: Vec<&str> = guard_out.results[0].redacted_text.lines().collect();
+    assert_eq!(g_lines[0], "1. 〔区01〕办公室与〔区02〕研究室（另含北京办公室）", "Beijing/Shanghai office must not become Org: {g_lines:?}");
+    assert_eq!(g_lines[1], "2. 〔区03〕委托第三方评估", "委托 must not merge 委: {g_lines:?}");
+    assert_eq!(g_lines[2], "3. 〔区04〕委派工作组核查", "委派 must not merge 委: {g_lines:?}");
+    assert_eq!(g_lines[3], "4. 〔区05〕委任干部", "委任 must not merge 委: {g_lines:?}");
+    assert_eq!(g_lines[4], "5. 〔区04〕委员代表发言", "委员 must not merge 委: {g_lines:?}");
+    assert_eq!(g_lines[5], "6. 〔企01〕召开安全生产委员会会议", "Slot 4B must stop before 召开: {g_lines:?}");
+    assert_eq!(g_lines[6], "7. 〔企02〕关于成立防汛抗旱指挥部的通知", "Slot 4B must stop before 关于: {g_lines:?}");
+    assert_eq!(g_lines[7], "8. 请办公室、宣传部、组织部、党委、委员会落实", "Standalone suffixes untouched: {g_lines:?}");
+    assert_eq!(g_lines[8], "9. 老乡党聚会活动", "Dialect 乡党 untouched: {g_lines:?}");
+
+    // 4. Symmetric whitelist guard: generic prefix/suffix whitelist protects standalone without blocking full org.
+    let sym_wl: Vec<String> = ["中国共产党", "宣传部", "办公室", "中共楚雄州委宣传部"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let sym_text = "中国共产党云南省委员会宣传部、中共楚雄州委宣传部；中国共产党领导下请宣传部和办公室落实。";
+    let sym_out = redact_batch(
+        &[DocInput {
+            id: "sym".into(),
+            name: "sym.txt".into(),
+            content: sym_text.into(),
+        }],
+        &sym_wl,
+        &[],
+        &fb42_cfg,
+        false,
+    );
+    assert_eq!(
+        sym_out.results[0].redacted_text,
+        "〔企01〕、中共楚雄州委宣传部；中国共产党领导下请宣传部和办公室落实。",
+        "Symmetric whitelist must allow full org while protecting standalone generic prefix/suffix & full-org whitelist"
+    );
+
+    // 5. DOCX cross-<w:t>-run export + nested Dict region/prefix co-occurrence + zero-residual audit + lossless restore.
+    let nested_dict = parse_dict_dsl("云南省 => 区\n中国共产党 => 企", &HashSet::new());
+    let nested_doc = "中国共产党云南省委员会宣传部在云南省开展调研，贯彻中国共产党工作要求。";
+    let nested_out = redact_batch(
+        &[DocInput {
+            id: "docx".into(),
+            name: "docx.docx".into(),
+            content: nested_doc.into(),
+        }],
+        &[],
+        &nested_dict,
+        &on_cfg,
+        false,
+    );
+    assert_eq!(
+        nested_out.results[0].redacted_text,
+        "〔企01〕在〔区01〕开展调研，贯彻〔企02〕工作要求。"
+    );
+
+    // Build a minimal real .docx whose paragraph splits `中国共产党云南省委员会宣传部` across 4 XML runs.
+    let tmp_dir = std::env::temp_dir().join(format!("wuming_fb42_docx_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&tmp_dir);
+    let src_docx = tmp_dir.join("input.docx");
+    let dst_docx = tmp_dir.join("output.docx");
+    {
+        let file = std::fs::File::create(&src_docx).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+        zip.start_file("[Content_Types].xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#).unwrap();
+        zip.start_file("word/document.xml", opts).unwrap();
+        zip.write_all(
+            concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#,
+                r#"<w:r><w:t>中国共产党</w:t></w:r>"#,
+                r#"<w:r><w:t>云南省</w:t></w:r>"#,
+                r#"<w:r><w:t>委员会</w:t></w:r>"#,
+                r#"<w:r><w:t>宣传部在云南省开展调研，贯彻中国共产党工作要求。</w:t></w:r>"#,
+                r#"</w:p></w:body></w:document>"#
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        zip.finish().unwrap();
+    }
+
+    let empty_wl = HashSet::new();
+    let replacer = |s: &str| apply_mappings_safely(s, &nested_out.global_mappings, &on_cfg, &empty_wl);
+    let stats = transform_docx_file_with_full_options(
+        &src_docx,
+        &dst_docx,
+        &replacer,
+        OfficeTransformOptions::for_redaction(true),
+    )
+    .expect("export docx");
+    let exported_text = read_docx_text(&dst_docx).expect("read exported docx");
+    assert_eq!(
+        exported_text.trim(),
+        "〔企01〕在〔区01〕开展调研，贯彻〔企02〕工作要求。",
+        "Cross-run DOCX export must replace nested party org cleanly without tearing"
+    );
+
+    let audit = audit_exported_file(&dst_docx, &nested_out.global_mappings, &empty_wl, stats);
+    assert!(
+        audit.residuals.is_empty(),
+        "Post-export audit must report 0 residuals, got: {:?}",
+        audit.residuals
+    );
+
+    let restored_docx = restore_document("docx", exported_text.trim(), &nested_out.global_mappings, true);
+    assert_eq!(restored_docx.restored_text, nested_doc);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
 }

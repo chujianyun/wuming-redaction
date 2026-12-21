@@ -197,7 +197,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   linkAliasTokens,
   regionMergeAdjacent,
   regionMergeOrgSuffix,
-  orgRuleEnabled,
+  orgRuleEnabled: _orgRuleEnabled,
   customTags,
   autoAddModelTerms,
   appendGuardPrompt,
@@ -1206,40 +1206,40 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="region-merge-org-suffix-setting">
                   <div>
-                    <div className="setting-title">合并地域与紧随的机关单位后缀</div>
+                    <div className="setting-title">党政与公共机构整词识别</div>
                     <div className="setting-desc">
-                      仅在顶部「单位」规则开启时生效。将已脱敏地域紧随的高置信度党政/基层机关及职能部门后缀（如人民政府、人民法院、财政局、村委会等，可带办公厅/办公室）整体升级为一个单位标记；关闭后保留「地域标记 + 明文后缀」，更利于外部 AI 理解机构角色及同地域指代。白名单仅包含泛化后缀（如发改委、财政局）时只保护单独出现，不影响地域+后缀合并；如需放行特定具体机关，请将完整名称加入白名单。
+                      默认开启，并与顶部「单位 → 党政与公共机构」双向同步。统一识别党委、政府、人大、政协、纪检监察、司法、民主党派与群团、垂管及议事协调机构（覆盖全称、简称与乡镇街道），整词脱敏为单位标记；即使关闭顶部「地域」也不影响公共机构识别，且不会误脱散落裸地名。关闭后保留「地域标记 + 明文后缀」，便于外部 AI 识别机构角色。泛化前缀或泛化后缀白名单（如中国共产党、发改委、宣传部）仅保护单独出现；如需放行特定具体机关，请将完整名称加入白名单。
                     </div>
                     <div
                       className="setting-whitebox-example"
                       data-testid="region-merge-org-whitebox-example"
                     >
-                      <span>示例：云南省楚雄彝族自治州永仁县莲池乡人民政府 →</span>
-                      {regionMergeOrgSuffix && orgRuleEnabled ? (
+                      <span>示例：中共云南省委宣传部、云南省人民政府 →</span>
+                      {regionMergeOrgSuffix ? (
                         <>
                           <span className="setting-whitebox-tok setting-whitebox-tok-org">
                             {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span>、</span>
+                          <span className="setting-whitebox-tok setting-whitebox-tok-org">
+                            {placeholderStyle === "lenticular" ? "【企02】" : "〔企02〕"}
                           </span>
                           <span>（整词升级为单位标记）</span>
                         </>
                       ) : (
                         <>
+                          <span>中共</span>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
                           </span>
-                          <span>人民政府</span>
-                          <span>（保留机关后缀与地域关联）</span>
+                          <span>委宣传部、</span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【区01】" : "〔区01〕"}
+                          </span>
+                          <span>人民政府（保留机构后缀与地域关联）</span>
                         </>
                       )}
                     </div>
-                    {regionMergeOrgSuffix && !orgRuleEnabled && (
-                      <div
-                        className="setting-inline-warn"
-                        data-testid="region-merge-org-paused-hint"
-                      >
-                        顶部「单位」规则已关闭，本合并策略当前暂停生效，开启「单位」规则后自动恢复。
-                      </div>
-                    )}
                   </div>
                   <input
                     type="checkbox"

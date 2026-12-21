@@ -1,0 +1,836 @@
+// 1:1 TypeScript mirror of `src-tauri/src/redactor/public_org.rs`.
+// Unified 5-slot Chinese public institution compositional recognizer:
+// `PublicOrg := [Prefix] + <Region> + [Body] + [Dept] + [Tail]`
+
+import {
+  findRegionRanges,
+  findWhitelistRanges,
+  mergeAdjacentRegionSpans,
+  regionAdminLevelBounds,
+  type MergeableSpan,
+} from "./regionRules";
+
+type PrefixKind = "ccp" | "cppcc" | "youth_league" | "democratic_party" | "vertical_system";
+
+const PUBLIC_ORG_PREFIXES: ReadonlyArray<readonly [string, PrefixKind]> = [
+  ["中国证券监督管理委员会", "vertical_system"],
+  ["国家金融监督管理总局", "vertical_system"],
+  ["中华人民共和国", "vertical_system"],
+  ["国家税务总局", "vertical_system"],
+  ["中国人民银行", "vertical_system"],
+  ["中国证监会", "vertical_system"],
+  ["国家统计局", "vertical_system"],
+  ["中国人民政治协商会议", "cppcc"],
+  ["中国共产主义青年团", "youth_league"],
+  ["中国国民党革命委员会", "democratic_party"],
+  ["中国农工民主党", "democratic_party"],
+  ["中国民主建国会", "democratic_party"],
+  ["中国民主促进会", "democratic_party"],
+  ["台湾民主自治同盟", "democratic_party"],
+  ["中国民主同盟", "democratic_party"],
+  ["中国致公党", "democratic_party"],
+  ["九三学社", "democratic_party"],
+  ["农工党", "democratic_party"],
+  ["致公党", "democratic_party"],
+  ["民革", "democratic_party"],
+  ["民盟", "democratic_party"],
+  ["民建", "democratic_party"],
+  ["民进", "democratic_party"],
+  ["台盟", "democratic_party"],
+  ["中国共产党", "ccp"],
+  ["共青团", "youth_league"],
+  ["政协", "cppcc"],
+  ["中共", "ccp"],
+];
+
+const STRONG_GOV_BODIES: ReadonlyArray<readonly [string, boolean]> = [
+  ["人民代表大会常务委员会", true],
+  ["纪律检查委员会", true],
+  ["高级人民法院", false],
+  ["中级人民法院", false],
+  ["人民代表大会", false],
+  ["人大常委会", true],
+  ["政协委员会", true],
+  ["监察委员会", true],
+  ["管理委员会", true],
+  ["村民委员会", false],
+  ["居民委员会", false],
+  ["人民政府", true],
+  ["人民法院", false],
+  ["人民检察院", false],
+  ["行政公署", true],
+  ["纪委监委", true],
+  ["街道办事处", true],
+  ["管委会", true],
+  ["办事处", false],
+  ["村委会", false],
+  ["居委会", false],
+  ["政府", true],
+  ["政协", true],
+  ["纪委", true],
+  ["监委", false],
+];
+
+const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
+  "国有资产监督管理委员会",
+  "人力资源和社会保障局",
+  "地方金融监督管理局",
+  "发展和改革委员会",
+  "综合行政执法局",
+  "市场监督管理局",
+  "自然资源和规划局",
+  "住房和城乡建设局",
+  "退役军人事务局",
+  "政务服务管理局",
+  "机关事务管理局",
+  "工业和信息化厅",
+  "工业和信息化局",
+  "文化和旅游厅",
+  "文化和旅游局",
+  "卫生健康委员会",
+  "统一战线工作部",
+  "直属机关工作委员会",
+  "全面深化改革委员会办公室",
+  "网络安全和信息化委员会办公室",
+  "机构编制委员会办公室",
+  "国家安全委员会办公室",
+  "外事工作委员会办公室",
+  "巡察工作领导小组办公室",
+  "巡视工作领导小组办公室",
+  "教育工作领导小组秘书组",
+  "巡视工作联络办公室",
+  "财经委员会办公室",
+  "审计委员会办公室",
+  "发展和改革局",
+  "林业和草原局",
+  "交通运输厅",
+  "交通运输局",
+  "农业农村厅",
+  "农业农村局",
+  "生态环境厅",
+  "生态环境局",
+  "应急管理厅",
+  "应急管理局",
+  "科学技术厅",
+  "科学技术局",
+  "自然资源厅",
+  "自然资源局",
+  "卫生健康局",
+  "行政审批局",
+  "市场监管局",
+  "医疗保障局",
+  "烟草专卖局",
+  "邮政管理局",
+  "金融监管局",
+  "国家保密局",
+  "机要和保密局",
+  "机要保密局",
+  "直属机关工委",
+  "社会工作部",
+  "政法委员会",
+  "政策研究室",
+  "党政办公室",
+  "外事办公室",
+  "老干部局",
+  "机关工委",
+  "公安厅",
+  "公安局",
+  "财政厅",
+  "财政局",
+  "教育厅",
+  "教育局",
+  "民政厅",
+  "民政局",
+  "司法厅",
+  "司法局",
+  "审计厅",
+  "审计局",
+  "商务厅",
+  "商务局",
+  "发改委",
+  "发改局",
+  "卫健委",
+  "卫健局",
+  "住建局",
+  "人社局",
+  "医保局",
+  "工信厅",
+  "工信局",
+  "科技厅",
+  "科技局",
+  "文旅厅",
+  "文旅局",
+  "林草局",
+  "城管局",
+  "国资委",
+  "税务局",
+  "统计局",
+  "水利局",
+  "水务局",
+  "数据局",
+  "信访局",
+  "气象局",
+  "地震局",
+  "保密局",
+  "机要局",
+  "司法所",
+  "派出所",
+  "统战部",
+  "政法委",
+  "政研室",
+  "网信办",
+  "编委办",
+  "编办",
+  "巡察办",
+  "巡视办",
+  "深改办",
+  "国安办",
+  "财经办",
+  "外事办",
+  "审计办",
+  "党政办",
+  "党建办",
+  "金融办",
+  "科技办",
+  "疾病预防控制中心",
+  "公共资源交易中心",
+  "政务服务中心",
+  "融媒体中心",
+  "红十字会",
+  "行政学院",
+  "疾控中心",
+  "档案馆",
+  "总工会",
+  "工商联",
+  "社科联",
+  "团委",
+  "妇联",
+  "残联",
+  "科协",
+  "文联",
+  "作协",
+  "侨联",
+  "党校",
+];
+
+const TIER2_BODY_ONLY_DEPTS_RAW: readonly string[] = [
+  "党的建设工作领导小组办公室",
+  "非公有制经济组织和社会组织工作委员会",
+  "精神文明建设指导委员会办公室",
+  "党史和文献研究室",
+  "党史地方志研究室",
+  "督查专员办公室",
+  "台湾工作办公室",
+  "精神文明建设办公室",
+  "全面依法治省委员会办公室",
+  "全面依法治市委员会办公室",
+  "全面依法治州委员会办公室",
+  "全面依法治县委员会办公室",
+  "全面依法治区委员会办公室",
+  "农村工作领导小组办公室",
+  "人才工作领导小组办公室",
+  "军民融合发展委员会办公室",
+  "金融委员会办公室",
+  "科技委员会办公室",
+  "金融工作委员会",
+  "教育工作委员会",
+  "机关工作委员会",
+  "党史研究室",
+  "依法治省办",
+  "依法治市办",
+  "依法治州办",
+  "依法治县办",
+  "依法治区办",
+  "军民融合办",
+  "金融工委",
+  "教育工委",
+  "卫健工委",
+  "两新工委",
+  "文明办",
+  "改革办",
+  "人才办",
+  "督查室",
+  "研究室",
+  "办公厅",
+  "办公室",
+  "秘书处",
+  "秘书组",
+  "组织部",
+  "宣传部",
+  "台办",
+  "外办",
+  "农办",
+];
+
+const VERTICAL_SYSTEM_TAILS: readonly string[] = [
+  "税务局",
+  "监管分局",
+  "监管局",
+  "中心支行",
+  "分行",
+  "支行",
+  "调查总队",
+  "调查队",
+  "海关",
+  "稽查局",
+  "专员办",
+  "监管办",
+  "统计局",
+];
+
+const ORG_TAIL_EXTENSIONS: readonly string[] = ["办公厅", "办公室"];
+
+const COMPOSITIONAL_DEPT_HEADS: readonly string[] = [
+  "工作领导小组",
+  "指导委员会",
+  "工作委员会",
+  "领导小组",
+  "委员会",
+  "指挥部",
+  "工作专班",
+  "联席会议",
+];
+
+const COMPOSITIONAL_DEPT_TAILS: readonly string[] = [
+  "联络办公室",
+  "办公厅",
+  "办公室",
+  "秘书组",
+  "秘书处",
+  "综合组",
+];
+
+const COMPOSITIONAL_OFFICE_SUFFIXES: readonly string[] = [
+  "工作联络办公室",
+  "联络办公室",
+  "工作办公室",
+];
+
+const THEME_STOP_CHARS = new Set<string>([
+  "的", "地", "得", "了", "着", "过", "在", "于", "向", "对", "把", "被", "将", "由", "从", "到",
+  "至", "并", "或", "及", "等", "是", "有", "无", "为", "与", "就", "都", "也", "还", "再", "又",
+  "已", "曾", "正", "拟", "要", "需", "应", "须", "可", "能", "会", "请", "各", "该", "本", "其",
+  "此", "这", "那", "某", "个", "名", "位", "次", "项", "条", "份",
+]);
+
+const THEME_STOP_WORDS: readonly string[] = [
+  "召开", "举行", "举办", "开展", "印发", "下发", "发布", "转发", "报送", "抄送", "关于", "按照",
+  "根据", "围绕", "聚焦", "坚持", "深入", "研究", "审议", "通过", "决定", "批准", "批复", "同意",
+  "成立", "设立", "组建", "撤销", "调整", "加强", "加快", "推进", "推动", "落实", "贯彻", "执行",
+  "部署", "安排", "要求", "强调", "指出", "提出", "听取", "传达", "学习", "组织", "负责", "配合",
+  "协助", "督导", "检查", "调研", "考察", "通知", "通报", "公告", "公示", "意见", "方案", "办法",
+  "规定", "条例", "会议", "文件", "精神", "同志", "书记", "主任", "委员", "代表", "成员", "人员",
+  "干部", "职工", "群众", "主持", "出席", "参加", "前往", "赴",
+];
+
+const BARE_WEI_NEXT_BLOCKED = new Set<string>([
+  "托", "派", "任", "员", "屈", "曲", "婉", "靡", "琐", "实", "顿", "身", "蛇", "罪", "过", "内",
+  "外",
+]);
+
+const SORTED_TIER1_SUFFIXES: readonly string[] = Array.from(
+  new Set(TIER1_DIRECT_ORG_SUFFIXES_RAW)
+).sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
+
+const SORTED_BODY_DEPT_SUFFIXES: readonly string[] = Array.from(
+  new Set([...TIER1_DIRECT_ORG_SUFFIXES_RAW, ...TIER2_BODY_ONLY_DEPTS_RAW])
+).sort((a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0));
+
+function isHanChar(ch: string): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return code >= 0x4e00 && code <= 0x9fa5;
+}
+
+function endsWithTailExt(s: string): boolean {
+  return (
+    s.endsWith("办公厅") ||
+    s.endsWith("办公室") ||
+    s.endsWith("秘书组") ||
+    s.endsWith("秘书处") ||
+    s.endsWith("综合组")
+  );
+}
+
+function appendOptionalTail(rest: string, baseLen: number): number {
+  if (endsWithTailExt(rest.slice(0, baseLen))) return baseLen;
+  const tail = rest.slice(baseLen);
+  for (const ext of ORG_TAIL_EXTENSIONS) {
+    if (tail.startsWith(ext)) return baseLen + ext.length;
+  }
+  return baseLen;
+}
+
+function isValidCompositionalTheme(theme: string, minChars: number, maxChars: number): boolean {
+  if (theme.length < minChars || theme.length > maxChars) return false;
+  for (let i = 0; i < theme.length; i += 1) {
+    const ch = theme[i];
+    if (!isHanChar(ch) || THEME_STOP_CHARS.has(ch)) return false;
+  }
+  return !THEME_STOP_WORDS.some((w) => theme.includes(w));
+}
+
+function matchCompositionalDeptLen(rest: string): number | null {
+  let hanEnd = 0;
+  while (hanEnd < rest.length && hanEnd < 25 && isHanChar(rest[hanEnd])) {
+    hanEnd += 1;
+  }
+  if (hanEnd < 5) return null;
+
+  const maxTheme = Math.min(14, hanEnd);
+  for (let themeLen = 2; themeLen <= maxTheme; themeLen += 1) {
+    const theme = rest.slice(0, themeLen);
+    if (
+      THEME_STOP_CHARS.has(theme[themeLen - 1]) ||
+      THEME_STOP_WORDS.some((w) => theme.includes(w))
+    ) {
+      break;
+    }
+    const afterTheme = rest.slice(themeLen);
+
+    for (const head of COMPOSITIONAL_DEPT_HEADS) {
+      if (afterTheme.startsWith(head)) {
+        if (!isValidCompositionalTheme(theme, 2, 14)) continue;
+        let total = themeLen + head.length;
+        const afterHead = rest.slice(total);
+        for (const tail of COMPOSITIONAL_DEPT_TAILS) {
+          if (afterHead.startsWith(tail)) {
+            total += tail.length;
+            break;
+          }
+        }
+        return total;
+      }
+    }
+
+    if (themeLen <= 8) {
+      for (const officeSuf of COMPOSITIONAL_OFFICE_SUFFIXES) {
+        if (afterTheme.startsWith(officeSuf) && isValidCompositionalTheme(theme, 2, 8)) {
+          return themeLen + officeSuf.length;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function matchDeptAfterBodyLen(rest: string): number | null {
+  let best: number | null = null;
+  const suf = SORTED_BODY_DEPT_SUFFIXES.find((s) => rest.startsWith(s));
+  if (suf) {
+    best = appendOptionalTail(rest, suf.length);
+  }
+  const compLen = matchCompositionalDeptLen(rest);
+  if (compLen !== null && (best === null || compLen > best)) {
+    best = compLen;
+  }
+  return best;
+}
+
+function matchTier1DirectLen(rest: string): number | null {
+  const matched = SORTED_TIER1_SUFFIXES.find((s) => rest.startsWith(s));
+  if (!matched) return null;
+  return appendOptionalTail(rest, matched.length);
+}
+
+function matchLeftPrefix(text: string, regionStart: number): [PrefixKind, number] | null {
+  const before = text.slice(0, regionStart);
+  for (const [prefix, kind] of PUBLIC_ORG_PREFIXES) {
+    if (before.endsWith(prefix)) {
+      return [kind, regionStart - prefix.length];
+    }
+  }
+  return null;
+}
+
+function regionSupportsWeiShort(regionText: string, bounds: [number, number]): boolean {
+  const tailLv = bounds[1];
+  return (
+    tailLv >= 1 &&
+    tailLv <= 3 &&
+    (regionText.endsWith("省") ||
+      regionText.endsWith("市") ||
+      regionText.endsWith("州") ||
+      regionText.endsWith("县") ||
+      regionText.endsWith("区") ||
+      regionText.endsWith("盟") ||
+      regionText.endsWith("旗"))
+  );
+}
+
+function regionIsStreetOrZone(regionText: string, bounds: [number, number]): boolean {
+  return (
+    bounds[1] === 4 ||
+    regionText.endsWith("街道") ||
+    regionText.endsWith("开发区") ||
+    regionText.endsWith("高新区") ||
+    regionText.endsWith("经开区") ||
+    regionText.endsWith("示范区") ||
+    regionText.endsWith("保税区") ||
+    regionText.endsWith("自贸区") ||
+    regionText.endsWith("合作区") ||
+    regionText.endsWith("新片区") ||
+    regionText.endsWith("新区")
+  );
+}
+
+interface OrgProposal {
+  start: number;
+  end: number;
+  regionStart: number;
+  regionEnd: number;
+}
+
+function consider(best: OrgProposal | null, cand: OrgProposal): OrgProposal {
+  if (!best) return cand;
+  const candLen = cand.end - cand.start;
+  const curLen = best.end - best.start;
+  if (candLen > curLen || (candLen === curLen && cand.start < best.start)) {
+    return cand;
+  }
+  return best;
+}
+
+function proposePublicOrg(
+  text: string,
+  regionStart: number,
+  regionEnd: number,
+  bounds: [number, number]
+): OrgProposal | null {
+  const regionText = text.slice(regionStart, regionEnd);
+  const rest = text.slice(regionEnd);
+  if (!rest) return null;
+
+  const leftPrefix = matchLeftPrefix(text, regionStart);
+  let best: OrgProposal | null = null;
+
+  const ccpStart = leftPrefix && leftPrefix[0] === "ccp" ? leftPrefix[1] : null;
+
+  // Family 1a: `工作委员会` / `委员会`
+  for (const body of ["工作委员会", "委员会"]) {
+    if (rest.startsWith(body)) {
+      const afterBody = rest.slice(body.length);
+      const deptLen = matchDeptAfterBodyLen(afterBody);
+      if (ccpStart !== null) {
+        best = consider(best, {
+          start: ccpStart,
+          end: regionEnd + body.length + (deptLen ?? 0),
+          regionStart,
+          regionEnd,
+        });
+      } else if (leftPrefix === null) {
+        if (deptLen !== null) {
+          best = consider(best, {
+            start: regionStart,
+            end: regionEnd + body.length + deptLen,
+            regionStart,
+            regionEnd,
+          });
+        } else if (body === "工作委员会" && regionIsStreetOrZone(regionText, bounds)) {
+          best = consider(best, {
+            start: regionStart,
+            end: regionEnd + body.length,
+            regionStart,
+            regionEnd,
+          });
+        }
+      }
+    }
+  }
+
+  // Family 1b: Short connector `委`
+  if (rest.startsWith("委") && !rest.startsWith("委员会") && regionSupportsWeiShort(regionText, bounds)) {
+    const afterWei = rest.slice(1);
+    const deptLen = matchDeptAfterBodyLen(afterWei);
+    if (deptLen !== null) {
+      best = consider(best, {
+        start: ccpStart ?? regionStart,
+        end: regionEnd + 1 + deptLen,
+        regionStart,
+        regionEnd,
+      });
+    } else if (ccpStart !== null) {
+      if (afterWei[0] !== "员") {
+        best = consider(best, {
+          start: ccpStart,
+          end: regionEnd + 1,
+          regionStart,
+          regionEnd,
+        });
+      }
+    } else if (leftPrefix === null) {
+      const nextCh = afterWei[0];
+      if (!nextCh || !BARE_WEI_NEXT_BLOCKED.has(nextCh)) {
+        best = consider(best, {
+          start: regionStart,
+          end: regionEnd + 1,
+          regionStart,
+          regionEnd,
+        });
+      }
+    }
+  }
+
+  // Family 1c: `党工委` / `党委` / `工委`
+  for (const body of ["党工委", "党委", "工委"]) {
+    if (rest.startsWith(body)) {
+      const allowed = body === "工委" ? ccpStart !== null || regionIsStreetOrZone(regionText, bounds) : true;
+      if (allowed) {
+        const afterBody = rest.slice(body.length);
+        const deptLen = matchDeptAfterBodyLen(afterBody) ?? 0;
+        best = consider(best, {
+          start: ccpStart ?? regionStart,
+          end: regionEnd + body.length + deptLen,
+          regionStart,
+          regionEnd,
+        });
+      }
+    }
+  }
+
+  // Family 1d: CCP discipline inspection exception
+  if (ccpStart !== null) {
+    for (const disc of ["纪律检查委员会", "纪委监委", "纪委"]) {
+      if (rest.startsWith(disc)) {
+        const afterDisc = rest.slice(disc.length);
+        const extra = matchDeptAfterBodyLen(afterDisc) ?? 0;
+        const end = regionEnd + appendOptionalTail(rest, disc.length + extra);
+        best = consider(best, {
+          start: ccpStart,
+          end,
+          regionStart,
+          regionEnd,
+        });
+        break;
+      }
+    }
+  }
+
+  // Family 2: CPPCC / Youth League / Eight Democratic Parties
+  if (
+    leftPrefix &&
+    (leftPrefix[0] === "cppcc" ||
+      leftPrefix[0] === "youth_league" ||
+      leftPrefix[0] === "democratic_party")
+  ) {
+    const pStart = leftPrefix[1];
+    for (const body of ["工作委员会", "委员会", "委"]) {
+      if (body === "委" && (!regionSupportsWeiShort(regionText, bounds) || rest.startsWith("委员会"))) {
+        continue;
+      }
+      if (rest.startsWith(body)) {
+        const afterBody = rest.slice(body.length);
+        const extra = matchDeptAfterBodyLen(afterBody) ?? 0;
+        best = consider(best, {
+          start: pStart,
+          end: regionEnd + body.length + extra,
+          regionStart,
+          regionEnd,
+        });
+        break;
+      }
+    }
+  }
+
+  // Family 3: Vertical management systems
+  if (leftPrefix && leftPrefix[0] === "vertical_system") {
+    const pStart = leftPrefix[1];
+    for (const tail of VERTICAL_SYSTEM_TAILS) {
+      if (rest.startsWith(tail)) {
+        const end = regionEnd + appendOptionalTail(rest, tail.length);
+        best = consider(best, {
+          start: pStart,
+          end,
+          regionStart,
+          regionEnd,
+        });
+        break;
+      }
+    }
+  }
+
+  // Family 4: Strong gov / legislative / CPPCC / judicial / grassroots bodies
+  for (const [body, allowsSubDept] of STRONG_GOV_BODIES) {
+    if (rest.startsWith(body)) {
+      const afterBody = rest.slice(body.length);
+      const subLen = allowsSubDept ? matchDeptAfterBodyLen(afterBody) ?? 0 : 0;
+      const extLen = subLen > 0 ? body.length + subLen : appendOptionalTail(rest, body.length);
+      best = consider(best, {
+        start: regionStart,
+        end: regionEnd + extLen,
+        regionStart,
+        regionEnd,
+      });
+      break;
+    }
+  }
+
+  // Special: `<Region> + 人大 + <sub-dept>` (never bare `人大代表`)
+  if (rest.startsWith("人大") && !rest.startsWith("人大常委会")) {
+    const dlen = matchDeptAfterBodyLen(rest.slice(2));
+    if (dlen !== null) {
+      best = consider(best, {
+        start: regionStart,
+        end: regionEnd + 2 + dlen,
+        regionStart,
+        regionEnd,
+      });
+    }
+  }
+
+  // Direct Tier-1 suffix
+  const directLen = matchTier1DirectLen(rest);
+  if (directLen !== null) {
+    best = consider(best, {
+      start: regionStart,
+      end: regionEnd + directLen,
+      regionStart,
+      regionEnd,
+    });
+  }
+
+  return best;
+}
+
+function blockedByWhitelistSymmetric(
+  text: string,
+  prop: OrgProposal,
+  whitelist: ReadonlySet<string>,
+  wlRanges: Array<[number, number]>
+): boolean {
+  const fullText = text.slice(prop.start, prop.end);
+  if (whitelist.has(fullText)) return true;
+  return wlRanges.some(([ws, we]) => {
+    if (!(ws < prop.end && prop.start < we)) return false;
+    const insidePrefix = ws >= prop.start && we <= prop.regionStart;
+    const insideSuffix = ws >= prop.regionEnd && we <= prop.end;
+    return !(insidePrefix || insideSuffix);
+  });
+}
+
+function collectRegionAnchors<T extends MergeableSpan>(
+  text: string,
+  spans: T[],
+  whitelist: ReadonlySet<string>,
+  allowInternalRegionLookup: boolean,
+  mergeAdjacentRegions: boolean
+): Array<[number, number, [number, number]]> {
+  let anchorSpans: MergeableSpan[] = spans
+    .filter((s) => s.category === "region" && s.customCode === undefined)
+    .map((s) => ({ ...s }));
+
+  if (allowInternalRegionLookup) {
+    const internal = findRegionRanges(
+      text,
+      { admin: true, town: true, mergeAdjacent: false },
+      whitelist
+    );
+    for (const cand of internal) {
+      const overlapsExisting = spans.some((s) => cand.start < s.end && s.start < cand.end);
+      if (!overlapsExisting) {
+        anchorSpans.push({
+          start: cand.start,
+          end: cand.end,
+          text: cand.text,
+          category: "region",
+          source: "regex",
+        });
+      }
+    }
+  }
+
+  anchorSpans.sort((a, b) => a.start - b.start);
+  if (mergeAdjacentRegions) {
+    anchorSpans = mergeAdjacentRegionSpans(text, anchorSpans);
+  }
+
+  const anchors: Array<[number, number, [number, number]]> = [];
+  for (const s of anchorSpans) {
+    const bounds = regionAdminLevelBounds(s.text);
+    if (bounds) {
+      anchors.push([s.start, s.end, bounds]);
+    }
+  }
+  return anchors;
+}
+
+/**
+ * Mirror of Rust's `resolve_public_org_spans`.
+ * Unified 5-slot public institution compositional pass with cross-source superset absorption.
+ */
+export function resolvePublicOrgSpans<T extends MergeableSpan>(
+  text: string,
+  spans: T[],
+  whitelist: ReadonlySet<string>,
+  allowInternalRegionLookup: boolean,
+  mergeAdjacentRegions: boolean
+): T[] {
+  const anchors = collectRegionAnchors(
+    text,
+    spans,
+    whitelist,
+    allowInternalRegionLookup,
+    mergeAdjacentRegions
+  );
+  if (anchors.length === 0) return spans;
+
+  const wlRanges = findWhitelistRanges(text, whitelist);
+  const rawProposals: OrgProposal[] = [];
+  for (const [rStart, rEnd, bounds] of anchors) {
+    const prop = proposePublicOrg(text, rStart, rEnd, bounds);
+    if (prop && !blockedByWhitelistSymmetric(text, prop, whitelist, wlRanges)) {
+      rawProposals.push(prop);
+    }
+  }
+  if (rawProposals.length === 0) return spans;
+
+  rawProposals.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+  const chosen: OrgProposal[] = [];
+  for (const prop of rawProposals) {
+    if (chosen.some((c) => prop.start < c.end && c.start < prop.end)) continue;
+    const validAbsorption = spans
+      .filter((s) => s.start < prop.end && prop.start < s.end)
+      .every(
+        (s) =>
+          s.start >= prop.start &&
+          s.end <= prop.end &&
+          s.customCode === undefined &&
+          (s.category === "region" || s.category === "org")
+      );
+    if (validAbsorption) {
+      chosen.push(prop);
+    }
+  }
+  if (chosen.length === 0) return spans;
+
+  chosen.sort((a, b) => a.start - b.start);
+
+  const out: T[] = [];
+  let si = 0;
+  let pi = 0;
+  while (pi < chosen.length) {
+    const prop = chosen[pi];
+    while (si < spans.length && spans[si].end <= prop.start) {
+      out.push({ ...spans[si] });
+      si += 1;
+    }
+    let hasDict = false;
+    while (si < spans.length && spans[si].start < prop.end) {
+      if (spans[si].source === "dict") hasDict = true;
+      si += 1;
+    }
+    out.push({
+      start: prop.start,
+      end: prop.end,
+      text: text.slice(prop.start, prop.end),
+      category: "org",
+      source: hasDict ? "dict" : "regex",
+    } as T);
+    pi += 1;
+  }
+  while (si < spans.length) {
+    out.push({ ...spans[si] });
+    si += 1;
+  }
+  return out;
+}

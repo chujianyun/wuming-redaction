@@ -67,6 +67,11 @@ const HARD_DELIM_CHARS = new Set(
 );
 
 const LEAD_PREFIX_CUES = [
+  "中国证券监督管理委员会", "国家金融监督管理总局", "中国人民政治协商会议", "中国共产主义青年团",
+  "中国国民党革命委员会", "中华人民共和国", "台湾民主自治同盟", "中国农工民主党", "中国民主建国会",
+  "中国民主促进会", "国家税务总局", "中国人民银行", "中国民主同盟", "中国致公党", "中国共产党",
+  "中国证监会", "国家统计局", "九三学社", "共青团", "农工党", "致公党", "中共", "政协",
+  "民革", "民盟", "民建", "民进", "台盟",
   "新设", "增设", "设立", "成立", "组建", "挂牌", "撤销", "划归", "归属", "所属", "位于",
   "设在", "地处", "下辖", "管辖", "前往", "抄送", "报送", "印发", "覆盖", "包括", "包含",
   "涉及", "涵盖", "来自", "经过", "途经", "途径", "到达", "抵达", "返回", "离开", "推动",
@@ -176,7 +181,8 @@ const TOWN_SUFFIX_STOP = [
 const CITY_NEXT_BLOCKED = new Set("场值价盈占面井侩俗舶".split(""));
 const COUNTY_NEXT_BLOCKED = new Set("级域城志情令衙".split(""));
 const LEAGUE_NEXT_BLOCKED = new Set("友军约主誓国员会".split(""));
-const TOWNSHIP_NEXT_BLOCKED = new Set("村亲愁音土间野绅试勇愿党情俗邻里贤约风".split(""));
+const TOWNSHIP_NEXT_BLOCKED = new Set("村亲愁音土间野绅试勇愿情俗邻里贤约风".split(""));
+const TOWNSHIP_PARTY_ORG_NEXT = new Set("委工支总政群建员风校纪".split(""));
 const TOWN_NEXT_BLOCKED = new Set("定静压痛守魂宅纸尺海国邪煞惊咳吐痉流".split(""));
 
 function overlapsAny(start: number, end: number, claimed: Array<[number, number]>): boolean {
@@ -193,7 +199,7 @@ function clampStartAfterClaimed(start: number, end: number, claimed: Array<[numb
   return cur;
 }
 
-function findWhitelistRanges(text: string, whitelist: ReadonlySet<string>): Array<[number, number]> {
+export function findWhitelistRanges(text: string, whitelist: ReadonlySet<string>): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   for (const raw of whitelist) {
     const t = raw.trim();
@@ -223,9 +229,9 @@ function stripSuffixFrom(val: string, suffixes: readonly string[]): [string, str
 const CASCADE_GENERIC_DISTRICT_RE = /^(?:东区|西区|南区|北区|中区|城区|郊区|矿区)/;
 const AUTONOMOUS_RE = /[\u4e00-\u9fa5]{2,12}(?:自治州|自治县|自治旗|特别行政区)/g;
 const DEV_ZONE_RE =
-  /[\u4e00-\u9fa5]{2,10}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|深度合作区|新片区|新区)/g;
-const ADMIN_FALLBACK_RE = /[\u4e00-\u9fa5]{2,8}(?:市|县|盟)/g;
-const TOWN_RE = /[\u4e00-\u9fa5]{2,8}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)/g;
+  /[\u4e00-\u9fa5]{2,12}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|深度合作区|新片区|新区)/g;
+const ADMIN_FALLBACK_RE = /[\u4e00-\u9fa5]{2,10}(?:市|县|盟)/g;
+const TOWN_RE = /[\u4e00-\u9fa5]{2,12}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)/g;
 
 export function findRegionRanges(
   text: string,
@@ -394,6 +400,10 @@ export function findRegionRanges(
       const suf = split[1];
       const next = end < text.length ? text[end] : undefined;
       if (suf === "乡" && next && TOWNSHIP_NEXT_BLOCKED.has(next)) continue;
+      if (suf === "乡" && next === "党") {
+        const afterParty = end + 1 < text.length ? text[end + 1] : undefined;
+        if (!afterParty || !TOWNSHIP_PARTY_ORG_NEXT.has(afterParty)) continue;
+      }
       if (suf === "镇" && next && TOWN_NEXT_BLOCKED.has(next)) continue;
       const bodyEnd = start + split[0].length;
       start = trimRegionLead(text, start, bodyEnd);
@@ -653,235 +663,4 @@ export function mergeAdjacentRegionSpans<T extends MergeableSpan>(text: string, 
   return merged;
 }
 
-/**
- * Mirror of Rust's `REGION_ORG_SUFFIXES_RAW` (119 high-confidence suffixes).
- * Broad words like 公司/银行/医院/大学/中心 are intentionally excluded.
- */
-const REGION_ORG_SUFFIXES_RAW: readonly string[] = [
-  // ① 核心党政与政权机关（23 项）
-  "人民代表大会常务委员会",
-  "纪律检查委员会",
-  "高级人民法院",
-  "中级人民法院",
-  "人民代表大会",
-  "人大常委会",
-  "政协委员会",
-  "监察委员会",
-  "管理委员会",
-  "村民委员会",
-  "居民委员会",
-  "人民政府",
-  "人民法院",
-  "人民检察院",
-  "行政公署",
-  "纪委监委",
-  "街道办事处",
-  "管委会",
-  "办事处",
-  "村委会",
-  "居委会",
-  "政府",
-  "政协",
-  // ② 标准政府职能部门与基层机构（77 项）
-  "发展和改革委员会",
-  "人力资源和社会保障局",
-  "国有资产监督管理委员会",
-  "综合行政执法局",
-  "市场监督管理局",
-  "工业和信息化厅",
-  "工业和信息化局",
-  "文化和旅游厅",
-  "文化和旅游局",
-  "自然资源和规划局",
-  "卫生健康委员会",
-  "卫生健康局",
-  "住房和城乡建设局",
-  "退役军人事务局",
-  "地方金融监督管理局",
-  "政务服务管理局",
-  "机关事务管理局",
-  "发展和改革局",
-  "林业和草原局",
-  "交通运输厅",
-  "交通运输局",
-  "农业农村厅",
-  "农业农村局",
-  "生态环境厅",
-  "生态环境局",
-  "应急管理厅",
-  "应急管理局",
-  "科学技术厅",
-  "科学技术局",
-  "自然资源厅",
-  "自然资源局",
-  "行政审批局",
-  "市场监管局",
-  "医疗保障局",
-  "烟草专卖局",
-  "邮政管理局",
-  "金融监管局",
-  "公安厅",
-  "公安局",
-  "财政厅",
-  "财政局",
-  "教育厅",
-  "教育局",
-  "民政厅",
-  "民政局",
-  "司法厅",
-  "司法局",
-  "审计厅",
-  "审计局",
-  "商务厅",
-  "商务局",
-  "发改委",
-  "发改局",
-  "卫健委",
-  "卫健局",
-  "住建局",
-  "人社局",
-  "医保局",
-  "工信厅",
-  "工信局",
-  "科技厅",
-  "科技局",
-  "文旅厅",
-  "文旅局",
-  "林草局",
-  "城管局",
-  "国资委",
-  "税务局",
-  "统计局",
-  "水利局",
-  "水务局",
-  "数据局",
-  "信访局",
-  "气象局",
-  "地震局",
-  "司法所",
-  "派出所",
-  // ③ 群团组织与常见公共事业单位（19 项）
-  "疾病预防控制中心",
-  "公共资源交易中心",
-  "政务服务中心",
-  "融媒体中心",
-  "红十字会",
-  "行政学院",
-  "疾控中心",
-  "档案馆",
-  "总工会",
-  "工商联",
-  "社科联",
-  "团委",
-  "妇联",
-  "残联",
-  "科协",
-  "文联",
-  "作协",
-  "侨联",
-  "党校",
-];
-
-const REGION_ORG_TAIL_EXTENSIONS: readonly string[] = ["办公厅", "办公室"];
-
-const SORTED_REGION_ORG_SUFFIXES: readonly string[] = Array.from(new Set(REGION_ORG_SUFFIXES_RAW)).sort(
-  (a, b) => b.length - a.length || (a < b ? -1 : a > b ? 1 : 0)
-);
-
-function matchRegionOrgSuffixLen(rest: string): number | null {
-  const matched = SORTED_REGION_ORG_SUFFIXES.find((suf) => rest.startsWith(suf));
-  if (!matched) return null;
-  let extLen = matched.length;
-  const tail = rest.slice(extLen);
-  for (const ext of REGION_ORG_TAIL_EXTENSIONS) {
-    if (tail.startsWith(ext)) {
-      extLen += ext.length;
-      break;
-    }
-  }
-  return extLen;
-}
-
-/**
- * Mirror of Rust's `merge_region_org_suffix_spans`.
- * Upgrades a `region` span followed immediately by a high-confidence government/institution suffix
- * (plus optional `办公厅`/`办公室`) into a single `org` span.
- */
-export function mergeRegionOrgSuffixSpans<T extends MergeableSpan>(
-  text: string,
-  spans: T[],
-  whitelist: ReadonlySet<string>
-): T[] {
-  if (spans.length === 0) return spans;
-  const wlRanges = findWhitelistRanges(text, whitelist);
-  const out: T[] = [];
-  let i = 0;
-  while (i < spans.length) {
-    const cur = spans[i];
-    if (
-      cur.category !== "region" ||
-      cur.customCode !== undefined ||
-      regionAdminLevelBounds(cur.text) === null
-    ) {
-      out.push({ ...cur });
-      i += 1;
-      continue;
-    }
-    const regionEnd = cur.end;
-    const extLen = matchRegionOrgSuffixLen(text.slice(regionEnd));
-    if (extLen === null) {
-      out.push({ ...cur });
-      i += 1;
-      continue;
-    }
-    const newEnd = regionEnd + extLen;
-
-    let absorbNext = false;
-    if (i + 1 < spans.length && spans[i + 1].start < newEnd) {
-      const nxt = spans[i + 1];
-      const canAbsorb =
-        nxt.start === regionEnd &&
-        nxt.end <= newEnd &&
-        nxt.category === "org" &&
-        nxt.customCode === undefined &&
-        (i + 2 === spans.length || spans[i + 2].start >= newEnd);
-      if (!canAbsorb) {
-        out.push({ ...cur });
-        i += 1;
-        continue;
-      }
-      absorbNext = true;
-    }
-
-    const fullText = text.slice(cur.start, newEnd);
-    const blockedByWhitelist =
-      whitelist.has(fullText) ||
-      wlRanges.some(([ws, we]) => ws < newEnd && cur.start < we && !(ws >= regionEnd && we <= newEnd));
-    if (blockedByWhitelist) {
-      out.push({ ...cur });
-      i += 1;
-      continue;
-    }
-
-    const nextSource = absorbNext ? spans[i + 1].source : undefined;
-    const source =
-      absorbNext && (nextSource === "dict" || cur.source === "dict")
-        ? "dict"
-        : cur.source === "model"
-        ? "regex"
-        : cur.source;
-    const confidence = source === "dict" || cur.source === "model" ? undefined : cur.confidence;
-
-    out.push({
-      ...cur,
-      end: newEnd,
-      text: fullText,
-      category: "org",
-      customCode: undefined,
-      source,
-      confidence,
-    });
-    i += absorbNext ? 2 : 1;
-  }
-  return out;
-}
+export { resolvePublicOrgSpans } from "./publicOrgRules";

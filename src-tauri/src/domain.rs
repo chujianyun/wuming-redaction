@@ -296,9 +296,10 @@ struct StoredRuleConfig {
 impl From<StoredRuleConfig> for RuleConfig {
     fn from(s: StoredRuleConfig) -> Self {
         let pick = |own: Option<bool>, group: Option<bool>| own.or(group).unwrap_or(true);
+        let org = pick(s.org, s.org_person);
         Self {
             person: pick(s.person, s.org_person),
-            org: pick(s.org, s.org_person),
+            org,
             phone: pick(s.phone, s.contact),
             id_card: pick(s.id_card, s.contact),
             passport: pick(s.passport, s.contact),
@@ -315,7 +316,7 @@ impl From<StoredRuleConfig> for RuleConfig {
             region_admin: pick(s.region_admin, s.region),
             region_town: pick(s.region_town, s.region),
             region_merge_adjacent: pick(s.region_merge_adjacent, None),
-            region_merge_org_suffix: s.region_merge_org_suffix.unwrap_or(false),
+            region_merge_org_suffix: s.region_merge_org_suffix.unwrap_or(org),
             secret: pick(s.secret, s.tech),
             ip: pick(s.ip, s.tech),
             public_ip: s.public_ip.unwrap_or(false),
@@ -352,7 +353,7 @@ impl Default for RuleConfig {
             region_admin: true,
             region_town: true,
             region_merge_adjacent: true,
-            region_merge_org_suffix: false,
+            region_merge_org_suffix: true,
             secret: true,
             ip: true,
             public_ip: false,
