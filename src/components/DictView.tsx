@@ -1,4 +1,11 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { bracketsForStyle, parseDictDsl, serializeDictDsl } from "../api";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
@@ -47,6 +54,8 @@ const DICT_PAGE_SIZE = 100;
 const WHITELIST_PAGE_SIZE = 200;
 const TEXT_MODE_GUARD_THRESHOLD = 2000;
 const LARGE_DICT_HINT_THRESHOLD = 2000;
+/** 词库分类筛选栏单行溢出时的折叠按钮文案（单一常量，便于按需微调） */
+const DICT_OVERFLOW_FILTER_LABEL = "更多分类";
 
 export const DictView: React.FC<DictViewProps> = ({
   dictRaw,
@@ -111,6 +120,11 @@ export const DictView: React.FC<DictViewProps> = ({
   } | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const filterBarRef = useRef<HTMLDivElement | null>(null);
+  const filterMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [visibleFilterCount, setVisibleFilterCount] = useState<number>(Number.MAX_SAFE_INTEGER);
   const [catMenu, setCatMenu] = useState<{
     groupIdx: number;
     left: number;
@@ -141,6 +155,22 @@ export const DictView: React.FC<DictViewProps> = ({
       window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [moreMenuOpen]);
+
+  useEffect(() => {
+    if (!overflowMenuOpen) return;
+    const onPointerDown = (e: Event) => {
+      if (!overflowMenuRef.current?.contains(e.target as Node)) setOverflowMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOverflowMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [overflowMenuOpen]);
 
   useEffect(() => {
     if (!catMenu) return;
@@ -303,6 +333,8 @@ export const DictView: React.FC<DictViewProps> = ({
   useEffect(() => {
     if (mode === "visual") {
       setForceTextMode(false);
+    } else {
+      setOverflowMenuOpen(false);
     }
   }, [mode]);
 
@@ -311,6 +343,8 @@ export const DictView: React.FC<DictViewProps> = ({
     setLastCategoryChange(null);
     setBatchPasteNotice(null);
     setBatchDeleteMode(null);
+    setMoreMenuOpen(false);
+    setOverflowMenuOpen(false);
   }, [activeProfileId]);
 
   const removeConflictingWhitelist = (terms: string[]): string[] => {
@@ -397,8 +431,37 @@ export const DictView: React.FC<DictViewProps> = ({
     setShowBatchPaste(false);
   };
 
-  const isFiltered = filterCode !== "all" || deferredSearch.trim().length > 0;
-  const canBatchDelete = filtered.length > 0 && isFiltered;
+  const activeProfile =
+    profiles.find((p) => p.id === activeProfileId) ??
+    profiles[0] ?? {
+      id: "default",
+      name: "通用",
+      isDefault: true,
+      dictCount: groups.length,
+      whitelistCount: whitelist.length,
+      updatedAt: "",
+    };
+
+  const trimmedSearch = deferredSearch.trim();
+  const isFiltered = filterCode !== "all" || trimmedSearch.length > 0;
+  const canBatchDelete = mode === "visual" && filtered.length > 0 && isFiltered;
+  const activeFilterLabel =
+    filterCode === "all" ? "全部" : catLabelMap.get(filterCode) ?? filterCode;
+  const filteredClearScope: "category" | "search" | "category-search" | null = !isFiltered
+    ? null
+    : filterCode !== "all" && trimmedSearch.length === 0
+      ? "category"
+      : filterCode === "all"
+        ? "search"
+        : "category-search";
+  const filteredClearMenuLabel =
+    filteredClearScope === "category"
+      ? `清空「${activeFilterLabel}」词库 (${filtered.length.toLocaleString()})`
+      : filteredClearScope === "search"
+        ? `清空当前搜索结果 (${filtered.length.toLocaleString()})`
+        : filteredClearScope === "category-search"
+          ? `清空「${activeFilterLabel}」搜索结果 (${filtered.length.toLocaleString()})`
+          : "";
 
   const handleBatchDelete = () => {
     if (!batchDeleteMode) return;
@@ -418,10 +481,17 @@ export const DictView: React.FC<DictViewProps> = ({
     setPage(1);
     setLastCategoryChange(null);
     setLastDeletedDict({ prevRaw, count: deleteIdxSet.size, isAll });
+    const countText = deleteIdxSet.size.toLocaleString();
     setBatchPasteNotice(
       isAll
-        ? `已清空当前词库的 ${deleteIdxSet.size.toLocaleString()} 条词条`
-        : `已删除当前筛选的 ${deleteIdxSet.size.toLocaleString()} 条词条（其余词条未受影响）`
+        ? activeProfile.isDefault
+          ? `已清空全部 ${countText} 条词条`
+          : `已清空「${activeProfile.name}」词库包的 ${countText} 条词条`
+        : filteredClearScope === "category"
+          ? `已清空「${activeFilterLabel}」词库的 ${countText} 条词条（其余分类未受影响）`
+          : filteredClearScope === "search"
+            ? `已清空当前搜索结果的 ${countText} 条词条（其余词条未受影响）`
+            : `已清空「${activeFilterLabel}」搜索结果的 ${countText} 条词条（其余词条未受影响）`
     );
   };
 
@@ -658,18 +728,110 @@ export const DictView: React.FC<DictViewProps> = ({
     [allKnownCatOptions, categoryCounts, filterCode]
   );
 
-  const activeCatMenuGroup = catMenu ? indexedGroups[catMenu.groupIdx] ?? null : null;
+  const allFilterItems = useMemo(
+    () => [
+      { code: "all", label: "全部", count: groups.length },
+      ...visibleFilterOptions.map((c) => ({
+        code: c.code,
+        label: c.label,
+        count: categoryCounts.get(c.code) ?? 0,
+      })),
+    ],
+    [groups.length, visibleFilterOptions, categoryCounts]
+  );
 
-  const activeProfile =
-    profiles.find((p) => p.id === activeProfileId) ??
-    profiles[0] ?? {
-      id: "default",
-      name: "通用",
-      isDefault: true,
-      dictCount: groups.length,
-      whitelistCount: whitelist.length,
-      updatedAt: "",
+  const activeOverflowCandidate = useMemo(() => {
+    if (filterCode === "all") return null;
+    return allFilterItems.find((item) => item.code === filterCode) ?? null;
+  }, [allFilterItems, filterCode]);
+
+  const filterMeasureKey = useMemo(
+    () =>
+      `${allFilterItems.map((i) => `${i.code}:${i.label}:${i.count}`).join("|")}|active:${filterCode}`,
+    [allFilterItems, filterCode]
+  );
+
+  useLayoutEffect(() => {
+    if (mode !== "visual") return;
+    const bar = filterBarRef.current;
+    const measure = filterMeasureRef.current;
+    if (!bar || !measure) return;
+
+    const computeVisibleCount = () => {
+      const availWidth = bar.clientWidth;
+      if (availWidth <= 0) return;
+
+      const gap = 6;
+      const safetyPx = 2;
+      const itemEls = measure.querySelectorAll<HTMLElement>("[data-measure-item]");
+      const itemWidths = Array.from(itemEls).map((el) =>
+        Math.ceil(el.getBoundingClientRect().width)
+      );
+      const totalCount = itemWidths.length;
+      if (totalCount === 0) return;
+
+      const totalAllWidth =
+        itemWidths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, totalCount - 1);
+      if (totalAllWidth + safetyPx <= availWidth) {
+        setVisibleFilterCount((prev) => (prev === totalCount ? prev : totalCount));
+        return;
+      }
+
+      const idleMoreEl = measure.querySelector<HTMLElement>('[data-measure-more="idle"]');
+      const activeMoreEl = measure.querySelector<HTMLElement>('[data-measure-more="active"]');
+      const idleMoreWidth = idleMoreEl
+        ? Math.ceil(idleMoreEl.getBoundingClientRect().width)
+        : 86;
+      const activeMoreWidth = activeMoreEl
+        ? Math.ceil(activeMoreEl.getBoundingClientRect().width)
+        : idleMoreWidth;
+
+      const prefixWidths: number[] = new Array(totalCount + 1).fill(0);
+      for (let i = 0; i < totalCount; i += 1) {
+        prefixWidths[i + 1] = prefixWidths[i] + itemWidths[i];
+      }
+
+      const activeIdx = allFilterItems.findIndex((item) => item.code === filterCode);
+      let nextK = 1;
+      for (let k = totalCount - 1; k >= 1; k -= 1) {
+        const isSelectedOverflowed = activeIdx >= k;
+        const moreWidth = isSelectedOverflowed ? activeMoreWidth : idleMoreWidth;
+        const usedWidth = prefixWidths[k] + gap * k + moreWidth;
+        if (usedWidth + safetyPx <= availWidth) {
+          nextK = k;
+          break;
+        }
+      }
+      setVisibleFilterCount((prev) => (prev === nextK ? prev : nextK));
     };
+
+    computeVisibleCount();
+
+    if (typeof ResizeObserver === "undefined") return;
+    let lastWidth = bar.clientWidth;
+    const ro = new ResizeObserver((entries) => {
+      const nextWidth = Math.round(entries[0]?.contentRect.width ?? bar.clientWidth);
+      if (nextWidth !== lastWidth) {
+        lastWidth = nextWidth;
+        computeVisibleCount();
+      }
+    });
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [mode, filterMeasureKey, allFilterItems, filterCode]);
+
+  const clampedVisibleCount = Math.max(1, Math.min(visibleFilterCount, allFilterItems.length));
+  const visiblePills = allFilterItems.slice(0, clampedVisibleCount);
+  const overflowPills = allFilterItems.slice(clampedVisibleCount);
+  const activeOverflowItem = overflowPills.find((item) => item.code === filterCode) ?? null;
+
+  useEffect(() => {
+    if (overflowPills.length === 0 && overflowMenuOpen) {
+      setOverflowMenuOpen(false);
+    }
+  }, [overflowPills.length, overflowMenuOpen]);
+
+  const activeCatMenuGroup = catMenu ? indexedGroups[catMenu.groupIdx] ?? null : null;
 
   return (
     <div className="main-area">
@@ -782,7 +944,10 @@ export const DictView: React.FC<DictViewProps> = ({
                   data-testid="dict-more-menu-btn"
                   aria-expanded={moreMenuOpen}
                   aria-haspopup="menu"
-                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setOverflowMenuOpen(false);
+                    setMoreMenuOpen((v) => !v);
+                  }}
                 >
                   更多 ▾
                 </button>
@@ -812,21 +977,54 @@ export const DictView: React.FC<DictViewProps> = ({
                     >
                       导出自定义词库 (.toml)
                     </button>
-                    <div className="dropdown-divider" />
-                    {groups.length > 0 && (
-                      <button
-                        type="button"
-                        className="dropdown-item dropdown-item-danger"
-                        role="menuitem"
-                        data-testid="dict-clear-all-btn"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setBatchDeleteMode("all");
-                        }}
-                      >
-                        清空当前词库 ({groups.length.toLocaleString()})
-                      </button>
+                    {(groups.length > 0 || canBatchDelete || autoDictTerms.size > 0) && (
+                      <>
+                        <div className="dropdown-divider" />
+                        {groups.length > 0 && (
+                          <button
+                            type="button"
+                            className="dropdown-item dropdown-item-danger"
+                            role="menuitem"
+                            data-testid="dict-clear-all-btn"
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              setBatchDeleteMode("all");
+                            }}
+                          >
+                            清空全部词库 ({groups.length.toLocaleString()})
+                          </button>
+                        )}
+                        {canBatchDelete && (
+                          <button
+                            type="button"
+                            className="dropdown-item dropdown-item-danger"
+                            role="menuitem"
+                            data-testid="dict-clear-filtered-btn"
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              setBatchDeleteMode("filtered");
+                            }}
+                          >
+                            {filteredClearMenuLabel}
+                          </button>
+                        )}
+                        {autoDictTerms.size > 0 && (
+                          <button
+                            type="button"
+                            className="dropdown-item dropdown-item-danger"
+                            role="menuitem"
+                            data-testid="dict-clear-auto-btn"
+                            onClick={() => {
+                              setMoreMenuOpen(false);
+                              onClearAutoDictTerms();
+                            }}
+                          >
+                            清理模型自动词条 ({autoDictTerms.size.toLocaleString()})
+                          </button>
+                        )}
+                      </>
                     )}
+                    <div className="dropdown-divider" />
                     <button
                       type="button"
                       className="dropdown-item dropdown-item-danger"
@@ -957,47 +1155,123 @@ export const DictView: React.FC<DictViewProps> = ({
                 </div>
               )}
 
-              <div className="dict-toolbar">
-                <div className="filter-pills">
-                  <button
-                    className={`filter-pill ${filterCode === "all" ? "active" : ""}`}
-                    onClick={() => setFilterCode("all")}
+              <div className="dict-toolbar" data-testid="dict-toolbar">
+                <div className="filter-pills-row" ref={filterBarRef}>
+                  <div
+                    className="filter-pills-measure"
+                    ref={filterMeasureRef}
+                    aria-hidden="true"
                   >
-                    全部 ({groups.length})
-                  </button>
-                  {visibleFilterOptions.map((c) => {
-                    const count = categoryCounts.get(c.code) ?? 0;
-                    return (
-                      <button
-                        key={c.code}
-                        data-testid={`dict-filter-pill-${c.code}`}
-                        className={`filter-pill ${filterCode === c.code ? "active" : ""}`}
-                        onClick={() => setFilterCode(c.code)}
+                    {allFilterItems.map((item) => (
+                      <span
+                        key={item.code}
+                        className={`filter-pill-measure${filterCode === item.code ? " active" : ""}`}
+                        data-measure-item={item.code}
                       >
-                        {c.label} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-                {(autoDictTerms.size > 0 || canBatchDelete) && (
-                  <div className="dict-toolbar-actions">
-                    {autoDictTerms.size > 0 && (
-                      <button className="btn btn-sm btn-danger-ghost" onClick={onClearAutoDictTerms}>
-                        清理自动词条 ({autoDictTerms.size})
-                      </button>
-                    )}
-                    {canBatchDelete && (
-                      <button
-                        className="btn btn-sm btn-danger-ghost"
-                        data-testid="dict-batch-delete-btn"
-                        onClick={() => setBatchDeleteMode("filtered")}
-                        title="仅删除当前筛选条件下的词条，其余词条不受影响"
+                        {item.label} ({item.count})
+                      </span>
+                    ))}
+                    <span
+                      className="filter-pill-measure filter-pill-more"
+                      data-measure-more="idle"
+                    >
+                      {DICT_OVERFLOW_FILTER_LABEL} ▾
+                    </span>
+                    {activeOverflowCandidate && (
+                      <span
+                        className="filter-pill-measure filter-pill-more active"
+                        data-measure-more="active"
                       >
-                        删除当前筛选 ({filtered.length.toLocaleString()})
-                      </button>
+                        {activeOverflowCandidate.label} ({activeOverflowCandidate.count}) ▾
+                      </span>
                     )}
                   </div>
-                )}
+                  <div className="filter-pills">
+                    {visiblePills.map((item) => (
+                      <button
+                        key={item.code}
+                        type="button"
+                        data-testid={
+                          item.code === "all"
+                            ? "dict-filter-pill-all"
+                            : `dict-filter-pill-${item.code}`
+                        }
+                        className={`filter-pill ${filterCode === item.code ? "active" : ""}`}
+                        onClick={() => {
+                          setFilterCode(item.code);
+                          setOverflowMenuOpen(false);
+                        }}
+                      >
+                        {item.label} ({item.count})
+                      </button>
+                    ))}
+                    {overflowPills.length > 0 && (
+                      <div
+                        className="dropdown-wrap dict-filter-more-wrap"
+                        ref={overflowMenuRef}
+                      >
+                        <button
+                          type="button"
+                          data-testid="dict-filter-more-btn"
+                          aria-haspopup="menu"
+                          aria-expanded={overflowMenuOpen}
+                          className={`filter-pill filter-pill-more${activeOverflowItem ? " active" : ""}`}
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setOverflowMenuOpen((v) => !v);
+                          }}
+                        >
+                          {activeOverflowItem
+                            ? `${activeOverflowItem.label} (${activeOverflowItem.count}) ▾`
+                            : `${DICT_OVERFLOW_FILTER_LABEL} ▾`}
+                        </button>
+                        {overflowMenuOpen && (
+                          <div
+                            className={`dropdown-menu dict-filter-more-menu${clampedVisibleCount <= 1 ? " align-left" : ""}`}
+                            role="menu"
+                            aria-label="更多分类筛选"
+                            data-testid="dict-filter-more-menu"
+                          >
+                            {overflowPills.map((item) => {
+                              const isCurrent = filterCode === item.code;
+                              return (
+                                <button
+                                  key={item.code}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={isCurrent}
+                                  data-testid={`dict-filter-more-item-${item.code}`}
+                                  className={`dropdown-item dict-filter-more-item${isCurrent ? " is-active" : ""}`}
+                                  onClick={() => {
+                                    setFilterCode(item.code);
+                                    setOverflowMenuOpen(false);
+                                  }}
+                                >
+                                  <span className="dict-filter-more-item-label">
+                                    <span className={`cat-tag ${catTagClassForCode(item.code)}`}>
+                                      {item.code}
+                                    </span>
+                                    <span>{item.label}</span>
+                                  </span>
+                                  <span className="dict-filter-more-item-right">
+                                    <span className="dict-filter-more-item-count">
+                                      {item.count}
+                                    </span>
+                                    {isCurrent && (
+                                      <span className="dict-cat-menu-check" aria-hidden="true">
+                                        ✓
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {pureChineseInDomain.length > 0 && (
@@ -1558,15 +1832,21 @@ export const DictView: React.FC<DictViewProps> = ({
           className="sheet-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={batchDeleteMode === "all" ? "清空当前词库确认" : "批量删除词条确认"}
+          aria-label={batchDeleteMode === "all" ? "清空全部词库确认" : "清空当前筛选词条确认"}
           {...batchDeleteBackdropDismiss}
         >
           <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
               <span className="sheet-title">
                 {batchDeleteMode === "all"
-                  ? `确认清空当前词库的 ${groups.length.toLocaleString()} 条词条？`
-                  : `确认删除筛选出的 ${filtered.length.toLocaleString()} 条词条？`}
+                  ? activeProfile.isDefault
+                    ? `确认清空全部词库的 ${groups.length.toLocaleString()} 条词条？`
+                    : `确认清空「${activeProfile.name}」词库包的全部 ${groups.length.toLocaleString()} 条词条？`
+                  : filteredClearScope === "category"
+                    ? `确认清空「${activeFilterLabel}」词库的 ${filtered.length.toLocaleString()} 条词条？`
+                    : filteredClearScope === "search"
+                      ? `确认清空当前搜索结果的 ${filtered.length.toLocaleString()} 条词条？`
+                      : `确认清空「${activeFilterLabel}」搜索结果的 ${filtered.length.toLocaleString()} 条词条？`}
               </span>
               <button
                 className="btn btn-sm btn-ghost"
@@ -1578,8 +1858,14 @@ export const DictView: React.FC<DictViewProps> = ({
             <div className="sheet-body">
               <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
                 {batchDeleteMode === "all"
-                  ? `将移除当前词库包中的全部 ${groups.length.toLocaleString()} 条词条并立即生效（清空后可点顶部提示栏「撤销」恢复）。如不确定，建议先点「先导出备份」留底，或改用单条删除。`
-                  : `仅移除当前筛选出的 ${filtered.length.toLocaleString()} 条词条，其余词条不受影响。删除会立即生效（删除后可点顶部提示栏「撤销」恢复）；软件内的词库随时可以增删改，如需留底文件可先点「先导出备份」。`}
+                  ? activeProfile.isDefault
+                    ? `将移除「${activeProfile.name}」基础词库中的全部 ${groups.length.toLocaleString()} 条词条并立即生效（清空后可点顶部提示栏「撤销」恢复）。如不确定，建议先点「先导出备份」留底，或改用单条删除。`
+                    : `将移除「${activeProfile.name}」专属词库包中的全部 ${groups.length.toLocaleString()} 条词条并立即生效（「通用」基础词库及其他词库包不受影响；清空后可点顶部提示栏「撤销」恢复）。如不确定，建议先点「先导出备份」留底，或改用单条删除。`
+                  : filteredClearScope === "category"
+                    ? `仅移除「${activeFilterLabel}」分类下的 ${filtered.length.toLocaleString()} 条词条，其余分类词条不受影响。清空会立即生效（清空后可点顶部提示栏「撤销」恢复）；软件内的词库随时可以增删改，如需留底文件可先点「先导出备份」。`
+                    : filteredClearScope === "search"
+                      ? `仅移除当前搜索「${trimmedSearch}」匹配的 ${filtered.length.toLocaleString()} 条词条，其余词条不受影响。清空会立即生效（清空后可点顶部提示栏「撤销」恢复）；软件内的词库随时可以增删改，如需留底文件可先点「先导出备份」。`
+                      : `仅移除「${activeFilterLabel}」分类下匹配「${trimmedSearch}」的 ${filtered.length.toLocaleString()} 条词条，该分类下其余词条及其他分类均不受影响。清空会立即生效（清空后可点顶部提示栏「撤销」恢复）；如需留底文件可先点「先导出备份」。`}
               </p>
             </div>
             <div className="sheet-footer">
@@ -1598,7 +1884,7 @@ export const DictView: React.FC<DictViewProps> = ({
                 data-testid="dict-batch-delete-confirm-btn"
                 onClick={handleBatchDelete}
               >
-                {batchDeleteMode === "all" ? "确认清空" : "确认删除"}
+                确认清空
               </button>
             </div>
           </div>

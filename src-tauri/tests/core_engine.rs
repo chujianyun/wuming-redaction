@@ -877,6 +877,17 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         "中国共产党永仁县委员会网络安全和信息化委员会办公室\n",
         "中国共产党永仁县委员会机构编制委员会办公室\n",
         "中国共产党永仁县委员会机关工作委员会\n",
+        "中国共产党云南省委员会省直机关工作委员会\n",
+        "中国共产党楚雄彝族自治州委员会州直机关工作委员会\n",
+        "中国共产党永仁县委员会县直机关工作委员会\n",
+        "中共云南省委省直机关工委\n",
+        "中共永仁县委县直机关工委\n",
+        "云南省直机关工作委员会\n",
+        "中共云南省直机关工作委员会\n",
+        "楚雄州直机关工作委员会\n",
+        "永仁县直机关工作委员会\n",
+        "中共云南省直属机关工作委员会\n",
+        "永仁县直机关工委\n",
         "中国共产党永仁县委员会机要和保密局\n",
         "中国共产党永仁县委员会巡察工作领导小组办公室\n",
         "中国共产党永仁县委员会老干部局\n",
@@ -925,18 +936,25 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         false,
     );
     let d_lines: Vec<&str> = decoupled_out.results[0].redacted_text.lines().collect();
-    assert_eq!(d_lines.len(), 44);
-    for (idx, line) in d_lines[..43].iter().enumerate() {
+    assert_eq!(d_lines.len(), 55);
+    for (idx, line) in d_lines[..54].iter().enumerate() {
         assert!(
             line.starts_with("〔企") && line.ends_with('〕'),
             "Line {idx} should be a single 〔企XX〕 token, got: {line}"
         );
     }
     assert_eq!(
-        d_lines[43],
+        d_lines[54],
         "散落裸地名：云南省楚雄彝族自治州永仁县莲池乡和楚雄州均不脱敏。",
         "Unabsorbed bare regions must remain untouched when 地域 0/2 is off"
     );
+    let decoupled_restored = restore_document(
+        "decoupled",
+        &decoupled_out.results[0].redacted_text,
+        &decoupled_out.global_mappings,
+        true,
+    );
+    assert_eq!(decoupled_restored.restored_text, all_19_and_sectors);
 
     // 3. Zero-false-positive & clause-boundary guard matrix (with region_admin & region_town ON).
     let on_cfg = RuleConfig::default();

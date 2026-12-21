@@ -89,6 +89,11 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
   "文化和旅游局",
   "卫生健康委员会",
   "统一战线工作部",
+  "省直机关工作委员会",
+  "市直机关工作委员会",
+  "州直机关工作委员会",
+  "县直机关工作委员会",
+  "区直机关工作委员会",
   "直属机关工作委员会",
   "全面深化改革委员会办公室",
   "网络安全和信息化委员会办公室",
@@ -125,6 +130,11 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
   "国家保密局",
   "机要和保密局",
   "机要保密局",
+  "省直机关工委",
+  "市直机关工委",
+  "州直机关工委",
+  "县直机关工委",
+  "区直机关工委",
   "直属机关工委",
   "社会工作部",
   "政法委员会",
@@ -279,6 +289,27 @@ const VERTICAL_SYSTEM_TAILS: readonly string[] = [
 ];
 
 const ORG_TAIL_EXTENSIONS: readonly string[] = ["办公厅", "办公室"];
+
+const CCP_DIRECT_ORGAN_SUFFIXES: readonly string[] = [
+  "省直机关工作委员会",
+  "市直机关工作委员会",
+  "州直机关工作委员会",
+  "县直机关工作委员会",
+  "区直机关工作委员会",
+  "直属机关工作委员会",
+  "省直机关工委",
+  "市直机关工委",
+  "州直机关工委",
+  "县直机关工委",
+  "区直机关工委",
+  "直属机关工委",
+  "机关工委",
+];
+
+const ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES: readonly string[] = [
+  "直机关工作委员会",
+  "直机关工委",
+];
 
 const COMPOSITIONAL_DEPT_HEADS: readonly string[] = [
   "工作领导小组",
@@ -598,6 +629,34 @@ function proposePublicOrg(
         best = consider(best, {
           start: ccpStart,
           end,
+          regionStart,
+          regionEnd,
+        });
+        break;
+      }
+    }
+  }
+
+  // Family 1e: Direct CCP organ working-committee suffixes & elided-level forms
+  for (const suf of CCP_DIRECT_ORGAN_SUFFIXES) {
+    if (rest.startsWith(suf)) {
+      const extLen = appendOptionalTail(rest, suf.length);
+      best = consider(best, {
+        start: ccpStart ?? regionStart,
+        end: regionEnd + extLen,
+        regionStart,
+        regionEnd,
+      });
+      break;
+    }
+  }
+  if (regionSupportsWeiShort(regionText, bounds)) {
+    for (const suf of ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES) {
+      if (rest.startsWith(suf)) {
+        const extLen = appendOptionalTail(rest, suf.length);
+        best = consider(best, {
+          start: ccpStart ?? regionStart,
+          end: regionEnd + extLen,
           regionStart,
           regionEnd,
         });

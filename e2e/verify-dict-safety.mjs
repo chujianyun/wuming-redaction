@@ -74,33 +74,45 @@ try {
   await shot("01-unfiltered-no-clear-btn.png");
   console.log("PASS 未筛选时工具栏不暴露「清空词库」（即使词条数 >= 50）");
 
-  // 3. Open "更多 ▾" menu -> verify "清空当前词库" is tucked inside
+  // 3. Open "更多 ▾" menu -> verify "清空全部词库" is tucked inside (and no filtered clear item yet)
   await page.getByRole("button", { name: "更多 ▾" }).click();
   const clearAllBtn = page.locator('[data-testid="dict-clear-all-btn"]');
   assert.ok(await clearAllBtn.isVisible(), "clear-all button must be visible inside 更多 menu");
-  assert.match(await clearAllBtn.innerText(), new RegExp(`清空当前词库 \\(${afterImportTotal}\\)`));
+  assert.match(await clearAllBtn.innerText(), new RegExp(`清空全部词库 \\(${afterImportTotal}\\)`));
+  assert.equal(
+    await page.locator('[data-testid="dict-clear-filtered-btn"]').count(),
+    0,
+    "filtered clear item must stay hidden when unfiltered"
+  );
   await shot("02-more-menu-clear-all.png");
-  console.log("PASS 「清空当前词库」已收进「更多 ▾」菜单底部");
+  console.log("PASS 「清空全部词库」已收进「更多 ▾」菜单危险区");
 
-  // 4. Close menu, filter by 地址 -> toolbar shows 删除当前筛选
+  // 4. Close menu, filter by 地址 -> toolbar stays single-line with NO batch-delete button;
+  //    open 「更多 ▾」 -> shows dynamic 「清空「地址」词库 (N)」
   await page.getByRole("button", { name: /^地址 \(/ }).click();
   const addrCount = await readPillCount("地址");
-  const batchDelBtn = page.locator('[data-testid="dict-batch-delete-btn"]');
-  assert.ok(await batchDelBtn.isVisible());
-  assert.match(await batchDelBtn.innerText(), new RegExp(`删除当前筛选 \\(${addrCount}\\)`));
+  assert.equal(
+    await page.locator('[data-testid="dict-batch-delete-btn"]').count(),
+    0,
+    "inline batch-delete button must be removed from .dict-toolbar even when filtered"
+  );
+  await page.getByRole("button", { name: "更多 ▾" }).click();
+  const clearFilteredBtn = page.locator('[data-testid="dict-clear-filtered-btn"]');
+  assert.ok(await clearFilteredBtn.isVisible(), "dynamic category clear item must appear in 更多 menu");
+  assert.match(await clearFilteredBtn.innerText(), new RegExp(`清空「地址」词库 \\(${addrCount}\\)`));
 
-  await batchDelBtn.click();
+  await clearFilteredBtn.click();
   const dialog = page.getByRole("dialog");
   const dialogText = await dialog.innerText();
   assert.ok(!dialogText.includes("立即保存到本机"), "ambiguous phrase 立即保存到本机 must be removed");
-  assert.ok(dialogText.includes("其余词条不受影响"), "dialog should clarify remaining entries are untouched");
+  assert.ok(dialogText.includes("其余分类词条不受影响"), "dialog should clarify remaining categories are untouched");
   assert.ok(dialogText.includes("撤销"), "dialog should mention undo");
   assert.ok(
     await page.locator('[data-testid="dict-batch-delete-backup-btn"]').isVisible(),
     "in-modal backup button must be visible"
   );
   await shot("03-filtered-delete-modal.png");
-  console.log("PASS 筛选删除弹窗文案清晰、无歧义，且提供「先导出备份」");
+  console.log("PASS 分类清空入口已迁入「更多 ▾」，弹窗文案清晰、无歧义，且提供「先导出备份」");
 
   // 5. Confirm filtered delete -> undo restores all deleted entries
   await page.locator('[data-testid="dict-batch-delete-confirm-btn"]').click();
@@ -121,7 +133,7 @@ try {
   await clearAllBtn.click();
   const clearDialogText = await page.getByRole("dialog").innerText();
   assert.ok(!clearDialogText.includes("立即保存到本机"));
-  assert.match(clearDialogText, /确认清空当前词库/);
+  assert.match(clearDialogText, /确认清空全部词库/);
   await shot("05-clear-all-modal.png");
 
   await page.locator('[data-testid="dict-batch-delete-confirm-btn"]').click();

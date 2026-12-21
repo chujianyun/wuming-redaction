@@ -105,15 +105,16 @@ try {
   await page.getByRole("button", { name: "返回列表模式" }).first().click();
   console.log("PASS 超大词库切入「文本模式」触发防卡死保护卡片");
 
-  // 5. Filter by "地址" and batch-delete all 20,000 imported address entries
+  // 5. Filter by "地址" and batch-delete all 20,000 imported address entries via 「更多 ▾」
   await page.getByRole("button", { name: /^地址 \(20000\)/ }).click();
-  await page.locator('[data-testid="dict-batch-delete-btn"]').click();
+  await page.locator('[data-testid="dict-more-menu-btn"]').click();
+  await page.locator('[data-testid="dict-clear-filtered-btn"]').click();
   await page.locator('[data-testid="dict-batch-delete-confirm-btn"]').click();
   await page.waitForTimeout(250);
   const addrPillText = await page.getByRole("button", { name: /^地址 \(/ }).innerText();
   assert.match(addrPillText, /地址 \(0\)/);
   await shot("03-after-batch-delete.png");
-  console.log("PASS 按分类一键批量删除 20,000 条行政区划成功");
+  console.log("PASS 按分类通过「更多 ▾」一键清空 20,000 条行政区划成功");
 
   assert.deepEqual(errors, [], `unexpected page errors: ${errors.join("; ")}`);
 } finally {
