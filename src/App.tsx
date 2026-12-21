@@ -2336,7 +2336,7 @@ export const App: React.FC = () => {
   };
 
   const handleQuickSessionRedactTerm = useCallback(
-    (rawTerm: string, category: EntityCategory = "term") => {
+    (rawTerm: string, category: EntityCategory = "term", customCode?: string) => {
       const term = rawTerm.trim();
       if (!term) return;
       const wasInWhitelist = whitelistRef.current.includes(term);
@@ -2349,11 +2349,18 @@ export const App: React.FC = () => {
         next.delete(term);
         return next;
       });
+      const normalizedCustomCode = customCode?.trim();
       setSessionOnlyTerms((prev) => {
         if (prev.some((g) => g.primary === term)) return prev;
         return [
           ...prev,
-          { primary: term, aliases: [], category, autoAdded: false },
+          {
+            primary: term,
+            aliases: [],
+            category,
+            ...(normalizedCustomCode ? { customCode: normalizedCustomCode } : {}),
+            autoAdded: false,
+          },
         ];
       });
       setSelectedMapping(null);

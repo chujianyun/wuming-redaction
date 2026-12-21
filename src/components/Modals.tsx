@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
   ActiveModelBackendInfo,
-  CODE_TO_CATEGORY,
   ComputePreference,
   CustomTag,
+  SESSION_TEMP_CODE,
+  isReservedCustomTagCode,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
@@ -272,8 +273,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       setCustomTagError("代号需为单个中文汉字（如：合、客、标）");
       return;
     }
-    if (CODE_TO_CATEGORY[code]) {
-      setCustomTagError(`「${code}」已是内置标签代号，请换一个汉字`);
+    if (code === SESSION_TEMP_CODE) {
+      setCustomTagError("「临」为「仅本次」临时脱敏保留代号，请换一个汉字");
+      return;
+    }
+    if (isReservedCustomTagCode(code)) {
+      setCustomTagError(`「${code}」已是内置保留标签代号，请换一个汉字`);
       return;
     }
     if (customTags.some((t) => t.code === code)) {

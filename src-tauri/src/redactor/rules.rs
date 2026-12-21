@@ -13,6 +13,8 @@ struct CompiledRules {
     cn_mobile: Regex,
     cn_mobile_sep: Regex,
     cn_landline: Regex,
+    cn_phone_labelled: Regex,
+    cn_phone_en_labelled: Regex,
     cn_id: Regex,
     cn_id_15: Regex,
     passport_general: Regex,
@@ -50,6 +52,14 @@ fn rules() -> &'static CompiledRules {
         cn_mobile_sep: Regex::new(r"(?:^|[^0-9])(1[3-9]\d(?:-\d{4}-\d{4}| \d{4} \d{4}))(?:[^0-9]|$)").unwrap(),
         cn_landline: Regex::new(
             r"(?:^|[^0-9])((?:(?:010|02\d|0[3-9]\d{2})-|\((?:010|02\d|0[3-9]\d{2})\)[ \t]*|（(?:010|02\d|0[3-9]\d{2})）[ \t]*)\d{7,8}(?:-\d{1,4})?|[48]00-\d{3}-\d{4})(?:[^0-9]|$)",
+        )
+        .unwrap(),
+        cn_phone_labelled: Regex::new(
+            r"(?:电话号码|联系电话|办公电话|咨询电话|值班电话|监督电话|举报电话|投诉电话|预约电话|服务电话|业务电话|热线电话|固定电话|座机号码|座机电话|座机|固话|传真号码|传真电话|传真|热线|电话)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?:[^0-9]|$)",
+        )
+        .unwrap(),
+        cn_phone_en_labelled: Regex::new(
+            r"(?i)(?:^|[^A-Za-z])(?:tel|telephone|phone|fax)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?:[^0-9]|$)",
         )
         .unwrap(),
         cn_id: Regex::new(r"(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?:[^0-9A-Za-z]|$)").unwrap(),
@@ -408,6 +418,8 @@ pub fn find_regex_spans_with_region_merge(
         push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
         push_capture_spans(&r.cn_mobile_sep, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
         push_capture_spans(&r.cn_landline, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_phone_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_phone_en_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
     }
     if config.id_card {
         let ids = spans.len();
@@ -753,5 +765,63 @@ mod tests {
             amount_texts(text, false),
             vec!["¥25000", "¥[22123.89]"]
         );
+    }
+
+    fn phone_texts(text: &str) -> Vec<String> {
+        let cfg = RuleConfig {
+            phone: true,
+            amount: false,
+            id_card: false,
+            passport: false,
+            bank_card: false,
+            credit_code: false,
+            email: false,
+            license_plate: false,
+            social_account: false,
+            doc_no: false,
+            date_year: false,
+            date_year_month: false,
+            date_full: false,
+            region_admin: false,
+            region_town: false,
+            secret: false,
+            ip: false,
+            public_ip: false,
+            domain: false,
+            url: false,
+            ..RuleConfig::default()
+        };
+        let mut spans = find_regex_spans(text, &cfg, &HashSet::new());
+        spans.sort_by_key(|s| (s.start, s.end));
+        spans.dedup_by(|a, b| a.start == b.start && a.end == b.end && a.text == b.text);
+        spans
+            .into_iter()
+            .filter(|s| s.category == EntityCategory::Phone)
+            .map(|s| s.text)
+            .collect()
+    }
+
+    #[test]
+    fn recognizes_labelled_landlines_and_hotlines_without_hyphens() {
+        assert_eq!(
+            phone_texts("楚雄州医疗保障局 电话号码 08883152688"),
+            vec!["08883152688"]
+        );
+        assert_eq!(
+            phone_texts("联系电话：08783012345，传真 0888 3152688，办公电话:01088886666"),
+            vec!["08783012345", "0888 3152688", "01088886666"]
+        );
+        assert_eq!(
+            phone_texts("服务热线：4001234567，Tel: 087163123456，Fax：021-55667788-123"),
+            vec!["4001234567", "087163123456", "021-55667788-123"]
+        );
+    }
+
+    #[test]
+    fn ignores_unlabelled_or_non_phone_numbers() {
+        assert!(phone_texts("合同编号 08883152688").is_empty());
+        assert!(phone_texts("订单号：01088886666").is_empty());
+        assert!(phone_texts("hotel 08883152688").is_empty());
+        assert!(phone_texts("电话号码 0888315268899").is_empty());
     }
 }

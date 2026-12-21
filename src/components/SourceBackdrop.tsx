@@ -12,6 +12,7 @@ interface SourceBackdropProps {
   selectedSuspect: string | null;
   sourceFilter: MatchSource | null;
   reviewedTerms: ReadonlySet<string>;
+  sessionOnlyTermSet?: ReadonlySet<string>;
 }
 
 /**
@@ -28,6 +29,7 @@ export function SourceBackdrop({
   selectedSuspect,
   sourceFilter,
   reviewedTerms,
+  sessionOnlyTermSet,
 }: SourceBackdropProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const alignRef = useRef<() => void>(() => {});
@@ -69,6 +71,7 @@ export function SourceBackdrop({
     return [
       "src-tok",
       `source-${seg.source}`,
+      sessionOnlyTermSet?.has(seg.orig) ? "source-session" : "",
       selectedToken === seg.token ? "selected" : "",
       sourceFilter !== null && seg.source !== sourceFilter ? "dimmed" : "",
       isLowConfidence(seg) && !reviewedTerms.has(seg.orig) ? "low-confidence" : "",

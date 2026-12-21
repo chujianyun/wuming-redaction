@@ -23,7 +23,7 @@ fn bracketed_en_scanner() -> &'static Regex {
     static SCANNER: OnceLock<Regex> = OnceLock::new();
     SCANNER.get_or_init(|| {
         Regex::new(
-            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
         )
         .unwrap()
     })
@@ -35,6 +35,7 @@ fn en_label_to_cn_code(label: &str) -> Option<&'static str> {
         "person" | "people" | "name" | "user" => Some("人"),
         "project" => Some("项"),
         "term" => Some("词"),
+        "temp" | "temporary" => Some("临"),
         "phone" | "mobile" | "tel" => Some("号"),
         "id" | "idcard" | "id_card" => Some("证"),
         "card" | "bankcard" | "bank_card" | "bank" => Some("卡"),
@@ -548,6 +549,26 @@ mod tests {
         assert_eq!(
             res.restored_text,
             "星河科技有限公司负责人张伟明汇报营收 4850万元（注：不误伤 13055.52）。"
+        );
+    }
+
+    #[test]
+    fn restores_session_temp_placeholders_hex_lenticular_and_fuzzy() {
+        let mappings = vec![
+            entry("〔临01〕", "10000"),
+            entry("【临02】", "临时专班"),
+            entry("〔词01〕", "永久术语"),
+        ];
+        let ai = "金额〔临01〕元，小组【临02】，简化〔临1〕，永久〔词01〕，英文[Temp 01]。";
+        let preview = restore_document("d5", ai, &mappings, false);
+        assert_eq!(preview.exact_count, 3);
+        assert_eq!(preview.fuzzy_count, 2);
+        assert_eq!(preview.unmatched_count, 0);
+
+        let confirmed = restore_document("d5", ai, &mappings, true);
+        assert_eq!(
+            confirmed.restored_text,
+            "金额10000元，小组临时专班，简化10000，永久永久术语，英文10000。"
         );
     }
 }
