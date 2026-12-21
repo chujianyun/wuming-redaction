@@ -1,19 +1,19 @@
 {
-  "version": "0.3.48",
-  "notes": "悟鸣文档脱敏专家 v0.3.48：系统代码审查与全面加固，修复全角数字边界崩溃、Excel 公式与线程批注漏脱敏、零残留自检跨 run 盲区、还原角标与快捷键上下文、严格纯离线边界与多端安全细节。",
-  "pub_date": "2026-12-21T15:26:52Z",
+  "version": "0.3.49",
+  "notes": "响应用户反馈（#47、#48）：统一移除词库与划词分类文案中多余的“实体”二字；词库页「更多分类 ▾」常驻显示并升级为与左侧 1:1 对应的双列全量分组总览，0 条分类也可一键查看与维护。",
+  "pub_date": "2026-12-21T15:53:13Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5NY3FFTHlOcnNOeHdxQ3pHdW0yNWRMSzM0WXJLUDQrZmV4emNkRDRKL2dIeklmSTI1K0ZsK2JUc2YyUE1kcy9WcTk4Rnd0aWIvZUFDNHdjdFFXeWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY2ODY4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNDgKSUs5cS9zMmtRUzB1U1ZCdHIzMDdmYjRCYWFHVm9HZnJLZlc3WDY3YkhOTHZTZ2U3WlorTjM4My9CaTJINVJnU1NpSmQ2ZzdxQ3dSVW1QSUFyZm0xQ0E9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.48_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHNSWGhwc1VGZWdQa2V4RlZpMm5yeHB2Sk9tWGJwS0dWL24xcE1jN2x5SzFLOERqZTJYSkJhL2JNRyszWHlSSkRkM3BLYjh4eVZyRUJVb2Y3aUNmOFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY4NDQ0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNDkKMmZWQnZQZ1dGcWVCaTJZU0VML2VuOGdtU3p2U3FjQjE1c05UQmVOblJ5Yjd6d2xyYXhIVEU4clFtbDBFbjM0K0QwYk9uNGJxTkFZQnNZR1VDay9KRFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.49_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZtUE52ZExZaDdnd216eVhzempXMGdhdFlhZUtrOGZRZWhIaEZrZERwWnhJRGtxZnh2RlVVdkVGY1RLOFF6Y29BdFVlcGJuUy9qOFJoU0ZRcENVZ1FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY2OTI2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40OF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjQ4CkUzWkhFODM5RFNyZWQxVlpJbVM3cnJ3RjRxUXZ5T2pjK1liTCtUT1pLajFGSDU5RzVvMSs4MEpBWlRVamZES2hDd2RUeHp6QUJRZWJKWHNhWGUrM0NnPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.48_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGdua3pRdWowUFQ3eVB6QmhNL2NGSWZCL3RRbXdGSVdkRkRPT01oamprOXdPcUh1YzV6U0ZQaEVXeEt2cUZlSmw4bzdlQmlieC9iNWFYUXNKRlBYUHdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY4NDk5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40OV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjQ5CktPREQySTVBTFBTYWVoTVdBSnk1aVdEZmtFS1FCMGZJLzY2c3NHdjJKTlVFWnZCTlFaUDExQWtHc29KK3NuNDhXeXN5eXZiVFNVZ1NneHJTRGQ5M0NRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.49_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGcyU1ZYT0xlZ0NnWGFDVUhGZC9QSWJVdTFLZXl6RlZTMk80c1p6d3psZU14enhxSzRJNGcybmlaNWNRcElzVFdKTnRoNkk1YzNNZllOK2JlSFppOHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY2OTczCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40OF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNDgKcHVmMjRpRkxPV2dDeTZVa0ZHcmpEM1g1Ukh2TzNPMkp1YnJsajdlcHhQVC9yNmxBL2VBNC9DbVdiejRXNWZRckJqWkl4dWpzMDUyNG5CbnpvMS9kQmc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.48_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHJjQndtVUM2aGVDd3gzTm5yemtET1J0YTl1dEJ6VlV6UlZIb2lXclgzaHM1WGhiNEgrdWhZREllT1VRdklpdjFVcHhwZUNDZEltQ3JNQysxYnoyaVFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY4NTUwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy40OV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNDkKeThzejlEWjVUUEdvR2ZPdjdMRVFSVzR1M0VpbTROcjVaUmxZeXJDYmI0VnVXM0xEZExxM2NpQ2xZcVNGM3pkMENHaHYyVEE0b2lZMGIzSlNUOEVaQlE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.49_windows-arm64-setup.exe"
     }
   }
 }
