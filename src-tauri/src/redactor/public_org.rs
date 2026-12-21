@@ -120,6 +120,11 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: &[&str] = &[
     "文化和旅游局",
     "卫生健康委员会",
     "统一战线工作部",
+    "省直机关工作委员会",
+    "市直机关工作委员会",
+    "州直机关工作委员会",
+    "县直机关工作委员会",
+    "区直机关工作委员会",
     "直属机关工作委员会",
     "全面深化改革委员会办公室",
     "网络安全和信息化委员会办公室",
@@ -156,6 +161,11 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: &[&str] = &[
     "国家保密局",
     "机要和保密局",
     "机要保密局",
+    "省直机关工委",
+    "市直机关工委",
+    "州直机关工委",
+    "县直机关工委",
+    "区直机关工委",
     "直属机关工委",
     "社会工作部",
     "政法委员会",
@@ -316,6 +326,31 @@ const VERTICAL_SYSTEM_TAILS: &[&str] = &[
 
 /// Slot 5: Optional administrative tail extension when the matched organ doesn't already end with one.
 const ORG_TAIL_EXTENSIONS: &[&str] = &["办公厅", "办公室"];
+
+/// Direct CCP organ working-committee suffixes that may attach directly after `<CCP Prefix?> + <Region>`
+/// without an intervening `委员会`/`委` body (longest-first).
+const CCP_DIRECT_ORGAN_SUFFIXES: &[&str] = &[
+    "省直机关工作委员会",
+    "市直机关工作委员会",
+    "州直机关工作委员会",
+    "县直机关工作委员会",
+    "区直机关工作委员会",
+    "直属机关工作委员会",
+    "省直机关工委",
+    "市直机关工委",
+    "州直机关工委",
+    "县直机关工委",
+    "区直机关工委",
+    "直属机关工委",
+    "机关工委",
+];
+
+/// Elided-level CCP organ working-committee suffixes immediately following a L1..=L3 region
+/// ending with `省/市/州/县/区/盟/旗` (e.g. `云南省直机关工作委员会`, `中共永仁县直机关工委`).
+const ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES: &[&str] = &[
+    "直机关工作委员会",
+    "直机关工委",
+];
 
 /// Slot 4B heads (longest-first at the same start offset).
 const COMPOSITIONAL_DEPT_HEADS: &[&str] = &[
@@ -759,6 +794,44 @@ fn propose_public_org(
         }
     }
 
+    // 1e. Direct CCP organ working-committee suffixes (`省/市/州/县/区直|直属 + 机关工作委员会|机关工委`)
+    //     and elided-level forms (`<Region(省/市/州/县/区/盟/旗)> + 直机关工作委员会|直机关工委`),
+    //     absorbing optional left `中国共产党`/`中共` prefix and optional `办公厅`/`办公室` tail.
+    for suf in CCP_DIRECT_ORGAN_SUFFIXES {
+        if rest.starts_with(suf) {
+            let ext_len = append_optional_tail(rest, suf.len());
+            let start = ccp_start.unwrap_or(region_start);
+            consider(
+                &mut best,
+                OrgProposal {
+                    start,
+                    end: region_end + ext_len,
+                    region_start,
+                    region_end,
+                },
+            );
+            break;
+        }
+    }
+    if region_supports_wei_short(region_text, bounds) {
+        for suf in ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES {
+            if rest.starts_with(suf) {
+                let ext_len = append_optional_tail(rest, suf.len());
+                let start = ccp_start.unwrap_or(region_start);
+                consider(
+                    &mut best,
+                    OrgProposal {
+                        start,
+                        end: region_end + ext_len,
+                        region_start,
+                        region_end,
+                    },
+                );
+                break;
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Family 2: CPPCC / Youth League / Eight Democratic Parties
     // (`民盟云南省委员会`, `政协云南省委员会提案委员会`, `共青团永仁县委员会`)
@@ -1189,6 +1262,63 @@ mod tests {
         assert_eq!(
             detect_public_orgs_only(parallel),
             vec!["中国共产党云南省委员会网络安全和信息化委员会办公室".to_string()]
+        );
+    }
+
+    #[test]
+    fn covers_feedback_45_level_direct_organ_working_committees_and_guards() {
+        let cases = [
+            // Full formal body + 5-level direct organ working committee
+            "中国共产党云南省委员会省直机关工作委员会",
+            "中国共产党昆明市委员会市直机关工作委员会",
+            "中国共产党楚雄彝族自治州委员会州直机关工作委员会",
+            "中国共产党永仁县委员会县直机关工作委员会",
+            "中国共产党五华区委员会区直机关工作委员会",
+            "中国共产党云南省委员会省直机关工作委员会办公室",
+            // Short body + full/short suffix
+            "中共云南省委省直机关工作委员会",
+            "中共楚雄州委州直机关工作委员会",
+            "中共永仁县委县直机关工作委员会",
+            "中共云南省委省直机关工委",
+            "中共楚雄州委州直机关工委",
+            "中共永仁县委县直机关工委",
+            "永仁县委县直机关工委",
+            // Direct region attachment (with & without CCP left prefix)
+            "云南省省直机关工作委员会",
+            "楚雄彝族自治州州直机关工作委员会",
+            "永仁县县直机关工作委员会",
+            "中共云南省省直机关工作委员会",
+            "中共云南省直属机关工作委员会",
+            "中共云南省直属机关工委",
+            // Elided-level forms (most frequent in official Chinese docs)
+            "云南省直机关工作委员会",
+            "中共云南省直机关工作委员会",
+            "中国共产党云南省直机关工作委员会",
+            "昆明市直机关工作委员会",
+            "楚雄州直机关工作委员会",
+            "永仁县直机关工作委员会",
+            "五华区直机关工作委员会",
+            "云南省直机关工委",
+            "楚雄州直机关工委",
+            "永仁县直机关工委",
+            "云南省直机关工委办公室",
+            // Generic body-only fallback remains intact
+            "中国共产党永仁县委员会机关工作委员会",
+        ];
+        for case in cases {
+            assert_eq!(
+                detect_public_orgs_only(case),
+                vec![case.to_string()],
+                "feedback #45 case failed: {case}"
+            );
+        }
+
+        // Standalone generic mentions without any region anchor must NOT false-positive.
+        let standalone =
+            "抄送：省直机关工作委员会、市直机关工作委员会、州直机关工作委员会、县直机关工作委员会、区直机关工作委员会、省直机关工委。";
+        assert!(
+            detect_public_orgs_only(standalone).is_empty(),
+            "standalone generic organ names without region anchor must not trigger"
         );
     }
 }
