@@ -160,7 +160,7 @@ interface ProfileModalProps {
   onRename: (profileId: string, newName: string) => Promise<void>;
   onDelete: (profileId: string) => Promise<void>;
   onExportJson: (profileId: string) => Promise<void>;
-  onImportJson: () => Promise<void>;
+  onImportJson: () => Promise<boolean>;
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
@@ -353,9 +353,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     data-testid="profile-export-btn"
                     disabled={busy}
                     onClick={() => {
-                      void onExportJson(activeProfile.id).catch((e) =>
-                        setErrorMsg(e instanceof Error ? e.message : String(e))
-                      );
+                      setBusy(true);
+                      setErrorMsg(null);
+                      void onExportJson(activeProfile.id)
+                        .catch((e) =>
+                          setErrorMsg(e instanceof Error ? e.message : String(e))
+                        )
+                        .finally(() => setBusy(false));
                     }}
                   >
                     导出当前词库包 (.json)
@@ -366,11 +370,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     data-testid="profile-import-btn"
                     disabled={busy}
                     onClick={() => {
+                      setBusy(true);
+                      setErrorMsg(null);
                       void onImportJson()
-                        .then(() => onClose())
+                        .then((imported) => {
+                          if (imported) onClose();
+                        })
                         .catch((e) =>
                           setErrorMsg(e instanceof Error ? e.message : String(e))
-                        );
+                        )
+                        .finally(() => setBusy(false));
                     }}
                   >
                     导入词库包 (.json)

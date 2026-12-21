@@ -178,7 +178,7 @@ fn find_named_nonempty_file(dirs: &[PathBuf], filename: &str) -> Option<PathBuf>
     None
 }
 
-fn find_onnx_file(dirs: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn find_onnx_file(dirs: &[PathBuf]) -> Option<PathBuf> {
     for preferred in ["model.onnx", "model_quantized.onnx"] {
         if let Some(found) = find_named_nonempty_file(dirs, preferred) {
             return Some(found);
@@ -436,7 +436,7 @@ fn parse_bio_label(label: &str) -> BioTag {
         };
         return match prefix.to_ascii_uppercase().as_str() {
             "B" => BioTag::Begin(category),
-            "I" => BioTag::Inside(category),
+            "I" | "M" => BioTag::Inside(category),
             "E" => BioTag::End(category),
             "S" | "U" => BioTag::Single(category),
             _ => BioTag::Outside,
@@ -711,7 +711,44 @@ impl OnnxTokenClassifier {
         if raw_len == 0 {
             return Ok((Vec::new(), Vec::new()));
         }
-        let seq_len = raw_len.min(self.config.max_sequence_length.max(1));
+        let max_seq = self.config.max_sequence_length.max(1);
+        // Adaptively sub-split chunks whose tokenized length exceeds `max_sequence_length`
+        // (e.g. byte-level BPE or NFKC-expanding punctuation) so trailing tokens before the
+        // next chunk overlap are never silently dropped.
+        let char_count = chunk_text.chars().count();
+        if raw_len > max_seq && char_count >= 2 {
+            let mid_char = char_count / 2;
+            let overlap = (self.config.overlap_chars.min(char_count / 4)).max(16).min(mid_char);
+            let split_byte = chunk_text
+                .char_indices()
+                .nth(mid_char)
+                .map(|(idx, _)| idx)
+                .unwrap_or(chunk_text.len());
+            let left_end_char = (mid_char + overlap).min(char_count);
+            let left_end_byte = chunk_text
+                .char_indices()
+                .nth(left_end_char)
+                .map(|(idx, _)| idx)
+                .unwrap_or(chunk_text.len());
+            let right_start_char = mid_char.saturating_sub(overlap);
+            let right_start_byte = chunk_text
+                .char_indices()
+                .nth(right_start_char)
+                .map(|(idx, _)| idx)
+                .unwrap_or(split_byte);
+            let (mut s1, mut r1) =
+                self.infer_chunk(full_text, chunk_byte_start, &chunk_text[..left_end_byte], whitelist)?;
+            let (s2, r2) = self.infer_chunk(
+                full_text,
+                chunk_byte_start + right_start_byte,
+                &chunk_text[right_start_byte..],
+                whitelist,
+            )?;
+            s1.extend(s2);
+            r1.extend(r2);
+            return Ok((s1, r1));
+        }
+        let seq_len = raw_len.min(max_seq);
 
         let input_ids: Vec<i64> = encoding.get_ids()[..seq_len]
             .iter()
@@ -819,25 +856,30 @@ impl OnnxTokenClassifier {
             }
         };
 
-        let decode = |threshold: f32| {
-            self.decode_spans(
-                &flat_logits[..out_seq_len * num_labels],
-                num_labels,
-                offsets,
-                special_mask,
-                full_text,
-                chunk_byte_start,
-                whitelist,
-                threshold,
-            )
-        };
         let threshold = self.config.confidence_threshold;
-        let confident = decode(threshold);
-        let review = if threshold > REVIEW_CONFIDENCE_FLOOR {
-            decode(REVIEW_CONFIDENCE_FLOOR)
-        } else {
-            Vec::new()
-        };
+        let floor = threshold.min(REVIEW_CONFIDENCE_FLOOR);
+        // Assemble contiguous BIO/BMES spans at the lower review floor first so a single
+        // slightly weaker interior token never shatters an entity and leaks a plaintext gap.
+        let all_spans = self.decode_spans(
+            &flat_logits[..out_seq_len * num_labels],
+            num_labels,
+            offsets,
+            special_mask,
+            full_text,
+            chunk_byte_start,
+            whitelist,
+            floor,
+        );
+        let mut confident = Vec::new();
+        let mut review = Vec::new();
+        for span in all_spans {
+            let avg_conf = span.score_sum / span.token_count.max(1) as f32;
+            if avg_conf >= threshold {
+                confident.push(span);
+            } else {
+                review.push(span);
+            }
+        }
         Ok((confident, review))
     }
 

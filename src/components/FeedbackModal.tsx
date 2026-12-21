@@ -143,6 +143,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const openRef = useRef(open);
+  openRef.current = open;
+
   useEffect(() => {
     if (open) {
       const remembered = loadSavedContact();
@@ -154,7 +157,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       setSubmitting(false);
       setZoomSrc(null);
       setScreenshots(initialScreenshots.slice(0, MAX_SCREENSHOTS));
-      setTimeout(() => textareaRef.current?.focus(), 60);
+      const focusTimer = window.setTimeout(() => textareaRef.current?.focus(), 60);
+      return () => window.clearTimeout(focusTimer);
     }
   }, [open, initialScreenshots]);
 
@@ -167,6 +171,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       }
     };
     const onPaste = (e: ClipboardEvent) => {
+      if (strictOfflineMode) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const files: File[] = [];
@@ -182,12 +187,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("paste", onPaste);
+    if (!strictOfflineMode) {
+      window.addEventListener("paste", onPaste);
+    }
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("paste", onPaste);
     };
-  }, [open, zoomSrc, submitting, onClose]);
+  }, [open, zoomSrc, submitting, strictOfflineMode, onClose]);
 
   const addImageFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -208,13 +215,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     setError("");
     try {
       const shot = await captureCurrentScreen();
+      if (!openRef.current) return;
       if (shot) {
         setScreenshots((prev) => [...prev, shot].slice(0, MAX_SCREENSHOTS));
       } else {
         setError("截取当前窗口失败，您也可以手动粘贴或拖入图片");
       }
     } finally {
-      setCapturing(false);
+      if (openRef.current) setCapturing(false);
     }
   };
 

@@ -1,3 +1,4 @@
+import { singlePassReplace } from "./utils/exportFilename";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -346,7 +347,7 @@ function browserFallbackRedactBatch(
           while ((m = re.exec(doc.content)) !== null) {
             const val = m[1];
             if (!wl.has(val)) {
-              const start = m.index + m[0].indexOf(val);
+              const start = m.index + m[0].length - val.length;
               const range = { start, end: start + val.length, text: val, category: "person" as const };
               if (isGenericTitle(val)) {
                 suspects.push({ ...range, reason: "可能只是职位，不是人名" });
@@ -1061,7 +1062,7 @@ function browserFallbackRedactBatch(
 const EN_LABEL_TO_CN_CODE: Record<string, string> = {
   company: "企", org: "企", organization: "企", enterprise: "企", firm: "企", corp: "企",
   person: "人", people: "人", name: "人", user: "人",
-  project: "项", term: "词",
+  project: "项", term: "词", temp: "临", temporary: "临",
   phone: "号", mobile: "号", tel: "号",
   id: "证", idcard: "证", id_card: "证",
   card: "卡", bankcard: "卡", bank_card: "卡", bank: "卡",
@@ -1112,7 +1113,7 @@ function browserFallbackRestoreBatch(
 ): DocRestoreResult[] {
   const cnRe = /([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/g;
   const enRe =
-    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
+    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
 
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
@@ -1267,12 +1268,12 @@ function browserFallbackRestoreBatch(
       if ((hit.kind === "exact" || hit.kind === "literal") && hit.entry) {
         exactCount++;
         restoredText += hit.entry.orig;
-        segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig });
+        segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig, raw });
       } else if (hit.kind === "fuzzy" && hit.entry) {
         if (d.fuzzyConfirmed) {
           exactCount++;
           restoredText += hit.entry.orig;
-          segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig });
+          segments.push({ kind: "restored", token: hit.entry.token, orig: hit.entry.orig, raw });
         } else {
           fuzzyCount++;
           restoredText += raw;
@@ -1427,7 +1428,10 @@ export async function listenOpenedFiles(handler: (paths: string[]) => void): Pro
     timer = window.setTimeout(() => void collect(), 250);
   });
   void collect();
-  return unlisten;
+  return () => {
+    window.clearTimeout(timer);
+    unlisten();
+  };
 }
 
 export async function listenTauriFileDrop(
@@ -1629,13 +1633,10 @@ export async function exportRedactedApi(params: {
     if (custom) return custom.replace(/[/\\:*?"<>|]/g, "_");
     const origStem = item.name.replace(/\.[^.]+$/, "");
     if (!redactFilename) return origStem;
-    let stem = origStem;
-    for (const m of sortedMappings) {
-      if (m.orig && stem.includes(m.orig)) {
-        stem = stem.split(m.orig).join(m.token);
-      }
-    }
-    return stem;
+    return singlePassReplace(
+      origStem,
+      sortedMappings.map((m) => ({ from: m.orig, to: m.token }))
+    );
   });
   const batchName = buildBrowserBatchDirName(effectiveStems);
   const batchDir = `${resolveBrowserExportRootDir()}/${batchName}`;
@@ -1731,12 +1732,11 @@ export async function exportRestoredApi(params: {
     batchDir: params.targetBatchDir,
     exportedPaths: params.items.map((i) => {
       const origStem = i.name.replace(/\.[^.]+$/, "");
-      let stem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
-      for (const m of sortedMappings) {
-        if (m.token && stem.includes(m.token)) {
-          stem = stem.split(m.token).join(m.orig);
-        }
-      }
+      const baseStem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
+      const stem = singlePassReplace(
+        baseStem,
+        sortedMappings.map((m) => ({ from: m.token, to: m.orig }))
+      );
       return `${outputDir}/${stem}_已还原.${exportExt(i.ext)}`;
     }),
   };
@@ -2085,6 +2085,7 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
         primary,
         aliases,
         category: cat,
+        ...(currentGroup.customCode ? { customCode: currentGroup.customCode } : {}),
         autoAdded: Boolean(currentGroup.autoAdded),
       });
     }
@@ -2115,6 +2116,9 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
     } else if (key === "category") {
       const cat = parseTomlStringLiteral(trimmedVal) as EntityCategory;
       currentGroup.category = VALID_ENTITY_CATEGORIES.has(cat) ? cat : "term";
+    } else if (key === "customCode" || key === "custom_code") {
+      const code = parseTomlStringLiteral(trimmedVal).trim();
+      if (code) currentGroup.customCode = code;
     } else if (key === "autoAdded" || key === "auto_added") {
       currentGroup.autoAdded = trimmedVal === "true";
     }
@@ -2213,6 +2217,7 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
       finish(() => resolve(null));
     });
 
+    input.addEventListener("cancel", () => resolve(null), { once: true });
     input.click();
   });
 }
@@ -2265,6 +2270,7 @@ export function mergeImportedDepartmentConfig(
         primary,
         aliases: cleanAliases,
         category: imp.category,
+        ...(imp.customCode ? { customCode: imp.customCode } : {}),
         autoAdded: false,
       });
       addedGroups += 1;
@@ -3847,6 +3853,7 @@ export async function importProfileJsonApi(): Promise<RedactionProfile | null> {
         reject(e instanceof Error ? e : new Error(String(e)));
       }
     };
+    input.addEventListener("cancel", () => resolve(null), { once: true });
     input.click();
   });
 }

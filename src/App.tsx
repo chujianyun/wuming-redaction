@@ -463,6 +463,7 @@ export const App: React.FC = () => {
   profilesRef.current = profiles;
   const dictSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictDebounceTimerRef = useRef<number | null>(null);
+  const profileSwitchSeqRef = useRef<number>(0);
   const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
   const tabRef = useRef<AppTab>(tab);
   tabRef.current = tab;
@@ -684,15 +685,20 @@ export const App: React.FC = () => {
   }, []);
 
   const persistDictionaryImmediate = useCallback(
-    (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
-      if (dictDebounceTimerRef.current !== null) {
-        window.clearTimeout(dictDebounceTimerRef.current);
-        dictDebounceTimerRef.current = null;
+    (nextDictRaw: string, nextWhitelist: string[], explicitProfileId?: string): Promise<void> => {
+      const targetId = explicitProfileId ?? activeProfileIdRef.current;
+      const isCurrentActive = targetId === activeProfileIdRef.current;
+      if (isCurrentActive) {
+        if (dictDebounceTimerRef.current !== null) {
+          window.clearTimeout(dictDebounceTimerRef.current);
+          dictDebounceTimerRef.current = null;
+        }
+        dictRawRef.current = nextDictRaw;
+        whitelistRef.current = nextWhitelist;
       }
-      dictRawRef.current = nextDictRaw;
-      whitelistRef.current = nextWhitelist;
-      const targetId = activeProfileIdRef.current;
       if (targetId === DEFAULT_PROFILE_ID) {
+        defaultDictRawRef.current = nextDictRaw;
+        defaultWhitelistRef.current = nextWhitelist;
         setDefaultDictRaw(nextDictRaw);
         setDefaultWhitelist(nextWhitelist);
       }
@@ -723,6 +729,19 @@ export const App: React.FC = () => {
     },
     [refreshProfilesList, showToast]
   );
+
+  const flushPendingDictionarySave = useCallback((): Promise<void> => {
+    if (dictDebounceTimerRef.current !== null) {
+      window.clearTimeout(dictDebounceTimerRef.current);
+      dictDebounceTimerRef.current = null;
+      return persistDictionaryImmediate(
+        dictRawRef.current,
+        whitelistRef.current,
+        activeProfileIdRef.current
+      );
+    }
+    return dictSaveQueueRef.current;
+  }, [persistDictionaryImmediate]);
 
   const persistDefaultProfileImmediate = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
@@ -761,9 +780,11 @@ export const App: React.FC = () => {
 
   const handleSelectProfile = useCallback(
     async (profileId: string) => {
+      const seq = ++profileSwitchSeqRef.current;
       try {
-        await dictSaveQueueRef.current.catch(() => undefined);
+        await flushPendingDictionarySave().catch(() => undefined);
         const switched = await switchProfileApi(profileId);
+        if (seq !== profileSwitchSeqRef.current) return;
         activeProfileIdRef.current = switched.id;
         setActiveProfileId(switched.id);
         dictRawRef.current = switched.dictRaw;
@@ -785,12 +806,12 @@ export const App: React.FC = () => {
         showToast(`切换词库包失败：${e instanceof Error ? e.message : String(e)}`);
       }
     },
-    [refreshProfilesList, showToast]
+    [flushPendingDictionarySave, refreshProfilesList, showToast]
   );
 
   const handleCreateProfile = useCallback(
     async (name: string) => {
-      await dictSaveQueueRef.current.catch(() => undefined);
+      await flushPendingDictionarySave().catch(() => undefined);
       const created = await createProfileApi(name, "", []);
       const switched = await switchProfileApi(created.id);
       activeProfileIdRef.current = switched.id;
@@ -803,7 +824,7 @@ export const App: React.FC = () => {
       await refreshProfilesList();
       showToast(`已创建并切换至项目词库「${switched.name}」`);
     },
-    [refreshProfilesList, showToast]
+    [flushPendingDictionarySave, refreshProfilesList, showToast]
   );
 
   const handleRenameProfile = useCallback(
@@ -817,6 +838,7 @@ export const App: React.FC = () => {
 
   const handleDeleteProfile = useCallback(
     async (profileId: string) => {
+      await flushPendingDictionarySave().catch(() => undefined);
       await deleteProfileApi(profileId);
       const def = await switchProfileApi(DEFAULT_PROFILE_ID);
       activeProfileIdRef.current = DEFAULT_PROFILE_ID;
@@ -837,18 +859,19 @@ export const App: React.FC = () => {
 
   const handleExportProfileJson = useCallback(
     async (profileId: string) => {
-      await dictSaveQueueRef.current.catch(() => undefined);
+      await flushPendingDictionarySave().catch(() => undefined);
       const targetProfile = profiles.find((p) => p.id === profileId);
       const path = await exportProfileJsonApi(profileId, autoOpenFolder, targetProfile?.name);
       if (!path) return;
       showToast(`已导出词库包（发给同事后可随时删除，不影响本机词库）：${path}`);
     },
-    [autoOpenFolder, profiles, showToast]
+    [autoOpenFolder, flushPendingDictionarySave, profiles, showToast]
   );
 
-  const handleImportProfileJson = useCallback(async () => {
+  const handleImportProfileJson = useCallback(async (): Promise<boolean> => {
+    await flushPendingDictionarySave().catch(() => undefined);
     const imported = await importProfileJsonApi();
-    if (!imported) return;
+    if (!imported) return false;
     const switched = await switchProfileApi(imported.id);
     activeProfileIdRef.current = switched.id;
     setActiveProfileId(switched.id);
@@ -858,7 +881,8 @@ export const App: React.FC = () => {
     setWhitelist(switched.whitelist);
     await refreshProfilesList();
     showToast(`已导入并切换至词库包「${switched.name}」`);
-  }, [refreshProfilesList, showToast]);
+    return true;
+  }, [flushPendingDictionarySave, refreshProfilesList, showToast]);
 
   const persistDictionaryDebounced = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]) => {
@@ -902,8 +926,11 @@ export const App: React.FC = () => {
       const term = rawTerm.trim();
       if (!term) return;
 
+      const capturedProfileId = activeProfileIdRef.current;
       const prevDictRaw = dictRawRef.current;
       const prevWhitelist = [...whitelistRef.current];
+      const prevDefaultDictRaw = defaultDictRawRef.current;
+      const prevDefaultWhitelist = [...defaultWhitelistRef.current];
       const switchKey = dictSwitch(CODE_TO_CATEGORY[catCode] ?? "term");
       const reEnabled = switchKey !== null && !rules[switchKey] ? switchKey : null;
 
@@ -915,6 +942,8 @@ export const App: React.FC = () => {
       });
       const { nextDictRaw, action } = upsertDictRawTerm(prevDictRaw, term, catCode);
       const wasInWhitelist = prevWhitelist.includes(term);
+      const wasInDefaultWhitelist =
+        capturedProfileId !== DEFAULT_PROFILE_ID && prevDefaultWhitelist.includes(term);
       const nextWhitelist = wasInWhitelist
         ? prevWhitelist.filter((w) => w !== term)
         : prevWhitelist;
@@ -925,7 +954,13 @@ export const App: React.FC = () => {
       if (wasInWhitelist) {
         setWhitelist(nextWhitelist);
       }
-      void persistDictionaryImmediate(nextDictRaw, nextWhitelist);
+      void persistDictionaryImmediate(nextDictRaw, nextWhitelist, capturedProfileId);
+      if (wasInDefaultWhitelist) {
+        void persistDefaultProfileImmediate(
+          prevDefaultDictRaw,
+          prevDefaultWhitelist.filter((w) => w !== term)
+        );
+      }
 
       if (reEnabled) {
         setRules((prev) => {
@@ -938,7 +973,7 @@ export const App: React.FC = () => {
       setSelectedMapping(null);
 
       let message: string;
-      if (wasInWhitelist) {
+      if (wasInWhitelist || wasInDefaultWhitelist) {
         message = `已将「${term}」从白名单移出，按 [${catCode}] 加入必脱词库`;
       } else if (action === "updated") {
         message = `已将「${term}」分类更新为 [${catCode}]`;
@@ -953,11 +988,16 @@ export const App: React.FC = () => {
         actionLabel: "撤销",
         durationMs: 5000,
         onAction: () => {
-          dictRawRef.current = prevDictRaw;
-          whitelistRef.current = prevWhitelist;
-          setDictRaw(prevDictRaw);
-          setWhitelist(prevWhitelist);
-          void persistDictionaryImmediate(prevDictRaw, prevWhitelist);
+          if (activeProfileIdRef.current === capturedProfileId) {
+            dictRawRef.current = prevDictRaw;
+            whitelistRef.current = prevWhitelist;
+            setDictRaw(prevDictRaw);
+            setWhitelist(prevWhitelist);
+          }
+          void persistDictionaryImmediate(prevDictRaw, prevWhitelist, capturedProfileId);
+          if (wasInDefaultWhitelist) {
+            void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+          }
           if (reEnabled) {
             setRules((prev) => {
               const next = { ...prev, [reEnabled]: false };
@@ -969,7 +1009,7 @@ export const App: React.FC = () => {
         },
       });
     },
-    [persistDictionaryImmediate, persistSettings, rules, showToast]
+    [persistDefaultProfileImmediate, persistDictionaryImmediate, persistSettings, rules, showToast]
   );
 
   const handleAddEntryToDict = useCallback(
@@ -1068,6 +1108,7 @@ export const App: React.FC = () => {
         message += `（已自动开启「${reEnabled === "person" ? "人名" : "单位"}」）`;
       }
 
+      const capturedProfileId = activeProfileIdRef.current;
       showToast(message, {
         actionLabel: "撤销",
         durationMs: 5000,
@@ -1076,17 +1117,21 @@ export const App: React.FC = () => {
           if (isWritingDefaultWhileCustomActive) {
             void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
             if (activeWlChanged) {
-              whitelistRef.current = prevActiveWhitelist;
-              setWhitelist(prevActiveWhitelist);
-              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+              if (activeProfileIdRef.current === capturedProfileId) {
+                whitelistRef.current = prevActiveWhitelist;
+                setWhitelist(prevActiveWhitelist);
+              }
+              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist, capturedProfileId);
             }
           } else {
-            dictRawRef.current = prevActiveDictRaw;
-            whitelistRef.current = prevActiveWhitelist;
-            setDictRaw(prevActiveDictRaw);
-            setWhitelist(prevActiveWhitelist);
-            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
-            if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+            if (activeProfileIdRef.current === capturedProfileId) {
+              dictRawRef.current = prevActiveDictRaw;
+              whitelistRef.current = prevActiveWhitelist;
+              setDictRaw(prevActiveDictRaw);
+              setWhitelist(prevActiveWhitelist);
+            }
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist, capturedProfileId);
+            if (capturedProfileId !== DEFAULT_PROFILE_ID && defaultWlChanged) {
               void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
             }
           }
@@ -1176,6 +1221,7 @@ export const App: React.FC = () => {
           ? `已更新词库词条「${nextPrimary}」（[${catCode}]）`
           : `已修改词库词条：「${originalTerm}」→「${nextPrimary}」（[${catCode}]）`;
 
+      const capturedProfileId = activeProfileIdRef.current;
       showToast(msg, {
         actionLabel: "撤销",
         durationMs: 5000,
@@ -1183,17 +1229,21 @@ export const App: React.FC = () => {
           if (isEditingDefaultWhileCustomActive) {
             void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
             if (activeWlChanged) {
-              whitelistRef.current = prevActiveWhitelist;
-              setWhitelist(prevActiveWhitelist);
-              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+              if (activeProfileIdRef.current === capturedProfileId) {
+                whitelistRef.current = prevActiveWhitelist;
+                setWhitelist(prevActiveWhitelist);
+              }
+              void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist, capturedProfileId);
             }
           } else {
-            dictRawRef.current = prevActiveDictRaw;
-            whitelistRef.current = prevActiveWhitelist;
-            setDictRaw(prevActiveDictRaw);
-            setWhitelist(prevActiveWhitelist);
-            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
-            if (activeProfileIdRef.current !== DEFAULT_PROFILE_ID && defaultWlChanged) {
+            if (activeProfileIdRef.current === capturedProfileId) {
+              dictRawRef.current = prevActiveDictRaw;
+              whitelistRef.current = prevActiveWhitelist;
+              setDictRaw(prevActiveDictRaw);
+              setWhitelist(prevActiveWhitelist);
+            }
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist, capturedProfileId);
+            if (capturedProfileId !== DEFAULT_PROFILE_ID && defaultWlChanged) {
               void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
             }
           }
@@ -1234,6 +1284,7 @@ export const App: React.FC = () => {
         void persistDictionaryImmediate(nextDictRaw, prevActiveWhitelist);
       }
 
+      const capturedProfileId = activeProfileIdRef.current;
       const displayTerm = removedPrimary ?? originalTerm;
       showToast(`已将「${displayTerm}」移出自定义词库`, {
         actionLabel: "撤销",
@@ -1242,9 +1293,11 @@ export const App: React.FC = () => {
           if (isEditingDefaultWhileCustomActive) {
             void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
           } else {
-            dictRawRef.current = prevActiveDictRaw;
-            setDictRaw(prevActiveDictRaw);
-            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist);
+            if (activeProfileIdRef.current === capturedProfileId) {
+              dictRawRef.current = prevActiveDictRaw;
+              setDictRaw(prevActiveDictRaw);
+            }
+            void persistDictionaryImmediate(prevActiveDictRaw, prevActiveWhitelist, capturedProfileId);
           }
           showToast(`已恢复词库词条「${displayTerm}」`);
         },
@@ -1367,8 +1420,11 @@ export const App: React.FC = () => {
           setRestoreTourHintVisible(true);
         }
         if (!loadedSettings.onboardingCompleted) {
-          setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
-          setActiveDocId(INITIAL_DOCS[0].id);
+          setDocs((prev) => {
+            if (prev.length > 0) return prev;
+            return INITIAL_DOCS.map((d) => ({ ...d }));
+          });
+          setActiveDocId((prev) => prev ?? INITIAL_DOCS[0].id);
         }
         if (loadedSettings.rules) {
           setRules(normalizeRules(loadedSettings.rules));
@@ -1702,6 +1758,10 @@ export const App: React.FC = () => {
           : linesToAdd.join("\n");
         applyDictRawChange(nextRaw);
       }
+      }).catch((e) => {
+        if (!cancelled) {
+          showToast(`脱敏计算失败：${e instanceof Error ? e.message : String(e)}`);
+        }
       });
     }, 60);
     return () => {
@@ -1754,6 +1814,10 @@ export const App: React.FC = () => {
         map[r.docId] = r;
       }
       setRestoreResultsMap(map);
+    }).catch((e) => {
+      if (!cancelled) {
+        showToast(`还原计算失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     });
     return () => {
       cancelled = true;
@@ -2014,8 +2078,11 @@ export const App: React.FC = () => {
     let unlisten: (() => void) | null = null;
     let disposed = false;
     listenOpenedFiles((paths) => {
+      if (disposed) return;
       setTab("redact");
-      void loadFilesByPathsApi(paths).then(ingestLoadedFilesToRedact);
+      void loadFilesByPathsApi(paths).then((loaded) => {
+        if (!disposed) ingestLoadedFilesToRedact(loaded);
+      });
     }).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;
@@ -2289,37 +2356,40 @@ export const App: React.FC = () => {
     });
   }, [handleUndoClearQueue, showToast]);
 
+  const buildGuardPrompt = useCallback(
+    (mappings: MappingEntry[]): string => {
+      if (!appendGuardPrompt || rules.redactionMode === "mask") return "";
+      const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
+      if (rules.redactionMode === "synthetic") {
+        return "\n\n注：文中的机构名、人名与数值均为脱敏替身，请在回复中保持原有名称与数值拼写一致，不要自行改写，以便后续本地还原。";
+      }
+      const extras: string[] = [];
+      const hasAliasTokens = mappings.some((m) =>
+        /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]$/.test(m.token)
+      );
+      if (hasAliasTokens) {
+        extras.push(
+          `同编号带字母后缀的标记（如 ${lb}企01${rb} 与 ${lb}企01a${rb}）指向同一实体的不同简称，请视为同一主体理解并原样保留。`
+        );
+      }
+      if (rules.amountProportionalScale) {
+        extras.push(
+          "文中财务数值已做等比脱敏，请直接基于现有数值进行分析与计算，勿自行换算单位。"
+        );
+      }
+      return `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。${extras.join("")}`;
+    },
+    [appendGuardPrompt, rules.amountProportionalScale, rules.placeholderStyle, rules.redactionMode]
+  );
+
   const handleCopyRedacted = async () => {
     const activeRes = activeDocId ? resultsMap[activeDocId] : undefined;
     if (!activeRes) return;
-    const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
-    let guard = "";
-    if (appendGuardPrompt && rules.redactionMode !== "mask") {
-      if (rules.redactionMode === "synthetic") {
-        guard =
-          "\n\n注：文中的机构名、人名与数值均为脱敏替身，请在回复中保持原有名称与数值拼写一致，不要自行改写，以便后续本地还原。";
-      } else {
-        const extras: string[] = [];
-        const hasAliasTokens = activeRes.mappings.some((m) =>
-          /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]$/.test(m.token)
-        );
-        if (hasAliasTokens) {
-          extras.push(
-            `同编号带字母后缀的标记（如 ${lb}企01${rb} 与 ${lb}企01a${rb}）指向同一实体的不同简称，请视为同一主体理解并原样保留。`
-          );
-        }
-        if (rules.amountProportionalScale) {
-          extras.push(
-            "文中财务数值已做等比脱敏，请直接基于现有数值进行分析与计算，勿自行换算单位。"
-          );
-        }
-        guard = `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。${extras.join("")}`;
-      }
-    }
+    const guard = buildGuardPrompt(activeRes.mappings);
     await navigator.clipboard.writeText(activeRes.redactedText + guard);
     const pending = countSuspects(activeRes.segments, reviewedTerms);
     showToast(
-      `${appendGuardPrompt && rules.redactionMode !== "mask" ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
+      `${guard ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
         pending > 0 ? `，其中 ${pending} 处待确认内容未脱敏` : ""
       }`,
       pending > 0
@@ -2426,7 +2496,9 @@ export const App: React.FC = () => {
       return;
     }
     let cancelled = false;
+    // Clear stale result immediately while recalculating for the new input.
     if (quickClipMode === "redact") {
+      setQuickClipRedactResult(null);
       void redactBatchApi({
         docs: [{ id: "quick_clip", name: "剪贴板速脱.txt", content: quickClipInput }],
         whitelist: effectiveWhitelistWithSession,
@@ -2437,11 +2509,16 @@ export const App: React.FC = () => {
         enabledModelIds,
         computePreference,
         sessionTerms: sessionOnlyTerms,
-      }).then((out) => {
-        if (cancelled) return;
-        setQuickClipRedactResult(out.results[0] ?? null);
-      });
+      })
+        .then((out) => {
+          if (cancelled) return;
+          setQuickClipRedactResult(out.results[0] ?? null);
+        })
+        .catch(() => {
+          if (!cancelled) setQuickClipRedactResult(null);
+        });
     } else {
+      setQuickClipRestoreResult(null);
       void restoreBatchApi([
         {
           docId: "quick_clip_restore",
@@ -2449,10 +2526,14 @@ export const App: React.FC = () => {
           mappings: mergedQuickMappings,
           fuzzyConfirmed: true,
         },
-      ]).then((resList) => {
-        if (cancelled) return;
-        setQuickClipRestoreResult(resList[0] ?? null);
-      });
+      ])
+        .then((resList) => {
+          if (cancelled) return;
+          setQuickClipRestoreResult(resList[0] ?? null);
+        })
+        .catch(() => {
+          if (!cancelled) setQuickClipRestoreResult(null);
+        });
     }
     return () => {
       cancelled = true;
@@ -2477,7 +2558,7 @@ export const App: React.FC = () => {
     setQuickClipOpen(true);
     const clip = await readClipboardTextApi().catch(() => "");
     if (clip) {
-      setQuickClipInput((prev) => (prev ? prev : clip));
+      setQuickClipInput(clip);
     }
   }, []);
 
@@ -2501,15 +2582,14 @@ export const App: React.FC = () => {
   const handleQuickClipboardWriteBack = useCallback(async () => {
     if (quickClipMode === "redact") {
       if (!quickClipRedactResult) return;
-      const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
-      const guard = appendGuardPrompt
-        ? `\n\n注：请原样保留文中所有${lb}...${rb}标记，不要修改或删除。`
-        : "";
+      const guard = buildGuardPrompt(quickClipRedactResult.mappings);
       await writeClipboardTextApi(quickClipRedactResult.redactedText + guard);
       if (quickClipRedactResult.mappings.length > 0) {
         setLastQuickMappings(quickClipRedactResult.mappings);
         void recordMappingHistoryApi(quickClipRedactResult.mappings, "剪贴板速脱").catch(() => undefined);
       }
+      setQuickClipInput("");
+      setQuickClipRedactResult(null);
       setQuickClipOpen(false);
       showToast(
         `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处，已记入内置还原历史）`
@@ -2517,15 +2597,16 @@ export const App: React.FC = () => {
     } else {
       if (!quickClipRestoreResult) return;
       await writeClipboardTextApi(quickClipRestoreResult.restoredText);
+      setQuickClipInput("");
+      setQuickClipRestoreResult(null);
       setQuickClipOpen(false);
       showToast(`已写回还原终稿至剪贴板（还原 ${quickClipRestoreResult.exactCount} 处）`);
     }
   }, [
+    buildGuardPrompt,
     quickClipMode,
     quickClipRedactResult,
     quickClipRestoreResult,
-    rules.placeholderStyle,
-    appendGuardPrompt,
     showToast,
   ]);
 
@@ -2940,6 +3021,16 @@ export const App: React.FC = () => {
   );
 
   const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
+  const totalUnmatchedCount = Object.values(restoreResultsMap).reduce(
+    (s, r) => s + r.unmatchedCount,
+    0
+  );
+  const restoreResultsPending = restoreDocs.some((d) => !restoreResultsMap[d.id]);
+
+  const handleCopyRedactedRef = useRef(handleCopyRedacted);
+  handleCopyRedactedRef.current = handleCopyRedacted;
+  const handleBatchRestoreExportRef = useRef(handleBatchRestoreExport);
+  handleBatchRestoreExportRef.current = handleBatchRestoreExport;
 
   const disclaimerGateOpen =
     settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
@@ -2954,7 +3045,10 @@ export const App: React.FC = () => {
     quickClipOpen ||
     contactOpen ||
     feedbackOpen ||
-    onboardingOpen;
+    onboardingOpen ||
+    profileModalMode !== null ||
+    auditModalOpen ||
+    walkthroughOpen;
 
   // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C)
   useEffect(() => {
@@ -3002,14 +3096,14 @@ export const App: React.FC = () => {
         if (tab === "redact" && docs.some((d) => d.selected)) {
           setExportOpen(true);
         } else if (tab === "restore" && restoreDocs.length > 0) {
-          void handleBatchRestoreExport();
+          void handleBatchRestoreExportRef.current();
         }
         return;
       }
       if (e.shiftKey && key === "c") {
         e.preventDefault();
         if (tab === "redact") {
-          void handleCopyRedacted();
+          void handleCopyRedactedRef.current();
         } else if (tab === "restore") {
           const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
           if (active) {
@@ -3204,8 +3298,24 @@ export const App: React.FC = () => {
           >
             <span>批量还原</span>
             {restoreDocs.length > 0 && (
-              <span className={`seg-badge ${totalFuzzyCount > 0 ? "warn" : "ok"}`}>
-                {totalFuzzyCount > 0 ? `${totalFuzzyCount} 疑似` : "零残留"}
+              <span
+                className={`seg-badge ${
+                  restoreResultsPending
+                    ? ""
+                    : totalFuzzyCount > 0 || totalUnmatchedCount > 0
+                      ? "warn"
+                      : "ok"
+                }`}
+              >
+                {restoreResultsPending
+                  ? `${restoreDocs.length} 份`
+                  : totalFuzzyCount > 0 && totalUnmatchedCount > 0
+                    ? `${totalFuzzyCount + totalUnmatchedCount} 待处理`
+                    : totalFuzzyCount > 0
+                      ? `${totalFuzzyCount} 疑似`
+                      : totalUnmatchedCount > 0
+                        ? `${totalUnmatchedCount} 未匹配`
+                        : "零残留"}
               </span>
             )}
           </button>

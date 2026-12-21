@@ -171,31 +171,63 @@ fn classify_num_fmt(id: u32, format_code: Option<&str>) -> CellFormatKind {
     let Some(code) = format_code else {
         return CellFormatKind::General;
     };
-    let lower = code.to_ascii_lowercase();
+    // Parse bracketed tokens first: in Excel format syntax, `[$<sym>-<lcid>]` specifies a currency
+    // symbol ONLY when `<sym>` is non-empty (e.g. `[$¥-804]`). `[$-804]` / `[$-F800]` / `[$-zh-CN]`
+    // have an empty symbol and are purely locale tags, NOT USD `$` currency!
+    let mut unbracketed = String::with_capacity(code.len());
+    let mut in_bracket = false;
+    let mut in_quote = false;
+    let mut bracket_buf = String::new();
+    for c in code.chars() {
+        match c {
+            '"' => {
+                in_quote = !in_quote;
+                if !in_bracket {
+                    unbracketed.push(c);
+                }
+            }
+            '[' if !in_quote => {
+                in_bracket = true;
+                bracket_buf.clear();
+            }
+            ']' if !in_quote && in_bracket => {
+                in_bracket = false;
+                if let Some(rest) = bracket_buf.strip_prefix('$') {
+                    let sym = rest.split('-').next().unwrap_or("");
+                    if !sym.is_empty() {
+                        return CellFormatKind::Currency(sym.to_string());
+                    }
+                }
+            }
+            _ if in_bracket => bracket_buf.push(c),
+            _ => unbracketed.push(c),
+        }
+    }
+    let unbracketed_lower = unbracketed.to_ascii_lowercase();
     for sym in ["¥", "￥", "$", "€", "£"] {
-        if code.contains(sym) {
+        if unbracketed.contains(sym) {
             return CellFormatKind::Currency(sym.to_string());
         }
     }
-    if lower.contains("rmb") || lower.contains("cny") || code.contains("元") {
+    if unbracketed_lower.contains("rmb")
+        || unbracketed_lower.contains("cny")
+        || unbracketed.contains("元")
+    {
         return CellFormatKind::Currency("¥".to_string());
     }
-    // Strip bracketed locale/color tokens like `[$-804]` or `[Red]` and quoted strings before checking date letters.
-    let mut cleaned = String::with_capacity(lower.len());
-    let mut in_bracket = false;
+    // Strip quoted strings before checking date letters.
+    let mut cleaned = String::with_capacity(unbracketed_lower.len());
     let mut in_quote = false;
-    for c in lower.chars() {
+    for c in unbracketed_lower.chars() {
         match c {
             '"' => in_quote = !in_quote,
-            '[' if !in_quote => in_bracket = true,
-            ']' if !in_quote => in_bracket = false,
-            _ if !in_bracket && !in_quote => cleaned.push(c),
+            _ if !in_quote => cleaned.push(c),
             _ => {}
         }
     }
     let has_date_tokens = (cleaned.contains("yy") && cleaned.contains('m'))
         || (cleaned.contains('m') && cleaned.contains('d'))
-        || (code.contains('年') && code.contains('月'));
+        || (unbracketed.contains('年') && unbracketed.contains('月'));
     if has_date_tokens {
         return CellFormatKind::Date;
     }
@@ -598,18 +630,83 @@ fn extract_shared_strings(xml: &str) -> Result<Vec<String>, String> {
     Ok(items)
 }
 
+const EXCEL_MAX_COLS: usize = 16_384; // XFD
+
 fn parse_cell_col_index(cell_ref: &str) -> Option<usize> {
     let mut col = 0usize;
     let mut saw_letter = false;
     for b in cell_ref.bytes() {
         if b.is_ascii_alphabetic() {
             saw_letter = true;
-            col = col * 26 + usize::from(b.to_ascii_uppercase() - b'A') + 1;
+            let digit = usize::from(b.to_ascii_uppercase() - b'A') + 1;
+            col = col.checked_mul(26)?.checked_add(digit)?;
+            if col > EXCEL_MAX_COLS {
+                return None;
+            }
         } else {
             break;
         }
     }
     saw_letter.then_some(col - 1)
+}
+
+fn extract_threaded_comment_texts(xml: &str) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut out = Vec::new();
+    let mut in_text = false;
+    let mut buf = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) if local_name(s.name().as_ref()) == b"text" => {
+                in_text = true;
+                buf.clear();
+            }
+            Ok(Event::Text(t)) if in_text => {
+                if let Ok(u) = t.unescape() {
+                    buf.push_str(&u);
+                }
+            }
+            Ok(Event::End(e)) if in_text && local_name(e.name().as_ref()) == b"text" => {
+                in_text = false;
+                let trimmed = buf.trim();
+                if !trimmed.is_empty() {
+                    out.push(trimmed.to_string());
+                }
+            }
+            Ok(Event::Eof) => return Ok(out),
+            Err(e) => return Err(format!("解析 XLSX 线程批注失败: {e}")),
+            _ => {}
+        }
+    }
+}
+
+fn extract_formula_literals_from_xml(xml: &str, tag: &[u8]) -> Result<Vec<String>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut out = Vec::new();
+    let mut in_tag = false;
+    let mut buf = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(s)) if local_name(s.name().as_ref()) == tag => {
+                in_tag = true;
+                buf.clear();
+            }
+            Ok(Event::Text(t)) if in_tag => {
+                if let Ok(u) = t.unescape() {
+                    buf.push_str(&u);
+                }
+            }
+            Ok(Event::End(e)) if in_tag && local_name(e.name().as_ref()) == tag => {
+                in_tag = false;
+                if !buf.to_ascii_uppercase().contains("HYPERLINK") {
+                    out.extend(links::extract_formula_quoted_texts(&buf));
+                }
+            }
+            Ok(Event::Eof) => return Ok(out),
+            Err(e) => return Err(format!("解析 XLSX 公式失败: {e}")),
+            _ => {}
+        }
+    }
 }
 
 /// Worksheet rows in cell order, tab-aligned by column index so header-column relationships
@@ -755,6 +852,7 @@ fn read_xlsx_archive_text<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result
     let mut drawing_lines = Vec::new();
     let mut comment_lines = Vec::new();
     let mut extra_lines = Vec::new();
+    let mut formula_literals = Vec::new();
 
     for name in part_names {
         if let Ok(mut part) = archive.by_name(&name) {
@@ -770,9 +868,11 @@ fn read_xlsx_archive_text<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result
                     comment_lines.push(format!("批注：{}", line.trim()));
                 }
             } else if is_xlsx_threaded_comment_part(&name) {
-                for line in extract_grouped_text(&xml, b"text")? {
+                for line in extract_threaded_comment_texts(&xml)? {
                     comment_lines.push(format!("批注：{}", line.trim()));
                 }
+            } else if name == "xl/workbook.xml" {
+                formula_literals.extend(extract_formula_literals_from_xml(&xml, b"definedName")?);
             } else if is_xlsx_chart_part(&name) {
                 let texts = pptx::extract_chart_texts(&xml)?;
                 for t in texts {
@@ -791,6 +891,7 @@ fn read_xlsx_archive_text<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result
                 for hf in extract_header_footer_texts(&xml) {
                     extra_lines.push(format!("页眉页脚：{hf}"));
                 }
+                formula_literals.extend(extract_formula_literals_from_xml(&xml, b"f")?);
             }
         }
     }
@@ -805,6 +906,12 @@ fn read_xlsx_archive_text<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result
     for sname in custom_sheet_names {
         if !body_snapshot.contains(&sname) {
             extra_lines.push(format!("工作表名：{sname}"));
+        }
+    }
+    for lit in formula_literals {
+        let t = lit.trim();
+        if !t.is_empty() && !body_snapshot.contains(t) && !extra_lines.iter().any(|l| l.contains(t)) {
+            extra_lines.push(format!("公式文本：{t}"));
         }
     }
 
@@ -856,27 +963,101 @@ fn sanitize_excel_sheet_name(raw: &str, used: &mut HashSet<String>) -> String {
     base
 }
 
-fn rewrite_sheet_refs_in_formula(formula: &str, renames: &[(String, String)]) -> String {
+pub(crate) fn rewrite_sheet_refs_in_formula(formula: &str, renames: &[(String, String)]) -> String {
     if renames.is_empty() {
         return formula.to_string();
     }
-    let mut out = formula.to_string();
-    for (old, new) in renames {
-        let quoted_old = format!("'{}'!", old.replace('\'', "''"));
-        let quoted_new = format!("'{}'!", new.replace('\'', "''"));
-        if out.contains(&quoted_old) {
-            out = out.replace(&quoted_old, &quoted_new);
+    let mut sorted: Vec<(&str, &str)> = renames
+        .iter()
+        .map(|(o, n)| (o.as_str(), n.as_str()))
+        .collect();
+    sorted.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+
+    let is_ident_char = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let mut out = String::with_capacity(formula.len());
+    let mut i = 0usize;
+    let mut in_double_quote = false;
+    let mut in_single_quote = false;
+
+    while i < formula.len() {
+        let ch = formula[i..].chars().next().unwrap();
+        if in_double_quote {
+            out.push(ch);
+            if ch == '"' {
+                if formula[i + 1..].starts_with('"') {
+                    out.push('"');
+                    i += 2;
+                    continue;
+                }
+                in_double_quote = false;
+            }
+            i += ch.len_utf8();
+            continue;
         }
-        let bare_old = format!("{old}!");
-        if out.contains(&bare_old) {
-            let needs_quote = new.chars().any(|c| !c.is_alphanumeric() && c != '_');
-            let bare_new = if needs_quote {
-                quoted_new
-            } else {
-                format!("{new}!")
-            };
-            out = out.replace(&bare_old, &bare_new);
+        if !in_single_quote && ch == '"' {
+            in_double_quote = true;
+            out.push('"');
+            i += 1;
+            continue;
         }
+        if ch == '\'' && !in_single_quote {
+            // Try matching a quoted sheet reference `'old'!`
+            let mut matched = None;
+            for &(old, new) in &sorted {
+                let quoted_old = format!("'{}'!", old.replace('\'', "''"));
+                if formula[i..].starts_with(&quoted_old) {
+                    matched = Some((quoted_old.len(), format!("'{}'!", new.replace('\'', "''"))));
+                    break;
+                }
+            }
+            if let Some((len, repl)) = matched {
+                out.push_str(&repl);
+                i += len;
+                continue;
+            }
+            in_single_quote = true;
+            out.push('\'');
+            i += 1;
+            continue;
+        }
+        if in_single_quote {
+            out.push(ch);
+            if ch == '\'' {
+                if formula[i + 1..].starts_with('\'') {
+                    out.push('\'');
+                    i += 2;
+                    continue;
+                }
+                in_single_quote = false;
+            }
+            i += ch.len_utf8();
+            continue;
+        }
+        // Outside quotes: try bare sheet ref `old!` only at a clean left boundary.
+        let at_boundary = out.chars().next_back().is_none_or(|p| !is_ident_char(p));
+        if at_boundary {
+            let mut matched = None;
+            for &(old, new) in &sorted {
+                let bare_old = format!("{old}!");
+                if formula[i..].starts_with(&bare_old) {
+                    let needs_quote = new.chars().any(|c| !c.is_alphanumeric() && c != '_');
+                    let bare_new = if needs_quote {
+                        format!("'{}'!", new.replace('\'', "''"))
+                    } else {
+                        format!("{new}!")
+                    };
+                    matched = Some((bare_old.len(), bare_new));
+                    break;
+                }
+            }
+            if let Some((len, repl)) = matched {
+                out.push_str(&repl);
+                i += len;
+                continue;
+            }
+        }
+        out.push(ch);
+        i += ch.len_utf8();
     }
     out
 }
@@ -887,9 +1068,9 @@ fn transform_workbook_xml(
     xml: &str,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<(String, Vec<(String, String)>), String> {
-    // Pass 1: determine deterministic sheet renames.
-    let mut renames: Vec<(String, String)> = Vec::new();
-    let mut used_names: HashSet<String> = HashSet::new();
+    // Pass 1: collect all sheet names first and pre-register unchanged names so renamed sheets
+    // can never collide with a later unchanged sheet.
+    let mut sheet_names: Vec<String> = Vec::new();
     {
         let mut reader = Reader::from_str(xml);
         loop {
@@ -897,19 +1078,30 @@ fn transform_workbook_xml(
                 Ok(Event::Start(s)) | Ok(Event::Empty(s))
                     if local_name(s.name().as_ref()) == b"sheet" =>
                 {
-                    let old_name = attr_value(&s, b"name");
-                    let transformed = transform_fn(&old_name);
-                    if transformed != old_name {
-                        let safe = sanitize_excel_sheet_name(&transformed, &mut used_names);
-                        renames.push((old_name, safe));
-                    } else {
-                        used_names.insert(old_name.to_lowercase());
-                    }
+                    sheet_names.push(attr_value(&s, b"name"));
                 }
                 Ok(Event::Eof) => break,
                 Err(e) => return Err(format!("解析 xl/workbook.xml 失败: {e}")),
                 _ => {}
             }
+        }
+    }
+    let mut renames: Vec<(String, String)> = Vec::new();
+    let mut used_names: HashSet<String> = HashSet::new();
+    let transformed_names: Vec<(String, String)> = sheet_names
+        .into_iter()
+        .map(|old_name| {
+            let transformed = transform_fn(&old_name);
+            if transformed == old_name {
+                used_names.insert(old_name.to_lowercase());
+            }
+            (old_name, transformed)
+        })
+        .collect();
+    for (old_name, transformed) in transformed_names {
+        if transformed != old_name {
+            let safe = sanitize_excel_sheet_name(&transformed, &mut used_names);
+            renames.push((old_name, safe));
         }
     }
 
@@ -1372,6 +1564,40 @@ pub fn transform_xlsx_xml(
     transform_xlsx_xml_with_context(xml, transform_fn, &StyleFormats::default(), &[])
 }
 
+fn rewrite_hyperlink_location_start(
+    start: &BytesStart,
+    sheet_renames: &[(String, String)],
+    transform_fn: &dyn Fn(&str) -> String,
+) -> BytesStart<'static> {
+    let mut changed = false;
+    let mut out = BytesStart::new(String::from_utf8_lossy(start.name().as_ref()).into_owned());
+    for a in start.attributes().flatten() {
+        let key_ln = local_name(a.key.as_ref());
+        if key_ln == b"location" {
+            if let Ok(old) = a.unescape_value() {
+                let renamed = rewrite_sheet_refs_in_formula(&old, sheet_renames);
+                let new_val = if renamed != old.as_ref() {
+                    renamed
+                } else {
+                    transform_fn(&old)
+                };
+                if new_val != old.as_ref() {
+                    changed = true;
+                    let k = String::from_utf8_lossy(a.key.as_ref()).into_owned();
+                    out.push_attribute((k.as_str(), new_val.as_str()));
+                    continue;
+                }
+            }
+        }
+        out.push_attribute(a.to_owned());
+    }
+    if changed {
+        out
+    } else {
+        start.clone().into_owned()
+    }
+}
+
 fn transform_xlsx_xml_with_context(
     xml: &str,
     transform_fn: &dyn Fn(&str) -> String,
@@ -1392,6 +1618,16 @@ fn transform_xlsx_xml_with_context(
             Ok(Event::Eof) => break,
             Ok(e) => links::transform_link_event(e.into_owned(), transform_fn),
             Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
+        };
+        // Rewrite internal `<hyperlink location="'OldSheet'!A1"/>` references that have no `r:id`.
+        let ev = match ev {
+            Event::Start(ref s) if !sheet_renames.is_empty() && local_name(s.name().as_ref()) == b"hyperlink" => {
+                Event::Start(rewrite_hyperlink_location_start(s, sheet_renames, transform_fn))
+            }
+            Event::Empty(ref s) if !sheet_renames.is_empty() && local_name(s.name().as_ref()) == b"hyperlink" => {
+                Event::Empty(rewrite_hyperlink_location_start(s, sheet_renames, transform_fn))
+            }
+            other => other,
         };
         let ev = match ev {
             Event::Text(t) if in_formula => {
@@ -1435,7 +1671,7 @@ fn transform_xlsx_xml_with_context(
         }
 
         match &ev {
-            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"c" | b"p") => {
+            Event::Start(s) if matches!(local_name(s.name().as_ref()), b"si" | b"c" | b"p" | b"text") => {
                 container_tag = Some(local_name(s.name().as_ref()).to_vec());
                 container_events.push(ev);
                 continue;
@@ -1628,7 +1864,8 @@ fn transform_xlsx_archive<R: Read + Seek, W: Write + Seek>(
             entry
                 .read_to_string(&mut xml)
                 .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-            let transformed = pptx::transform_chart_xml(&xml, transform_fn)?;
+            let transformed =
+                pptx::transform_chart_xml_with_renames(&xml, transform_fn, &sheet_renames)?;
             zip_writer
                 .write_all(transformed.as_bytes())
                 .map_err(|e| e.to_string())?;

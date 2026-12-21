@@ -640,11 +640,6 @@ fn flush_paragraph(
             {
                 codes.push(Vec::new());
             }
-            ParagraphItem::Ev(Event::Start(s)) if local_name(s.name().as_ref()) == b"del" => {
-                if !current_group.is_empty() {
-                    groups.push(std::mem::take(&mut current_group));
-                }
-            }
             ParagraphItem::Ev(Event::End(e)) if local_name(e.name().as_ref()) == b"del" => {
                 if !current_del_group.is_empty() {
                     del_groups.push(std::mem::take(&mut current_del_group));
@@ -740,8 +735,17 @@ fn flush_paragraph(
                 if let Some(new_text) = replacement_by_t_start.get(&idx) {
                     skipping_t_text = true;
                     let tag_name = String::from_utf8_lossy(s.name().as_ref()).to_string();
+                    let is_drawingml_t = s.name().as_ref().starts_with(b"a:");
                     let mut elem = BytesStart::new(tag_name);
-                    elem.push_attribute(("xml:space", "preserve"));
+                    for a in s.attributes().flatten() {
+                        if a.key.as_ref() != b"xml:space" {
+                            elem.push_attribute(a);
+                        }
+                    }
+                    // DrawingML `<a:t>` forbids attributes per ECMA-376 (`xsd:string`).
+                    if !is_drawingml_t {
+                        elem.push_attribute(("xml:space", "preserve"));
+                    }
                     writer
                         .write_event(Event::Start(elem))
                         .map_err(|e| e.to_string())?;
@@ -954,7 +958,7 @@ fn is_privacy_metadata_tag(ln: &[u8]) -> bool {
 fn is_app_privacy_tag(ln: &[u8]) -> bool {
     matches!(
         ln,
-        b"Company" | b"Manager" | b"Template" | b"HyperlinkBase" | b"TitlesOfParts"
+        b"Company" | b"Manager" | b"Template" | b"HyperlinkBase" | b"TitlesOfParts" | b"HLinks"
     )
 }
 

@@ -4,6 +4,18 @@ use regex::Regex;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
+/// Returns `true` when `token` looks like a proportionally scaled amount (e.g. `63万元`, `RMB630`, `€315`, `1,200.50`).
+pub fn is_scaled_amount_token(token: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"^(?:(?:¥|￥|\$|€|£|RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*)?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?$",
+        )
+        .unwrap()
+    })
+    .is_match(token.trim())
+}
+
 /// Bracketed Chinese placeholder scanner supporting:
 /// - Hex/lenticular/square/round brackets (`〔〕`, `【】`, `[]`, `()`, `（）`)
 /// - Optional Markdown emphasis inside brackets (`**`, `*`, `_`, `` ` ``, `~~`)
@@ -153,8 +165,8 @@ fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &str) -
         if prev.is_some_and(|c| c.is_ascii_alphanumeric()) {
             return false;
         }
-        // Prevent scaling number `3055.5` from matching inside `1.3055.5`
-        if first.is_some_and(|c| c.is_ascii_digit()) && prev == Some('.') {
+        // Prevent scaling number `3055.5` from matching inside `1.3055.5` or `1,370`
+        if first.is_some_and(|c| c.is_ascii_digit()) && matches!(prev, Some('.') | Some(',')) {
             if let Some(prev2) = text[..start.saturating_sub(1)].chars().next_back() {
                 if prev2.is_ascii_digit() {
                     return false;
@@ -166,7 +178,7 @@ fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &str) -
         if next.is_some_and(|c| c.is_ascii_alphanumeric()) {
             return false;
         }
-        if last.is_some_and(|c| c.is_ascii_digit()) && next == Some('.') {
+        if last.is_some_and(|c| c.is_ascii_digit()) && matches!(next, Some('.') | Some(',')) {
             if let Some(next2) = text[end + 1..].chars().next() {
                 if next2.is_ascii_digit() {
                     return false;
@@ -195,7 +207,7 @@ pub fn restore_document(
 
     for entry in mappings {
         if is_standard_placeholder_token(&entry.token) {
-            exact_map.insert(entry.token.as_str(), entry);
+            exact_map.entry(entry.token.as_str()).or_insert(entry);
             let stripped = strip_brackets(&entry.token);
             if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
                 canonical_map.entry(canon).or_insert(entry);
@@ -213,9 +225,14 @@ pub fn restore_document(
     }
 
     let synthetic_mode = !literal_entries.is_empty()
-        && literal_entries
-            .iter()
-            .any(|e| !e.token.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',' || c == '¥' || c == '￥' || c == '$'));
+        && literal_entries.iter().any(|e| {
+            let t = e.token.trim();
+            !t.contains('*')
+                && !t.chars().all(|c| {
+                    c.is_ascii_digit() || matches!(c, '.' | ',' | '¥' | '￥' | '$' | '€' | '£' | ' ' | '\t')
+                })
+                && !is_scaled_amount_token(t)
+        });
 
     let mut candidates: Vec<CandidateMatch<'_>> = Vec::new();
 
@@ -408,6 +425,7 @@ pub fn restore_document(
                 segments.push(RestoreSegment::Restored {
                     token: entry.token.clone(),
                     orig: entry.orig.clone(),
+                    raw: Some(raw.to_string()),
                 });
             }
             MatchKindTag::FuzzyPlaceholder(entry, reason) => {
@@ -417,6 +435,7 @@ pub fn restore_document(
                     segments.push(RestoreSegment::Restored {
                         token: entry.token.clone(),
                         orig: entry.orig.clone(),
+                        raw: Some(raw.to_string()),
                     });
                 } else {
                     fuzzy_count += 1;

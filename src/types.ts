@@ -243,7 +243,7 @@ export interface BatchRedactionOutput {
 
 export type RestoreSegment =
   | { kind: "plain"; text: string }
-  | { kind: "restored"; token: string; orig: string }
+  | { kind: "restored"; token: string; orig: string; raw?: string }
   | { kind: "fuzzy"; raw: string; expectedToken: string; orig: string; reason?: string }
   | { kind: "unmatched"; raw: string };
 

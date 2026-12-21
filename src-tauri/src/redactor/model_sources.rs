@@ -147,26 +147,56 @@ pub fn builtin_model_download_spec(model_id: &str) -> Option<ModelDownloadSpec> 
         .find(|spec| spec.model_id == model_id)
 }
 
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_matches(['[', ']']);
+    if h.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    match h.parse::<std::net::IpAddr>() {
+        Ok(ip) => ip.is_loopback(),
+        Err(_) => false,
+    }
+}
+
+fn is_forbidden_ssrf_host(host: &str) -> bool {
+    let h = host.trim_matches(['[', ']']);
+    match h.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v4)) => v4.is_link_local() || v4.is_unspecified(),
+        Ok(std::net::IpAddr::V6(v6)) => v6.is_unspecified() || (v6.segments()[0] & 0xffc0) == 0xfe80,
+        Err(_) => false,
+    }
+}
+
 pub fn normalize_custom_source_base_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("自定义下载源地址不能为空".into());
     }
-
     let lower = trimmed.to_ascii_lowercase();
-    let rest = if lower.starts_with("https://") {
-        &trimmed[8..]
-    } else if lower.starts_with("http://") {
-        &trimmed[7..]
+    let rest = if let Some(r) = lower.strip_prefix("https://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        r
     } else {
         return Err("自定义下载源地址必须以 http:// 或 https:// 开头".into());
     };
-
-    let host_part = rest.split('/').next().unwrap_or("");
-    if host_part.is_empty() {
+    if rest.is_empty() || rest.starts_with('/') {
         return Err("自定义下载源地址缺少有效主机名".into());
     }
-
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|e| format!("自定义下载源地址无效: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("自定义下载源地址必须以 http:// 或 https:// 开头".into());
+    }
+    if parsed.host_str().is_none_or(|h| h.is_empty()) {
+        return Err("自定义下载源地址缺少有效主机名".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("自定义下载源地址不应包含用户名或密码".into());
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("自定义下载源地址不能包含查询参数或锚点".into());
+    }
     Ok(trimmed.trim_end_matches('/').to_string())
 }
 
@@ -288,14 +318,36 @@ fn resolve_manifest_entry_url(normalized_base: &str, raw_url: &str) -> Result<St
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower.starts_with("https://") || lower.starts_with("http://") {
-        // Validate host presence using base normalizer rules without stripping query/path meaning.
         let rest = if lower.starts_with("https://") {
             &trimmed[8..]
         } else {
             &trimmed[7..]
         };
-        if rest.split('/').next().unwrap_or("").is_empty() {
+        if rest.is_empty() || rest.starts_with('/') {
             return Err(format!("manifest.json 中的下载地址缺少有效主机名: {trimmed}"));
+        }
+        let base_parsed = reqwest::Url::parse(normalized_base)
+            .map_err(|e| format!("自定义下载源地址无效: {e}"))?;
+        let entry_parsed = reqwest::Url::parse(trimmed)
+            .map_err(|e| format!("manifest.json 中的下载地址无效: {e}"))?;
+        let Some(entry_host) = entry_parsed.host_str().filter(|h| !h.is_empty()) else {
+            return Err(format!("manifest.json 中的下载地址缺少有效主机名: {trimmed}"));
+        };
+        if base_parsed.scheme() == "https" && entry_parsed.scheme() == "http" {
+            return Err(format!(
+                "manifest.json 中的下载地址不允许从 HTTPS 降级到 HTTP: {trimmed}"
+            ));
+        }
+        if is_forbidden_ssrf_host(entry_host) {
+            return Err(format!(
+                "manifest.json 中的下载地址指向受限内网元数据地址，已拒绝: {trimmed}"
+            ));
+        }
+        let base_is_loopback = base_parsed.host_str().is_some_and(is_loopback_host);
+        if is_loopback_host(entry_host) && !base_is_loopback {
+            return Err(format!(
+                "manifest.json 中的下载地址不允许指向本机回环地址: {trimmed}"
+            ));
         }
         return Ok(trimmed.to_string());
     }

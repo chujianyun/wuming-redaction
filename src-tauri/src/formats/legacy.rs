@@ -149,8 +149,17 @@ fn candidates_for(src: &Path, kind: LegacyKind) -> Result<Vec<Converter>, String
     if magic.starts_with(&ZIP_MAGIC) {
         return Ok(vec![Converter::AlreadyModern]);
     }
-    if kind == LegacyKind::Doc && magic == CFB_MAGIC && WordBinary::open(src)?.encrypted() {
-        return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+    if kind == LegacyKind::Doc && magic == CFB_MAGIC {
+        if let Ok(mut f) = File::open(src) {
+            if let Ok(comp) = cfb::CompoundFile::open(&mut f) {
+                if comp.exists("EncryptionInfo") || comp.exists("EncryptedPackage") {
+                    return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+                }
+            }
+        }
+        if WordBinary::open(src).is_ok_and(|wb| wb.encrypted()) {
+            return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+        }
     }
     let mut list = Vec::new();
     if find_soffice().is_some() {
@@ -556,6 +565,18 @@ fn cell_ref(row: u32, mut col: u32) -> String {
     format!("{}{}", letters.into_iter().collect::<String>(), row + 1)
 }
 
+fn strip_xml10_illegal_chars(s: &str) -> String {
+    s.chars()
+        .filter(|&c| {
+            let code = c as u32;
+            matches!(c, '\t' | '\n' | '\r')
+                || (0x20..=0xD7FF).contains(&code)
+                || (0xE000..=0xFFFD).contains(&code)
+                || (0x10000..=0x10FFFF).contains(&code)
+        })
+        .collect()
+}
+
 fn write_plain_xlsx(path: &Path, sheets: &[XlsSheet]) -> Result<(), String> {
     let mut types = vec![("/xl/workbook.xml".to_string(), "spreadsheetml.sheet.main")];
     let (mut list, mut rels) = (String::new(), String::new());
@@ -566,7 +587,8 @@ fn write_plain_xlsx(path: &Path, sheets: &[XlsSheet]) -> Result<(), String> {
             format!("/xl/worksheets/sheet{id}.xml"),
             "spreadsheetml.worksheet",
         ));
-        let name = quick_xml::escape::escape(sheet.name.as_str());
+        let clean_name = strip_xml10_illegal_chars(sheet.name.as_str());
+        let name = quick_xml::escape::escape(clean_name.as_str());
         list.push_str(&format!(
             r#"<sheet name="{name}" sheetId="{id}" r:id="rId{id}"/>"#
         ));
@@ -622,9 +644,10 @@ fn sheet_xml(sheet: &XlsSheet) -> String {
                     }
                     _ => other.to_string(),
                 };
+                let clean_text = strip_xml10_illegal_chars(text.as_str());
                 data.push_str(&format!(
                     r#"<c r="{at}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
-                    quick_xml::escape::escape(text.as_str())
+                    quick_xml::escape::escape(clean_text.as_str())
                 ));
             }
         }

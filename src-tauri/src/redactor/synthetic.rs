@@ -124,7 +124,13 @@ pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
         .map(|(_, frac)| frac.len())
         .unwrap_or(0);
     let val: f64 = clean.parse().ok()?;
+    if !val.is_finite() || val == 0.0 {
+        return None;
+    }
     let scaled = val * factor;
+    if !scaled.is_finite() {
+        return None;
+    }
     let formatted = format_scaled_number(scaled, orig_decimals, had_commas);
     let mut out = String::with_capacity(orig.len() + 4);
     out.push_str(&orig[..m.start()]);
@@ -168,27 +174,27 @@ fn shift_calendar_date(year: i32, month: u32, day: u32, delta_days: i32) -> (i32
 
 fn date_ymd_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^(\d{4})年(\d{1,2})月(\d{1,2})([日号])$").unwrap())
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})([日号])$").unwrap())
 }
 
 fn date_ymd_sep_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})$").unwrap())
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})([-/.])([0-9]{1,2})([-/.])([0-9]{1,2})$").unwrap())
 }
 
 fn date_ym_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^(\d{4})年(\d{1,2})月$").unwrap())
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年([0-9]{1,2})月$").unwrap())
 }
 
 fn date_ym_sep_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^(\d{4})([-/.])(\d{1,2})$").unwrap())
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})([-/.])([0-9]{1,2})$").unwrap())
 }
 
 fn date_y_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^(\d{4})年$").unwrap())
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年$").unwrap())
 }
 
 fn shift_synthetic_date(orig: &str, delta_days: i32) -> Option<String> {
@@ -264,6 +270,7 @@ pub struct SyntheticGenerator {
     counters: HashMap<EntityCategory, usize>,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
+    used_org_bases: HashSet<String>,
     used_tokens: HashSet<String>,
     corpus_haystack: String,
 }
@@ -277,6 +284,7 @@ impl SyntheticGenerator {
             counters: HashMap::new(),
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
+            used_org_bases: HashSet::new(),
             used_tokens: HashSet::new(),
             corpus_haystack,
         }
@@ -309,9 +317,7 @@ impl SyntheticGenerator {
         let mut chosen = String::new();
         for attempt in 0..ORG_BASE_POOL.len() {
             let cand = ORG_BASE_POOL[(start + n - 1 + attempt) % ORG_BASE_POOL.len()];
-            if !self.corpus_haystack.contains(cand)
-                && !self.group_org_base.values().any(|v| v == cand)
-            {
+            if !self.corpus_haystack.contains(cand) && !self.used_org_bases.contains(cand) {
                 chosen = cand.to_string();
                 break;
             }
@@ -319,6 +325,7 @@ impl SyntheticGenerator {
         if chosen.is_empty() {
             chosen = format!("示例企业{:02}", n);
         }
+        self.used_org_bases.insert(chosen.clone());
         if let Some(gid) = group_id {
             self.group_org_base.insert(gid, chosen.clone());
         }
@@ -616,14 +623,14 @@ pub fn mask_entity(orig: &str, category: EntityCategory) -> String {
         }
         EntityCategory::Amount => "****".to_string(),
         EntityCategory::Date => {
-            if date_ymd_cn_regex().is_match(orig) {
-                format!("{}年**月**日", &orig[..4])
-            } else if date_ym_cn_regex().is_match(orig) {
-                format!("{}年**月", &orig[..4])
+            if let Some(caps) = date_ymd_cn_regex().captures(orig) {
+                format!("{}年**月**日", &caps[1])
+            } else if let Some(caps) = date_ym_cn_regex().captures(orig) {
+                format!("{}年**月", &caps[1])
             } else if date_y_cn_regex().is_match(orig) {
                 "****年".to_string()
-            } else if date_ymd_sep_regex().is_match(orig) {
-                format!("{}-**-**", &orig[..4])
+            } else if let Some(caps) = date_ymd_sep_regex().captures(orig) {
+                format!("{}-**-**", &caps[1])
             } else {
                 "****".to_string()
             }

@@ -245,28 +245,103 @@ def session_valid(conn: sqlite3.Connection, token: str | None) -> bool:
 
 
 class LoginLimiter:
+    MAX_TRACKED = 10_000
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._fails: dict[str, list[float]] = {}
+        self._inflight: dict[str, int] = {}
+
+    @staticmethod
+    def _bucket(ip: str) -> str:
+        try:
+            addr = ipaddress.ip_address(ip)
+            if addr.version == 6:
+                return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        except ValueError:
+            pass
+        return ip
+
+    def _prune_locked(self, now: float) -> None:
+        if len(self._fails) <= self.MAX_TRACKED:
+            expired = [k for k, (_, until, *rest) in self._fails.items() if (until and until < now) or (not until and rest and now - rest[0] > LOGIN_LOCK_SECONDS)]
+            for k in expired:
+                if not self._inflight.get(k):
+                    self._fails.pop(k, None)
+            return
+        # Hard cap memory under distributed spraying.
+        for k in list(self._fails.keys())[: len(self._fails) - self.MAX_TRACKED // 2]:
+            if not self._inflight.get(k):
+                self._fails.pop(k, None)
 
     def locked_for(self, ip: str) -> int:
+        key = self._bucket(ip)
         with self._lock:
-            fails, until = self._fails.get(ip, [0, 0.0])
-            remain = int(until - time.time())
+            now = time.time()
+            entry = self._fails.get(key)
+            if not entry:
+                return 0
+            fails, until = entry[0], entry[1]
+            remain = int(until - now)
             return remain if remain > 0 else 0
 
-    def fail(self, ip: str) -> None:
+    def try_acquire(self, ip: str) -> int:
+        """Reserve an attempt slot before expensive PBKDF2 to close concurrent TOCTOU bypass."""
+        key = self._bucket(ip)
         with self._lock:
-            fails, until = self._fails.get(ip, [0, 0.0])
-            if until and until < time.time():
+            now = time.time()
+            self._prune_locked(now)
+            entry = self._fails.get(key, [0, 0.0, now])
+            fails, until = entry[0], entry[1]
+            last_ts = entry[2] if len(entry) > 2 else now
+            if until and until > now:
+                return max(1, int(until - now))
+            if (until and until <= now) or (not until and now - last_ts > LOGIN_LOCK_SECONDS):
+                fails = 0
+                until = 0.0
+            inflight = self._inflight.get(key, 0)
+            if fails + inflight >= LOGIN_MAX_FAILS:
+                return max(1, LOGIN_LOCK_SECONDS)
+            self._inflight[key] = inflight + 1
+            self._fails[key] = [fails, until, now]
+            return 0
+
+    def finish(self, ip: str, ok: bool) -> None:
+        key = self._bucket(ip)
+        with self._lock:
+            inflight = self._inflight.get(key, 0)
+            if inflight <= 1:
+                self._inflight.pop(key, None)
+            else:
+                self._inflight[key] = inflight - 1
+            if ok:
+                self._fails.pop(key, None)
+            else:
+                now = time.time()
+                entry = self._fails.get(key, [0, 0.0, now])
+                fails = entry[0] + 1
+                until = now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0.0
+                self._fails[key] = [fails, until, now]
+
+    def fail(self, ip: str) -> None:
+        key = self._bucket(ip)
+        with self._lock:
+            now = time.time()
+            self._prune_locked(now)
+            entry = self._fails.get(key, [0, 0.0, now])
+            fails, until = entry[0], entry[1]
+            last_ts = entry[2] if len(entry) > 2 else now
+            if (until and until < now) or (not until and now - last_ts > LOGIN_LOCK_SECONDS):
                 fails = 0
             fails += 1
-            until = time.time() + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0.0
-            self._fails[ip] = [fails, until]
+            until = now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILS else 0.0
+            self._fails[key] = [fails, until, now]
 
     def success(self, ip: str) -> None:
+        key = self._bucket(ip)
         with self._lock:
-            self._fails.pop(ip, None)
+            self._fails.pop(key, None)
+            self._inflight.pop(key, None)
 
 
 LIMITER = LoginLimiter()
@@ -307,10 +382,14 @@ class IpRegion:
         il0, il1 = n >> 24, (n >> 16) & 0xFF
         off = self.HEADER + (il0 * self.VECTOR_COLS + il1) * self.VECTOR_SIZE
         s_ptr, e_ptr = struct.unpack_from("<II", self.buf, off)
+        if s_ptr == 0 or e_ptr == 0 or e_ptr < s_ptr:
+            return empty
         lo, hi = 0, (e_ptr - s_ptr) // self.SEGMENT_SIZE
         while lo <= hi:
             mid = (lo + hi) // 2
             p = s_ptr + mid * self.SEGMENT_SIZE
+            if p + self.SEGMENT_SIZE > len(self.buf):
+                return empty
             sip, eip, dlen, dptr = struct.unpack_from("<IIHI", self.buf, p)
             if n < sip:
                 hi = mid - 1
@@ -607,7 +686,7 @@ def compute_stats(conn: sqlite3.Connection, days: int, version: str, artifact: s
             args,
         ).fetchall()
     ]
-    by_version.sort(key=lambda r: (version_key(r["version"]), -r["count"]), reverse=True)
+    by_version.sort(key=lambda r: (version_key(r["version"]), r["count"]), reverse=True)
 
     dims = {}
     for key, expr in DIMENSIONS.items():
@@ -736,6 +815,7 @@ def public_releases(conn: sqlite3.Connection) -> dict | None:
                 "format": r["format"],
                 "filename": r["filename"],
                 "url": f"/d/v{latest}/{quote(r['filename'])}" if url else None,
+                "directUrl": url,
                 "sizeText": (r["size_text"] if not r["override_url"] else None) or "--",
                 "sha256": r["override_sha256"] or (None if r["override_url"] else r["sha256"]),
             }
@@ -747,13 +827,14 @@ def public_releases(conn: sqlite3.Connection) -> dict | None:
 # HTTP handler
 # --------------------------------------------------------------------------- #
 
-URL_RE = re.compile(r"^(https?://[^\s]+|/[^\s]*)$", re.I)
+URL_RE = re.compile(r"^(?:https?://[\x21\x23-\x26\x28-\x3b\x3d\x3f-\x5b\x5d-\x7e]+|/(?!/)[\x21\x23-\x26\x28-\x3b\x3d\x3f-\x5b\x5d-\x7e]*)$", re.I)
 SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "WumingRedactionStats/1.0"
     protocol_version = "HTTP/1.1"
+    timeout = 15
 
     def handle(self) -> None:
         try:
@@ -766,10 +847,12 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
 
     def client_ip(self) -> str:
-        ip = (self.headers.get("X-Real-IP") or "").strip()
-        if not ip:
-            ip = self.client_address[0]
-        return ip
+        peer = self.client_address[0]
+        if peer in ("127.0.0.1", "::1"):
+            ip = (self.headers.get("X-Real-IP") or "").strip()
+            if ip:
+                return ip
+        return peer
 
     def cookie_token(self) -> str | None:
         raw = self.headers.get("Cookie")
@@ -898,6 +981,22 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         # keep-alive 下同一个 Handler 实例会处理多个请求，必须清掉上一个请求的缓存
         self.__dict__.pop("_json_body", None)
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            return self.send_json({"error": "不支持 Transfer-Encoding"}, 501)
+        raw_cl = self.headers.get("Content-Length")
+        if raw_cl is not None:
+            try:
+                cl = int(raw_cl)
+            except ValueError:
+                self.close_connection = True
+                return self.send_json({"error": "无效的 Content-Length"}, 400)
+            if cl < 0:
+                self.close_connection = True
+                return self.send_json({"error": "无效的 Content-Length"}, 400)
+            if cl > 64 * 1024:
+                self.close_connection = True
+                return self.send_json({"error": "请求体过大"}, 413)
         self.read_json()
         try:
             if path == "/api/visit":
@@ -974,6 +1073,11 @@ class Handler(BaseHTTPRequestHandler):
         if not m:
             return self.send_text("Not Found", 404)
         version, filename = unquote(m.group(1)), unquote(m.group(2))
+        if any(
+            not seg or seg in (".", "..") or "/" in seg or "\\" in seg or "\x00" in seg or any(ord(c) < 0x20 for c in seg)
+            for seg in (version, filename)
+        ):
+            return self.send_text("Not Found", 404)
         sync_catalog()
         with connect() as conn:
             row = conn.execute(
@@ -982,9 +1086,10 @@ class Handler(BaseHTTPRequestHandler):
             target = effective_url(row) if row else None
             if not target:
                 # 目录里没有该文件：对 /downloads/ 下的真实文件直接放行，不计数
-                fallback = f"/downloads/v{version}/{filename}"
-                if os.path.isfile(os.path.join(SITE_ROOT, fallback.lstrip("/"))):
-                    target = fallback
+                dl_root = os.path.realpath(os.path.join(SITE_ROOT, "downloads"))
+                cand = os.path.realpath(os.path.join(dl_root, f"v{version}", filename))
+                if cand.startswith(dl_root + os.sep) and os.path.isfile(cand):
+                    target = f"/downloads/v{quote(version)}/{quote(filename)}"
                 else:
                     return self.send_text("该安装包不存在或已下线", 404)
             elif self.command == "GET":
@@ -1123,17 +1228,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/login":
             if self.headers.get("X-Admin-Request") != "1":
                 return self.send_json({"error": "缺少请求头"}, 400)
-            remain = LIMITER.locked_for(ip)
+            remain = LIMITER.try_acquire(ip)
             if remain:
                 return self.send_json({"error": f"尝试次数过多，请 {remain // 60 + 1} 分钟后再试"}, 429)
             data = self.read_json()
-            with connect() as conn:
-                if not verify_password(str(data.get("password") or ""), get_setting(conn, "admin_password")):
-                    LIMITER.fail(ip)
-                    return self.send_json({"error": "密码错误"}, 401)
-                LIMITER.success(ip)
-                token = create_session(conn)
-                initial = get_setting(conn, "password_is_initial") == "1"
+            try:
+                with connect() as conn:
+                    if not verify_password(str(data.get("password") or ""), get_setting(conn, "admin_password")):
+                        LIMITER.finish(ip, False)
+                        return self.send_json({"error": "密码错误"}, 401)
+                    token = create_session(conn)
+                    initial = get_setting(conn, "password_is_initial") == "1"
+            except Exception:
+                LIMITER.finish(ip, False)
+                raise
+            LIMITER.finish(ip, True)
             cookie = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_TTL}"
             if (self.headers.get("X-Forwarded-Proto") or "") == "https":
                 cookie += "; Secure"

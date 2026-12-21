@@ -110,13 +110,24 @@ fn validate_zip_entry_rel_path(raw_name: &str) -> Result<PathBuf, String> {
     Ok(rel)
 }
 
+const MAX_ZIP_ENTRIES: usize = 512;
+const MAX_ZIP_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024; // 4 GiB
+
 pub(crate) fn extract_zip_safely(zip_path: &Path, staging_dir: &Path) -> Result<(), String> {
     let file = File::open(zip_path).map_err(|e| format!("打开 ZIP 离线包失败: {e}"))?;
     let mut archive =
         ZipArchive::new(file).map_err(|e| format!("解析 ZIP 离线包失败，文件可能已损坏: {e}"))?;
 
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(format!(
+            "ZIP 离线包条目数超出安全上限（{} > {MAX_ZIP_ENTRIES}）",
+            archive.len()
+        ));
+    }
+    let mut total_extracted: u64 = 0;
+
     for idx in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(idx)
             .map_err(|e| format!("读取 ZIP 条目失败: {e}"))?;
         let raw_name = entry.name().to_string();
@@ -152,8 +163,13 @@ pub(crate) fn extract_zip_safely(zip_path: &Path, staging_dir: &Path) -> Result<
             }
             let mut out_file = File::create(&dest_path)
                 .map_err(|e| format!("创建解压文件失败: {e}"))?;
-            io::copy(&mut entry, &mut out_file)
+            let remaining = MAX_ZIP_TOTAL_BYTES.saturating_sub(total_extracted);
+            let copied = io::copy(&mut entry.take(remaining.saturating_add(1)), &mut out_file)
                 .map_err(|e| format!("解压模型文件失败: {e}"))?;
+            total_extracted = total_extracted.saturating_add(copied);
+            if total_extracted > MAX_ZIP_TOTAL_BYTES {
+                return Err("ZIP 离线包解压后体积超出安全上限（4 GiB）".into());
+            }
         }
     }
 
@@ -201,12 +217,28 @@ pub(crate) fn stage_and_install_artifact(
         extract_zip_safely(source_path, &staging_dir)?;
 
         let weight_files = find_valid_weight_files(&staging_dir);
-        let Some(first_weight) = weight_files.first() else {
+        if weight_files.is_empty() {
             return Err(
                 "离线压缩包中未包含有效的非空模型包文件（.onnx / .gguf / .bin）".into(),
             );
-        };
-        let primary_rel = relative_unix_path(&staging_dir, first_weight);
+        }
+        // Verify against the exact primary `.onnx` file that the inference engine loads
+        // (never `any()` across arbitrary decoy weights inside the archive).
+        let primary_weight = crate::redactor::onnx_engine::find_onnx_file(&[staging_dir.clone()])
+            .or_else(|| {
+                let mut subdirs = vec![staging_dir.clone()];
+                for wf in &weight_files {
+                    if let Some(p) = wf.parent() {
+                        let pb = p.to_path_buf();
+                        if !subdirs.contains(&pb) {
+                            subdirs.push(pb);
+                        }
+                    }
+                }
+                crate::redactor::onnx_engine::find_onnx_file(&subdirs)
+            })
+            .unwrap_or_else(|| weight_files[0].clone());
+        let primary_rel = relative_unix_path(&staging_dir, &primary_weight);
 
         let archive_sha = match precomputed_source_sha256 {
             Some(sha) => sha,
@@ -217,12 +249,8 @@ pub(crate) fn stage_and_install_artifact(
                 (archive_sha, VerificationStatus::Verified)
             }
             Some(expected) => {
-                let matched_weight_sha = weight_files.iter().find_map(|wf| {
-                    compute_file_sha256(wf)
-                        .ok()
-                        .filter(|h| h.eq_ignore_ascii_case(expected))
-                });
-                if let Some(weight_sha) = matched_weight_sha {
+                let primary_sha = compute_file_sha256(&primary_weight).ok();
+                if let Some(weight_sha) = primary_sha.filter(|h| h.eq_ignore_ascii_case(expected)) {
                     (weight_sha, VerificationStatus::Verified)
                 } else {
                     (archive_sha, VerificationStatus::UnverifiedCustom)

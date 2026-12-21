@@ -814,7 +814,7 @@ fn xlsx_link_addresses_are_redacted_and_restored() {
     let parts = assert_links_round_trip(&src, &["zhao@example.com", "13800000001", "mailto:li@example.com", "https://example.com/docs"]);
     let sheet = &parts[0].1;
     assert!(sheet.contains(r#"display="〔邮01〕" tooltip="发给 〔邮01〕""#), "{sheet}");
-    assert!(sheet.contains("li@example.com"), "formulas other than HYPERLINK stay as they are");
+    assert!(sheet.contains(r#"IF(A2&gt;1,&quot;〔邮01〕&quot;,&quot;&quot;)"#), "non-HYPERLINK formula string literals must be redacted so Excel recalc cannot leak PII: {sheet}");
     let rels = &parts[1].1;
     assert!(rels.contains("mailto:〔邮01〕?subject=a%26b"), "{rels}");
     assert!(rels.contains("Target=\"〔链01〕\"") && rels.contains("../drawings/drawing1.xml"), "{rels}");

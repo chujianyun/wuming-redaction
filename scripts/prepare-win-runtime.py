@@ -84,7 +84,12 @@ def ensure_vsix(arch: str) -> Path:
 
     print(f"==> Downloading {spec['filename']} ...")
     tmp_path = vsix_path.with_suffix(".vsix.tmp")
-    urllib.request.urlretrieve(spec["url"], tmp_path)
+    try:
+        with urllib.request.urlopen(spec["url"], timeout=60) as resp, tmp_path.open("wb") as out:
+            shutil.copyfileobj(resp, out)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     actual = sha256_file(tmp_path)
     if actual != spec["sha256"]:
         tmp_path.unlink(missing_ok=True)
@@ -96,20 +101,24 @@ def ensure_vsix(arch: str) -> Path:
 
 
 def find_directml_dll(triple: str) -> Path | None:
-    candidates = [
-        ROOT_DIR / "src-tauri" / "target" / triple / "release" / "DirectML.dll",
-    ]
+    target_root = Path(
+        os.environ.get("DEPLOY_TARGET_DIR")
+        or os.environ.get("CARGO_TARGET_DIR")
+        or (ROOT_DIR / "src-tauri" / "target")
+    )
+    direct = target_root / triple / "release" / "DirectML.dll"
+    if direct.is_file():
+        return direct.resolve()
     ort_cache_patterns = [
         str(Path.home() / "Library" / "Caches" / "ort.pyke.io" / "dfbin" / triple / "*" / "DirectML.dll"),
         str(Path.home() / ".cache" / "ort.pyke.io" / "dfbin" / triple / "*" / "DirectML.dll"),
     ]
+    cached: list[Path] = []
     for pat in ort_cache_patterns:
-        candidates.extend(Path(p) for p in sorted(glob.glob(pat)))
-
-    for cand in candidates:
-        resolved = cand.resolve()
-        if resolved.is_file():
-            return resolved
+        cached.extend(Path(p) for p in glob.glob(pat) if Path(p).is_file())
+    if cached:
+        cached.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return cached[0].resolve()
     return None
 
 

@@ -979,8 +979,14 @@ pub fn cmd_rescan_models() -> Vec<OfflineModelInfo> {
 #[tauri::command]
 pub fn cmd_uninstall_model(model_id: String) -> Result<(), String> {
     global_download_manager().cancel(&model_id);
+    if global_download_manager().is_downloading(&model_id) {
+        return Err("模型正在取消下载并释放文件，请稍候 1 秒后重试卸载".to_string());
+    }
     ModelSessionRegistry::global().invalidate_model(&model_id);
-    uninstall_model_in_dir(&default_models_dir(), &model_id)
+    crate::redactor::engine::clear_onnx_doc_cache();
+    let res = uninstall_model_in_dir(&default_models_dir(), &model_id);
+    crate::redactor::engine::clear_onnx_doc_cache();
+    res
 }
 
 #[tauri::command]
@@ -995,6 +1001,7 @@ pub async fn cmd_download_model(
         })
         .await?;
     ModelSessionRegistry::global().invalidate_model(&model_id);
+    crate::redactor::engine::clear_onnx_doc_cache();
     Ok(outcome.model_dir.to_string_lossy().to_string())
 }
 
@@ -1047,16 +1054,27 @@ pub fn cmd_open_models_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
-    ModelSessionRegistry::global().invalidate_model(&model_id);
-    let definitions = catalog_definitions_with_manifest(None);
-    let outcome = import_model_package_with_catalog(
-        &default_models_dir(),
-        &model_id,
-        Path::new(&source_path),
-        &definitions,
-    )?;
-    ModelSessionRegistry::global().invalidate_model(&model_id);
+pub async fn cmd_import_offline_model(model_id: String, source_path: String) -> Result<String, String> {
+    global_download_manager().cancel(&model_id);
+    if global_download_manager().is_downloading(&model_id) {
+        return Err("模型正在下载中，请等待取消完成后再导入".to_string());
+    }
+    let model_id_for_task = model_id.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        ModelSessionRegistry::global().invalidate_model(&model_id_for_task);
+        let definitions = catalog_definitions_with_manifest(None);
+        let out = import_model_package_with_catalog(
+            &default_models_dir(),
+            &model_id_for_task,
+            Path::new(&source_path),
+            &definitions,
+        )?;
+        ModelSessionRegistry::global().invalidate_model(&model_id_for_task);
+        crate::redactor::engine::clear_onnx_doc_cache();
+        Ok::<_, String>(out)
+    })
+    .await
+    .map_err(|e| format!("导入模型任务异常: {e}"))??;
     Ok(outcome.model_dir.to_string_lossy().to_string())
 }
 
@@ -1131,35 +1149,63 @@ fn resolve_shared_export_target_path(
     Ok(out_dir.join(format!("{stem}.{ext}")))
 }
 
+const MAX_EXPORT_SCAN_DEPTH: u8 = 16;
+
 fn dir_size_bytes(path: &Path) -> u64 {
+    dir_size_bytes_depth(path, 0)
+}
+
+fn dir_size_bytes_depth(path: &Path, depth: u8) -> u64 {
+    if depth > MAX_EXPORT_SCAN_DEPTH {
+        return 0;
+    }
     let mut total = 0u64;
     let Ok(entries) = fs::read_dir(path) else {
         return 0;
     };
     for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
         let p = entry.path();
-        if let Ok(meta) = entry.metadata() {
-            if meta.is_file() {
+        if ft.is_file() {
+            if let Ok(meta) = entry.metadata() {
                 total = total.saturating_add(meta.len());
-            } else if meta.is_dir() {
-                total = total.saturating_add(dir_size_bytes(&p));
             }
+        } else if ft.is_dir() {
+            total = total.saturating_add(dir_size_bytes_depth(&p, depth + 1));
         }
     }
     total
 }
 
 fn dir_latest_modified(path: &Path) -> Option<std::time::SystemTime> {
-    let mut latest = fs::metadata(path).ok().and_then(|m| m.modified().ok());
+    dir_latest_modified_depth(path, 0)
+}
+
+fn dir_latest_modified_depth(path: &Path, depth: u8) -> Option<std::time::SystemTime> {
+    let mut latest = fs::symlink_metadata(path).ok().and_then(|m| m.modified().ok());
+    if depth > MAX_EXPORT_SCAN_DEPTH {
+        return latest;
+    }
     let Ok(entries) = fs::read_dir(path) else {
         return latest;
     };
     for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
         let p = entry.path();
-        let candidate = if p.is_dir() {
-            dir_latest_modified(&p)
+        let candidate = if ft.is_dir() {
+            dir_latest_modified_depth(&p, depth + 1)
         } else {
-            entry.metadata().ok().and_then(|m| m.modified().ok())
+            fs::symlink_metadata(&p).ok().and_then(|m| m.modified().ok())
         };
         if let Some(ts) = candidate {
             latest = Some(match latest {
@@ -1171,17 +1217,51 @@ fn dir_latest_modified(path: &Path) -> Option<std::time::SystemTime> {
     latest
 }
 
+fn is_task_batch_dir(path: &Path) -> bool {
+    // Match app timestamp prefix `YYYYMMDD_HHMM_...` or known batch output markers.
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        let bytes = name.as_bytes();
+        if bytes.len() >= 14
+            && bytes[..8].iter().all(u8::is_ascii_digit)
+            && bytes[8] == b'_'
+            && bytes[9..13].iter().all(u8::is_ascii_digit)
+            && bytes[13] == b'_'
+        {
+            return true;
+        }
+    }
+    if path.join("脱敏稿").is_dir() || path.join("已还原").is_dir() {
+        return true;
+    }
+    if let Ok(entries) = fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if entry
+                .path()
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("wmap"))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn list_task_batch_dirs(export_root: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
     let Ok(entries) = fs::read_dir(export_root) else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(meta) = entry.metadata() else {
+        let Ok(ft) = entry.file_type() else {
             continue;
         };
-        if !meta.is_dir() || is_reserved_export_subdir(&path) {
+        if !ft.is_dir() || ft.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if is_reserved_export_subdir(&path) || !is_task_batch_dir(&path) {
             continue;
         }
         let bytes = dir_size_bytes(&path);
@@ -1257,21 +1337,23 @@ fn move_path_to_system_trash(path: &Path) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let escaped = path.to_string_lossy().replace('\'', "''");
         let method = if path.is_dir() {
             "DeleteDirectory"
         } else {
             "DeleteFile"
         };
+        // Pass path via environment variable instead of interpolating into PowerShell source
+        // to eliminate command injection and Unicode curly-quote lexer breaks.
         let script = format!(
             "Add-Type -AssemblyName Microsoft.VisualBasic; \
              [Microsoft.VisualBasic.FileIO.FileSystem]::{method}(\
-             '{escaped}', \
+             $env:WUMING_TRASH_PATH, \
              [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs, \
              [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)"
         );
         let status = std::process::Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .env("WUMING_TRASH_PATH", path)
             .creation_flags(CREATE_NO_WINDOW)
             .status()
             .map_err(|e| format!("调用回收站失败: {e}"))?;
@@ -1481,13 +1563,13 @@ pub async fn cmd_check_for_update(
     app: tauri::AppHandle,
     auto_download: bool,
 ) -> Result<UpdateStatus, String> {
-    let settings = load_settings().unwrap_or_default();
+    let settings = load_settings()?;
     Ok(check_for_update_tauri(&app, &settings, auto_download).await)
 }
 
 #[tauri::command]
 pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), String> {
-    let settings = load_settings().unwrap_or_default();
+    let settings = load_settings()?;
     install_ready_update_tauri(&app, &settings).await
 }
 
@@ -1559,7 +1641,7 @@ pub fn cmd_delete_profile(profile_id: String) -> Result<(), String> {
 #[tauri::command]
 pub fn cmd_switch_profile(profile_id: String) -> Result<RedactionProfile, String> {
     let profile = get_profile(&profile_id)?;
-    let mut settings = load_settings().unwrap_or_default();
+    let mut settings = load_settings()?;
     settings.active_profile_id = profile.id.clone();
     save_settings(&settings)?;
     Ok(profile)

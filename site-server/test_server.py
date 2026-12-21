@@ -301,6 +301,76 @@ class ServerTest(unittest.TestCase):
         self.assertIn("管理端", body)
         self.assertEqual(res.getheader("X-Frame-Options"), "DENY")
 
+    def test_12_url_re_and_download_traversal_and_direct_url(self):
+        self.assertIsNone(server.URL_RE.match('https://example.com/"><img src=x>'))
+        self.assertIsNone(server.URL_RE.match("https://oss.example.com/中文.dmg"))
+        self.assertIsNone(server.URL_RE.match("//evil.example.com/a.dmg"))
+        self.assertIsNotNone(server.URL_RE.match("https://oss.example.com/a.dmg"))
+        self.assertIsNotNone(server.URL_RE.match("/downloads/v0.2.8/a.dmg"))
+
+        res, _ = self.req("GET", "/d/v0.2.8/..%2f..%2f..%2fetc%2fpasswd")
+        self.assertEqual(res.status, 404)
+
+        res, rel = self.req("GET", "/api/releases")
+        self.assertEqual(res.status, 200)
+        for art in rel["artifacts"]:
+            if art["url"]:
+                self.assertIn("directUrl", art)
+                self.assertTrue(art["directUrl"])
+
+    def test_13_rejects_chunked_negative_and_oversized_body(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest("POST", "/api/visit")
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        conn.send(b"0\r\n\r\n")
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 501)
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest("POST", "/api/visit")
+        conn.putheader("Content-Length", "-1")
+        conn.endheaders()
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 400)
+        conn.close()
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest("POST", "/api/visit")
+        conn.putheader("Content-Length", str(70 * 1024))
+        conn.endheaders()
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 413)
+        conn.close()
+
+    def test_14_limiter_ipv6_bucket_and_inflight(self):
+        lim = server.LoginLimiter()
+        self.assertEqual(lim.try_acquire("2408:8207:1234:5678::1"), 0)
+        lim.finish("2408:8207:1234:5678::1", False)
+        for i in range(2, 6):
+            self.assertEqual(lim.try_acquire(f"2408:8207:1234:5678::{i}"), 0)
+            lim.finish(f"2408:8207:1234:5678::{i}", False)
+        # Same /64 subnet must be locked out
+        self.assertGreater(lim.try_acquire("2408:8207:1234:5678::ffff"), 0)
+
+    def test_15_by_version_count_descending_and_ip_region_empty_slot(self):
+        with server.connect() as conn:
+            stats = server.compute_stats(conn, 0, None, None)
+            self.assertIsInstance(stats["byVersion"], list)
+        # Verify IpRegion rejects empty (0, 0) slot safely
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            tf.write(b"\x00" * (256 + 256 * 256 * 8))
+            xdb_path = tf.name
+        try:
+            fake = server.IpRegion(xdb_path)
+            self.assertEqual(fake.lookup("8.8.8.8")["country"], "")
+        finally:
+            os.unlink(xdb_path)
+
 
 class UaParseTest(unittest.TestCase):
     def test_cases(self):

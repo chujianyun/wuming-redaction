@@ -292,6 +292,7 @@ struct TokenAllocator {
     used_tokens: HashSet<String>,
     ordered: Vec<MappingEntry>,
     synthetic: SyntheticGenerator,
+    corpus_haystack: String,
     scale_factor: Option<f64>,
 }
 
@@ -303,7 +304,8 @@ impl TokenAllocator {
             orig_to_entry: HashMap::new(),
             used_tokens: HashSet::new(),
             ordered: Vec::new(),
-            synthetic: SyntheticGenerator::new(seed, corpus_haystack),
+            synthetic: SyntheticGenerator::new(seed, corpus_haystack.clone()),
+            corpus_haystack,
             scale_factor,
         }
     }
@@ -330,7 +332,10 @@ impl TokenAllocator {
                 if span.category == EntityCategory::Amount {
                     if let Some(factor) = self.scale_factor {
                         if let Some(scaled) = scale_amount_text(&span.text, factor) {
-                            if !self.used_tokens.contains(&scaled) {
+                            if scaled != span.text
+                                && !self.used_tokens.contains(&scaled)
+                                && !self.corpus_haystack.contains(&scaled)
+                            {
                                 self.synthetic.mark_used(&scaled);
                                 scaled
                             } else {
@@ -370,7 +375,10 @@ impl TokenAllocator {
                 if span.category == EntityCategory::Amount {
                     if let Some(factor) = self.scale_factor {
                         if let Some(scaled) = scale_amount_text(&span.text, factor) {
-                            if !self.used_tokens.contains(&scaled) {
+                            if scaled != span.text
+                                && !self.used_tokens.contains(&scaled)
+                                && !self.corpus_haystack.contains(&scaled)
+                            {
                                 scaled
                             } else {
                                 let counter = self.counters.entry(code.to_string()).or_insert(0);
@@ -582,7 +590,9 @@ fn redact_batch_internal(
     } else {
         None
     };
-    let corpus_haystack: String = if config.redaction_mode == RedactionMode::Synthetic {
+    let need_haystack =
+        config.redaction_mode == RedactionMode::Synthetic || active_scale_factor.is_some();
+    let corpus_haystack: String = if need_haystack {
         docs.iter()
             .map(|d| d.content.as_str())
             .collect::<Vec<_>>()
@@ -676,7 +686,7 @@ fn redact_batch_internal(
 
         let mut local_allocator = TokenAllocator::new(
             batch_seed,
-            if config.redaction_mode == RedactionMode::Synthetic {
+            if need_haystack {
                 doc.content.clone()
             } else {
                 String::new()
@@ -974,7 +984,11 @@ pub fn apply_mappings_safely(
             .match_kind(MatchKind::LeftmostLongest)
             .build(&literal_needles)
         {
-            for m in ac.find_iter(text) {
+            let mut pos = 0usize;
+            while pos < text.len() {
+                let Some(m) = ac.find(aho_corasick::Input::new(text).span(pos..text.len())) else {
+                    break;
+                };
                 let entry = literal_entries[m.pattern().as_usize()];
                 let from_dict = entry.source == MatchSource::Dict;
                 let needs_boundary = !from_dict && matches!(
@@ -988,17 +1002,19 @@ pub fn apply_mappings_safely(
                         | EntityCategory::Domain
                         | EntityCategory::Url
                 );
-                if needs_boundary && !has_clean_ascii_boundary(text, m.start(), m.end()) {
-                    continue;
-                }
-                if !from_dict
-                    && entry.category == EntityCategory::Domain
-                    && m.start() > 0
-                    && text.as_bytes()[m.start() - 1] == b'@'
-                {
-                    continue;
-                }
-                if from_dict && splits_number(text, m.start(), m.end(), entry.category) {
+                let rejected = (needs_boundary
+                    && !has_clean_ascii_boundary(text, m.start(), m.end()))
+                    || (!from_dict
+                        && entry.category == EntityCategory::Domain
+                        && m.start() > 0
+                        && text.as_bytes()[m.start() - 1] == b'@')
+                    || (from_dict && splits_number(text, m.start(), m.end(), entry.category));
+                if rejected {
+                    let step = text[m.start()..]
+                        .chars()
+                        .next()
+                        .map_or(1, char::len_utf8);
+                    pos = m.start() + step;
                     continue;
                 }
                 candidates.push(Span {
@@ -1010,6 +1026,7 @@ pub fn apply_mappings_safely(
                     source: entry.source,
                     confidence: entry.confidence,
                 });
+                pos = m.end();
             }
         }
     }

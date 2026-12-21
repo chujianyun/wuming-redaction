@@ -126,6 +126,8 @@ pub(crate) fn extract_drawingml_paragraphs(xml: &str) -> Result<Vec<String>, Str
                     current_p.clear();
                 } else if in_p && ln == b"t" {
                     in_t = true;
+                } else if in_p && ln == b"br" {
+                    current_p.push('\n');
                 }
             }
             Ok(Event::Empty(e)) => {
@@ -248,11 +250,27 @@ pub(crate) fn extract_chart_texts(xml: &str) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
+fn is_pptx_boilerplate_placeholder(s: &str) -> bool {
+    let t = s.trim();
+    t.is_empty()
+        || t.starts_with("单击此处编辑母版")
+        || t.starts_with("单击此处添加")
+        || t.starts_with("Click to edit Master")
+        || t.starts_with("Click to add ")
+        || matches!(t, "第 一 级" | "第二级" | "第三级" | "第四级" | "第五级" | "Second level" | "Third level" | "Fourth level" | "Fifth level")
+}
+
+fn is_short_slide_number(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())
+}
+
 pub fn read_pptx_text(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("打开 PPTX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 PPTX 失败: {e}"))?;
 
     let mut slide_names = Vec::new();
+    let mut master_names = Vec::new();
     let mut notes_names = Vec::new();
     let mut comment_names = Vec::new();
     let mut diagram_names = Vec::new();
@@ -265,6 +283,8 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
         let name = entry.name().to_string();
         if is_slide_part(&name) {
             slide_names.push(name);
+        } else if is_master_or_layout_part(&name) {
+            master_names.push(name);
         } else if is_notes_part(&name) {
             notes_names.push(name);
         } else if is_comment_part(&name) {
@@ -281,6 +301,7 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
     }
 
     slide_names.sort_by_key(|n| (part_number(n), n.clone()));
+    master_names.sort_by_key(|n| (part_number(n), n.clone()));
     notes_names.sort_by_key(|n| (part_number(n), n.clone()));
     comment_names.sort_by_key(|n| (part_number(n), n.clone()));
     diagram_names.sort_by_key(|n| (part_number(n), n.clone()));
@@ -318,7 +339,7 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
         let paragraphs = extract_drawingml_paragraphs(&xml)?;
         let filtered: Vec<String> = paragraphs
             .into_iter()
-            .filter(|p| !p.trim().chars().all(|c| c.is_ascii_digit()))
+            .filter(|p| !is_short_slide_number(p))
             .collect();
         if !filtered.is_empty() {
             let num = part_number(name);
@@ -364,8 +385,24 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
             .read_to_string(&mut xml)
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
         let comments = extract_comment_texts(&xml)?;
-        for comment in comments {
+        let modern_comments = extract_drawingml_paragraphs(&xml)?;
+        for comment in comments.into_iter().chain(modern_comments.into_iter()) {
             blocks.push(format!("批注：{comment}"));
+        }
+    }
+
+    for name in &master_names {
+        let mut entry = archive.by_name(name).map_err(|e| e.to_string())?;
+        let mut xml = String::new();
+        if entry.read_to_string(&mut xml).is_ok() {
+            link_texts.extend(links::collect_link_texts(&xml)?);
+            let paragraphs: Vec<String> = extract_drawingml_paragraphs(&xml)?
+                .into_iter()
+                .filter(|p| !is_pptx_boilerplate_placeholder(p) && !is_short_slide_number(p))
+                .collect();
+            if !paragraphs.is_empty() {
+                blocks.push(format!("母版与版式：\n{}", paragraphs.join("\n")));
+            }
         }
     }
 
@@ -487,7 +524,7 @@ fn render_paragraph_items(
                 }
                 i += 1;
             }
-            ParagraphItem::Ev(Event::Empty(e))
+            ParagraphItem::Ev(Event::Empty(e) | Event::Start(e))
                 if matches!(local_name(e.name().as_ref()), b"br" | b"tab") =>
             {
                 if !current_seg.is_empty() {
@@ -640,11 +677,20 @@ pub(crate) fn transform_chart_xml(
     xml: &str,
     transform_fn: &dyn Fn(&str) -> String,
 ) -> Result<String, String> {
+    transform_chart_xml_with_renames(xml, transform_fn, &[])
+}
+
+pub(crate) fn transform_chart_xml_with_renames(
+    xml: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+    sheet_renames: &[(String, String)],
+) -> Result<String, String> {
     let drawing_done = transform_drawingml_xml(xml, transform_fn)?;
     let mut reader = Reader::from_str(&drawing_done);
     let mut writer = Writer::new(Cursor::new(Vec::new()));
     let mut str_context_depth = 0usize;
     let mut in_v = false;
+    let mut in_f = false;
     let mut buf = String::new();
 
     loop {
@@ -662,10 +708,13 @@ pub(crate) fn transform_chart_xml(
                 } else if str_context_depth > 0 && ln == b"v" {
                     in_v = true;
                     buf.clear();
+                } else if ln == b"f" {
+                    in_f = true;
+                    buf.clear();
                 }
                 writer.write_event(ev).map_err(|e| e.to_string())?;
             }
-            Event::Text(ref t) if in_v => {
+            Event::Text(ref t) if in_v || in_f => {
                 let unescaped = t.unescape().map_err(|err| format!("XML 解码失败: {err}"))?;
                 buf.push_str(&unescaped);
             }
@@ -675,6 +724,23 @@ pub(crate) fn transform_chart_xml(
                 if ln == b"v" && in_v {
                     in_v = false;
                     let replaced = transform_fn(&buf);
+                    writer
+                        .write_event(Event::Text(BytesText::new(&replaced)))
+                        .map_err(|err| err.to_string())?;
+                } else if ln == b"f" && in_f {
+                    in_f = false;
+                    let replaced = if !sheet_renames.is_empty() {
+                        xlsx::rewrite_sheet_refs_in_formula(&buf, sheet_renames)
+                    } else if let Some((sheet_part, rest)) = buf.split_once('!') {
+                        let new_sheet = transform_fn(sheet_part);
+                        if new_sheet != sheet_part {
+                            format!("{new_sheet}!{rest}")
+                        } else {
+                            buf.clone()
+                        }
+                    } else {
+                        buf.clone()
+                    };
                     writer
                         .write_event(Event::Text(BytesText::new(&replaced)))
                         .map_err(|err| err.to_string())?;
@@ -818,10 +884,7 @@ pub fn inspect_pptx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
             let mut xml = String::new();
             if entry.read_to_string(&mut xml).is_ok() {
                 if let Ok(paras) = extract_drawingml_paragraphs(&xml) {
-                    if paras
-                        .iter()
-                        .any(|p| !p.trim().chars().all(|c| c.is_ascii_digit()))
-                    {
+                    if paras.iter().any(|p| !is_short_slide_number(p)) {
                         notes_count += 1;
                     }
                 }
@@ -831,6 +894,9 @@ pub fn inspect_pptx_metadata(path: &Path) -> Result<Vec<HiddenMetadataItem>, Str
             if entry.read_to_string(&mut xml).is_ok() {
                 if let Ok(comments) = extract_comment_texts(&xml) {
                     comment_count += comments.len();
+                }
+                if let Ok(modern) = extract_drawingml_paragraphs(&xml) {
+                    comment_count += modern.len();
                 }
             }
         }

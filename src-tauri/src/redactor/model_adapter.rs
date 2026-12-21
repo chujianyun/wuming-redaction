@@ -244,12 +244,24 @@ pub fn scan_catalog_in_dir(
         } else {
             model.install_origin = Some(InstallOrigin::LocalScan);
             model.installed_at = None;
+            let primary_weight = crate::redactor::onnx_engine::find_onnx_file(&[model_dir.clone()])
+                .or_else(|| {
+                    let mut subdirs = vec![model_dir.clone()];
+                    for wf in &weight_files {
+                        if let Some(p) = wf.parent() {
+                            let pb = p.to_path_buf();
+                            if !subdirs.contains(&pb) {
+                                subdirs.push(pb);
+                            }
+                        }
+                    }
+                    crate::redactor::onnx_engine::find_onnx_file(&subdirs)
+                })
+                .unwrap_or_else(|| weight_files[0].clone());
             let verified = match model.expected_sha256.as_deref() {
-                Some(expected) => weight_files.iter().any(|wf| {
-                    compute_file_sha256(wf)
-                        .map(|actual| actual.eq_ignore_ascii_case(expected))
-                        .unwrap_or(false)
-                }),
+                Some(expected) => compute_file_sha256(&primary_weight)
+                    .map(|actual| actual.eq_ignore_ascii_case(expected))
+                    .unwrap_or(false),
                 None => false,
             };
             model.verification_status = Some(if verified {

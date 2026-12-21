@@ -42,7 +42,7 @@ TARGET_DIR="${DEPLOY_TARGET_DIR:-$ROOT_DIR/src-tauri/target}"
 STAGE_DIR="${DEPLOY_STAGE_DIR:-$ROOT_DIR/.deploy-stage}"
 WEBSITE_DIR="${DEPLOY_WEBSITE_DIR:-$ROOT_DIR/website}"
 SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new)
-RSYNC_SSH="ssh -i $SSH_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new"
+printf -v RSYNC_SSH 'ssh -i %q -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new' "$SSH_KEY"
 STATS_SRC_DIR="$ROOT_DIR/site-server"
 STATS_REMOTE_DIR="/opt/wuming-redaction-stats"
 STATS_DATA_DIR="/var/lib/wuming-redaction"
@@ -122,20 +122,24 @@ verify_stats_service() {
   echo "==> Verifying stats service & admin ..."
   curl -fsS "${SITE_BASE_URL}/api/health"; echo
   curl -fsS -o /dev/null -w "  -> /admin/ HTTP %{http_code}\n" "${SITE_BASE_URL}/admin/"
-  curl -fsS "${SITE_BASE_URL}/api/releases" | head -c 300; echo
-  local first_url
-  first_url="$(curl -fsS "${SITE_BASE_URL}/api/releases" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["url"] for a in d["artifacts"] if a["url"]))')"
+  local rel_json first_url
+  rel_json="$(curl -fsS "${SITE_BASE_URL}/api/releases")"
+  printf '%s' "$rel_json" | head -c 300; echo
+  first_url="$(printf '%s' "$rel_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["url"] for a in d["artifacts"] if a["url"]))')"
   # 用 HEAD 校验跳转，HEAD 请求不计入下载量
   curl -sS -I -o /dev/null -w "  -> HEAD ${first_url} => %{http_code} -> %{redirect_url}\n" "${SITE_BASE_URL}${first_url}"
-  # 官网按钮与更新清单必须直接指向 OSS
-  python3 - "$OSS_BASE_URL" \
-    "$(curl -fsS "${SITE_BASE_URL}/api/releases")" \
-    "$(curl -fsS "${SITE_BASE_URL}/latest.json")" \
-    "$(curl -fsS "${SITE_BASE_URL}/releases/")" <<'PY'
-import json, sys
-oss, releases, latest, page = sys.argv[1:5]
-urls = [a.get("directUrl") for a in json.loads(releases)["artifacts"] if a["url"]]
-urls += [p["url"] for p in json.loads(latest)["platforms"].values()]
+  # 官网按钮与更新清单必须直接指向 OSS（在 Python 内拉取，避免超长 HTML 超过 MAX_ARG_STRLEN）
+  python3 - "$SITE_BASE_URL" "$OSS_BASE_URL" <<'PY'
+import json, sys, urllib.request
+base, oss = sys.argv[1:3]
+def fetch(path):
+    with urllib.request.urlopen(base + path, timeout=20) as r:
+        return r.read().decode("utf-8")
+releases = json.loads(fetch("/api/releases"))
+latest = json.loads(fetch("/latest.json"))
+page = fetch("/releases/")
+urls = [a.get("directUrl") for a in releases["artifacts"] if a["url"]]
+urls += [p["url"] for p in latest["platforms"].values()]
 bad = [u for u in urls if not (u or "").startswith(oss + "/")]
 if 'href="/d/' in page:
     bad.append("/releases/ page still links to /d/")
@@ -159,7 +163,8 @@ if [[ "$SITE_ONLY" -eq 1 ]]; then
   rsync -avz --delete --exclude '/downloads/' -e "$RSYNC_SSH" "$STAGE_DIR/" "${REMOTE_HOST}:${REMOTE_DIR}/"
   deploy_stats_service
   for p in "/" "/docs/" "/docs/features/" "/docs/privacy/" "/docs/faq/" "/releases/"; do
-    curl -fsS -I "${SITE_BASE_URL}${p}" | head -n 1
+    hdr="$(curl -fsS -I "${SITE_BASE_URL}${p}")"
+    printf '%s\n' "$hdr" | head -n 1
   done
   verify_stats_service
   echo "==> Site-only deploy finished: ${SITE_BASE_URL}/  (admin: ${SITE_BASE_URL}/admin/)"
@@ -378,16 +383,6 @@ latest_manifest = {
     "platforms": platforms,
 }
 
-for target in (os.path.join(stage_dir, "releases.json"), os.path.join(website_dir, "releases.json")):
-    with open(target, "w", encoding="utf-8") as f:
-        json.dump(releases_manifest, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-
-for target in (os.path.join(stage_dir, "latest.json"), os.path.join(website_dir, "latest.json")):
-    with open(target, "w", encoding="utf-8") as f:
-        json.dump(latest_manifest, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-
 if missing_required:
     print("ERROR: missing or invalid required release/updater artifacts:", file=sys.stderr)
     for item_id, item_path in missing_required:
@@ -397,6 +392,19 @@ if missing_required:
 if not platforms:
     print("ERROR: latest.json contains no platforms.", file=sys.stderr)
     sys.exit(2)
+
+def atomic_write_json(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+for target in (os.path.join(stage_dir, "releases.json"), os.path.join(website_dir, "releases.json")):
+    atomic_write_json(target, releases_manifest)
+
+for target in (os.path.join(stage_dir, "latest.json"), os.path.join(website_dir, "latest.json")):
+    atomic_write_json(target, latest_manifest)
 
 print(f"Generated releases.json and latest.json successfully (platforms: {', '.join(platforms.keys())}).")
 PY
@@ -420,15 +428,16 @@ rsync -avz -e "$RSYNC_SSH" "$STAGE_DIR/downloads/" "${REMOTE_HOST}:${REMOTE_DIR}
 
 deploy_stats_service
 
-if [[ -n "${UPDATER_MIRROR_HOST:-root@118.31.4.112}" ]]; then
+if [[ -n "${UPDATER_MIRROR_HOST-root@118.31.4.112}" ]]; then
   # 已安装的旧客户端仍从阿里云 http://118.31.4.112:8789/latest.json 检查更新，这里只镜像更新清单与安装包
-  MIRROR_HOST="${UPDATER_MIRROR_HOST:-root@118.31.4.112}"
+  MIRROR_HOST="${UPDATER_MIRROR_HOST-root@118.31.4.112}"
   MIRROR_KEY="${UPDATER_MIRROR_SSH_KEY:-$HOME/.ssh/aliyun_ecs_hangzhou_ed25519}"
-  MIRROR_SSH="ssh -i $MIRROR_KEY -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new"
+  MIRROR_SSH_OPTS=(-i "$MIRROR_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new)
+  printf -v MIRROR_RSYNC_SSH 'ssh -i %q -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new' "$MIRROR_KEY"
   echo "==> Mirroring latest.json & installers to updater mirror ${MIRROR_HOST} ..."
-  if $MIRROR_SSH "$MIRROR_HOST" "mkdir -p '$REMOTE_DIR/downloads'" \
-    && rsync -az -e "$MIRROR_SSH" "$STAGE_DIR/downloads/" "${MIRROR_HOST}:${REMOTE_DIR}/downloads/" \
-    && rsync -az -e "$MIRROR_SSH" "$STAGE_DIR/latest.json" "$STAGE_DIR/releases.json" "${MIRROR_HOST}:${REMOTE_DIR}/"; then
+  if ssh "${MIRROR_SSH_OPTS[@]}" "$MIRROR_HOST" "mkdir -p '$REMOTE_DIR/downloads'" \
+    && rsync -az -e "$MIRROR_RSYNC_SSH" "$STAGE_DIR/downloads/" "${MIRROR_HOST}:${REMOTE_DIR}/downloads/" \
+    && rsync -az -e "$MIRROR_RSYNC_SSH" "$STAGE_DIR/latest.json" "$STAGE_DIR/releases.json" "${MIRROR_HOST}:${REMOTE_DIR}/"; then
     echo "  -> mirror synced"
   else
     echo "  WARN: updater mirror sync failed (${MIRROR_HOST}); old clients may not see this update until fixed." >&2
@@ -436,9 +445,9 @@ if [[ -n "${UPDATER_MIRROR_HOST:-root@118.31.4.112}" ]]; then
 fi
 
 echo "==> Verifying HTTP 200 responses at ${SITE_BASE_URL}/ ..."
-curl -fsS -I "${SITE_BASE_URL}/" | head -n 5
-curl -fsS "${SITE_BASE_URL}/releases.json" | head -n 15
-curl -fsS "${SITE_BASE_URL}/latest.json" | head -n 20
+out="$(curl -fsS -I "${SITE_BASE_URL}/")"; printf '%s\n' "$out" | head -n 5
+out="$(curl -fsS "${SITE_BASE_URL}/releases.json")"; printf '%s\n' "$out" | head -n 15
+out="$(curl -fsS "${SITE_BASE_URL}/latest.json")"; printf '%s\n' "$out" | head -n 20
 
 echo "==> Verifying all installer & updater package URLs return HTTP 200 ..."
 python3 - "$STAGE_DIR/releases.json" "$STAGE_DIR/latest.json" "$SITE_BASE_URL" <<'PY' | while IFS= read -r url; do
@@ -470,7 +479,7 @@ for u in urls:
     print(u)
 PY
   echo "  -> HEAD $url"
-  curl -fsS -I "$url" | head -n 1
+  hdr="$(curl -fsS -I "$url")"; printf '%s\n' "$hdr" | head -n 1
 done
 
 verify_stats_service

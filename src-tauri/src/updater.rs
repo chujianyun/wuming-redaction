@@ -55,6 +55,7 @@ struct UpdateState<P> {
     status: UpdateStatus,
     pending: Option<P>,
     in_flight: bool,
+    generation: u64,
 }
 
 pub struct UpdateManager<P = PendingTauriUpdate> {
@@ -86,6 +87,7 @@ impl<P> UpdateManager<P> {
                 status: UpdateStatus::Idle,
                 pending: None,
                 in_flight: false,
+                generation: 0,
             }),
         }
     }
@@ -125,6 +127,58 @@ impl<P> UpdateManager<P> {
         status
     }
 
+    pub fn generation(&self) -> u64 {
+        self.inner.lock().map(|g| g.generation).unwrap_or(0)
+    }
+
+    pub fn try_begin_install(&self) -> Result<(u64, P), String> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| "更新器内部锁异常".to_string())?;
+        if guard.in_flight {
+            return Err("当前正在检查或下载更新，请稍后再试".to_string());
+        }
+        let pending = guard
+            .pending
+            .take()
+            .ok_or_else(|| "当前没有已就绪的更新包可安装".to_string())?;
+        guard.in_flight = true;
+        Ok((guard.generation, pending))
+    }
+
+    pub fn report_downloading_if_gen<E>(
+        &self,
+        expected_gen: u64,
+        version: &str,
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+        emit: E,
+    ) -> bool
+    where
+        E: Fn(&UpdateStatus),
+    {
+        let status = UpdateStatus::Downloading {
+            version: version.to_string(),
+            downloaded_bytes,
+            total_bytes,
+        };
+        let updated = if let Ok(mut guard) = self.inner.lock() {
+            if guard.generation != expected_gen {
+                false
+            } else {
+                guard.status = status.clone();
+                true
+            }
+        } else {
+            false
+        };
+        if updated {
+            emit(&status);
+        }
+        updated
+    }
+
     pub fn report_downloading<E>(
         &self,
         version: &str,
@@ -147,6 +201,7 @@ impl<P> UpdateManager<P> {
         E: Fn(&UpdateStatus),
     {
         let should_emit = if let Ok(mut guard) = self.inner.lock() {
+            guard.generation = guard.generation.wrapping_add(1);
             match guard.status {
                 UpdateStatus::ReadyToInstall { .. } => false,
                 _ => {
@@ -179,7 +234,7 @@ impl<P> UpdateManager<P> {
             return self.set_status(UpdateStatus::BlockedByOfflineMode, &emit);
         }
 
-        {
+        let start_gen = {
             let mut guard = match self.inner.lock() {
                 Ok(g) => g,
                 Err(_) => {
@@ -196,19 +251,26 @@ impl<P> UpdateManager<P> {
             }
             guard.in_flight = true;
             guard.status = UpdateStatus::Checking;
-        }
+            guard.generation
+        };
         let _guard = InFlightGuard { manager: self };
         emit(&UpdateStatus::Checking);
 
         let outcome = run_check().await;
 
-        let next_status = match outcome {
+        let (next_status, cancelled_by_offline) = match outcome {
             CheckOutcome::UpToDate => {
                 if let Ok(mut guard) = self.inner.lock() {
-                    guard.pending = None;
-                    guard.status = UpdateStatus::UpToDate;
+                    if guard.generation != start_gen {
+                        (guard.status.clone(), true)
+                    } else {
+                        guard.pending = None;
+                        guard.status = UpdateStatus::UpToDate;
+                        (UpdateStatus::UpToDate, false)
+                    }
+                } else {
+                    (UpdateStatus::UpToDate, false)
                 }
-                UpdateStatus::UpToDate
             }
             CheckOutcome::Ready {
                 version,
@@ -217,21 +279,35 @@ impl<P> UpdateManager<P> {
             } => {
                 let status = UpdateStatus::ReadyToInstall { version, notes };
                 if let Ok(mut guard) = self.inner.lock() {
-                    guard.pending = Some(pending);
-                    guard.status = status.clone();
+                    if guard.generation != start_gen {
+                        (guard.status.clone(), true)
+                    } else {
+                        guard.pending = Some(pending);
+                        guard.status = status.clone();
+                        (status, false)
+                    }
+                } else {
+                    (status, false)
                 }
-                status
             }
             CheckOutcome::Error(message) => {
                 let status = UpdateStatus::Error { message };
                 if let Ok(mut guard) = self.inner.lock() {
-                    guard.status = status.clone();
+                    if guard.generation != start_gen {
+                        (guard.status.clone(), true)
+                    } else {
+                        guard.status = status.clone();
+                        (status, false)
+                    }
+                } else {
+                    (status, false)
                 }
-                status
             }
         };
 
-        emit(&next_status);
+        if !cancelled_by_offline {
+            emit(&next_status);
+        }
         next_status
     }
 }
@@ -264,6 +340,7 @@ pub async fn check_for_update_tauri(
                     Err(e) => return CheckOutcome::Error(format!("初始化更新器失败: {e}")),
                 };
 
+                let start_gen = manager.generation();
                 TelemetryState::global()
                     .record_outbound_request("更新检查", "https://redaction.wumingai.xyz/latest.json");
                 let maybe_update = match updater.check().await {
@@ -289,9 +366,20 @@ pub async fn check_for_update_tauri(
                     };
                 }
 
-                manager.report_downloading(&version, 0, None, |status| {
+                // Abort before opening a download connection if strict offline mode was turned on during check().
+                if manager.generation() != start_gen
+                    || crate::settings::load_settings()
+                        .map(|s| s.strict_offline_mode)
+                        .unwrap_or(true)
+                {
+                    return CheckOutcome::Error("已开启严格纯离线模式，已取消更新下载".to_string());
+                }
+
+                if !manager.report_downloading_if_gen(start_gen, &version, 0, None, |status| {
                     emit_status(&app_for_check, status);
-                });
+                }) {
+                    return CheckOutcome::Error("已开启严格纯离线模式，已取消更新下载".to_string());
+                }
 
                 let downloaded = Arc::new(AtomicU64::new(0));
                 let total = Arc::new(Mutex::new(None::<u64>));
@@ -323,7 +411,8 @@ pub async fn check_for_update_tauri(
                             };
                             if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                                 last_emit = Instant::now();
-                                manager.report_downloading(
+                                manager.report_downloading_if_gen(
+                                    start_gen,
                                     &version_for_chunk,
                                     next_downloaded,
                                     current_total,
@@ -338,7 +427,8 @@ pub async fn check_for_update_tauri(
                                 .ok()
                                 .and_then(|t| *t)
                                 .or(Some(final_downloaded));
-                            manager.report_downloading(
+                            manager.report_downloading_if_gen(
+                                start_gen,
                                 &version_for_finish,
                                 final_downloaded,
                                 final_total,
@@ -369,9 +459,8 @@ pub async fn install_ready_update_tauri(
     settings: &AppSettings,
 ) -> Result<(), String> {
     let manager = global_updater();
-    let pending = manager
-        .take_pending()
-        .ok_or_else(|| "当前没有已就绪的更新包可安装".to_string())?;
+    let (start_gen, pending) = manager.try_begin_install()?;
+    let _guard = InFlightGuard { manager };
 
     let bytes = match pending.downloaded_bytes {
         Some(b) => b,
@@ -382,7 +471,7 @@ pub async fn install_ready_update_tauri(
                 return Err("当前已开启严格纯离线模式，无法下载更新包".to_string());
             }
             let version = pending.update.version.clone();
-            manager.report_downloading(&version, 0, None, |s| emit_status(app, s));
+            manager.report_downloading_if_gen(start_gen, &version, 0, None, |s| emit_status(app, s));
             let mut downloaded: u64 = 0;
             let mut total: Option<u64> = None;
             let mut last_emit = Instant::now();
@@ -398,7 +487,7 @@ pub async fn install_ready_update_tauri(
                         }
                         if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                             last_emit = Instant::now();
-                            manager.report_downloading(&version, downloaded, total, |s| {
+                            manager.report_downloading_if_gen(start_gen, &version, downloaded, total, |s| {
                                 emit_status(app, s)
                             });
                         }
@@ -410,24 +499,38 @@ pub async fn install_ready_update_tauri(
                 Ok(b) => b,
                 Err(e) => {
                     let msg = format!("下载或校验更新包失败: {e}");
-                    manager.restore_pending(PendingTauriUpdate {
-                        update: pending.update,
-                        downloaded_bytes: None,
-                    });
-                    manager.set_status(UpdateStatus::Error { message: msg.clone() }, |s| {
-                        emit_status(app, s)
-                    });
+                    if manager.generation() == start_gen {
+                        manager.restore_pending(PendingTauriUpdate {
+                            update: pending.update,
+                            downloaded_bytes: None,
+                        });
+                        manager.set_status(UpdateStatus::Error { message: msg.clone() }, |s| {
+                            emit_status(app, s)
+                        });
+                    }
                     return Err(msg);
                 }
             }
         }
     };
 
-    if let Err(e) = pending.update.install(&bytes) {
+    if manager.generation() != start_gen {
+        return Err("已开启严格纯离线模式，已取消更新安装".to_string());
+    }
+
+    let update = pending.update;
+    let install_res = tauri::async_runtime::spawn_blocking(move || {
+        let res = update.install(&bytes);
+        (res, update, bytes)
+    })
+    .await
+    .map_err(|e| format!("安装更新任务异常: {e}"))?;
+
+    if let Err(e) = install_res.0 {
         let msg = format!("安装更新失败: {e}");
         manager.restore_pending(PendingTauriUpdate {
-            update: pending.update,
-            downloaded_bytes: Some(bytes),
+            update: install_res.1,
+            downloaded_bytes: Some(install_res.2),
         });
         manager.set_status(UpdateStatus::Error { message: msg.clone() }, |s| {
             emit_status(app, s)

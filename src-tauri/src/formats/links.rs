@@ -15,7 +15,7 @@ fn local_name(name: &[u8]) -> &[u8] {
     name.rsplit(|&b| b == b':').next().unwrap_or(name)
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -118,12 +118,81 @@ pub(crate) fn transform_field_code(code: &str, f: Transform) -> String {
     map_quoted(code, &|s| transform_address(s, f), f)
 }
 
-/// The text arguments of an Excel `HYPERLINK()` formula; references and other formulas stay as they are.
+/// Escapes `"` inside a replacement placed inside an Excel `"..."` string literal.
+fn escape_excel_string_literal(s: &str) -> String {
+    if s.contains('"') {
+        s.replace('"', "\"\"")
+    } else {
+        s.to_string()
+    }
+}
+
+/// Extracts quoted string literals from an Excel formula or `<definedName>` expression,
+/// unescaping doubled `""` quotes.
+pub(crate) fn extract_formula_quoted_texts(formula: &str) -> Vec<String> {
+    let bytes = formula.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let mut seg_start = 0usize;
+    let mut in_quote = false;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            if in_quote {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'"' {
+                    i += 2;
+                    continue;
+                }
+                let inner = formula[seg_start..i].replace("\"\"", "\"");
+                if !inner.trim().is_empty() {
+                    out.push(inner);
+                }
+                in_quote = false;
+                i += 1;
+                seg_start = i;
+            } else {
+                in_quote = true;
+                i += 1;
+                seg_start = i;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Transforms quoted string literals inside any Excel formula or `<definedName>`.
+/// For `HYPERLINK()` formulas, quoted arguments are treated as addresses/labels with percent-decode
+/// handling; for all other formulas (e.g. `IF`, `CONCAT`, `VLOOKUP`, `&`), every quoted string
+/// literal is passed through `f` so recalculating the workbook never restores plaintext PII.
 pub(crate) fn transform_formula(formula: &str, f: Transform) -> String {
-    if !mentions_hyperlink(formula) {
+    if !formula.contains('"') {
         return formula.to_string();
     }
-    map_quoted(formula, &|s| transform_address(s, f), &|s| s.to_string())
+    if mentions_hyperlink(formula) {
+        map_quoted(
+            formula,
+            &|s| {
+                let unescaped = s.replace("\"\"", "\"");
+                escape_excel_string_literal(&transform_address(&unescaped, f))
+            },
+            &|s| s.to_string(),
+        )
+    } else {
+        map_quoted(
+            formula,
+            &|s| {
+                let unescaped = s.replace("\"\"", "\"");
+                let replaced = f(&unescaped);
+                if replaced == unescaped {
+                    s.to_string()
+                } else {
+                    escape_excel_string_literal(&replaced)
+                }
+            },
+            &|s| s.to_string(),
+        )
+    }
 }
 
 fn attr(start: &BytesStart, key: &[u8]) -> Option<String> {
