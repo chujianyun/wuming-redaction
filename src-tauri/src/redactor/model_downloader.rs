@@ -317,7 +317,7 @@ fn build_http_client() -> Result<Client, String> {
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
         .redirect(policy)
-        .user_agent("wuming-redaction/0.3.47")
+        .user_agent(concat!("wuming-redaction/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| format!("初始化 HTTP 下载客户端失败: {e}"))
 }
