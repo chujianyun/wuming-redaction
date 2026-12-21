@@ -79,6 +79,7 @@ import {
 } from "./api";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
+import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { FeedbackModal } from "./components/FeedbackModal";
 
 const EMPTY_FEEDBACK_SCREENSHOTS: string[] = [];
@@ -127,6 +128,7 @@ import {
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
+  DropEffectStyle,
   EntityCategory,
   DocumentMetadataSummary,
   ExportDirInfo,
@@ -368,6 +370,16 @@ export const App: React.FC = () => {
     DEFAULT_APP_SETTINGS.computePreference
   );
   const [themeMode, setThemeMode] = useState<ThemeMode>(DEFAULT_APP_SETTINGS.themeMode);
+  const [dropEffectEnabled, setDropEffectEnabled] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.dropEffectEnabled
+  );
+  const [dropEffectStyle, setDropEffectStyle] = useState<DropEffectStyle>(
+    DEFAULT_APP_SETTINGS.dropEffectStyle
+  );
+  const [dropEffectSoundEnabled, setDropEffectSoundEnabled] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.dropEffectSoundEnabled
+  );
+  const dropEffectOverlayRef = useRef<DropEffectOverlayHandle>(null);
   const [acceptedDisclaimerVersion, setAcceptedDisclaimerVersion] = useState<number>(
     DEFAULT_APP_SETTINGS.acceptedDisclaimerVersion
   );
@@ -489,6 +501,9 @@ export const App: React.FC = () => {
       autoOpenFolder,
       autoAddModelTerms,
       themeMode,
+      dropEffectEnabled,
+      dropEffectStyle,
+      dropEffectSoundEnabled,
       customExportDir,
       scrubOfficeMetadata,
       redactExportFilename,
@@ -515,6 +530,9 @@ export const App: React.FC = () => {
     autoOpenFolder,
     autoAddModelTerms,
     themeMode,
+    dropEffectEnabled,
+    dropEffectStyle,
+    dropEffectSoundEnabled,
     customExportDir,
     scrubOfficeMetadata,
     redactExportFilename,
@@ -1434,6 +1452,9 @@ export const App: React.FC = () => {
         setAutoOpenFolder(loadedSettings.autoOpenFolder ?? true);
         setAutoAddModelTerms(Boolean(loadedSettings.autoAddModelTerms));
         setThemeMode(loadedSettings.themeMode ?? "system");
+        setDropEffectEnabled(loadedSettings.dropEffectEnabled ?? true);
+        setDropEffectStyle(loadedSettings.dropEffectStyle ?? "redact-swipe");
+        setDropEffectSoundEnabled(Boolean(loadedSettings.dropEffectSoundEnabled));
         setCustomExportDir(loadedSettings.customExportDir);
         setScrubOfficeMetadata(loadedSettings.scrubOfficeMetadata ?? true);
         setRedactExportFilename(loadedSettings.redactExportFilename ?? true);
@@ -2045,11 +2066,15 @@ export const App: React.FC = () => {
       if (disposed) return;
       if (ev.type === "over") {
         setIsDraggingFile(true);
+        dropEffectOverlayRef.current?.setHover(true, ev.position);
       } else if (ev.type === "leave") {
         setIsDraggingFile(false);
+        dropEffectOverlayRef.current?.setHover(false);
       } else if (ev.type === "drop") {
         setIsDraggingFile(false);
+        dropEffectOverlayRef.current?.setHover(false);
         if (ev.paths.length === 0) return;
+        dropEffectOverlayRef.current?.trigger(ev.paths.length, ev.position);
         if (tabRef.current === "restore") {
           void ingestRestorePaths(ev.paths, false);
         } else {
@@ -2073,6 +2098,51 @@ export const App: React.FC = () => {
       if (unlisten) unlisten();
     };
   }, [ingestLoadedFilesToRedact, ingestRestorePaths]);
+
+  // Track HTML5 file drag hover in non-Tauri browser environments for consistent preview & E2E testing.
+  useEffect(() => {
+    if ("__TAURI_INTERNALS__" in window) return;
+    let dragDepth = 0;
+    const isFileDrag = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      dragDepth += 1;
+      setIsDraggingFile(true);
+      dropEffectOverlayRef.current?.setHover(true, { x: e.clientX, y: e.clientY });
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      dropEffectOverlayRef.current?.setHover(true, { x: e.clientX, y: e.clientY });
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        setIsDraggingFile(false);
+        dropEffectOverlayRef.current?.setHover(false);
+      }
+    };
+    const onDrop = () => {
+      dragDepth = 0;
+      setIsDraggingFile(false);
+      dropEffectOverlayRef.current?.setHover(false);
+    };
+
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -2140,7 +2210,14 @@ export const App: React.FC = () => {
     await ingestRestorePaths(paths, true);
   }, [ingestRestorePaths, resolveRestoreDefaultDir]);
 
-  const handleDropBrowserFiles = async (fileList: FileList, fromFolder = false) => {
+  const handleDropBrowserFiles = async (
+    fileList: FileList,
+    fromFolder = false,
+    dropPoint?: { x: number; y: number }
+  ) => {
+    if (fileList.length > 0 && dropPoint) {
+      dropEffectOverlayRef.current?.trigger(fileList.length, dropPoint);
+    }
     const added: QueueDoc[] = [];
     const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
     for (const file of Array.from(fileList)) {
@@ -2177,7 +2254,14 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleDropRestoreBrowserFiles = async (fileList: FileList, fromFolder = false) => {
+  const handleDropRestoreBrowserFiles = async (
+    fileList: FileList,
+    fromFolder = false,
+    dropPoint?: { x: number; y: number }
+  ) => {
+    if (fileList.length > 0 && dropPoint) {
+      dropEffectOverlayRef.current?.trigger(fileList.length, dropPoint);
+    }
     const added: RestoreDoc[] = [];
     const wmapFiles: File[] = [];
     const errors: string[] = [];
@@ -3247,6 +3331,12 @@ export const App: React.FC = () => {
         trustDismissArmedRef.current = false;
       }}
     >
+      <DropEffectOverlay
+        ref={dropEffectOverlayRef}
+        enabled={dropEffectEnabled}
+        style={dropEffectStyle}
+        soundEnabled={dropEffectSoundEnabled}
+      />
       {toast && (
         <div className="toast" role="status" data-testid="toast">
           <span>{toast.message}</span>
@@ -3610,6 +3700,7 @@ export const App: React.FC = () => {
           autoAddModelTerms={autoAddModelTerms}
           appendGuardPrompt={appendGuardPrompt}
           isDraggingFile={isDraggingFile}
+          dropEffectStyle={dropEffectEnabled ? dropEffectStyle : "none"}
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}
@@ -3791,6 +3882,7 @@ export const App: React.FC = () => {
           globalMappingCount={effectiveRestoreMappings.length}
           highlightRestored={highlightRestored}
           isDraggingFile={isDraggingFile}
+          dropEffectStyle={dropEffectEnabled ? dropEffectStyle : "none"}
           matchedWmaps={matchedWmaps}
           activeLoadedWmapPath={activeLoadedWmapPath}
           onUnlockMatchedWmap={handleUnlockMatchedWmap}
@@ -4036,6 +4128,9 @@ export const App: React.FC = () => {
         exportStorageStats={exportStorageStats}
         cleaningOldBatches={cleaningOldBatches}
         themeMode={themeMode}
+        dropEffectEnabled={dropEffectEnabled}
+        dropEffectStyle={dropEffectStyle}
+        dropEffectSoundEnabled={dropEffectSoundEnabled}
         appVersion={appVersion}
         autoCheckUpdates={autoCheckUpdates}
         updateStatus={updateStatus}
@@ -4374,6 +4469,18 @@ export const App: React.FC = () => {
         onChangeThemeMode={(mode) => {
           setThemeMode(mode);
           void persistSettings({ themeMode: mode });
+        }}
+        onToggleDropEffectEnabled={(enabled) => {
+          setDropEffectEnabled(enabled);
+          void persistSettings({ dropEffectEnabled: enabled });
+        }}
+        onChangeDropEffectStyle={(style) => {
+          setDropEffectStyle(style);
+          void persistSettings({ dropEffectStyle: style });
+        }}
+        onToggleDropEffectSound={(enabled) => {
+          setDropEffectSoundEnabled(enabled);
+          void persistSettings({ dropEffectSoundEnabled: enabled });
         }}
         onOpenModelsDir={async () => {
           const dir = await openModelsDirApi();

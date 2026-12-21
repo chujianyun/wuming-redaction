@@ -24,6 +24,7 @@ import {
   buildStandaloneWmapFilename,
 } from "./utils/exportFilename";
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
+import { DEFAULT_DROP_EFFECT_STYLE, normalizeDropEffectStyle } from "./utils/dropEffects";
 import {
   findSuspectRanges,
   ID_CARD_RE,
@@ -1435,17 +1436,34 @@ export async function listenOpenedFiles(handler: (paths: string[]) => void): Pro
 }
 
 export async function listenTauriFileDrop(
-  handler: (event: { type: "over" | "drop" | "leave"; paths: string[] }) => void
+  handler: (event: {
+    type: "over" | "drop" | "leave";
+    paths: string[];
+    position?: { x: number; y: number };
+  }) => void
 ): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
   }
+  const toLogical = (pos?: { x: number; y: number }) => {
+    if (!pos || typeof pos.x !== "number" || typeof pos.y !== "number") return undefined;
+    const dpr = window.devicePixelRatio || 1;
+    return { x: pos.x / dpr, y: pos.y / dpr };
+  };
   return getCurrentWebview().onDragDropEvent((event) => {
     const payload = event.payload;
     if (payload.type === "over" || payload.type === "enter") {
-      handler({ type: "over", paths: "paths" in payload ? payload.paths : [] });
+      handler({
+        type: "over",
+        paths: "paths" in payload ? payload.paths : [],
+        position: toLogical(payload.position),
+      });
     } else if (payload.type === "drop") {
-      handler({ type: "drop", paths: payload.paths });
+      handler({
+        type: "drop",
+        paths: payload.paths,
+        position: toLogical(payload.position),
+      });
     } else {
       handler({ type: "leave", paths: [] });
     }
@@ -2337,6 +2355,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoOpenFolder: true,
   autoAddModelTerms: false,
   themeMode: "system",
+  dropEffectEnabled: true,
+  dropEffectStyle: DEFAULT_DROP_EFFECT_STYLE,
+  dropEffectSoundEnabled: false,
   customExportDir: null,
   scrubOfficeMetadata: true,
   redactExportFilename: true,
@@ -2415,6 +2436,9 @@ function loadBrowserSettings(): AppSettings {
       autoOpenFolder: parsed.autoOpenFolder ?? true,
       autoAddModelTerms: Boolean(parsed.autoAddModelTerms),
       themeMode: normalizeThemeMode(parsed.themeMode),
+      dropEffectEnabled: parsed.dropEffectEnabled ?? true,
+      dropEffectStyle: normalizeDropEffectStyle(parsed.dropEffectStyle),
+      dropEffectSoundEnabled: Boolean(parsed.dropEffectSoundEnabled),
       customExportDir:
         typeof parsed.customExportDir === "string" && parsed.customExportDir.trim()
           ? parsed.customExportDir.trim()

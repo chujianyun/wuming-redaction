@@ -994,6 +994,53 @@ textarea {
   color: var(--accent);
 }
 
+.dropzone.drag-over[data-drop-style="redact-swipe"] {
+  border-style: solid;
+  box-shadow: inset 3px 0 0 0 var(--accent);
+}
+
+.dropzone.drag-over[data-drop-style="vault-shield"] {
+  border-style: solid;
+  border-color: var(--green-border);
+  background: var(--green-bg);
+  color: var(--green-ink);
+}
+
+.dropzone.drag-over[data-drop-style="privacy-scan"],
+.dropzone.drag-over[data-drop-style="ink-stamp"] {
+  border-style: solid;
+  box-shadow: inset 0 0 0 1.5px var(--accent-border);
+}
+
+.dropzone.drag-over[data-drop-style="ink-ripple"],
+.dropzone.drag-over[data-drop-style="magnetic-vortex"] {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.dropzone.drag-over[data-drop-style="mechanical-caps"] {
+  transform: translateY(1.5px) scale(0.99);
+}
+
+.dropzone.recoil {
+  animation: dropzoneRecoil 320ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes dropzoneRecoil {
+  0% { transform: scale(1); }
+  28% { transform: scale(0.97); }
+  65% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
+.drop-effect-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 95;
+}
+
 .dropzone.dropzone-empty {
   padding: 28px 14px;
   font-size: 13px;
@@ -2836,9 +2883,9 @@ textarea {
 /* Settings Sheet */
 .settings-sheet {
   width: 780px;
-  height: 560px;
+  height: 620px;
   max-width: 94vw;
-  max-height: 82vh;
+  max-height: 86vh;
   display: flex;
   flex-direction: column;
 }
@@ -5659,4 +5706,161 @@ textarea {
   color: var(--amber-ink);
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+/* Drop effects settings & inline live preview */
+.drop-effect-settings {
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.drop-effect-head-row {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.drop-effect-body.is-disabled {
+  opacity: 0.48;
+}
+
+.drop-effect-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.drop-effect-label {
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-primary);
+}
+
+.drop-effect-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drop-effect-style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.drop-effect-style-opt {
+  appearance: none;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  border-radius: 7px;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.drop-effect-style-opt:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.drop-effect-style-opt.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.drop-effect-style-opt:disabled {
+  cursor: not-allowed;
+}
+
+.drop-effect-style-opt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-primary);
+}
+
+.drop-effect-rec-badge {
+  font-size: 10px;
+  font-weight: var(--fw-semibold);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.drop-effect-style-opt-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.drop-effect-preview-strip {
+  position: relative;
+  height: 76px;
+  border-radius: 7px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.drop-effect-preview-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.drop-effect-preview-meta {
+  position: relative;
+  z-index: 1;
+  max-width: 56%;
+}
+
+.drop-effect-preview-title {
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-primary);
+  margin-bottom: 2px;
+}
+
+.drop-effect-preview-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  line-height: 1.38;
+}
+
+.drop-effect-sound-row {
+  padding-top: 8px;
+  padding-bottom: 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone.recoil {
+    animation: none;
+  }
 }
