@@ -157,7 +157,7 @@ try {
   await popover.waitFor({ state: "hidden" });
   await page.waitForTimeout(250);
 
-  const sessionToken = page.locator('.preview-surface .tok', { hasText: /词0?1/ }).first();
+  const sessionToken = page.locator('.preview-surface .tok', { hasText: /临0?1/ }).first();
   await sessionToken.waitFor({ state: "visible" });
   await sessionToken.click();
   await page.locator('[data-testid="inspector-upgrade-dict-btn"]').click();

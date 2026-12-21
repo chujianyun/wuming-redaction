@@ -56,7 +56,7 @@ try {
   const initialSensCount = await readPillCount("敏感词");
 
   await page.locator(".dict-add-row select").first().selectOption("敏");
-  await page.locator('input[placeholder*="输入全称或姓名"]').fill("云南省人民政府办公厅");
+  await page.locator('input[placeholder*="输入自定义敏感词"]').fill("云南省人民政府办公厅");
   await page.locator('input[placeholder*="简称/别称"]').fill("云南省政府办公厅");
   await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
 

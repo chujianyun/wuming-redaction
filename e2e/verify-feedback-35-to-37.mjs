@@ -140,7 +140,7 @@ try {
       whitelist: ["发改委", "国资委", "审计局", "财政局"],
     });
     await page.locator('[data-testid="dict-tab-btn"]').click();
-    await page.locator('.dict-add-row input[placeholder*="输入全称或姓名"]').fill("审计局");
+    await page.locator('.dict-add-row input[placeholder*="输入单位全称"]').fill("审计局");
     await page.locator(".dict-add-row select").selectOption("企");
     await page.locator(".dict-add-row button.btn-primary").first().click();
     await page.waitForTimeout(300);

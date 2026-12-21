@@ -8,6 +8,14 @@ import {
   RedactionProfileSummary,
   effectiveDictGroupCode,
 } from "../types";
+import {
+  ADD_DICT_CAT_OPTIONS,
+  DICT_RESIDENT_FILTER_CODES,
+  MORE_RARE_DICT_CATS,
+  MORE_REGULAR_DICT_CATS,
+  QUICK_DICT_CATS,
+  getDictCategoryPlaceholder,
+} from "../utils/dictCategories";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 
 interface DictViewProps {
@@ -32,17 +40,6 @@ interface DictViewProps {
   onRemoveWhitelistTerms?: (terms: string[]) => void;
   onNotify?: (message: string) => void;
 }
-
-const BUILTIN_CAT_OPTIONS: Array<{ code: string; label: string }> = [
-  { code: "企", label: "单位" },
-  { code: "人", label: "人员" },
-  { code: "项", label: "项目" },
-  { code: "区", label: "地域" },
-  { code: "址", label: "地址" },
-  { code: "域", label: "域名" },
-  { code: "敏", label: "敏感词" },
-  { code: "词", label: "专词/其他" },
-];
 
 const PURE_CHINESE_TERM_RE = /^[\u4e00-\u9fa5]+$/;
 
@@ -175,15 +172,30 @@ export const DictView: React.FC<DictViewProps> = ({
 
   const catOptions = useMemo(
     () => [
-      ...BUILTIN_CAT_OPTIONS,
+      ...ADD_DICT_CAT_OPTIONS,
       ...customTags.map((t) => ({ code: t.code, label: t.label })),
     ],
     [customTags]
   );
 
-  const catLabelMap = useMemo(
-    () => new Map(catOptions.map((c) => [c.code, c.label])),
+  const allKnownCatOptions = useMemo(
+    () => [...catOptions, ...MORE_RARE_DICT_CATS],
     [catOptions]
+  );
+
+  const catLabelMap = useMemo(
+    () => new Map(allKnownCatOptions.map((c) => [c.code, c.label])),
+    [allKnownCatOptions]
+  );
+
+  const addCatPlaceholder = useMemo(
+    () => getDictCategoryPlaceholder(newCode).primary,
+    [newCode]
+  );
+
+  const batchCatPlaceholder = useMemo(
+    () => getDictCategoryPlaceholder(batchPasteCode).batch,
+    [batchPasteCode]
   );
 
   const catTagClassForCode = (code: string) => {
@@ -574,8 +586,8 @@ export const DictView: React.FC<DictViewProps> = ({
         return null;
       }
       const rect = anchorEl.getBoundingClientRect();
-      const menuWidth = 176;
-      const estimatedHeight = Math.min(320, catOptions.length * 34 + 12);
+      const menuWidth = 196;
+      const estimatedHeight = Math.min(360, (catOptions.length + 2) * 32 + 24);
       const spaceBelow = window.innerHeight - rect.bottom;
       const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
       let left = alignRight ? rect.right - menuWidth : rect.left;
@@ -636,6 +648,15 @@ export const DictView: React.FC<DictViewProps> = ({
       setBatchPasteNotice(null);
     }
   };
+
+  const visibleFilterOptions = useMemo(
+    () =>
+      allKnownCatOptions.filter((c) => {
+        if (DICT_RESIDENT_FILTER_CODES.has(c.code)) return true;
+        return (categoryCounts.get(c.code) ?? 0) > 0 || filterCode === c.code;
+      }),
+    [allKnownCatOptions, categoryCounts, filterCode]
+  );
 
   const activeCatMenuGroup = catMenu ? indexedGroups[catMenu.groupIdx] ?? null : null;
 
@@ -742,6 +763,7 @@ export const DictView: React.FC<DictViewProps> = ({
               {mode === "visual" && (
                 <button
                   className="btn btn-sm"
+                  data-testid="dict-batch-paste-toggle-btn"
                   onClick={() => setShowBatchPaste((v) => !v)}
                 >
                   批量粘贴导入
@@ -827,19 +849,38 @@ export const DictView: React.FC<DictViewProps> = ({
               <div className="dict-add-row">
                 <select
                   className="select"
+                  data-testid="dict-add-cat-select"
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value)}
                 >
-                  {catOptions.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}（{c.code}）
-                    </option>
-                  ))}
+                  <optgroup label="常用分类">
+                    {QUICK_DICT_CATS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}（{c.code}）
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="其他实体分类">
+                    {MORE_REGULAR_DICT_CATS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}（{c.code}）
+                      </option>
+                    ))}
+                  </optgroup>
+                  {customTags.length > 0 && (
+                    <optgroup label="自定义标签">
+                      {customTags.map((t) => (
+                        <option key={t.code} value={t.code}>
+                          {t.label}（{t.code}）
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
                 <input
                   className="input"
                   style={{ flex: 1.4 }}
-                  placeholder="输入全称或姓名（如：华东能源集团有限公司）"
+                  placeholder={addCatPlaceholder}
                   value={newPrimary}
                   onChange={(e) => setNewPrimary(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
@@ -865,27 +906,51 @@ export const DictView: React.FC<DictViewProps> = ({
                     </span>
                     <select
                       className="select"
+                      data-testid="dict-batch-paste-cat-select"
                       value={batchPasteCode}
                       onChange={(e) => setBatchPasteCode(e.target.value)}
                     >
-                      {catOptions.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          导入为：{c.label}（{c.code}）
-                        </option>
-                      ))}
+                      <optgroup label="常用分类">
+                        {QUICK_DICT_CATS.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            导入为：{c.label}（{c.code}）
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="其他实体分类">
+                        {MORE_REGULAR_DICT_CATS.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            导入为：{c.label}（{c.code}）
+                          </option>
+                        ))}
+                      </optgroup>
+                      {customTags.length > 0 && (
+                        <optgroup label="自定义标签">
+                          {customTags.map((t) => (
+                            <option key={t.code} value={t.code}>
+                              导入为：{t.label}（{t.code}）
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
                   <textarea
                     ref={batchPasteRef}
                     className="input"
+                    data-testid="dict-batch-paste-textarea"
                     rows={4}
-                    placeholder={"示例：\n华南电网建设公司\t华南电网\n李四\t李总"}
+                    placeholder={batchCatPlaceholder}
                   />
                   <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                     <button className="btn btn-sm" onClick={() => setShowBatchPaste(false)}>
                       取消
                     </button>
-                    <button className="btn btn-sm btn-primary" onClick={handleBatchPaste}>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      data-testid="dict-batch-paste-confirm-btn"
+                      onClick={handleBatchPaste}
+                    >
                       确认导入
                     </button>
                   </div>
@@ -900,11 +965,12 @@ export const DictView: React.FC<DictViewProps> = ({
                   >
                     全部 ({groups.length})
                   </button>
-                  {catOptions.map((c) => {
+                  {visibleFilterOptions.map((c) => {
                     const count = categoryCounts.get(c.code) ?? 0;
                     return (
                       <button
                         key={c.code}
+                        data-testid={`dict-filter-pill-${c.code}`}
                         className={`filter-pill ${filterCode === c.code ? "active" : ""}`}
                         onClick={() => setFilterCode(c.code)}
                       >
@@ -1378,7 +1444,8 @@ export const DictView: React.FC<DictViewProps> = ({
             transform: catMenu.openUp ? "translateY(-100%)" : undefined,
           }}
         >
-          {catOptions.map((c) => {
+          <div className="dict-cat-menu-group-label">常用分类</div>
+          {QUICK_DICT_CATS.map((c) => {
             const isCurrent = c.code === activeCatMenuGroup.code;
             return (
               <button
@@ -1402,6 +1469,87 @@ export const DictView: React.FC<DictViewProps> = ({
               </button>
             );
           })}
+          <div className="dropdown-divider" />
+          <div className="dict-cat-menu-group-label">其他实体分类</div>
+          {MORE_REGULAR_DICT_CATS.map((c) => {
+            const isCurrent = c.code === activeCatMenuGroup.code;
+            return (
+              <button
+                key={c.code}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isCurrent}
+                className={`dropdown-item dict-cat-menu-item${isCurrent ? " is-active" : ""}`}
+                data-testid={`dict-cat-option-${c.code}`}
+                onClick={() => handleChangeGroupCategory(activeCatMenuGroup.idx, c.code)}
+              >
+                <span className="dict-cat-menu-label">
+                  <span className={`cat-tag ${catTagClassForCode(c.code)}`}>{c.code}</span>
+                  <span>{c.label}</span>
+                </span>
+                {isCurrent && (
+                  <span className="dict-cat-menu-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {customTags.length > 0 && (
+            <>
+              <div className="dropdown-divider" />
+              <div className="dict-cat-menu-group-label">自定义标签</div>
+              {customTags.map((t) => {
+                const isCurrent = t.code === activeCatMenuGroup.code;
+                return (
+                  <button
+                    key={t.code}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isCurrent}
+                    className={`dropdown-item dict-cat-menu-item${isCurrent ? " is-active" : ""}`}
+                    data-testid={`dict-cat-option-${t.code}`}
+                    onClick={() => handleChangeGroupCategory(activeCatMenuGroup.idx, t.code)}
+                  >
+                    <span className="dict-cat-menu-label">
+                      <span className={`cat-tag ${catTagClassForCode(t.code)}`}>{t.code}</span>
+                      <span>{t.label}</span>
+                    </span>
+                    {isCurrent && (
+                      <span className="dict-cat-menu-check" aria-hidden="true">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
+          {MORE_RARE_DICT_CATS.some((c) => c.code === activeCatMenuGroup.code) && (
+            <>
+              <div className="dropdown-divider" />
+              <div className="dict-cat-menu-group-label">历史兼容</div>
+              {MORE_RARE_DICT_CATS.filter((c) => c.code === activeCatMenuGroup.code).map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked
+                  className="dropdown-item dict-cat-menu-item is-active"
+                  data-testid={`dict-cat-option-${c.code}`}
+                  onClick={() => handleChangeGroupCategory(activeCatMenuGroup.idx, c.code)}
+                >
+                  <span className="dict-cat-menu-label">
+                    <span className={`cat-tag ${catTagClassForCode(c.code)}`}>{c.code}</span>
+                    <span>{c.label}</span>
+                  </span>
+                  <span className="dict-cat-menu-check" aria-hidden="true">
+                    ✓
+                  </span>
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
 

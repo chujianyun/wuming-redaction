@@ -44,6 +44,7 @@ import {
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CleanupOldBatchesResult,
+  isReservedCustomTagCode,
   MatchedMappingHistory,
   ComputePreference,
   CustomTag,
@@ -397,6 +398,16 @@ function browserFallbackRedactBatch(
       addRegex(/(?:^|[^0-9])(1[3-9]\d(?:-\d{4}-\d{4}| \d{4} \d{4}))(?=[^0-9]|$)/g, "phone", 1);
       addRegex(
         /(?:^|[^0-9])((?:(?:010|02\d|0[3-9]\d{2})-|\((?:010|02\d|0[3-9]\d{2})\)[ \t]*|（(?:010|02\d|0[3-9]\d{2})）[ \t]*)\d{7,8}(?:-\d{1,4})?|[48]00-\d{3}-\d{4})(?=[^0-9]|$)/g,
+        "phone",
+        1
+      );
+      addRegex(
+        /(?:电话号码|联系电话|办公电话|咨询电话|值班电话|监督电话|举报电话|投诉电话|预约电话|服务电话|业务电话|热线电话|固定电话|座机号码|座机电话|座机|固话|传真号码|传真电话|传真|热线|电话)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?=[^0-9]|$)/g,
+        "phone",
+        1
+      );
+      addRegex(
+        /(?:^|[^A-Za-z])(?:tel|telephone|phone|fax)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?=[^0-9]|$)/gi,
         "phone",
         1
       );
@@ -2350,7 +2361,7 @@ export function normalizeCustomTags(raw?: unknown): CustomTag[] {
     const rec = item as { code?: unknown; label?: unknown };
     const code = typeof rec.code === "string" ? rec.code.trim() : "";
     const label = typeof rec.label === "string" ? rec.label.trim() : "";
-    if (!isValidCustomTagCode(code) || !label || seen.has(code) || CODE_TO_CATEGORY[code]) continue;
+    if (!isValidCustomTagCode(code) || !label || seen.has(code) || isReservedCustomTagCode(code)) continue;
     seen.add(code);
     out.push({ code, label: label.slice(0, 10) });
     if (out.length >= MAX_CUSTOM_TAGS) break;

@@ -175,7 +175,7 @@ async function run() {
       await page.waitForSelector(".dict-list");
       assert.equal(await dictBtn.getAttribute("aria-pressed"), "true", "dict button should be marked active");
       const beforeRows = await page.locator(".dict-row").count();
-      await page.fill('input[placeholder*="输入全称或姓名"]', "华南新能源有限公司");
+      await page.fill('input[placeholder*="输入单位全称"]', "华南新能源有限公司");
       await page.fill('input[placeholder*="简称/别称"]', "华南新能");
       await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
       const afterRows = await page.locator(".dict-row").count();
@@ -694,7 +694,7 @@ async function run() {
       await moreMenuBtn.click();
 
       // Add a new organization and a new whitelist entry
-      const primaryInput = page.locator('input[placeholder*="输入全称或姓名"]');
+      const primaryInput = page.locator('input[placeholder*="输入单位全称"]');
       await primaryInput.fill("杭州云澜科技有限公司");
       const aliasInput = page.locator('input[placeholder*="简称/别称"]');
       await aliasInput.fill("云澜科技");
@@ -1827,7 +1827,7 @@ async function run() {
       const hintText = await tourPage.locator('[data-testid="dict-profile-hint"]').innerText();
       assert.ok(hintText.includes("星辰审计项目") && hintText.includes("叠加"), `expected overlay hint, got: ${hintText}`);
 
-      await tourPage.locator('input[placeholder*="输入全称或姓名"]').fill("量子星图科技");
+      await tourPage.locator('input[placeholder*="输入单位全称"]').fill("量子星图科技");
       await tourPage.locator(".dict-add-row button", { hasText: "添加" }).first().click();
       await tourPage.waitForTimeout(200);
 

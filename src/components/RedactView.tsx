@@ -15,6 +15,7 @@ import {
   RedactionProfileSummary,
   RuleConfig,
   RuleKey,
+  SESSION_TEMP_CODE,
   isOfficeExt,
   isPresentationExt,
 } from "../types";
@@ -99,7 +100,7 @@ interface RedactViewProps {
   onAddToWhitelist: (term: string) => void;
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
-  onQuickSessionRedactTerm: (term: string, category?: EntityCategory) => void;
+  onQuickSessionRedactTerm: (term: string, category?: EntityCategory, customCode?: string) => void;
   onAddEntryToDict: (payload: AddToDictConfirmPayload) => void;
   onEditEntryInDict: (originalTerm: string, payload: AddToDictConfirmPayload) => void;
   onRemoveEntryFromDict: (originalTerm: string, targetProfileId: string) => void;
@@ -689,7 +690,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
     const hintKind = detectSelectionSessionHint(term);
     closeSelectionPopover();
     clearSelectionRange(pane);
-    onQuickSessionRedactTerm(term, hintKind ?? "term");
+    if (hintKind === "date") {
+      onQuickSessionRedactTerm(term, "date");
+    } else if (hintKind === "amount") {
+      onQuickSessionRedactTerm(term, "amount");
+    } else {
+      onQuickSessionRedactTerm(term, "term", SESSION_TEMP_CODE);
+    }
   };
 
   const neuralBackendSummary = (() => {
@@ -1039,6 +1046,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 selectedSuspect={activeSuspect?.text ?? null}
                 sourceFilter={sourceFilter}
                 reviewedTerms={reviewedTerms}
+                sessionOnlyTermSet={sessionOnlyTermSet}
               />
             )}
             <textarea
@@ -1110,7 +1118,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
                         : selectionSessionHint === "amount"
                           ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
-                          : "仅在当前会话脱敏该词，不写入永久词库"
+                          : "仅在当前会话脱敏该词（生成〔临〕占位符），不写入永久词库"
                     }
                     onClick={handlePickSelectionSessionOnly}
                   >
@@ -1415,6 +1423,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   }
                   const isSelected = selectedMapping?.token === seg.token;
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
+                  const isSessionOnly = sessionOnlyTermSet.has(seg.orig);
                   const isLowConf = isLowConfidence(seg) && !reviewedTerms.has(seg.orig);
                   const isAliasTok =
                     rules.redactionMode === "placeholder" &&
@@ -1445,9 +1454,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           ? `同组别名关联编号（原文：${seg.orig}）`
                           : isScaledAmt && typeof amountScaleFactor === "number"
                           ? `保比例缩放金额（×${amountScaleFactor}，原文：${seg.orig}）`
+                          : isSessionOnly
+                          ? "仅本次会话临时脱敏，关闭软件后不写入词库（点击可加入词库）"
                           : undefined
                       }
-                      className={`tok source-${seg.source} ${modeClass} ${isSelected ? "selected" : ""} ${
+                      className={`tok source-${seg.source} ${isSessionOnly ? "source-session" : ""} ${modeClass} ${isSelected ? "selected" : ""} ${
                         isDimmed ? "dimmed" : ""
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
@@ -1509,7 +1520,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
                         : selectionSessionHint === "amount"
                           ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
-                          : "仅在当前会话脱敏该词，不写入永久词库"
+                          : "仅在当前会话脱敏该词（生成〔临〕占位符），不写入永久词库"
                     }
                     onClick={handlePickSelectionSessionOnly}
                   >
@@ -1730,7 +1741,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="inspector-head">
-                  <span className={`tok source-${selectedMapping.source}`}>
+                  <span className={`tok source-${selectedMapping.source}${isSelectedSessionOnly ? " source-session" : ""}`}>
                     {selectedMapping.token}
                   </span>
                   <span className="pane-meta inspector-source-meta" data-testid="inspector-source-meta">

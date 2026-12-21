@@ -1024,3 +1024,66 @@ pub fn apply_mappings_safely(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::PlaceholderStyle;
+
+    #[test]
+    fn session_temp_code_uses_separate_counter_from_dict_term() {
+        let docs = vec![DocInput {
+            id: "d1".into(),
+            name: "test.txt".into(),
+            content: "昆明市10000元，涉及永久术语。".into(),
+        }];
+        let dict_groups = vec![DictGroup {
+            primary: "永久术语".into(),
+            aliases: vec![],
+            category: EntityCategory::Term,
+            custom_code: None,
+            auto_added: false,
+        }];
+        let session_terms = vec![DictGroup {
+            primary: "10000".into(),
+            aliases: vec![],
+            category: EntityCategory::Term,
+            custom_code: Some("临".into()),
+            auto_added: false,
+        }];
+        let mut config = RuleConfig::default();
+        config.person = false;
+        config.org = false;
+        config.region_admin = false;
+        config.region_town = false;
+        config.amount = false;
+        config.placeholder_style = PlaceholderStyle::Hex;
+
+        let out = redact_batch_internal(
+            &docs,
+            &[],
+            &dict_groups,
+            &config,
+            false,
+            false,
+            &[],
+            Vec::new(),
+            &session_terms,
+        );
+        assert_eq!(out.results[0].redacted_text, "昆明市〔临01〕元，涉及〔词01〕。");
+
+        config.placeholder_style = PlaceholderStyle::Lenticular;
+        let out_l = redact_batch_internal(
+            &docs,
+            &[],
+            &dict_groups,
+            &config,
+            false,
+            false,
+            &[],
+            Vec::new(),
+            &session_terms,
+        );
+        assert_eq!(out_l.results[0].redacted_text, "昆明市【临01】元，涉及【词01】。");
+    }
+}

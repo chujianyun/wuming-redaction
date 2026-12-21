@@ -76,6 +76,16 @@ export interface CustomTag {
 
 export const MAX_CUSTOM_TAGS = 12;
 
+export const SESSION_TEMP_CODE = "临";
+
+/** System-reserved single-char placeholder codes that custom tags must not occupy. */
+export const RESERVED_SYSTEM_TAG_CODES = new Set<string>([SESSION_TEMP_CODE, "年"]);
+
+export function isReservedCustomTagCode(code: string): boolean {
+  const trimmed = code.trim();
+  return Boolean(CODE_TO_CATEGORY[trimmed]) || RESERVED_SYSTEM_TAG_CODES.has(trimmed);
+}
+
 export function isValidCustomTagCode(code: string): boolean {
   return /^[\u4e00-\u9fa5]$/.test(code.trim());
 }
