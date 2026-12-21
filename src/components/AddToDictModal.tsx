@@ -231,7 +231,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
             <div className="add-dict-grid-2">
               <div className="add-dict-field">
                 <label className="add-dict-label" htmlFor="add-dict-cat-select">
-                  实体分类
+                  所属分类
                 </label>
                 <select
                   id="add-dict-cat-select"

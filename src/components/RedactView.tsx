@@ -1129,7 +1129,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       type="button"
                       className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
                       data-testid="selection-cat-more"
-                      title="更多实体分类"
+                      title="更多分类"
                       aria-expanded={moreMenuOpen}
                       onClick={() => setMoreMenuOpen((prev) => !prev)}
                     >
@@ -1531,7 +1531,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       type="button"
                       className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
                       data-testid="selection-cat-more"
-                      title="更多实体分类"
+                      title="更多分类"
                       aria-expanded={moreMenuOpen}
                       onClick={() => setMoreMenuOpen((prev) => !prev)}
                     >

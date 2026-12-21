@@ -300,7 +300,7 @@ try {
     console.log("PASS #44 & #46: 1283/1040 单行溢出折叠、选中回显、4 态清空与包名确认全通过");
   }
 
-  // ==================== 2. 1320×871 宽度充足时不显示「更多分类 ▾」 ====================
+  // ==================== 2. 1320×871 宽度充足时仍常驻「更多分类 ▾」（与左侧 1:1 全量对应，反馈 #48） ====================
   {
     const { context, page } = await openApp({
       width: 1320,
@@ -312,13 +312,21 @@ try {
     await page.waitForTimeout(200);
     const layout1320 = await inspectToolbarLayout(page);
     assert.equal(layout1320.toolbarLines, 1);
+    const moreBtn1320 = page.locator('[data-testid="dict-filter-more-btn"]');
+    assert.ok(
+      await moreBtn1320.isVisible(),
+      "1320x871 下「更多分类 ▾」应常驻显示以便总览和维护全部分类"
+    );
+    await moreBtn1320.click();
+    const menu1320 = page.locator('[data-testid="dict-filter-more-menu"]');
+    await menu1320.waitFor({ state: "visible" });
     assert.equal(
-      await page.locator('[data-testid="dict-filter-more-btn"]').count(),
-      0,
-      "1320x871 且所有常驻胶囊放得下时不应显示「更多分类 ▾」"
+      await menu1320.locator('[role="menuitemradio"]').count(),
+      19,
+      "「更多分类 ▾」展开后应包含全部 19 项内置分类"
     );
     await context.close();
-    console.log("PASS #46: 1320×871 宽度充足时隐藏「更多分类 ▾」");
+    console.log("PASS #46/#48: 1320×871 宽度充足时常驻「更多分类 ▾」且展开含全量 19 项分类");
   }
 
   // ==================== 3. 反馈 #45 前端 1:1 实时预览验收 ====================
