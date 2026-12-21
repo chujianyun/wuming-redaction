@@ -321,24 +321,33 @@ impl DictionaryMatcher {
         let Some(ac) = &self.automaton else {
             return Vec::new();
         };
-        ac.find_iter(text)
-            .filter(|m| {
-                let (_, category, _) = &self.patterns[m.pattern().as_usize()];
-                !splits_number(text, m.start(), m.end(), *category)
-            })
-            .map(|m| {
-                let (pattern, category, custom_code) = &self.patterns[m.pattern().as_usize()];
-                Span {
-                    start: m.start(),
-                    end: m.end(),
-                    text: pattern.clone(),
-                    category: *category,
-                    custom_code: custom_code.clone(),
-                    source: MatchSource::Dict,
-                    confidence: None,
-                }
-            })
-            .collect()
+        let mut out = Vec::new();
+        let mut pos = 0usize;
+        while pos < text.len() {
+            let Some(m) = ac.find(aho_corasick::Input::new(text).span(pos..text.len())) else {
+                break;
+            };
+            let (pattern, category, custom_code) = &self.patterns[m.pattern().as_usize()];
+            if splits_number(text, m.start(), m.end(), *category) {
+                let step = text[m.start()..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8);
+                pos = m.start() + step;
+                continue;
+            }
+            out.push(Span {
+                start: m.start(),
+                end: m.end(),
+                text: pattern.clone(),
+                category: *category,
+                custom_code: custom_code.clone(),
+                source: MatchSource::Dict,
+                confidence: None,
+            });
+            pos = m.end();
+        }
+        out
     }
 }
 

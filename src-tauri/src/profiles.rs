@@ -35,13 +35,15 @@ pub fn default_profiles_dir() -> PathBuf {
 }
 
 pub fn validate_profile_id(id: &str) -> Result<(), String> {
-    let trimmed = id.trim();
-    if trimmed.is_empty() || trimmed.len() > 64 {
+    if id != id.trim() {
+        return Err("词库包 ID 不能包含首尾空白字符".to_string());
+    }
+    if id.is_empty() || id.len() > 64 {
         return Err("词库包 ID 长度无效".to_string());
     }
-    if !trimmed
+    if !id
         .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
     {
         return Err("词库包 ID 包含非法字符".to_string());
     }
@@ -183,7 +185,7 @@ pub fn list_profiles_in_dir(base_dir: &Path) -> Result<Vec<RedactionProfileSumma
                 continue;
             }
             let stem = match path.file_stem().and_then(|s| s.to_str()) {
-                Some(s) if s != DEFAULT_PROFILE_ID && validate_profile_id(s).is_ok() => s,
+                Some(s) if !s.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) && validate_profile_id(s).is_ok() => s,
                 _ => continue,
             };
             if let Ok(raw) = fs::read_to_string(&path) {
@@ -210,7 +212,7 @@ pub fn list_profiles_in_dir(base_dir: &Path) -> Result<Vec<RedactionProfileSumma
 
 pub fn get_profile_in_dir(base_dir: &Path, profile_id: &str) -> Result<RedactionProfile, String> {
     validate_profile_id(profile_id)?;
-    if profile_id == DEFAULT_PROFILE_ID {
+    if profile_id.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) {
         let (profile, _) = load_or_migrate_default_profile(base_dir)?;
         return Ok(profile);
     }
@@ -230,12 +232,18 @@ fn deduplicate_profile_name(existing_names: &HashSet<String>, desired: &str) -> 
         return desired.to_string();
     }
     for n in 2..=999 {
-        let candidate = format!("{desired} ({n})");
+        let suffix = format!(" ({n})");
+        let max_base = MAX_PROFILE_NAME_CHARS.saturating_sub(suffix.chars().count());
+        let base: String = desired.chars().take(max_base).collect();
+        let candidate = format!("{base}{suffix}");
         if !existing_names.contains(&candidate) {
             return candidate;
         }
     }
-    format!("{desired}_{}", &Uuid::new_v4().simple().to_string()[..6])
+    let suffix = format!("_{}", &Uuid::new_v4().simple().to_string()[..6]);
+    let max_base = MAX_PROFILE_NAME_CHARS.saturating_sub(suffix.chars().count());
+    let base: String = desired.chars().take(max_base).collect();
+    format!("{base}{suffix}")
 }
 
 pub fn create_profile_in_dir(
@@ -278,7 +286,7 @@ pub fn save_profile_in_dir(
     profile: &RedactionProfile,
 ) -> Result<RedactionProfile, String> {
     validate_profile_id(&profile.id)?;
-    let name = if profile.id == DEFAULT_PROFILE_ID {
+    let name = if profile.id.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) {
         DEFAULT_PROFILE_NAME.to_string()
     } else {
         validate_profile_name(&profile.name)?
@@ -295,7 +303,7 @@ pub fn save_profile_in_dir(
     atomic_write_json(&path, &normalized)?;
 
     // Keep legacy dictionary.json in sync when saving the default profile.
-    if normalized.id == DEFAULT_PROFILE_ID {
+    if normalized.id.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) {
         let legacy_path = legacy_dictionary_path(base_dir);
         let _ = save_dictionary_profile_to_path(
             &legacy_path,
@@ -316,7 +324,7 @@ pub fn rename_profile_in_dir(
     new_name: &str,
 ) -> Result<RedactionProfile, String> {
     validate_profile_id(profile_id)?;
-    if profile_id == DEFAULT_PROFILE_ID {
+    if profile_id.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) {
         return Err("默认「通用」词库包不支持重命名".to_string());
     }
     let clean_name = validate_profile_name(new_name)?;
@@ -336,7 +344,7 @@ pub fn rename_profile_in_dir(
 
 pub fn delete_profile_in_dir(base_dir: &Path, profile_id: &str) -> Result<(), String> {
     validate_profile_id(profile_id)?;
-    if profile_id == DEFAULT_PROFILE_ID {
+    if profile_id.eq_ignore_ascii_case(DEFAULT_PROFILE_ID) {
         return Err("默认「通用」词库包不可删除".to_string());
     }
     let path = profile_file_path(base_dir, profile_id);

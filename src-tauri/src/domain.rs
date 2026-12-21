@@ -529,7 +529,7 @@ pub struct BatchRedactionOutput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum RestoreSegment {
     Plain {
         text: String,
@@ -537,6 +537,8 @@ pub enum RestoreSegment {
     Restored {
         token: String,
         orig: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw: Option<String>,
     },
     Fuzzy {
         raw: String,

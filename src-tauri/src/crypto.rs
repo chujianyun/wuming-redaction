@@ -1,5 +1,5 @@
 use crate::domain::{MappingEntry, RedactionMode};
-use crate::restore::{is_standard_placeholder_token, strip_brackets};
+use crate::restore::{is_scaled_amount_token, is_standard_placeholder_token, strip_brackets};
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
@@ -101,8 +101,11 @@ fn build_wmap_meta(
     doc_stems: &[String],
     batch_dir_name: Option<String>,
 ) -> WmapMeta {
+    // Only store standard bracketed placeholder tokens in unencrypted `.wmap` metadata.
+    // Never leak masked PII (e.g. `138****5678`, `c***@corp.com`) or scaled numeric amounts.
     let tokens: Vec<String> = mappings
         .iter()
+        .filter(|m| is_standard_placeholder_token(&m.token))
         .map(|m| strip_brackets(&m.token))
         .filter(|t| !t.is_empty())
         .collect::<BTreeSet<_>>()
@@ -133,19 +136,28 @@ fn build_wmap_meta(
         }
     });
     let has_synthetic = mappings.iter().any(|m| {
-        !m.token.trim().is_empty()
-            && !is_standard_placeholder_token(&m.token)
-            && !m.token
-                .chars()
-                .all(|c| c.is_ascii_digit() || c == '.' || c == ',' || c == '¥' || c == '￥' || c == '$')
+        let t = m.token.trim();
+        !t.is_empty()
+            && !is_standard_placeholder_token(t)
+            && !t.contains('*')
+            && !t.chars().all(|c| {
+                c.is_ascii_digit() || matches!(c, '.' | ',' | '¥' | '￥' | '$' | '€' | '£' | ' ' | '\t')
+            })
+            && !is_scaled_amount_token(t)
     });
     let redaction_mode = if has_synthetic {
         Some(RedactionMode::Synthetic)
     } else {
         Some(RedactionMode::Placeholder)
     };
+    let token_count = mappings
+        .iter()
+        .map(|m| m.token.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<BTreeSet<_>>()
+        .len();
     WmapMeta {
-        token_count: tokens.len(),
+        token_count,
         tokens,
         doc_stems: cleaned_stems.into_iter().collect(),
         stem_hashes: stem_hashes.into_iter().collect(),

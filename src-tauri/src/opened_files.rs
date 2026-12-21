@@ -18,28 +18,33 @@ impl OpenedFiles {
     /// Keeps existing files and expands directories into supported document files,
     /// dropping command line flags and missing paths. Returns whether any were added.
     pub fn add(&self, paths: impl IntoIterator<Item = PathBuf>) -> bool {
-        let mut waiting = self.0.lock().unwrap();
-        let before = waiting.len();
+        // Scan disk outside the Mutex lock so large directories never block the UI thread.
+        let mut discovered = Vec::new();
         for path in paths {
             if path.is_file() {
-                let s = path.to_string_lossy().into_owned();
-                if !waiting.contains(&s) {
-                    waiting.push(s);
-                }
+                discovered.push(path.to_string_lossy().into_owned());
             } else if path.is_dir() {
                 for file in collect_supported_files_in_dir(&path) {
-                    let s = file.to_string_lossy().into_owned();
-                    if !waiting.contains(&s) {
-                        waiting.push(s);
-                    }
+                    discovered.push(file.to_string_lossy().into_owned());
                 }
+            }
+        }
+        if discovered.is_empty() {
+            return false;
+        }
+        let mut waiting = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let before = waiting.len();
+        for s in discovered {
+            if !waiting.contains(&s) {
+                waiting.push(s);
             }
         }
         waiting.len() > before
     }
 
     pub fn take(&self) -> Vec<String> {
-        std::mem::take(&mut self.0.lock().unwrap())
+        let mut waiting = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut *waiting)
     }
 }
 
@@ -52,7 +57,16 @@ pub fn receive(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
 
 /// Paths in a command line whose first item is the program itself.
 pub fn paths_from_args<S: AsRef<str>>(args: &[S], cwd: &Path) -> Vec<PathBuf> {
-    args.iter().skip(1).map(|a| cwd.join(a.as_ref())).collect()
+    args.iter()
+        .skip(1)
+        .filter_map(|a| {
+            let s = a.as_ref().trim();
+            if s.is_empty() || s == "." || s.starts_with('-') {
+                return None;
+            }
+            Some(cwd.join(s))
+        })
+        .collect()
 }
 
 #[tauri::command]

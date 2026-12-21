@@ -111,6 +111,13 @@ impl ModelDownloadManager {
             .unwrap_or(false)
     }
 
+    pub fn is_downloading(&self, model_id: &str) -> bool {
+        self.active
+            .lock()
+            .map(|g| g.contains_key(model_id))
+            .unwrap_or(false)
+    }
+
     pub fn cancel(&self, model_id: &str) -> bool {
         if let Ok(guard) = self.active.lock() {
             if let Some(token) = guard.get(model_id) {
@@ -294,10 +301,23 @@ pub fn global_download_manager() -> &'static ModelDownloadManager {
 }
 
 fn build_http_client() -> Result<Client, String> {
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("重定向次数过多");
+        }
+        // Block HTTPS -> HTTP downgrade redirects.
+        if let Some(prev) = attempt.previous().last() {
+            if prev.scheme() == "https" && attempt.url().scheme() == "http" {
+                return attempt.error("拒绝从 HTTPS 重定向降级到 HTTP");
+            }
+        }
+        attempt.follow()
+    });
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
-        .user_agent("wuming-redaction/0.1.0")
+        .redirect(policy)
+        .user_agent("wuming-redaction/0.3.47")
         .build()
         .map_err(|e| format!("初始化 HTTP 下载客户端失败: {e}"))
 }
@@ -365,13 +385,19 @@ fn emit_progress<F>(
     });
 }
 
-fn parse_content_range_total(header_val: &str) -> Option<u64> {
-    let slash_idx = header_val.rfind('/')?;
-    let total_str = header_val[slash_idx + 1..].trim();
-    if total_str == "*" {
-        return None;
-    }
-    total_str.parse::<u64>().ok()
+fn parse_content_range_start_and_total(header_val: &str) -> Option<(u64, Option<u64>)> {
+    let trimmed = header_val.trim();
+    let rest = trimmed.strip_prefix("bytes ")?.trim();
+    let (range_part, total_part) = rest.split_once('/')?;
+    let (start_str, _end_str) = range_part.split_once('-')?;
+    let start = start_str.trim().parse::<u64>().ok()?;
+    let total_str = total_part.trim();
+    let total = if total_str == "*" {
+        None
+    } else {
+        Some(total_str.parse::<u64>().ok()?)
+    };
+    Some((start, total))
 }
 
 async fn execute_download_plan<F>(
@@ -412,9 +438,9 @@ where
 
     let part_path = downloads_dir.join(format!("{}.part", plan.model_id));
     let mut source_errors: Vec<String> = Vec::new();
-    let mut download_result: Option<(String, u64, Option<u64>)> = None;
+    let mut download_result: Option<(String, u64, Option<u64>, String)> = None;
 
-    for source in &plan.candidates {
+    for (src_idx, source) in plan.candidates.iter().enumerate() {
         if cancel_token.is_cancelled() {
             let existing_len = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
             emit_progress(
@@ -427,6 +453,11 @@ where
                 None,
             );
             return Err(CANCELLED_ERROR.into());
+        }
+
+        // Discard partial bytes from a prior failed candidate so mismatched mirrors never stitch together.
+        if src_idx > 0 {
+            let _ = fs::remove_file(&part_path);
         }
 
         match download_from_source(
@@ -444,8 +475,39 @@ where
                 downloaded_bytes,
                 total_bytes,
             } => {
-                download_result = Some((used_url, downloaded_bytes, total_bytes));
-                break;
+                if cancel_token.is_cancelled() {
+                    emit_progress(
+                        on_progress,
+                        &plan.model_id,
+                        downloaded_bytes,
+                        total_bytes,
+                        0,
+                        DownloadStage::Cancelled,
+                        None,
+                    );
+                    return Err(CANCELLED_ERROR.into());
+                }
+                emit_progress(
+                    on_progress,
+                    &plan.model_id,
+                    downloaded_bytes,
+                    total_bytes.or(Some(downloaded_bytes)),
+                    0,
+                    DownloadStage::Verifying,
+                    None,
+                );
+                match verify_downloaded_part(&part_path, plan) {
+                    Ok(verified_sha) => {
+                        download_result =
+                            Some((used_url, downloaded_bytes, total_bytes, verified_sha));
+                        break;
+                    }
+                    Err(err) => {
+                        // Remove corrupted .part file and fall back to the next candidate source.
+                        let _ = fs::remove_file(&part_path);
+                        source_errors.push(format!("{}: {err}", source.name));
+                    }
+                }
             }
             SourceAttemptOutcome::Cancelled {
                 downloaded_bytes,
@@ -468,7 +530,8 @@ where
         }
     }
 
-    let Some((used_source_url, downloaded_bytes, total_bytes)) = download_result else {
+    let Some((used_source_url, downloaded_bytes, total_bytes, verified_sha)) = download_result
+    else {
         let existing_len = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
         let msg = format!(
             "所有下载源均失败（已保留临时文件供重试）：{}",
@@ -484,48 +547,6 @@ where
             Some(msg.clone()),
         );
         return Err(msg);
-    };
-
-    if cancel_token.is_cancelled() {
-        emit_progress(
-            on_progress,
-            &plan.model_id,
-            downloaded_bytes,
-            total_bytes,
-            0,
-            DownloadStage::Cancelled,
-            None,
-        );
-        return Err(CANCELLED_ERROR.into());
-    }
-
-    // Verification stage
-    emit_progress(
-        on_progress,
-        &plan.model_id,
-        downloaded_bytes,
-        total_bytes.or(Some(downloaded_bytes)),
-        0,
-        DownloadStage::Verifying,
-        None,
-    );
-
-    let verified_sha = match verify_downloaded_part(&part_path, plan) {
-        Ok(sha) => sha,
-        Err(err) => {
-            // Remove corrupted .part file so subsequent retries start cleanly.
-            let _ = fs::remove_file(&part_path);
-            emit_progress(
-                on_progress,
-                &plan.model_id,
-                downloaded_bytes,
-                total_bytes,
-                0,
-                DownloadStage::Error,
-                Some(err.clone()),
-            );
-            return Err(err);
-        }
     };
 
     if cancel_token.is_cancelled() {
@@ -647,11 +668,24 @@ where
 
         let (mut file, mut downloaded_bytes, total_bytes, expected_stream_len) =
             if status == StatusCode::PARTIAL_CONTENT && existing_len > 0 {
-                let content_range_total = resp
+                let parsed_range = resp
                     .headers()
                     .get(CONTENT_RANGE)
                     .and_then(|v| v.to_str().ok())
-                    .and_then(parse_content_range_total);
+                    .and_then(parse_content_range_start_and_total);
+                let content_range_total = match parsed_range {
+                    Some((start, total)) if start == existing_len => total,
+                    _ => {
+                        if attempt == 0 {
+                            let _ = fs::remove_file(part_path);
+                            allow_range = false;
+                            continue;
+                        }
+                        return SourceAttemptOutcome::Failed(
+                            "服务器返回了不匹配的 HTTP 206 Content-Range 起始偏移".into(),
+                        );
+                    }
+                };
                 let stream_len = resp.content_length();
                 let total = content_range_total
                     .or_else(|| stream_len.map(|cl| existing_len + cl))
@@ -938,11 +972,24 @@ where
 
         let (mut file, mut file_downloaded, file_total, expected_stream_len) =
             if status == StatusCode::PARTIAL_CONTENT && existing_len > 0 {
-                let content_range_total = resp
+                let parsed_range = resp
                     .headers()
                     .get(CONTENT_RANGE)
                     .and_then(|v| v.to_str().ok())
-                    .and_then(parse_content_range_total);
+                    .and_then(parse_content_range_start_and_total);
+                let content_range_total = match parsed_range {
+                    Some((start, total)) if start == existing_len => total,
+                    _ => {
+                        if attempt == 0 {
+                            let _ = fs::remove_file(part_path);
+                            allow_range = false;
+                            continue;
+                        }
+                        return SourceAttemptOutcome::Failed(
+                            "服务器返回了不匹配的 HTTP 206 Content-Range 起始偏移".into(),
+                        );
+                    }
+                };
                 let stream_len = resp.content_length();
                 let total = content_range_total
                     .or_else(|| stream_len.map(|cl| existing_len + cl))
@@ -1305,9 +1352,9 @@ where
     F: FnMut(ModelDownloadProgress) + Send,
 {
     let mut source_errors = Vec::new();
-    let mut used_url_opt: Option<String> = None;
+    let mut verified_opt: Option<(String, u64, String)> = None;
 
-    for source in &file_spec.candidates {
+    for (src_idx, source) in file_spec.candidates.iter().enumerate() {
         if cancel_token.is_cancelled() {
             let partial_len = fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
             emit_progress(
@@ -1320,6 +1367,10 @@ where
                 None,
             );
             return Err(CANCELLED_ERROR.into());
+        }
+
+        if src_idx > 0 {
+            let _ = fs::remove_file(part_path);
         }
 
         match download_single_artifact_from_source(
@@ -1336,8 +1387,20 @@ where
         .await
         {
             SourceAttemptOutcome::Downloaded { used_url, .. } => {
-                used_url_opt = Some(used_url);
-                break;
+                match verify_single_artifact_file(
+                    part_path,
+                    file_spec.expected_bytes,
+                    file_spec.expected_sha256.as_deref(),
+                ) {
+                    Ok((actual_len, actual_sha)) => {
+                        verified_opt = Some((used_url, actual_len, actual_sha));
+                        break;
+                    }
+                    Err(err) => {
+                        let _ = fs::remove_file(part_path);
+                        source_errors.push(format!("{}: {err}", source.name));
+                    }
+                }
             }
             SourceAttemptOutcome::Cancelled {
                 downloaded_bytes,
@@ -1360,7 +1423,7 @@ where
         }
     }
 
-    let Some(used_url) = used_url_opt else {
+    let Some((used_url, actual_len, actual_sha)) = verified_opt else {
         let partial_len = fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
         let msg = format!(
             "文件 {} 所有下载源均失败（已保留临时文件供重试）：{}",
@@ -1377,27 +1440,6 @@ where
             Some(msg.clone()),
         );
         return Err(msg);
-    };
-
-    let (actual_len, actual_sha) = match verify_single_artifact_file(
-        part_path,
-        file_spec.expected_bytes,
-        file_spec.expected_sha256.as_deref(),
-    ) {
-        Ok(res) => res,
-        Err(err) => {
-            let _ = fs::remove_file(part_path);
-            emit_progress(
-                on_progress,
-                model_id,
-                completed_bytes,
-                known_total_bytes,
-                0,
-                DownloadStage::Error,
-                Some(err.clone()),
-            );
-            return Err(err);
-        }
     };
 
     fs::rename(part_path, cached_path).map_err(|e| {

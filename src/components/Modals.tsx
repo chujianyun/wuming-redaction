@@ -1820,6 +1820,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
 
   useEffect(() => {
     if (!open) {
+      setPassphrase("");
       setEditingDocId(null);
       setEditingValue("");
       setCustomStems({});
@@ -2259,7 +2260,10 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setChecked({});
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -2836,11 +2840,9 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
-      } else if (
-        e.key === "Enter" &&
-        (e.metaKey || e.ctrlKey || (e.target as HTMLElement | null)?.tagName !== "TEXTAREA")
-      ) {
-        if (inputText.trim().length > 0) {
+      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        const ready = mode === "redact" ? Boolean(redactResult) : Boolean(restoreResult);
+        if (inputText.trim().length > 0 && ready) {
           e.preventDefault();
           onWriteBack();
         }
@@ -2848,7 +2850,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, inputText, onWriteBack, onClose]);
+  }, [open, mode, inputText, redactResult, restoreResult, onWriteBack, onClose]);
 
   const backdropDismiss = useBackdropDismiss(onClose);
 
@@ -3019,7 +3021,10 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
             <button
               className="btn btn-primary"
               data-testid="quick-write-clipboard-btn"
-              disabled={!inputText.trim()}
+              disabled={
+                !inputText.trim() ||
+                (mode === "redact" ? !redactResult : !restoreResult)
+              }
               onClick={onWriteBack}
             >
               写回剪贴板 (⌘/Ctrl+Enter)

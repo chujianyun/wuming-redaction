@@ -46,6 +46,25 @@ export function computeEffectiveExportStem(
   return sanitizeExportFilenameStem(origStem);
 }
 
+/** Single-pass longest-match replacement so restored values are never replaced a second time. */
+export function singlePassReplace(
+  text: string,
+  pairs: Array<{ from: string; to: string }>
+): string {
+  if (!text || pairs.length === 0) return text;
+  const map = new Map<string, string>();
+  for (const p of pairs) {
+    if (p.from && !map.has(p.from)) {
+      map.set(p.from, p.to);
+    }
+  }
+  if (map.size === 0) return text;
+  const sorted = Array.from(map.keys()).sort((a, b) => b.length - a.length);
+  const escaped = sorted.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const re = new RegExp(escaped.join("|"), "g");
+  return text.replace(re, (m) => map.get(m) ?? m);
+}
+
 /** Previews the restored filename by stripping `_已脱敏` and replacing any known tokens in the stem. */
 export function computeRestoredFilenamePreview(
   filename: string,
@@ -54,15 +73,13 @@ export function computeRestoredFilenamePreview(
 ): { outputName: string; restored: boolean } {
   const origStem = splitFilenameStem(filename) || "文档";
   const baseStem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
-  let nextStem = baseStem;
-  if (mappings.length > 0 && nextStem) {
-    const sorted = [...mappings].sort((a, b) => b.token.length - a.token.length);
-    for (const m of sorted) {
-      if (m.token && nextStem.includes(m.token)) {
-        nextStem = nextStem.split(m.token).join(m.orig);
-      }
-    }
-  }
+  const nextStem =
+    mappings.length > 0 && baseStem
+      ? singlePassReplace(
+          baseStem,
+          mappings.map((m) => ({ from: m.token, to: m.orig }))
+        )
+      : baseStem;
   const finalStem = sanitizeExportFilenameStem(nextStem);
   return {
     outputName: `${finalStem}_已还原.${exportExt(ext)}`,

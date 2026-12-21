@@ -118,7 +118,9 @@ assert set(latest["platforms"].keys()) == {"darwin-aarch64", "darwin-x86_64", "w
 print("    OK: optional darwin-x86_64 included when present.")
 PY
 
-echo "==> [5/5] Testing missing/empty .sig file fails clearly..."
+echo "==> [5/5] Testing missing/empty .sig file fails clearly without overwriting manifests..."
+cp "$MOCK_WEBSITE/releases.json" "$TMP_ROOT/releases.prev.json"
+cp "$MOCK_WEBSITE/latest.json" "$TMP_ROOT/latest.prev.json"
 : > "$MOCK_TARGET/x86_64-pc-windows-msvc/release/bundle/nsis/${PRODUCT_NAME}_${VERSION}_x64-setup.exe.sig"
 if DEPLOY_TARGET_DIR="$MOCK_TARGET" \
    DEPLOY_STAGE_DIR="$MOCK_STAGE" \
@@ -128,6 +130,8 @@ if DEPLOY_TARGET_DIR="$MOCK_TARGET" \
   exit 1
 fi
 grep -q "updater-sig-empty:windows-x86_64" "$TMP_ROOT/sig_err.log"
-echo "    OK: empty .sig rejected cleanly."
+cmp -s "$TMP_ROOT/releases.prev.json" "$MOCK_WEBSITE/releases.json"
+cmp -s "$TMP_ROOT/latest.prev.json" "$MOCK_WEBSITE/latest.json"
+echo "    OK: empty .sig rejected cleanly and existing manifests preserved."
 
 echo "==> All deploy-site.sh self-tests passed!"

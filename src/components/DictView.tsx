@@ -362,17 +362,36 @@ export const DictView: React.FC<DictViewProps> = ({
   const handleQuickAdd = () => {
     const primary = newPrimary.trim();
     if (!primary) return;
-    const aliases = newAliases
-      .split(/[,，|、]/)
-      .map((s) => s.trim())
-      .filter((s) => s && s !== primary);
-    const nextGroups = [buildGroupForCode(primary, aliases, newCode), ...groups];
+    const aliases = Array.from(
+      new Set(
+        newAliases
+          .split(/[,，|、]/)
+          .map((s) => s.trim())
+          .filter((s) => s && s !== primary)
+      )
+    );
+    const existingIdx = groups.findIndex((g) => g.primary === primary);
+    const nextGroups =
+      existingIdx >= 0
+        ? groups.map((g, i) => {
+            if (i !== existingIdx) return g;
+            const mergedAliases = Array.from(new Set([...g.aliases, ...aliases]));
+            return {
+              ...buildGroupForCode(primary, mergedAliases, newCode),
+              autoAdded: false,
+            };
+          })
+        : [buildGroupForCode(primary, aliases, newCode), ...groups];
     onChangeDictRaw(serializeDictDsl(nextGroups));
     const removed = removeConflictingWhitelist([primary, ...aliases]);
     if (removed.length > 0 && onNotify) {
       onNotify(`已将「${primary}」加入必脱词库（已自动从白名单移出冲突项：${removed.join("、")}）`);
     }
+    setLastCategoryChange(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
     setLastDeletedDict(null);
+    setBatchPasteNotice(null);
     setNewPrimary("");
     setNewAliases("");
     setPage(1);
@@ -414,6 +433,8 @@ export const DictView: React.FC<DictViewProps> = ({
       setPage(1);
     }
     setLastCategoryChange(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
     setLastDeletedDict(null);
     const conflictNote =
       removed.length > 0 ? `，已自动从白名单移出冲突项：${removed.join("、")}` : "";
@@ -480,6 +501,8 @@ export const DictView: React.FC<DictViewProps> = ({
     setInlineAliasVal("");
     setPage(1);
     setLastCategoryChange(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
     setLastDeletedDict({ prevRaw, count: deleteIdxSet.size, isAll });
     const countText = deleteIdxSet.size.toLocaleString();
     setBatchPasteNotice(
@@ -693,6 +716,8 @@ export const DictView: React.FC<DictViewProps> = ({
     }
     const nextLabel = catLabelMap.get(nextCode) ?? nextCode;
     setLastDeletedDict(null);
+    setLastPrimaryEdit(null);
+    setLastMigratedRaw(null);
     setLastCategoryChange({
       groupIdx,
       primary: target.primary,
@@ -1930,6 +1955,9 @@ export const DictView: React.FC<DictViewProps> = ({
                   setResetConfirmOpen(false);
                   setLastDeletedDict(null);
                   setLastCategoryChange(null);
+                  setLastPrimaryEdit(null);
+                  setLastMigratedRaw(null);
+                  setBatchPasteNotice(null);
                   onResetDefault();
                 }}
               >

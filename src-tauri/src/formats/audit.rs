@@ -146,11 +146,21 @@ fn extract_auditable_xml_strings(xml: &str) -> String {
     ];
     let mut reader = Reader::from_str(xml);
     let mut out = String::with_capacity(xml.len() / 2);
+    let mut container_depth = 0usize;
+    let is_container = |ln: &[u8]| matches!(ln, b"p" | b"si" | b"is" | b"text" | b"del" | b"tr" | b"row");
     loop {
         match reader.read_event() {
-            Ok(Event::Start(s)) | Ok(Event::Empty(s)) => {
+            Ok(ref ev @ (Event::Start(ref s) | Event::Empty(ref s))) => {
                 let qname = s.name();
                 let tag_ln = local_name(qname.as_ref());
+                if matches!(ev, Event::Start(_)) && is_container(tag_ln) {
+                    if !out.ends_with('\n') && !out.is_empty() {
+                        out.push('\n');
+                    }
+                    container_depth += 1;
+                } else if matches!(tag_ln, b"br" | b"cr" | b"tab") {
+                    out.push('\n');
+                }
                 // Skip pure style/layout attribute checks on `<w:sz>`/`<a:srgbClr>`/`<xf>` etc.
                 let inspect_val_attr = matches!(tag_ln, b"docVar");
                 let inspect_v_attr = matches!(tag_ln, b"s");
@@ -172,16 +182,36 @@ fn extract_auditable_xml_strings(xml: &str) -> String {
                     if take {
                         if let Ok(v) = attr.unescape_value() {
                             if !v.trim().is_empty() {
+                                if container_depth > 0 && !out.ends_with('\n') && !out.is_empty() {
+                                    out.push('\n');
+                                }
                                 out.push_str(&v);
                                 out.push('\n');
+                                if matches!(key_ln, b"Target" | b"location" | b"instr" | b"tooltip") {
+                                    let decoded = super::links::percent_decode(&v);
+                                    if decoded != v {
+                                        out.push_str(&decoded);
+                                        out.push('\n');
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+            Ok(Event::End(e)) => {
+                if is_container(local_name(e.name().as_ref())) {
+                    container_depth = container_depth.saturating_sub(1);
+                    if !out.ends_with('\n') && !out.is_empty() {
+                        out.push('\n');
+                    }
+                }
+            }
             Ok(Event::Text(t)) => {
                 if let Ok(u) = t.unescape() {
-                    if !u.trim().is_empty() {
+                    if container_depth > 0 {
+                        out.push_str(&u);
+                    } else if !u.trim().is_empty() {
                         out.push_str(&u);
                         out.push('\n');
                     }
@@ -189,13 +219,16 @@ fn extract_auditable_xml_strings(xml: &str) -> String {
             }
             Ok(Event::CData(c)) => {
                 if let Ok(s) = std::str::from_utf8(c.as_ref()) {
-                    if !s.trim().is_empty() {
+                    if container_depth > 0 {
+                        out.push_str(s);
+                    } else if !s.trim().is_empty() {
                         out.push_str(s);
                         out.push('\n');
                     }
                 }
             }
-            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Eof) => break,
+            Err(_) => break,
             _ => {}
         }
     }
@@ -209,6 +242,7 @@ fn scan_zip_archive<R: Read + Seek>(
     matcher: &AuditMatcher,
     findings: &mut BTreeMap<(String, String), ResidualFinding>,
     scanned_parts: &mut usize,
+    audit_errors: &mut usize,
     depth: u8,
 ) {
     if depth > 3 {
@@ -216,6 +250,7 @@ fn scan_zip_archive<R: Read + Seek>(
     }
     for i in 0..archive.len() {
         let Ok(mut entry) = archive.by_index(i) else {
+            *audit_errors += 1;
             continue;
         };
         if entry.is_dir() {
@@ -235,6 +270,8 @@ fn scan_zip_archive<R: Read + Seek>(
             if entry.read_to_string(&mut xml).is_ok() {
                 let text = extract_auditable_xml_strings(&xml);
                 matcher.scan_text(file_name, &full_part, &text, findings);
+            } else {
+                *audit_errors += 1;
             }
         } else if lower.ends_with(".xlsx") || lower.ends_with(".docx") || lower.ends_with(".pptx") {
             *scanned_parts += 1;
@@ -248,25 +285,34 @@ fn scan_zip_archive<R: Read + Seek>(
                         matcher,
                         findings,
                         scanned_parts,
+                        audit_errors,
                         depth + 1,
                     );
+                } else {
+                    *audit_errors += 1;
                 }
+            } else {
+                *audit_errors += 1;
             }
         } else if lower.contains("/embeddings/") {
-            // Check unknown binary OLE objects for UTF-8 or UTF-16LE residual strings.
+            // Check unknown binary OLE objects for UTF-8 or UTF-16LE (both even and odd byte alignment) residual strings.
             *scanned_parts += 1;
             let mut buf = Vec::new();
             if entry.read_to_end(&mut buf).is_ok() {
                 let utf8_lossy = String::from_utf8_lossy(&buf);
                 matcher.scan_text(file_name, &full_part, &utf8_lossy, findings);
                 if buf.len() >= 4 {
-                    let u16s: Vec<u16> = buf
-                        .chunks_exact(2)
-                        .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                        .collect();
-                    let utf16_lossy = String::from_utf16_lossy(&u16s);
-                    matcher.scan_text(file_name, &full_part, &utf16_lossy, findings);
+                    for offset in [0usize, 1usize] {
+                        let u16s: Vec<u16> = buf[offset..]
+                            .chunks_exact(2)
+                            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                            .collect();
+                        let utf16_lossy = String::from_utf16_lossy(&u16s);
+                        matcher.scan_text(file_name, &full_part, &utf16_lossy, findings);
+                    }
                 }
+            } else {
+                *audit_errors += 1;
             }
         }
     }
@@ -292,6 +338,7 @@ pub fn audit_exported_file(
     let matcher = AuditMatcher::build(mappings, whitelist);
     let mut findings: BTreeMap<(String, String), ResidualFinding> = BTreeMap::new();
     let mut scanned_parts = 0usize;
+    let mut audit_errors = 0usize;
 
     if matches!(ext.as_str(), "docx" | "xlsx" | "pptx") {
         if let Ok(file) = File::open(output_path) {
@@ -303,13 +350,33 @@ pub fn audit_exported_file(
                     &matcher,
                     &mut findings,
                     &mut scanned_parts,
+                    &mut audit_errors,
                     0,
                 );
+            } else {
+                audit_errors += 1;
             }
+        } else {
+            audit_errors += 1;
         }
     } else if let Ok(text) = std::fs::read_to_string(output_path) {
         scanned_parts = 1;
         matcher.scan_text(&file_name, "正文", &text, &mut findings);
+    } else {
+        audit_errors += 1;
+    }
+
+    if audit_errors > 0 && scanned_parts == 0 {
+        findings.insert(
+            ("无法读取或解析输出文件".to_string(), "文件完整性校验".to_string()),
+            ResidualFinding {
+                file_name: file_name.clone(),
+                part_path: "文件完整性校验".to_string(),
+                token: "[AUDIT_ERROR]".to_string(),
+                orig: "无法读取或解析输出文件".to_string(),
+                count: audit_errors,
+            },
+        );
     }
 
     FileAuditResult {
@@ -334,8 +401,9 @@ pub fn build_export_audit_summary(files: Vec<FileAuditResult>) -> ExportAuditSum
         .flat_map(|f| f.residuals.iter())
         .map(|r| r.count)
         .sum();
+    let all_files_scanned = files.iter().all(|f| f.scanned_parts > 0);
     ExportAuditSummary {
-        passed: total_residual_hits == 0,
+        passed: total_residual_hits == 0 && all_files_scanned,
         total_files,
         total_scanned_parts,
         total_scrubbed_metadata,

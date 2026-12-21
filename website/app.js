@@ -184,6 +184,24 @@
   document.addEventListener("click", reportDownload);
   document.addEventListener("auxclick", reportDownload);
 
+  function escHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[ch]));
+  }
+
+  function safeUrl(u) {
+    const s = String(u ?? "").trim();
+    if (!s) return "#";
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.startsWith("/") && !s.startsWith("//")) return s;
+    return "#";
+  }
+
   function renderDownloads(manifest, recId) {
     (manifest.artifacts || []).forEach((item) => {
       // /api/releases 的 url 是计数地址，directUrl 才是安装包真实地址
@@ -210,13 +228,13 @@
     const recommended = items.find((item) => item.id === recId && item.url) || items.find((i) => i.url);
 
     if (recommended && primaryBtn) {
-      primaryBtn.href = recommended.url;
-      if (recommended.trackUrl) primaryBtn.dataset.track = recommended.trackUrl;
+      primaryBtn.href = safeUrl(recommended.url);
+      if (recommended.trackUrl) primaryBtn.dataset.track = safeUrl(recommended.trackUrl);
       primaryBtn.setAttribute("download", recommended.filename || "");
       primaryLabel.textContent = `下载 ${recommended.label}`;
       if (primaryMeta) primaryMeta.textContent = `${versionLabel} · ${recommended.sizeText}`;
       if (envHint) {
-        envHint.innerHTML = `${versionLabel} · ${recommended.sizeText} · 文档在本机处理 · <a href="#downloads">其他系统版本</a>`;
+        envHint.innerHTML = `${escHtml(versionLabel)} · ${escHtml(recommended.sizeText)} · 文档在本机处理 · <a href="#downloads">其他系统版本</a>`;
       }
     }
 
@@ -228,24 +246,26 @@
       const card = document.createElement("article");
       card.className = `dl-card${isRec ? " is-recommended" : ""}`;
 
-      const shaId = `sha-${item.id}`;
+      const shaId = `sha-${escHtml(item.id)}`;
+      const itemHref = item.url ? safeUrl(item.url) : "#";
+      const trackAttr = item.trackUrl ? ` data-track="${escHtml(safeUrl(item.trackUrl))}"` : "";
       card.innerHTML = `
         <div class="dl-top">
           <div>
-            <h3 class="dl-os">${item.label}</h3>
-            <p class="dl-arch">${item.subtitle}</p>
+            <h3 class="dl-os">${escHtml(item.label)}</h3>
+            <p class="dl-arch">${escHtml(item.subtitle)}</p>
           </div>
           ${isRec ? '<span class="badge-rec">推荐当前设备</span>' : ""}
         </div>
         <div class="dl-meta">
-          <span>${versionLabel}</span>
-          <span>${item.format}</span>
-          <span>${item.sizeText || "--"}</span>
+          <span>${escHtml(versionLabel)}</span>
+          <span>${escHtml(item.format)}</span>
+          <span>${escHtml(item.sizeText || "--")}</span>
         </div>
         <div class="dl-actions">
-          <a class="dl-btn${item.url ? "" : " is-disabled"}" href="${item.url || "#"}" ${
-            item.filename ? `download="${item.filename}"` : ""
-          }${item.trackUrl ? ` data-track="${item.trackUrl}"` : ""}>${item.url ? "立即下载" : "暂未提供（构建中）"}</a>
+          <a class="dl-btn${item.url ? "" : " is-disabled"}" href="${escHtml(itemHref)}" ${
+            item.filename ? `download="${escHtml(item.filename)}"` : ""
+          }${trackAttr}>${item.url ? "立即下载" : "暂未提供（构建中）"}</a>
           ${
             item.sha256
               ? `<button type="button" class="sha-toggle" data-target="${shaId}">查看 SHA-256</button>`
@@ -254,7 +274,7 @@
         </div>
         ${
           item.sha256
-            ? `<div class="sha-box" id="${shaId}">SHA-256: ${item.sha256}</div>`
+            ? `<div class="sha-box" id="${shaId}">SHA-256: ${escHtml(item.sha256)}</div>`
             : ""
         }
       `;
@@ -385,7 +405,7 @@
     wrap.innerHTML = available
       .map(
         (item) =>
-          `<a class="release-dl-chip" href="${item.url}" download="${item.filename || ""}"${item.trackUrl ? ` data-track="${item.trackUrl}"` : ""}>${item.label} <span>${item.sizeText || ""}</span></a>`
+          `<a class="release-dl-chip" href="${escHtml(safeUrl(item.url))}" download="${escHtml(item.filename || "")}"${item.trackUrl ? ` data-track="${escHtml(safeUrl(item.trackUrl))}"` : ""}>${escHtml(item.label)} <span>${escHtml(item.sizeText || "")}</span></a>`
       )
       .join("");
   }

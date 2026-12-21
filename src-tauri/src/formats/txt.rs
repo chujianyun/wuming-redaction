@@ -3,6 +3,10 @@ use std::path::Path;
 
 pub fn read_text_with_fallback(path: &Path) -> Result<String, String> {
     let bytes = fs::read(path).map_err(|e| format!("读取文件失败: {e}"))?;
+    if let Some((enc, bom_len)) = encoding_rs::Encoding::for_bom(&bytes) {
+        let (decoded, _, _) = enc.decode(&bytes[bom_len..]);
+        return Ok(decoded.into_owned());
+    }
     if let Ok(s) = std::str::from_utf8(&bytes) {
         return Ok(s.trim_start_matches('\u{feff}').to_string());
     }

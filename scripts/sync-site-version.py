@@ -27,15 +27,24 @@ def render(html: str, manifest: dict) -> str:
     def text(m):
         key, _, art_id = m[3].partition(":")
         value = artifacts[art_id][key] if art_id else {"version": f"v{version}", "date": manifest["releasedAt"]}[key]
+        if value is None:
+            value = "--" if key == "sizeText" else ""
         return f"{m[1]}{value}{m[4]}"
 
     def link(m):
         art = artifacts[m[1]]
+        tag = m[0]
+        fname = art.get("filename") or ""
+        url = art.get("url")
         # 计数地址 /d/v<版本>/<文件名> 保持原域名，其余直接用安装包地址
-        tag, counted = re.subn(r'/d/v[^/"]+/[^"]+"', f'/d/v{version}/{art["filename"]}"', m[0], count=1)
-        if not counted:
-            tag = re.sub(r'href="[^"]*"', f'href="{art["url"]}"', tag, count=1)
-        return re.sub(r'\bdownload="[^"]*"', f'download="{art["filename"]}"', tag, count=1)
+        tag, counted = re.subn(r'(\bhref=")/d/v[^/"]+/[^"]+"', rf'\g<1>/d/v{version}/{fname}"', tag, count=1)
+        if not counted and url:
+            tag = re.sub(r'\bhref="[^"]*"', f'href="{url}"', tag, count=1)
+        if fname:
+            tag = re.sub(r'\bdownload="[^"]*"', f'download="{fname}"', tag, count=1)
+        if "data-track=" in tag and fname:
+            tag = re.sub(r'(\bdata-track=")/d/v[^/"]+/[^"]+"', rf'\g<1>/d/v{version}/{fname}"', tag, count=1)
+        return tag
 
     html = LINK.sub(link, TEXT.sub(text, html))
     html = re.sub(r'("softwareVersion":\s*")[^"]*"', rf'\g<1>{version}"', html)

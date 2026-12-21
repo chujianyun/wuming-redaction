@@ -1,0 +1,2042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈 #47 &amp; #48 方案与交互原型 · 悟鸣文档脱敏专家</title>
+  <style>
+    :root {
+      --bg-canvas: #f5f6f8;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f7f8fa;
+      --bg-hover: #f0f2f5;
+      --border-hairline: #e5e7eb;
+      --border-strong: #d1d5db;
+      --ink-primary: #171a1f;
+      --ink-secondary: #4b5563;
+      --ink-muted: #8a92a0;
+      --accent: #1d5fd6;
+      --accent-soft: #eef4ff;
+      --accent-border: #bfd5ff;
+      --green-bg: #ecfdf3;
+      --green-ink: #0f7644;
+      --green-border: #bce8cf;
+      --amber-bg: #fef6e4;
+      --amber-ink: #925600;
+      --danger-bg: #fef2f2;
+      --danger-ink: #c62828;
+      --change-bg: #fff5ea;
+      --change-border: #f0a45d;
+      --change-ink: #b54708;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --shadow-menu: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+      --shadow-frame: 0 10px 32px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Topbar */
+    .proto-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .proto-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .proto-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--ink-primary);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .proto-brand h1 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 650;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+    .proto-tabs {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .proto-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .proto-tab:hover { color: var(--ink-primary); }
+    .proto-tab.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Control Strip (Tab 1 only) */
+    .proto-controls {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+    }
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-label {
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--bg-subtle);
+    }
+    .seg-btn {
+      appearance: none;
+      border: none;
+      border-right: 1px solid var(--border-hairline);
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 4px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .seg-btn:last-child { border-right: none; }
+    .seg-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .ctrl-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .ctrl-check input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .ctrl-check.change-toggle input { accent-color: #d97706; }
+    .ctrl-hint {
+      margin-left: auto;
+      color: var(--ink-muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Workspace */
+    .stage {
+      padding: 18px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .hidden { display: none !important; }
+
+    /* Change Annotation System */
+    .chg-wrap {
+      position: relative;
+    }
+    .chg-tag {
+      display: none;
+      position: absolute;
+      z-index: 60;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: var(--change-bg);
+      border: 1px solid var(--change-border);
+      color: var(--change-ink);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(181, 71, 8, 0.14);
+    }
+    body.show-changes .chg-tag { display: inline-flex; align-items: center; gap: 3px; }
+    body.show-changes .chg-ring {
+      outline: 2px solid var(--change-border);
+      outline-offset: 2px;
+      border-radius: 7px;
+    }
+    .chg-legend {
+      display: none;
+      width: 100%;
+      max-width: 1283px;
+      margin-bottom: 10px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: var(--change-bg);
+      border: 1px solid var(--change-border);
+      color: var(--change-ink);
+      font-size: 12px;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    body.show-changes .chg-legend { display: flex; }
+    .chg-legend strong { font-weight: 650; }
+    .chg-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #fff;
+      border: 1px solid var(--change-border);
+      font-size: 11px;
+      font-weight: 650;
+      margin-right: 4px;
+    }
+
+    /* Simulated Desktop Window */
+    .app-window-scroller {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      overflow-x: auto;
+      padding-bottom: 12px;
+    }
+    .app-window {
+      width: 1283px;
+      min-height: 700px;
+      flex-shrink: 0;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: var(--shadow-frame);
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+      transition: width 0.2s ease;
+    }
+
+    /* App Titlebar */
+    .app-titlebar {
+      height: 44px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      border-radius: 10px 10px 0 0;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .app-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 650;
+      font-size: 13.5px;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+    .app-logo {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: #171a1f;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .app-nav-center {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 7px;
+      padding: 2px;
+    }
+    .app-nav-item {
+      padding: 3px 11px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .app-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .app-nav-pill {
+      padding: 3px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .app-nav-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .win-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: 8px;
+      color: var(--ink-muted);
+      font-size: 12px;
+      user-select: none;
+    }
+
+    /* Dict Profile Bar */
+    .dict-profile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .dict-profile-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .profile-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+    .dict-profile-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn-sm { padding: 3px 9px; font-size: 12px; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 500;
+    }
+    .btn-primary:hover { background: #1851b8; border-color: #1851b8; }
+    .input, .select {
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      padding: 5px 9px;
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(29, 95, 214, 0.14);
+    }
+    .select { cursor: pointer; }
+
+    /* Main Grid */
+    .dict-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+      gap: 12px;
+      padding: 12px;
+      flex: 1;
+      align-items: start;
+    }
+    .pane {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: visible;
+    }
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      border-radius: 9px 9px 0 0;
+      flex-wrap: nowrap;
+    }
+    .pane-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    .pane-title {
+      font-weight: 650;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .saved-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 99px;
+      background: var(--green-bg);
+      border: 1px solid var(--green-border);
+      color: var(--green-ink);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .pane-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .pane-search {
+      width: 170px;
+      min-width: 100px;
+      max-width: 210px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .pane-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Dict Add Row */
+    .dict-add-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+    }
+    .dict-add-row .select {
+      min-width: 128px;
+      flex-shrink: 0;
+    }
+    .dict-add-row .input {
+      min-width: 0;
+    }
+
+    /* Batch Paste Box */
+    .batch-paste-box {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .batch-paste-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .batch-paste-box textarea {
+      width: 100%;
+      resize: vertical;
+      font-family: inherit;
+    }
+
+    /* Filter Toolbar */
+    .dict-toolbar {
+      display: flex;
+      align-items: center;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      flex-wrap: nowrap;
+      position: relative;
+    }
+    .filter-pills-row {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+    }
+    .filter-pills-measure {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: max-content;
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .filter-pill,
+    .filter-pill-measure {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      border-radius: 99px;
+      padding: 2px 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+    }
+    .filter-pill { cursor: pointer; }
+    .filter-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--ink-primary);
+    }
+    .filter-pill.active,
+    .filter-pill-measure.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .filter-pill-more {
+      border-style: dashed;
+      border-color: var(--border-strong);
+    }
+    .filter-pill-more.active {
+      border-style: solid;
+    }
+    .dict-filter-more-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* Dropdown Menu: More Categories (NEW DESIGN) */
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      box-shadow: var(--shadow-menu);
+      padding: 8px;
+      z-index: 120;
+    }
+    .dropdown-menu.align-left {
+      left: 0;
+      right: auto;
+    }
+    .dict-filter-more-menu.layout-grid {
+      width: 376px;
+      max-width: calc(100vw - 32px);
+    }
+    .dict-filter-more-menu.layout-single {
+      width: 218px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .menu-group + .menu-group {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border-hairline);
+    }
+    .menu-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 4px;
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--ink-muted);
+      letter-spacing: 0.02em;
+    }
+    .menu-group-items.layout-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2px 4px;
+    }
+    .menu-group-items.layout-single {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .menu-cat-item {
+      appearance: none;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--ink-primary);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font-size: 12.5px;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+      min-width: 0;
+    }
+    .menu-cat-item:hover { background: var(--bg-hover); }
+    .menu-cat-item.is-active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .menu-cat-item.is-zero:not(.is-active) {
+      color: var(--ink-secondary);
+    }
+    .menu-cat-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .menu-cat-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .menu-cat-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .menu-cat-count {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+    .menu-cat-count.zero {
+      color: #b4bac6;
+      font-weight: 400;
+    }
+    .menu-cat-item.is-active .menu-cat-count {
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .menu-check {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .menu-footer-note {
+      margin-top: 7px;
+      padding: 5px 6px 1px;
+      border-top: 1px dashed var(--border-hairline);
+      font-size: 11px;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Category Tags */
+    .cat-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 19px;
+      padding: 0 4px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      flex-shrink: 0;
+      border: 1px solid transparent;
+    }
+    .cat-org, .cat-person, .cat-domain { background: #eef4ff; color: #1d5fd6; }
+    .cat-project, .cat-license_plate { background: #fef6e4; color: #925600; }
+    .cat-region { background: #ecfdf3; color: #0f7644; }
+    .cat-address, .cat-url { background: #f0f9ff; color: #0369a1; }
+    .cat-sensitive { background: #fef2f2; color: #c62828; }
+    .cat-doc_no, .cat-secret, .cat-account { background: #f5f3ff; color: #5b21b6; }
+    .cat-phone, .cat-id_card, .cat-bank_card, .cat-credit_code, .cat-email, .cat-ip, .cat-term {
+      background: #f3f4f6;
+      color: #4b5563;
+    }
+    .cat-custom { background: #eef2ff; color: #4338ca; }
+
+    /* Dict List */
+    .dict-list {
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 440px;
+    }
+    .dict-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 7px;
+      background: var(--bg-surface);
+      font-size: 13px;
+    }
+    .dict-row:hover {
+      border-color: var(--border-strong);
+      background: #fcfcfd;
+    }
+    .dict-row-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .cat-tag-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .cat-tag-btn:hover { border-color: currentColor; }
+    .dict-primary {
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dict-alias-add {
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .dict-row-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink-muted);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .dict-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 64px 24px;
+      color: var(--ink-muted);
+      gap: 8px;
+    }
+    .dict-empty strong {
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .dict-empty .empty-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .dict-pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      background: var(--bg-surface);
+      border-radius: 0 0 9px 9px;
+    }
+
+    /* Whitelist Pane */
+    .wl-body {
+      padding: 10px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .wl-add {
+      display: flex;
+      gap: 7px;
+    }
+    .wl-add .input { flex: 1; min-width: 0; }
+    .wl-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .wl-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-size: 12px;
+    }
+
+    /* Floating Single-row Cat Menu */
+    .dict-cat-menu {
+      position: fixed;
+      width: 196px;
+      max-height: 360px;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      box-shadow: var(--shadow-menu);
+      padding: 6px;
+      z-index: 300;
+    }
+    .dict-cat-menu-group-label {
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--ink-muted);
+      padding: 4px 8px 2px;
+    }
+    .dict-cat-menu-divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 5px 4px;
+    }
+    .dict-cat-menu-item {
+      appearance: none;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--ink-primary);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .dict-cat-menu-item:hover { background: var(--bg-hover); }
+    .dict-cat-menu-item.is-active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Toast */
+    .proto-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      padding: 7px 14px;
+      border-radius: 8px;
+      background: rgba(23, 26, 31, 0.92);
+      color: #fff;
+      font-size: 12.5px;
+      z-index: 400;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      pointer-events: none;
+    }
+
+    /* Tab 2: Comparison & Audit */
+    .doc-container {
+      width: 100%;
+      max-width: 1080px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .doc-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 18px 22px;
+    }
+    .doc-card h2 {
+      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .doc-sub {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .compare-box {
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: var(--bg-subtle);
+    }
+    .compare-box.after {
+      background: #fff;
+      border-color: var(--accent-border);
+    }
+    .compare-box h3 {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      font-weight: 650;
+      color: var(--ink-secondary);
+    }
+    .compare-box.after h3 { color: var(--accent); }
+    .compare-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .compare-box li + li { margin-top: 5px; }
+
+    table.audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.audit-table th,
+    table.audit-table td {
+      border: 1px solid var(--border-hairline);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.audit-table th {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--ink-primary);
+    }
+    .del-text {
+      color: var(--danger-ink);
+      background: var(--danger-bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 500;
+    }
+    .add-text {
+      color: var(--green-ink);
+      background: var(--green-bg);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .tradeoff-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .tradeoff-item {
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      padding: 11px 13px;
+      background: var(--bg-subtle);
+    }
+    .tradeoff-item strong {
+      display: block;
+      font-size: 12.5px;
+      color: var(--ink-primary);
+      margin-bottom: 4px;
+    }
+    .tradeoff-item p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body class="show-changes">
+  <header class="proto-topbar">
+    <div class="proto-brand">
+      <span class="proto-badge">原型待确认</span>
+      <h1>反馈 #47 &amp; #48 方案与交互原型 · 悟鸣文档脱敏专家</h1>
+    </div>
+    <nav class="proto-tabs" role="tablist">
+      <button type="button" class="proto-tab active" data-tab="proto" role="tab" aria-selected="true">
+        交互原型（词库页 #47 + #48）
+      </button>
+      <button type="button" class="proto-tab" data-tab="compare" role="tab" aria-selected="false">
+        改动对比与全站文案盘点
+      </button>
+    </nav>
+  </header>
+
+  <div class="proto-controls" id="proto-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">模拟窗口</span>
+      <div class="seg-group" id="width-switcher">
+        <button type="button" class="seg-btn" data-width="1040">1040×760（窄窗）</button>
+        <button type="button" class="seg-btn active" data-width="1283">1283×809（用户实机）</button>
+        <button type="button" class="seg-btn" data-width="1440">1440×860（宽屏）</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">更多分类菜单</span>
+      <div class="seg-group" id="layout-switcher">
+        <button type="button" class="seg-btn active" data-layout="grid">双列一屏全览（推荐）</button>
+        <button type="button" class="seg-btn" data-layout="single">单列滚动列表</button>
+      </div>
+    </div>
+
+    <label class="ctrl-check">
+      <input type="checkbox" id="toggle-custom-tags" />
+      <span>模拟自定义标签</span>
+    </label>
+
+    <label class="ctrl-check change-toggle">
+      <input type="checkbox" id="toggle-changes" checked />
+      <span>显示改动标注</span>
+    </label>
+
+    <span class="ctrl-hint" id="metrics-hint">筛选栏：单行 · 主行 7 项 + 常驻「更多分类 ▾」（19 项）</span>
+  </div>
+
+  <main class="stage">
+    <!-- TAB 1: Interactive Prototype -->
+    <section id="tab-proto" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+      <div class="chg-legend">
+        <strong>本次改动标注：</strong>
+        <span><span class="chg-pill">改1 (#47)</span>「其他实体分类」→「其他分类」（新增下拉、批量导入下拉、单条分类菜单同步）</span>
+        <span><span class="chg-pill">改2 (#48)</span>「更多分类 ▾」常驻显示，分组与顺序与左侧 1:1 完全对应（含 0 条分类与词条数）</span>
+        <span><span class="chg-pill">改3 (#48)</span>选中未在主行露出的分类时，行尾按钮蓝底回显 <code>{分类名} ({count}) ▾</code></span>
+      </div>
+
+      <div class="app-window-scroller">
+        <div class="app-window" id="app-window">
+          <!-- Simulated App Header -->
+          <div class="app-titlebar">
+            <div class="app-brand">
+              <span class="app-logo">鸣</span>
+              <span>悟鸣文档脱敏专家</span>
+            </div>
+            <div class="app-nav-center">
+              <span class="app-nav-item">批量脱敏 2 份</span>
+              <span class="app-nav-item">批量还原</span>
+            </div>
+            <div class="app-nav-right">
+              <span class="app-nav-pill">剪贴板速脱</span>
+              <span class="app-nav-pill">已脱敏文件</span>
+              <span class="app-nav-pill active">词库</span>
+              <span class="win-controls">
+                <span>?</span>
+                <span>⚙</span>
+                <span>─</span>
+                <span>□</span>
+                <span>×</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Profile Bar -->
+          <div class="dict-profile-bar">
+            <div class="dict-profile-bar-left">
+              <span class="profile-switcher">词库：<strong>通用</strong> ▾</span>
+              <span class="dict-profile-hint">当前为「通用」基础词库（所有项目场景默认叠加生效）</span>
+            </div>
+            <button type="button" class="btn btn-sm">管理词库包</button>
+          </div>
+
+          <!-- Dict Grid -->
+          <div class="dict-grid">
+            <!-- Left Pane -->
+            <section class="pane">
+              <div class="pane-header">
+                <div class="pane-title-group">
+                  <span class="pane-title">自定义必脱词库</span>
+                  <span class="saved-badge">✓ 已自动保存</span>
+                </div>
+                <div class="pane-actions">
+                  <input
+                    type="text"
+                    class="input pane-search"
+                    id="dict-search"
+                    placeholder="Q 搜索词条..."
+                  />
+                  <button type="button" class="btn btn-sm" id="btn-toggle-batch">批量粘贴导入</button>
+                  <button type="button" class="btn btn-sm">文本模式</button>
+                  <button type="button" class="btn btn-sm">更多 ▾</button>
+                </div>
+              </div>
+
+              <!-- Quick Add Row (#47) -->
+              <div class="dict-add-row">
+                <div class="chg-wrap chg-ring" id="add-select-wrap">
+                  <span class="chg-tag" style="top:-18px; left:0;">改1：去「实体」→ 其他分类</span>
+                  <select class="select" id="add-cat-select" aria-label="新增词条分类"></select>
+                </div>
+                <input
+                  type="text"
+                  class="input"
+                  style="flex:1.4;"
+                  id="add-primary-input"
+                  placeholder="输入单位全称（如：华东能源集团有限公司）"
+                />
+                <input
+                  type="text"
+                  class="input"
+                  style="flex:1;"
+                  placeholder="简称/别称（选填，逗号隔开）"
+                />
+                <button type="button" class="btn btn-primary" id="btn-quick-add">添加</button>
+              </div>
+
+              <!-- Batch Paste Panel (#47) -->
+              <div class="batch-paste-box hidden" id="batch-paste-box">
+                <div class="batch-paste-head">
+                  <span class="pane-meta">每行一条，支持直接粘贴 Excel 多列（第一列为全称，后续列为简称）</span>
+                  <select class="select" id="batch-cat-select" aria-label="批量导入分类"></select>
+                </div>
+                <textarea class="input" rows="3" placeholder="示例：&#10;华南电网建设公司&#9;华南电网&#10;大理州审计局"></textarea>
+                <div style="display:flex; justify-content:flex-end; gap:6px;">
+                  <button type="button" class="btn btn-sm" id="btn-batch-cancel">取消</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-batch-cancel-2">确认导入</button>
+                </div>
+              </div>
+
+              <!-- Filter Toolbar (#48) -->
+              <div class="dict-toolbar" id="dict-toolbar">
+                <div class="filter-pills-row" id="filter-pills-row">
+                  <div class="filter-pills-measure" id="filter-pills-measure" aria-hidden="true"></div>
+                  <div class="filter-pills" id="filter-pills"></div>
+                </div>
+              </div>
+
+              <!-- List -->
+              <div class="dict-list" id="dict-list"></div>
+
+              <!-- Pagination -->
+              <div class="dict-pagination" id="dict-pagination">
+                <span id="page-summary">显示第 1–100 条，共 215 条</span>
+                <div style="display:flex; align-items:center; gap:5px;">
+                  <button type="button" class="btn btn-sm" disabled>首页</button>
+                  <button type="button" class="btn btn-sm" disabled>上一页</button>
+                  <span style="padding:0 6px;">1 / 3</span>
+                  <button type="button" class="btn btn-sm">下一页</button>
+                  <button type="button" class="btn btn-sm">末页</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Right Pane: Whitelist -->
+            <section class="pane">
+              <div class="pane-header">
+                <div class="pane-title-group">
+                  <span class="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+                </div>
+                <span class="pane-meta">22 条</span>
+              </div>
+              <div class="wl-body">
+                <div class="wl-add">
+                  <input type="text" class="input" placeholder="输入机构或专有名词，回车添加..." />
+                  <button type="button" class="btn btn-primary">添加</button>
+                </div>
+                <div class="wl-tags">
+                  <span class="wl-chip">国家发改委 ×</span>
+                  <span class="wl-chip">发改委 ×</span>
+                  <span class="wl-chip">财政部 ×</span>
+                  <span class="wl-chip">财务部 ×</span>
+                  <span class="wl-chip">集团党组 ×</span>
+                  <span class="wl-chip">内部接口域名 ×</span>
+                  <span class="wl-chip">来源于银行 ×</span>
+                  <span class="wl-chip">党中央 ×</span>
+                  <span class="wl-chip">省州党委 ×</span>
+                  <span class="wl-chip">财政局 ×</span>
+                  <span class="wl-chip">审计局 ×</span>
+                  <span class="wl-chip">定期存款银行 ×</span>
+                  <span class="wl-chip">严格规范资金存放银行 ×</span>
+                  <span class="wl-chip">充分评估资金存放银行 ×</span>
+                  <span class="wl-chip">仅限集团 ×</span>
+                  <span class="wl-chip">国资委 ×</span>
+                  <span class="wl-chip">任院长 ×</span>
+                  <span class="wl-chip">陈经理 ×</span>
+                  <span class="wl-chip">通达信 ×</span>
+                  <span class="wl-chip">中共 ×</span>
+                  <span class="wl-chip">国务院 ×</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Comparison & Audit -->
+    <section id="tab-compare" class="doc-container hidden">
+      <div class="doc-card">
+        <h2>反馈 #47 · 分类分组名去掉多余的“实体”二字</h2>
+        <p class="doc-sub">来源：v0.3.46 Windows 10 x64（<code>cxysg@126.com</code>）—「为什么要加“实体”2字」。判断：<strong>完全合理</strong>，“实体”是 NLP 技术术语，且同一菜单上面叫「常用分类」、下面叫「其他实体分类」明显不对称。</p>
+        <div class="compare-grid">
+          <div class="compare-box">
+            <h3>改前（现状）</h3>
+            <ul>
+              <li>分组标题：<code>常用分类</code> / <span class="del-text">其他实体分类</span></li>
+              <li>加入词库弹窗标签：<span class="del-text">实体分类</span></li>
+              <li>划词工具条悬浮提示：<code>title="</code><span class="del-text">更多实体分类</span><code>"</code></li>
+            </ul>
+          </div>
+          <div class="compare-box after">
+            <h3>改后（方案）</h3>
+            <ul>
+              <li>分组标题：<code>常用分类</code> / <span class="add-text">其他分类</span></li>
+              <li>加入词库弹窗标签：<span class="add-text">所属分类</span></li>
+              <li>划词工具条悬浮提示：<code>title="</code><span class="add-text">更多分类</span><code>"</code></li>
+            </ul>
+          </div>
+        </div>
+
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>文件位置</th>
+              <th>处数</th>
+              <th>改前</th>
+              <th>改后</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>src/components/DictView.tsx</code></td>
+              <td>3 处</td>
+              <td><code>其他实体分类</code></td>
+              <td><code>其他分类</code></td>
+              <td>新增下拉、批量粘贴导入下拉、单条改分类菜单</td>
+            </tr>
+            <tr>
+              <td><code>src/components/AddToDictModal.tsx</code></td>
+              <td>1 处</td>
+              <td><code>实体分类</code></td>
+              <td><code>所属分类</code></td>
+              <td>与右侧「所属词库包 / 存入词库包」对仗</td>
+            </tr>
+            <tr>
+              <td><code>src/components/RedactView.tsx</code></td>
+              <td>2 处</td>
+              <td><code>title="更多实体分类"</code></td>
+              <td><code>title="更多分类"</code></td>
+              <td>划词工具条与浮层「更多 ▾」提示文案</td>
+            </tr>
+            <tr>
+              <td><code>src/seedData.ts</code> / <code>src/App.tsx</code> / <code>Modals.tsx</code></td>
+              <td>保持</td>
+              <td><code>命名实体识别</code> / <code>同一实体</code></td>
+              <td>保持不变</td>
+              <td>属于模型/共指映射的专业说明，非分类命名</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="doc-card">
+        <h2>反馈 #48 · 「更多分类 ▾」与左侧 1:1 完整对应</h2>
+        <p class="doc-sub">来源：v0.3.47 Windows 10 x64（<code>cxysg@126.com</code>）—「“更多分类”应与左侧对应，完整的显示出所有分类，便于对词库进行维护」。判断：<strong>合理</strong>，v0.3.46 只把主行宽度溢出的项塞进「更多分类」，且过滤掉了所有 0 条的扩展分类，导致用户无法在右侧一眼看到/维护全部 19 个分类。</p>
+
+        <div class="compare-grid">
+          <div class="compare-box">
+            <h3>改前（现状 v0.3.47）</h3>
+            <ul>
+              <li>「更多分类 ▾」只在宽度放不下时才出现（宽屏直接消失）。</li>
+              <li>菜单里<strong>只列主行挤下的 1–3 项</strong>，且所有 0 条的扩展分类被隐藏，无法查看全貌或提前筛选维护。</li>
+              <li><code>专词/其他 (词)</code> 被特例塞进常驻主行，和左侧「其他分类」分组不一致。</li>
+            </ul>
+          </div>
+          <div class="compare-box after">
+            <h3>改后（方案）</h3>
+            <ul>
+              <li>主筛选栏仍<strong>严格单行</strong>：<code>全部</code> + <code>常用分类 (6)</code> + <code>词条数 &gt; 0 的其他/自定义分类</code>，避免十几个 <code>(0)</code> 胶囊占满横栏。</li>
+              <li>行尾 <code>更多分类 ▾</code> <strong>常驻显示</strong>（不随窗口变宽隐藏），打开后与左侧 1:1 完整展示全部 <code>常用分类 (6)</code> + <code>其他分类 (13)</code> + <code>自定义标签</code>。</li>
+              <li>每项展示 <code>[代号]</code> + <code>分类名</code> + 右对齐 <code>词条数</code>（0 条弱灰，有词深色粗体，选中蓝底 + <code>✓</code>）。</li>
+              <li>选中不在主行露出的分类时，行尾按钮切换蓝底激活态 <code>{分类名} ({count}) ▾</code>。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="tradeoff-list">
+          <div class="tradeoff-item">
+            <strong>取舍 1：为什么不把 19 个胶囊直接平铺在筛选栏？</strong>
+            <p>平铺会产生十几个 <code>(0)</code> 胶囊，宽屏依然要折行或极度拥挤，违背反馈 #44 / #46 刚确立的「单行清爽」底线。主行聚焦常用与有词项 + 「更多分类 ▾」全览可兼顾两者。</p>
+          </div>
+          <div class="tradeoff-item">
+            <strong>取舍 2：为什么「更多分类」显示全量而非“主行剩余项”？</strong>
+            <p>若只放“主行剩余项”，窗口缩放或词条增减时菜单项会频繁跳动，用户永远找不到固定位置。固定 1:1 对齐左侧分组与顺序，空间记忆完全稳定。</p>
+          </div>
+          <div class="tradeoff-item">
+            <strong>取舍 3：推荐「双列一屏全览」还是「单列滚动列表」？</strong>
+            <p>双列宽约 <code>376px</code>、高约 <code>370px</code>，在 <code>1283×809</code> 和 <code>1040×760</code> 下均零滚动一屏扫完全部 19 项词条分布；单列更窄（<code>218px</code>）但 19 项需滚动才能看到底部。原型顶部可一键切换体验。</p>
+          </div>
+          <div class="tradeoff-item">
+            <strong>取舍 4：本期坚决不做 — 筛选与新增下拉强联动</strong>
+            <p>点击筛选栏某个分类时不自动改写左侧「新增词条」下拉框的当前选中项，避免用户仅仅查看/核对某类词库时误把下一条新增词录错分类。空状态页提供明确引导即可。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="dict-cat-menu hidden" id="row-cat-menu" role="menu"></div>
+  <div class="proto-toast hidden" id="proto-toast"></div>
+
+  <script>
+    const QUICK_CATS = [
+      { code: "企", label: "单位", catClass: "cat-org", placeholder: "输入单位全称（如：华东能源集团有限公司）" },
+      { code: "人", label: "人名", catClass: "cat-person", placeholder: "输入姓名（如：张明远）" },
+      { code: "项", label: "项目", catClass: "cat-project", placeholder: "输入项目或产品名称（如：智慧医疗二期）" },
+      { code: "区", label: "地域", catClass: "cat-region", placeholder: "输入地域或行政区划（如：永仁县莲池乡）" },
+      { code: "址", label: "地址", catClass: "cat-address", placeholder: "输入详细地址（如：建设路 88 号）" },
+      { code: "敏", label: "敏感词", catClass: "cat-sensitive", placeholder: "输入自定义敏感词或内部代号" },
+    ];
+
+    const OTHER_CATS = [
+      { code: "域", label: "域名", catClass: "cat-domain", placeholder: "输入域名（如：internal.example.cn）" },
+      { code: "链", label: "网址链接", catClass: "cat-url", placeholder: "输入完整网址链接（如：https://internal.example.cn/a）" },
+      { code: "车", label: "车牌号", catClass: "cat-license_plate", placeholder: "输入车牌号（如：云A·12345）" },
+      { code: "账", label: "账号昵称", catClass: "cat-account", placeholder: "输入账号或昵称（如：wxid_example）" },
+      { code: "文", label: "公文文号", catClass: "cat-doc_no", placeholder: "输入公文文号（如：云财预〔2026〕12号）" },
+      { code: "密", label: "密钥/密级", catClass: "cat-secret", placeholder: "输入密钥前缀或密级词" },
+      { code: "号", label: "电话号码", catClass: "cat-phone", placeholder: "输入电话号码（如：08883152688、010-88886666）" },
+      { code: "证", label: "证件号", catClass: "cat-id_card", placeholder: "输入身份证号或护照号" },
+      { code: "卡", label: "银行卡号", catClass: "cat-bank_card", placeholder: "输入银行卡号或对公账号" },
+      { code: "码", label: "信用代码", catClass: "cat-credit_code", placeholder: "输入 18 位统一社会信用代码" },
+      { code: "邮", label: "邮箱", catClass: "cat-email", placeholder: "输入邮箱地址（如：name@example.com）" },
+      { code: "网", label: "内网IP", catClass: "cat-ip", placeholder: "输入 IP 地址（如：10.20.30.40）" },
+      { code: "词", label: "专词/其他", catClass: "cat-term", placeholder: "输入专有词或其他需脱敏词语" },
+    ];
+
+    const DEMO_CUSTOM_TAGS = [
+      { code: "合", label: "合同号", catClass: "cat-custom", placeholder: "输入合同编号（如：HT-2026-008）" },
+      { code: "编", label: "项目编号", catClass: "cat-custom", placeholder: "输入项目编号（如：XM-019）" },
+    ];
+
+    // Match user's real screenshot counts: total 215 (企62, 人5, 项0, 区145, 址0, 敏2, 文1)
+    const COUNTS = {
+      "企": 62,
+      "人": 5,
+      "项": 0,
+      "区": 145,
+      "址": 0,
+      "敏": 2,
+      "域": 0,
+      "链": 0,
+      "车": 0,
+      "账": 0,
+      "文": 1,
+      "密": 0,
+      "号": 0,
+      "证": 0,
+      "卡": 0,
+      "码": 0,
+      "邮": 0,
+      "网": 0,
+      "词": 0,
+      "合": 1,
+      "编": 0,
+    };
+
+    const SAMPLE_ROWS = [
+      { code: "企", primary: "楚雄彝族自治州中（彝）医药管理局" },
+      { code: "企", primary: "楚雄彝族自治州人民政府金融办公室" },
+      { code: "企", primary: "楚雄州发展和改革委员会" },
+      { code: "企", primary: "楚雄州财政局" },
+      { code: "企", primary: "华东能源集团有限公司" },
+      { code: "人", primary: "张明远" },
+      { code: "人", primary: "李晓华" },
+      { code: "区", primary: "楚雄彝族自治州" },
+      { code: "区", primary: "永仁县莲池乡" },
+      { code: "区", primary: "景哈哈尼族乡" },
+      { code: "敏", primary: "内部评审材料" },
+      { code: "敏", primary: "核心报价表" },
+      { code: "文", primary: "楚政办发〔2026〕12号" },
+      { code: "合", primary: "HT-2026-089" },
+    ];
+
+    const state = {
+      tab: "proto",
+      windowWidth: 1283,
+      menuLayout: "grid",
+      showCustomTags: false,
+      showChanges: true,
+      filterCode: "all",
+      search: "",
+      addCode: "企",
+      batchCode: "企",
+      overflowOpen: true, // Default open so reviewer immediately sees #48 full menu
+      rowMenuGroupIdx: null,
+      visibleCount: 7,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function getCustomTags() {
+      return state.showCustomTags ? DEMO_CUSTOM_TAGS : [];
+    }
+
+    function getAllCats() {
+      return [...QUICK_CATS, ...OTHER_CATS, ...getCustomTags()];
+    }
+
+    function getCatByCode(code) {
+      return getAllCats().find((c) => c.code === code);
+    }
+
+    function getTotalEntries() {
+      return getAllCats().reduce((sum, c) => sum + (COUNTS[c.code] || 0), 0);
+    }
+
+    function getResidentAndNonZeroItems() {
+      const total = getTotalEntries();
+      const items = [{ code: "all", label: "全部", count: total, catClass: "" }];
+      for (const c of QUICK_CATS) {
+        items.push({ code: c.code, label: c.label, count: COUNTS[c.code] || 0, catClass: c.catClass });
+      }
+      for (const c of [...OTHER_CATS, ...getCustomTags()]) {
+        const count = COUNTS[c.code] || 0;
+        if (count > 0) {
+          items.push({ code: c.code, label: c.label, count, catClass: c.catClass });
+        }
+      }
+      return items;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = $("proto-toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+    }
+
+    function renderSelectOptions(selectEl, prefix = "") {
+      const custom = getCustomTags();
+      const html = [
+        `<optgroup label="常用分类">${QUICK_CATS.map(
+          (c) => `<option value="${c.code}">${prefix}${c.label}（${c.code}）</option>`
+        ).join("")}</optgroup>`,
+        `<optgroup label="其他分类">${OTHER_CATS.map(
+          (c) => `<option value="${c.code}">${prefix}${c.label}（${c.code}）</option>`
+        ).join("")}</optgroup>`,
+      ];
+      if (custom.length > 0) {
+        html.push(
+          `<optgroup label="自定义标签">${custom.map(
+            (c) => `<option value="${c.code}">${prefix}${c.label}（${c.code}）</option>`
+          ).join("")}</optgroup>`
+        );
+      }
+      selectEl.innerHTML = html.join("");
+    }
+
+    function computeVisiblePillCount(barItems) {
+      const row = $("filter-pills-row");
+      const measure = $("filter-pills-measure");
+      const availWidth = row.clientWidth;
+      if (availWidth <= 0) return barItems.length;
+
+      const selectedCat = state.filterCode === "all" ? null : getCatByCode(state.filterCode);
+      const activeMoreLabel = selectedCat
+        ? `${selectedCat.label} (${COUNTS[selectedCat.code] || 0}) ▾`
+        : "更多分类 ▾";
+
+      measure.innerHTML = [
+        ...barItems.map(
+          (item) =>
+            `<span class="filter-pill-measure${state.filterCode === item.code ? " active" : ""}" data-m-item="${item.code}">${item.label} (${item.count})</span>`
+        ),
+        `<span class="filter-pill-measure filter-pill-more" data-m-more="idle">更多分类 ▾</span>`,
+        selectedCat
+          ? `<span class="filter-pill-measure filter-pill-more active" data-m-more="active">${activeMoreLabel}</span>`
+          : "",
+      ].join("");
+
+      const gap = 6;
+      const safetyPx = 4;
+      const itemWidths = Array.from(measure.querySelectorAll("[data-m-item]")).map((el) =>
+        Math.ceil(el.getBoundingClientRect().width)
+      );
+      const idleMoreW = Math.ceil(
+        measure.querySelector('[data-m-more="idle"]')?.getBoundingClientRect().width || 88
+      );
+      const activeMoreEl = measure.querySelector('[data-m-more="active"]');
+      const activeMoreW = activeMoreEl
+        ? Math.ceil(activeMoreEl.getBoundingClientRect().width)
+        : idleMoreW;
+
+      const total = itemWidths.length;
+      const prefix = new Array(total + 1).fill(0);
+      for (let i = 0; i < total; i += 1) prefix[i + 1] = prefix[i] + itemWidths[i];
+
+      const activeIdx = barItems.findIndex((it) => it.code === state.filterCode);
+      let bestK = 1;
+      for (let k = total; k >= 1; k -= 1) {
+        const isActiveOnBar = activeIdx >= 0 && activeIdx < k;
+        const moreW = state.filterCode === "all" || isActiveOnBar ? idleMoreW : activeMoreW;
+        // Permanent 「更多分类 ▾」 button always reserves space
+        const used = prefix[k] + gap * k + moreW;
+        if (used + safetyPx <= availWidth) {
+          bestK = k;
+          break;
+        }
+      }
+      return bestK;
+    }
+
+    function renderFilterBar() {
+      const barItems = getResidentAndNonZeroItems();
+      const visibleCount = computeVisiblePillCount(barItems);
+      state.visibleCount = visibleCount;
+      const visiblePills = barItems.slice(0, visibleCount);
+      const isSelectedVisible = visiblePills.some((it) => it.code === state.filterCode);
+      const selectedCat = state.filterCode === "all" ? null : getCatByCode(state.filterCode);
+      const activeOverflowCat = !isSelectedVisible && selectedCat ? selectedCat : null;
+
+      const pillsContainer = $("filter-pills");
+      const pillsHtml = visiblePills
+        .map(
+          (item) => `
+          <button
+            type="button"
+            class="filter-pill${state.filterCode === item.code ? " active" : ""}"
+            data-filter-code="${item.code}"
+          >${item.label} (${item.count})</button>`
+        )
+        .join("");
+
+      const moreLabel = activeOverflowCat
+        ? `${activeOverflowCat.label} (${COUNTS[activeOverflowCat.code] || 0}) ▾`
+        : "更多分类 ▾";
+
+      const groups = [
+        { title: "常用分类", items: QUICK_CATS },
+        { title: "其他分类", items: OTHER_CATS },
+      ];
+      const custom = getCustomTags();
+      if (custom.length > 0) {
+        groups.push({ title: "自定义标签", items: custom });
+      }
+      const totalCats = getAllCats().length;
+      const nonZeroCats = getAllCats().filter((c) => (COUNTS[c.code] || 0) > 0).length;
+
+      const menuHtml = state.overflowOpen
+        ? `
+          <div
+            class="dropdown-menu dict-filter-more-menu layout-${state.menuLayout}${visibleCount <= 2 ? " align-left" : ""}"
+            role="menu"
+            aria-label="全部分类筛选"
+            id="more-filter-menu"
+          >
+            ${groups
+              .map(
+                (g) => `
+              <div class="menu-group">
+                <div class="menu-group-header">
+                  <span>${g.title}</span>
+                  <span style="font-weight:400; color:#a0a7b4;">${g.items.length} 项</span>
+                </div>
+                <div class="menu-group-items layout-${state.menuLayout}">
+                  ${g.items
+                    .map((c) => {
+                      const count = COUNTS[c.code] || 0;
+                      const isCurrent = state.filterCode === c.code;
+                      return `
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked="${isCurrent}"
+                          class="menu-cat-item${isCurrent ? " is-active" : ""}${count === 0 ? " is-zero" : ""}"
+                          data-menu-cat="${c.code}"
+                        >
+                          <span class="menu-cat-left">
+                            <span class="cat-tag ${c.catClass}">${c.code}</span>
+                            <span class="menu-cat-name">${c.label}</span>
+                          </span>
+                          <span class="menu-cat-right">
+                            <span class="menu-cat-count${count === 0 ? " zero" : ""}">${count}</span>
+                            ${isCurrent ? `<span class="menu-check">✓</span>` : ""}
+                          </span>
+                        </button>`;
+                    })
+                    .join("")}
+                </div>
+              </div>`
+              )
+              .join("")}
+            <div class="menu-footer-note">
+              <span>共 ${totalCats} 个分类（${nonZeroCats} 个有词条）</span>
+              <span>与左侧下拉 1:1 对应</span>
+            </div>
+          </div>`
+        : "";
+
+      pillsContainer.innerHTML = `
+        ${pillsHtml}
+        <div class="dict-filter-more-wrap chg-wrap chg-ring" id="more-wrap">
+          <span class="chg-tag" style="top:-21px; right:0;">${activeOverflowCat ? "改3：回显选中分类" : "改2：常驻且全量对应"}</span>
+          <button
+            type="button"
+            id="btn-filter-more"
+            aria-haspopup="menu"
+            aria-expanded="${state.overflowOpen}"
+            class="filter-pill filter-pill-more${activeOverflowCat ? " active" : ""}"
+          >${moreLabel}</button>
+          ${menuHtml}
+        </div>
+      `;
+
+      $("metrics-hint").textContent =
+        `筛选栏：单行 · 主行 ${visiblePills.length} 项 + 常驻「更多分类 ▾」（全部 ${totalCats} 项）`;
+    }
+
+    function renderList() {
+      const listEl = $("dict-list");
+      const q = state.search.trim().toLowerCase();
+      const totalEntries = getTotalEntries();
+
+      let rows = SAMPLE_ROWS.filter((r) => {
+        if (!getCatByCode(r.code)) return false;
+        if (state.filterCode !== "all" && r.code !== state.filterCode) return false;
+        if (q && !r.primary.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const targetCount =
+        state.filterCode === "all"
+          ? q
+            ? rows.length
+            : totalEntries
+          : q
+            ? rows.length
+            : COUNTS[state.filterCode] || 0;
+
+      if (targetCount === 0 || rows.length === 0) {
+        const cat = state.filterCode === "all" ? null : getCatByCode(state.filterCode);
+        listEl.innerHTML = `
+          <div class="dict-empty">
+            <strong>${cat ? `「${cat.label}（${cat.code}）」分类暂无词条` : "未找到匹配的词条"}</strong>
+            <span>${cat ? `可从左上角下拉框选择「${cat.label}（${cat.code}）」直接添加，或使用批量粘贴导入。` : "请尝试更换搜索关键词或切换筛选分类。"}</span>
+            <div class="empty-actions">
+              ${cat ? `<button type="button" class="btn btn-sm btn-primary" data-empty-add="${cat.code}">定位新增为「${cat.label}」</button>` : ""}
+              <button type="button" class="btn btn-sm" id="btn-empty-reset">返回全部</button>
+            </div>
+          </div>
+        `;
+        $("page-summary").textContent = "共 0 条";
+        return;
+      }
+
+      listEl.innerHTML = rows
+        .map((r, idx) => {
+          const cat = getCatByCode(r.code);
+          return `
+            <div class="dict-row">
+              <div class="dict-row-left">
+                <button
+                  type="button"
+                  class="cat-tag-btn ${cat.catClass}"
+                  data-row-cat-btn="${idx}"
+                  title="点击切换分类"
+                >${r.code} ▾</button>
+                <span class="dict-primary">${r.primary}</span>
+                <span class="dict-alias-add">+ 简称</span>
+              </div>
+              <div class="dict-row-right">
+                <span>→ （${r.code}）</span>
+                <span>×</span>
+              </div>
+            </div>`;
+        })
+        .join("");
+
+      if (targetCount > rows.length) {
+        listEl.innerHTML += `
+          <div style="text-align:center; padding:10px; font-size:12px; color:#9aa1ad;">
+            ……（原型仅展示代表性示例行，实际共 ${targetCount} 条）
+          </div>`;
+      }
+
+      const endShow = Math.min(100, targetCount);
+      $("page-summary").textContent = `显示第 1–${endShow} 条，共 ${targetCount} 条`;
+    }
+
+    function renderRowCatMenu() {
+      const menu = $("row-cat-menu");
+      if (state.rowMenuGroupIdx === null) {
+        menu.classList.add("hidden");
+        return;
+      }
+      const row = SAMPLE_ROWS[state.rowMenuGroupIdx];
+      const currentCode = row?.code;
+      const custom = getCustomTags();
+      const groupHtml = (title, items) => `
+        <div class="dict-cat-menu-group-label">${title}</div>
+        ${items
+          .map(
+            (c) => `
+          <button
+            type="button"
+            class="dict-cat-menu-item${c.code === currentCode ? " is-active" : ""}"
+            data-pick-row-cat="${c.code}"
+          >
+            <span class="menu-cat-left">
+              <span class="cat-tag ${c.catClass}">${c.code}</span>
+              <span>${c.label}</span>
+            </span>
+            ${c.code === currentCode ? `<span class="menu-check">✓</span>` : ""}
+          </button>`
+          )
+          .join("")}`;
+
+      menu.innerHTML = [
+        groupHtml("常用分类", QUICK_CATS),
+        `<div class="dict-cat-menu-divider"></div>`,
+        groupHtml("其他分类", OTHER_CATS),
+        custom.length > 0 ? `<div class="dict-cat-menu-divider"></div>${groupHtml("自定义标签", custom)}` : "",
+      ].join("");
+    }
+
+    function renderAll() {
+      document.body.classList.toggle("show-changes", state.showChanges);
+      $("app-window").style.width = `${state.windowWidth}px`;
+
+      renderSelectOptions($("add-cat-select"));
+      if (!getCatByCode(state.addCode)) state.addCode = "企";
+      $("add-cat-select").value = state.addCode;
+      $("add-primary-input").placeholder = getCatByCode(state.addCode)?.placeholder || "输入词条";
+
+      renderSelectOptions($("batch-cat-select"), "导入为：");
+      if (!getCatByCode(state.batchCode)) state.batchCode = "企";
+      $("batch-cat-select").value = state.batchCode;
+
+      if (!state.showCustomTags && DEMO_CUSTOM_TAGS.some((t) => t.code === state.filterCode)) {
+        state.filterCode = "all";
+      }
+
+      renderFilterBar();
+      renderList();
+      renderRowCatMenu();
+    }
+
+    // Events
+    document.querySelectorAll(".proto-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        state.tab = tab;
+        document.querySelectorAll(".proto-tab").forEach((b) => {
+          const active = b.dataset.tab === tab;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-selected", String(active));
+        });
+        $("tab-proto").classList.toggle("hidden", tab !== "proto");
+        $("proto-controls").classList.toggle("hidden", tab !== "proto");
+        $("tab-compare").classList.toggle("hidden", tab !== "compare");
+        if (tab === "proto") renderFilterBar();
+      });
+    });
+
+    $("width-switcher").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.windowWidth = Number(btn.dataset.width);
+      document.querySelectorAll("#width-switcher .seg-btn").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
+      renderAll();
+      // Re-measure after width transition settles
+      setTimeout(renderFilterBar, 220);
+    });
+
+    $("layout-switcher").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn) return;
+      state.menuLayout = btn.dataset.layout;
+      state.overflowOpen = true;
+      document.querySelectorAll("#layout-switcher .seg-btn").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
+      renderFilterBar();
+    });
+
+    $("toggle-custom-tags").addEventListener("change", (e) => {
+      state.showCustomTags = e.target.checked;
+      renderAll();
+    });
+
+    $("toggle-changes").addEventListener("change", (e) => {
+      state.showChanges = e.target.checked;
+      document.body.classList.toggle("show-changes", state.showChanges);
+    });
+
+    $("add-cat-select").addEventListener("change", (e) => {
+      state.addCode = e.target.value;
+      $("add-primary-input").placeholder = getCatByCode(state.addCode)?.placeholder || "输入词条";
+    });
+
+    $("batch-cat-select").addEventListener("change", (e) => {
+      state.batchCode = e.target.value;
+    });
+
+    $("btn-toggle-batch").addEventListener("click", () => {
+      $("batch-paste-box").classList.toggle("hidden");
+    });
+    $("btn-batch-cancel").addEventListener("click", () => $("batch-paste-box").classList.add("hidden"));
+    $("btn-batch-cancel-2").addEventListener("click", () => {
+      $("batch-paste-box").classList.add("hidden");
+      showToast("原型演示：批量导入下拉同样已改为「其他分类」");
+    });
+
+    $("btn-quick-add").addEventListener("click", () => {
+      const cat = getCatByCode(state.addCode);
+      showToast(`原型演示：将按「${cat.label}（${cat.code}）」录入词条`);
+    });
+
+    $("dict-search").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      renderList();
+    });
+
+    $("filter-pills").addEventListener("click", (e) => {
+      const moreBtn = e.target.closest("#btn-filter-more");
+      if (moreBtn) {
+        state.overflowOpen = !state.overflowOpen;
+        renderFilterBar();
+        return;
+      }
+      const pill = e.target.closest("[data-filter-code]");
+      if (pill) {
+        state.filterCode = pill.dataset.filterCode;
+        state.overflowOpen = false;
+        renderFilterBar();
+        renderList();
+        return;
+      }
+      const menuItem = e.target.closest("[data-menu-cat]");
+      if (menuItem) {
+        state.filterCode = menuItem.dataset.menuCat;
+        state.overflowOpen = false;
+        renderFilterBar();
+        renderList();
+        const cat = getCatByCode(state.filterCode);
+        showToast(`已筛选「${cat.label}（${COUNTS[cat.code] || 0}）」`);
+      }
+    });
+
+    $("dict-list").addEventListener("click", (e) => {
+      const emptyReset = e.target.closest("#btn-empty-reset");
+      if (emptyReset) {
+        state.filterCode = "all";
+        renderFilterBar();
+        renderList();
+        return;
+      }
+      const emptyAdd = e.target.closest("[data-empty-add]");
+      if (emptyAdd) {
+        state.addCode = emptyAdd.dataset.emptyAdd;
+        $("add-cat-select").value = state.addCode;
+        $("add-primary-input").placeholder = getCatByCode(state.addCode)?.placeholder || "输入词条";
+        $("add-primary-input").focus();
+        showToast(`已定位左上角新增下拉为「${getCatByCode(state.addCode).label}（${state.addCode}）」`);
+        return;
+      }
+      const rowCatBtn = e.target.closest("[data-row-cat-btn]");
+      if (rowCatBtn) {
+        const idx = Number(rowCatBtn.dataset.rowCatBtn);
+        const rect = rowCatBtn.getBoundingClientRect();
+        state.rowMenuGroupIdx = idx;
+        renderRowCatMenu();
+        const menu = $("row-cat-menu");
+        menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 204))}px`;
+        menu.style.top = `${Math.min(rect.bottom + 6, window.innerHeight - 370)}px`;
+        menu.classList.remove("hidden");
+      }
+    });
+
+    $("row-cat-menu").addEventListener("click", (e) => {
+      const item = e.target.closest("[data-pick-row-cat]");
+      if (!item) return;
+      state.rowMenuGroupIdx = null;
+      $("row-cat-menu").classList.add("hidden");
+      const cat = getCatByCode(item.dataset.pickRowCat);
+      showToast(`原型演示：单条改分类菜单已改为「其他分类」（已选 ${cat.label}）`);
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (state.overflowOpen && !e.target.closest("#more-wrap")) {
+        state.overflowOpen = false;
+        renderFilterBar();
+      }
+      if (
+        state.rowMenuGroupIdx !== null &&
+        !e.target.closest("#row-cat-menu") &&
+        !e.target.closest("[data-row-cat-btn]")
+      ) {
+        state.rowMenuGroupIdx = null;
+        $("row-cat-menu").classList.add("hidden");
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        let changed = false;
+        if (state.overflowOpen) {
+          state.overflowOpen = false;
+          renderFilterBar();
+          changed = true;
+        }
+        if (state.rowMenuGroupIdx !== null) {
+          state.rowMenuGroupIdx = null;
+          $("row-cat-menu").classList.add("hidden");
+          changed = true;
+        }
+        if (changed) e.preventDefault();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (state.tab === "proto") renderFilterBar();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

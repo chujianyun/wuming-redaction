@@ -23,6 +23,9 @@ export function restorePieces(segments: RestoreSegment[], aiText: string): Linke
       left = right = seg.text;
     } else if (seg.kind === "fuzzy" || seg.kind === "unmatched") {
       left = right = seg.raw;
+    } else if (seg.raw !== undefined) {
+      left = seg.raw;
+      right = seg.orig;
     } else {
       marker.lastIndex = cursor;
       left = marker.exec(aiText)?.[0] ?? seg.token;

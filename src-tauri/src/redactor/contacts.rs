@@ -211,7 +211,7 @@ fn extract_labelled_value(
         let mut raw = &rest[..end_rel];
         // Trim trailing dots/hyphens that belong to sentence punctuation.
         while let Some(last) = raw.chars().next_back() {
-            if matches!(last, '.' | '-' | '_') && raw.ends_with('.') {
+            if matches!(last, '.' | '-') {
                 raw = &raw[..raw.len() - last.len_utf8()];
             } else {
                 break;
