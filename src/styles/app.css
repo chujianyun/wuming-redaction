@@ -1377,29 +1377,59 @@ textarea {
   border-color: var(--amber-border);
 }
 
-.tok.source-session,
-.src-tok.source-session {
+.tok.source-session {
   background: #f5f3ff;
   color: #5b21b6;
   border-color: #a78bfa;
   border-style: dashed;
 }
 
-:root[data-theme="dark"] .tok.source-session,
-:root[data-theme="dark"] .src-tok.source-session {
+.src-tok.source-session {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border: none;
+}
+
+.src-tok.source-session:not(.selected) {
+  outline: 1px dashed #a78bfa;
+  outline-offset: -0.5px;
+}
+
+:root[data-theme="dark"] .tok.source-session {
   background: rgba(167, 139, 250, 0.14);
   color: #c4b5fd;
   border-color: rgba(167, 139, 250, 0.48);
   border-style: dashed;
 }
 
+:root[data-theme="dark"] .src-tok.source-session {
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+  border: none;
+}
+
+:root[data-theme="dark"] .src-tok.source-session:not(.selected) {
+  outline: 1px dashed rgba(167, 139, 250, 0.55);
+  outline-offset: -0.5px;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .tok.source-session,
-  :root:not([data-theme="light"]) .src-tok.source-session {
+  :root:not([data-theme="light"]) .tok.source-session {
     background: rgba(167, 139, 250, 0.14);
     color: #c4b5fd;
     border-color: rgba(167, 139, 250, 0.48);
     border-style: dashed;
+  }
+
+  :root:not([data-theme="light"]) .src-tok.source-session {
+    background: rgba(167, 139, 250, 0.14);
+    color: #c4b5fd;
+    border: none;
+  }
+
+  :root:not([data-theme="light"]) .src-tok.source-session:not(.selected) {
+    outline: 1px dashed rgba(167, 139, 250, 0.55);
+    outline-offset: -0.5px;
   }
 }
 
@@ -1898,6 +1928,37 @@ textarea {
   background: var(--bg-surface);
 }
 
+.dict-wl-add-row {
+  height: 48px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  align-items: center;
+}
+
+.dict-wl-add-row .input,
+.dict-wl-add-row .btn {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+}
+
+.dict-single-add-row {
+  min-height: 48px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  align-items: center;
+}
+
+.dict-single-add-row .input,
+.dict-single-add-row .select,
+.dict-single-add-row .btn {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+}
+
 .input,
 .select {
   padding: 6px 10px;
@@ -1917,7 +1978,9 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  height: 48px;
+  padding: 0 14px;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   flex-wrap: nowrap;
@@ -3148,37 +3211,33 @@ textarea {
   flex-wrap: wrap;
 }
 
-.dict-autosave-badge {
+.dict-autosave-flash {
   display: inline-flex;
   align-items: center;
-  font-size: 11px;
-  font-weight: var(--fw-medium);
+  font-size: 12px;
   line-height: 1;
-  padding: 3px 7px;
-  border-radius: 999px;
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.1);
-  border: 1px solid rgba(22, 163, 74, 0.22);
+  color: var(--ink-muted);
   white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
 }
 
-.dict-autosave-short {
-  display: none;
+.dict-autosave-flash.is-visible {
+  opacity: 1;
 }
 
-@media (max-width: 1120px) {
-  .dict-autosave-full {
-    display: none;
-  }
-  .dict-autosave-short {
-    display: inline;
-  }
+.dropdown-item.dict-more-text-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-[data-theme="dark"] .dict-autosave-badge {
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
-  border-color: rgba(74, 222, 128, 0.28);
+.dropdown-item-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 400;
 }
 
 .export-dir-actions {

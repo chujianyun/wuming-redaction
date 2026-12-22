@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.51</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.52</span>
         </a>
 
         <button
@@ -162,12 +162,76 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.52 -->
+        <article class="release-entry is-latest" id="v0.3.52">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.52">v0.3.52</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-22">2026-12-22</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.52"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">词库页细节齐平、临时脱敏细虚线与媒体/医院机构补全</h2>
+            <p class="release-summary">
+              根据实测反馈集中优化词库顶栏与两栏对齐秩序、统一批量添词文案，并修复原文侧临时脱敏虚线框过粗与部分医院/报社机构漏检问题。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">体验优化与问题修复</span>
+              <ul class="change-list">
+                <li><strong>词库自动保存轻提示（#54）</strong>：移除顶栏常驻绿色「✓ 已自动保存」药丸，释放横向空间；增删改词条后在标题旁淡入无底色「已保存」并 2 秒自动淡出。</li>
+                <li><strong>「查看词库」置顶（#55）</strong>：将「更多 ▾」菜单内的「文本模式」移至首项并更名为「查看词库」（附浅灰副标「纯文本」），含义更直观。</li>
+                <li><strong>词库左右两栏水平齐平（#56）</strong>：统一左侧分类筛选栏与右侧白名单输入栏高度为 48px，消除原先 18px 错台。</li>
+                <li><strong>批量添词文案统一（#57）</strong>：将展开面板内的「导入为 / 确认导入」统一改为「添加为 / 确认添加」，避免与「导入自定义词库 (.toml)」混淆。</li>
+                <li><strong>修复原文临时脱敏框线过粗（#58）</strong>：将 <code>.src-tok.source-session</code> 由误触发默认 3px 的 dashed border 改为零占位 <code>1px dashed outline</code>，与右侧胶囊一致并消除光标漂移。</li>
+                <li><strong>疑似单位规则补全（#59）</strong>：Rust 与前端双端同步收窄单字连词拦截规则，放行「楚雄万和医院」「北京协和医院」「光大银行」等专名，并增补「日报社 / 广播电视台 / 电视台 / 出版社」等新闻出版后缀。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_macos-arm64.dmg"
+                download="wuming-redaction_0.3.52_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.52_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.52_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.51 -->
-        <article class="release-entry is-latest" id="v0.3.51">
+        <article class="release-entry" id="v0.3.51">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.51">v0.3.51</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-22">2026-12-22</time>
             <a
@@ -200,24 +264,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_macos-arm64.dmg"
-                download="wuming-redaction_0.3.51_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_macos-arm64.dmg"
+                download="wuming-redaction_0.3.52_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.51_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.52_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.51_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.52_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.52_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

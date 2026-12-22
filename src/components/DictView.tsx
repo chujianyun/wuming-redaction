@@ -139,6 +139,47 @@ export const DictView: React.FC<DictViewProps> = ({
     fromCode: string;
     toCode: string;
   } | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const saveFlashTimerRef = useRef<number | null>(null);
+  const lastSavedSnapshotRef = useRef<{
+    profileId: string;
+    dictRaw: string;
+    whitelist: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    const prev = lastSavedSnapshotRef.current;
+    lastSavedSnapshotRef.current = { profileId: activeProfileId, dictRaw, whitelist };
+    if (!prev || prev.profileId !== activeProfileId) {
+      setJustSaved(false);
+      if (saveFlashTimerRef.current !== null) {
+        window.clearTimeout(saveFlashTimerRef.current);
+        saveFlashTimerRef.current = null;
+      }
+      return;
+    }
+    const dictChanged = prev.dictRaw !== dictRaw;
+    const wlChanged =
+      prev.whitelist.length !== whitelist.length ||
+      prev.whitelist.some((item, idx) => item !== whitelist[idx]);
+    if (!dictChanged && !wlChanged) return;
+    setJustSaved(true);
+    if (saveFlashTimerRef.current !== null) {
+      window.clearTimeout(saveFlashTimerRef.current);
+    }
+    saveFlashTimerRef.current = window.setTimeout(() => {
+      setJustSaved(false);
+      saveFlashTimerRef.current = null;
+    }, 2000);
+  }, [activeProfileId, dictRaw, whitelist]);
+
+  useEffect(() => {
+    return () => {
+      if (saveFlashTimerRef.current !== null) {
+        window.clearTimeout(saveFlashTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -445,9 +486,9 @@ export const DictView: React.FC<DictViewProps> = ({
     const noticeMsg =
       additions.length > 0
         ? skipped > 0
-          ? `已批量导入 ${additions.length} 条词条（自动跳过 ${skipped} 条重复项${conflictNote}）`
-          : `已批量导入 ${additions.length} 条词条${conflictNote}`
-        : `粘贴的 ${skipped} 条词条均已存在，未重复导入`;
+          ? `已批量添加 ${additions.length} 条词条（自动跳过 ${skipped} 条重复项${conflictNote}）`
+          : `已批量添加 ${additions.length} 条词条${conflictNote}`
+        : `粘贴的 ${skipped} 条词条均已存在，未重复添加`;
     setBatchPasteNotice(noticeMsg);
     if (removed.length > 0 && onNotify) {
       onNotify(noticeMsg);
@@ -921,17 +962,16 @@ export const DictView: React.FC<DictViewProps> = ({
             <div className="pane-title-group">
               <span
                 className="pane-title"
-                title="最高优先级，修改后对全队列实时生效"
+                title="最高优先级，修改后自动实时保存，对全队列即时生效"
               >
                 自定义必脱词库
               </span>
               <span
-                className="dict-autosave-badge"
-                data-testid="dict-autosave-badge"
-                title="词库与白名单修改已实时保存在本机，无需手动导出"
+                className={`dict-autosave-flash${justSaved ? " is-visible" : ""}`}
+                data-testid="dict-autosave-flash"
+                aria-live="polite"
               >
-                <span className="dict-autosave-full">✓ 已自动保存</span>
-                <span className="dict-autosave-short">✓ 已保存</span>
+                已保存
               </span>
             </div>
             {mode === "visual" && (
@@ -1049,6 +1089,27 @@ export const DictView: React.FC<DictViewProps> = ({
                   <div className="dropdown-menu" role="menu" aria-label="词库更多操作">
                     <button
                       type="button"
+                      className="dropdown-item dict-more-text-item"
+                      role="menuitem"
+                      data-testid="dict-text-mode-btn"
+                      title="以纯文本格式查看或批量编辑词库"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setMode((m) => (m === "visual" ? "text" : "visual"));
+                      }}
+                    >
+                      {mode === "visual" ? (
+                        <>
+                          <span>查看词库</span>
+                          <span className="dropdown-item-sub">纯文本</span>
+                        </>
+                      ) : (
+                        <span>返回列表模式</span>
+                      )}
+                    </button>
+                    <div className="dropdown-divider" />
+                    <button
+                      type="button"
                       className="dropdown-item"
                       role="menuitem"
                       onClick={() => {
@@ -1070,18 +1131,6 @@ export const DictView: React.FC<DictViewProps> = ({
                       }}
                     >
                       导出自定义词库 (.toml)
-                    </button>
-                    <button
-                      type="button"
-                      className="dropdown-item"
-                      role="menuitem"
-                      data-testid="dict-text-mode-btn"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setMode((m) => (m === "visual" ? "text" : "visual"));
-                      }}
-                    >
-                      {mode === "visual" ? "文本模式" : "返回列表模式"}
                     </button>
                     {(groups.length > 0 || canBatchDelete || autoDictTerms.size > 0) && (
                       <>
@@ -1139,7 +1188,7 @@ export const DictView: React.FC<DictViewProps> = ({
           {mode === "visual" ? (
             <>
               {showSingleAdd && (
-                <div className="dict-add-row" data-testid="dict-single-add-row">
+                <div className="dict-add-row dict-single-add-row" data-testid="dict-single-add-row">
                   <select
                     className="select"
                     data-testid="dict-add-cat-select"
@@ -1213,7 +1262,7 @@ export const DictView: React.FC<DictViewProps> = ({
                         htmlFor="dict-batch-paste-cat-select"
                         data-testid="dict-batch-paste-cat-label"
                       >
-                        导入为
+                        添加为
                       </label>
                       <select
                         id="dict-batch-paste-cat-select"
@@ -1264,7 +1313,7 @@ export const DictView: React.FC<DictViewProps> = ({
                       data-testid="dict-batch-paste-confirm-btn"
                       onClick={handleBatchPaste}
                     >
-                      确认导入
+                      确认添加
                     </button>
                   </div>
                 </div>
@@ -1748,7 +1797,7 @@ export const DictView: React.FC<DictViewProps> = ({
             <span className="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
             <span className="pane-meta">{whitelist.length} 条</span>
           </div>
-          <div className="dict-add-row">
+          <div className="dict-add-row dict-wl-add-row" data-testid="dict-wl-add-row">
             <input
               className="input"
               style={{ flex: 1 }}
