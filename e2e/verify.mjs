@@ -672,14 +672,26 @@ async function run() {
       await page.locator('[data-testid="dict-tab-btn"]').click();
       await page.waitForSelector(".dict-grid");
 
-      // Verify 导入自定义词库 (.toml), 导出自定义词库 (.toml), 已自动保存 & 恢复默认示例 exist
-      assert.ok(
-        await page.locator('[data-testid="dict-autosave-badge"]').isVisible(),
-        "dict autosave badge must be visible"
+      // Verify 导入自定义词库 (.toml), 导出自定义词库 (.toml), 查看词库 (首项) & 默认无常驻已自动保存绿标
+      assert.equal(
+        await page.locator('[data-testid="dict-autosave-badge"]').count(),
+        0,
+        "常驻「已自动保存」绿标应已移除（反馈 #54）"
       );
-      // import/export/text-mode live in the 「更多 ▾」 dropdown (恢复默认示例 has been removed per feedback #49)
+      assert.equal(
+        await page.locator('[data-testid="dict-autosave-flash"]').count(),
+        1,
+        "瞬时「已保存」轻提示节点应存在"
+      );
+      // import/export/text-mode live in the 「更多 ▾」 dropdown (查看词库置顶；恢复默认示例已移除)
       const moreMenuBtn = page.locator('[data-testid="dict-more-menu-btn"]');
       await moreMenuBtn.click();
+      const firstMoreItem = page.locator('.dropdown-menu[aria-label="词库更多操作"] [role="menuitem"]').first();
+      const firstMoreText = await firstMoreItem.innerText();
+      assert.ok(
+        firstMoreText.includes("查看词库"),
+        `「更多 ▾」首项应为「查看词库」，实际为: ${firstMoreText}`
+      );
       assert.ok(
         await page.locator(".dict-grid button", { hasText: "导入自定义词库" }).isVisible(),
         "导入自定义词库 button must be visible"
@@ -690,7 +702,7 @@ async function run() {
       );
       assert.ok(
         await page.locator('[data-testid="dict-text-mode-btn"]').isVisible(),
-        "文本模式 menu item must be visible inside 更多 menu"
+        "查看词库 menu item must be visible inside 更多 menu"
       );
       assert.equal(
         await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).count(),
@@ -1956,12 +1968,13 @@ async function run() {
         );
       });
 
-      // Verify DictView auto-save badge & shared export toast
+      // Verify DictView clean header (no permanent green badge) & flash indicator on edit + shared export toast
       await tourPage.locator('[data-testid="dict-tab-btn"]').click();
-      await tourPage.waitForSelector('[data-testid="dict-autosave-badge"]');
-      assert.ok(
-        (await tourPage.locator('[data-testid="dict-autosave-badge"]').innerText()).includes("已自动保存"),
-        "expected 已自动保存 badge"
+      await tourPage.waitForSelector('[data-testid="dict-autosave-flash"]');
+      assert.equal(
+        await tourPage.locator('[data-testid="dict-autosave-badge"]').count(),
+        0,
+        "常驻已自动保存绿标应已移除"
       );
       await tourPage.locator('[data-testid="dict-more-menu-btn"]').click(); // export lives in 「更多 ▾」
       await tourPage.locator('[data-testid="dict-export-toml-btn"]').click();

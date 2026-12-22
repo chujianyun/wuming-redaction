@@ -144,7 +144,7 @@ try {
   await page.locator(".batch-paste-box textarea").evaluate((el, text) => {
     el.value = text;
   }, filler);
-  await page.getByRole("button", { name: "确认导入" }).click();
+  await page.getByRole("button", { name: "确认添加" }).click();
   await page.waitForTimeout(150);
 
   const paneBody = page.locator(".dict-grid > .pane").first().locator(".pane-body");

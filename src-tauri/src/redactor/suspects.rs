@@ -34,6 +34,7 @@ const GENERIC_ORGS: &[&str] = &[
     "社区", "私立", "公立", "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款",
     "收款", "发卡", "头部", "科技", "股份", "网上", "手机", "企业", "外资", "地方", "律师", "会计师",
     "知名", "国内", "国外", "海外", "老年", "高等", "职业", "二级", "所在", "相关", "互联网", "全资",
+    "省级", "市级", "县级", "区级", "各级", "主流", "官方", "本地", "新闻",
 ];
 
 const BUILDING_HEADS: &[&str] = &[
@@ -76,7 +77,7 @@ fn patterns() -> &'static Patterns {
             labelled: re(r"(合同编号|合同号|项目编号|工程编号|订单编号|订单号|运单号|单号|银行账号|银行账户|开户账号|账号|帐号|账户|工号|员工编号|学号|护照号码|护照号|护照|证件号码|证件号|身份证号码|身份证号|身份证|银行卡号|卡号|税号|微信号|微信|QQ号|QQ|发票号码|发票号|传真|联系电话|电话|手机号码|手机号|手机)[ \t]*[：:][ \t]*([A-Za-z0-9][A-Za-z0-9_/-]{4,29})"),
             address: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)(?:[ ]?[0-9A-Za-z\u{4e00}-\u{9fa5}]{1,6}?(?:号楼|栋|幢|座|单元|层|楼|室)){0,4}"),
             address_building: re(r"[\u{4e00}-\u{9fa5}]{1,20}(?:大厦|大楼|小区|社区|花园|家园|公寓|广场|中心|园区|写字楼|新村|山庄|苑|府|城|里)(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,5}"),
-            org_suffix: re(r"(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院"),
+            org_suffix: re(r"(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社"),
             person_title: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{0,2}})(先生|女士|小姐|老师|同志|总)")),
             person_verb: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{1,2}})(?:表示|认为|指出|介绍|强调|汇报|提出|签字|签名)")),
             amount: re(r"(?:金额|报价|总价|单价|合计|总计|总额|预算|价款|货款|税额|含税价|不含税价|未税价|违约金|保证金|质保金|押金|租金|服务费|工资|薪资|月薪|年薪|奖金|尾款|定金|首付款|首付|投资|营收|收入|利润|成本|费用)[^0-9\r\n。；;！？]{0,6}?(?:\r?\n[^0-9\r\n。；;！？]{0,4}?)?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:[ ]?[万亿])?)"),
@@ -158,6 +159,23 @@ fn category_for_label(label: &str) -> EntityCategory {
     }
 }
 
+fn is_known_brand_ending(body: &str) -> bool {
+    if let Some(before_he) = body.strip_suffix('和') {
+        if before_he
+            .chars()
+            .next_back()
+            .is_some_and(|c| "万协仁太泰嘉颐祥康永益致润恒顺惠瑞宏景博福".contains(c))
+        {
+            return true;
+        }
+    }
+    const BRAND_ENDINGS: &[&str] = &[
+        "光大", "恒大", "正大", "远大", "华大", "盛大", "北大", "浙大", "交大", "复大", "中大",
+        "华为",
+    ];
+    BRAND_ENDINGS.iter().any(|b| body.ends_with(b))
+}
+
 fn org_spans(text: &str) -> Vec<(usize, usize)> {
     const ALWAYS: &[&str] = &[
         "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方", "供应商",
@@ -198,7 +216,30 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
 
         let body = &text[start..m.start()];
         let body_len = body.chars().count();
-        let weak = matches!(m.as_str(), "集团" | "银行" | "医院" | "大学" | "学院" | "研究所" | "研究院" | "事务所" | "分公司");
+        let weak = matches!(
+            m.as_str(),
+            "集团"
+                | "银行"
+                | "医院"
+                | "大学"
+                | "学院"
+                | "研究所"
+                | "研究院"
+                | "事务所"
+                | "分公司"
+                | "广播电视台"
+                | "电视台"
+                | "日报社"
+                | "晚报社"
+                | "晨报社"
+                | "早报社"
+                | "商报社"
+                | "时报社"
+                | "报社"
+                | "出版社"
+                | "杂志社"
+                | "通讯社"
+        );
         let continues = next_char(text, m.end()).is_some_and(|c| match m.as_str() {
             "大学" => "生里毕城英".contains(c),
             "银行" => "卡业家账流".contains(c),
@@ -206,8 +247,10 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
             "学院" => "派".contains(c),
             _ => false,
         });
-        // `渠道和银行`, `专门为大学`: the suffix is the whole noun.
-        let bare_suffix = weak && body.ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流']);
+        // `渠道和银行`, `专门为大学`: the suffix is the whole noun, unless the body ends with a known brand morpheme (`万和`, `协和`, `光大`, `华为`).
+        let bare_suffix = weak
+            && body.ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流'])
+            && !is_known_brand_ending(body);
         let generic = bare_suffix || body.starts_with(['某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家', '所', '个', '此'])
             || GENERIC_ORGS.contains(&body);
         // Without a suffix as strong as `有限公司`, a long untrimmed run is a sentence, not a name.

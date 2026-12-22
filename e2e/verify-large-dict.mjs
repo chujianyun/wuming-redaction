@@ -61,7 +61,7 @@ try {
   }, bulkText);
 
   const tImportStart = Date.now();
-  await page.getByRole("button", { name: "确认导入" }).click();
+  await page.getByRole("button", { name: "确认添加" }).click();
   await page.locator('[data-testid="dict-pagination"]').waitFor({ timeout: 5000 });
   const importMs = Date.now() - tImportStart;
 

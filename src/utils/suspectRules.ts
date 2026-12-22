@@ -25,7 +25,7 @@ const GENERIC_ORGS = [
   "商业", "人民", "中央", "综合", "三甲", "重点", "国有", "上市", "大型", "跨国", "附属", "专科", "社区", "私立", "公立",
   "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款", "收款", "发卡", "头部", "科技", "股份", "网上",
   "手机", "企业", "外资", "地方", "律师", "会计师", "知名", "国内", "国外", "海外", "老年", "高等", "职业", "二级", "所在",
-  "相关", "互联网", "全资",
+  "相关", "互联网", "全资", "省级", "市级", "县级", "区级", "各级", "主流", "官方", "本地", "新闻",
 ];
 
 const ORG_ALWAYS = [
@@ -62,7 +62,7 @@ const ADDRESS_BUILDING = new RegExp(
   "g"
 );
 const ORG_SUFFIX =
-  /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院/g;
+  /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|分公司|集团公司|合伙企业|律师事务所|会计师事务所|事务所|研究院|设计院|研究所|集团|银行|医院|大学|学院|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社/g;
 const PERSON_TITLE = new RegExp(`([${SURNAMES}][${H}]{0,2})(先生|女士|小姐|老师|同志|总)`, "g");
 const PERSON_VERB = new RegExp(
   `([${SURNAMES}][${H}]{1,2})(?:表示|认为|指出|介绍|强调|汇报|提出|签字|签名)`,
@@ -148,7 +148,18 @@ function trimLead(
   return cut;
 }
 
-const WEAK_SUFFIX = new Set(["集团", "银行", "医院", "大学", "学院", "研究所", "研究院", "事务所", "分公司"]);
+const WEAK_SUFFIX = new Set([
+  "集团", "银行", "医院", "大学", "学院", "研究所", "研究院", "事务所", "分公司",
+  "广播电视台", "电视台", "日报社", "晚报社", "晨报社", "早报社", "商报社", "时报社", "报社", "出版社", "杂志社", "通讯社",
+]);
+const BRAND_HE_PREV = "万协仁太泰嘉颐祥康永益致润恒顺惠瑞宏景博福";
+const BRAND_ENDINGS = ["光大", "恒大", "正大", "远大", "华大", "盛大", "北大", "浙大", "交大", "复大", "中大", "华为"];
+function isKnownBrandEnding(body: string): boolean {
+  if (body.endsWith("和") && body.length >= 2 && BRAND_HE_PREV.includes(body.charAt(body.length - 2))) {
+    return true;
+  }
+  return BRAND_ENDINGS.some((b) => body.endsWith(b));
+}
 const SUFFIX_CONTINUES: Record<string, string> = {
   大学: "生里毕城英",
   银行: "卡业家账流",
@@ -187,7 +198,7 @@ function orgRanges(text: string): Array<[number, number]> {
     const body = text.slice(start, suffixAt);
     const weak = WEAK_SUFFIX.has(m[0]);
     const generic =
-      (weak && /[和与及或为对向到大小些流]$/.test(body)) ||
+      (weak && /[和与及或为对向到大小些流]$/.test(body) && !isKnownBrandEnding(body)) ||
       /^[某各该本每这那两几多一其等家所个此]/.test(body) ||
       GENERIC_ORGS.includes(body);
     const continues = inSet(SUFFIX_CONTINUES[m[0]] ?? "", text.charAt(end));

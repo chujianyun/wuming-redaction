@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>悟鸣文档脱敏专家 — 反馈 #54–#59 交互原型与评审</title>
+<style>
+  :root {
+    --bg-stage: #E6E9EF;
+    --bg-window: #F7F8FA;
+    --bg-titlebar: #F2F3F6;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3F4F7;
+    --bg-hover: #EAECEF;
+    --bg-selected: #E6EEF9;
+
+    --ink-primary: #181A1F;
+    --ink-secondary: #525866;
+    --ink-muted: #868D9C;
+
+    --border-hairline: #E2E5EC;
+    --border-strong: #CFD4DE;
+
+    --accent: #1F5FD6;
+    --accent-hover: #1950B8;
+    --accent-soft: #EBF2FF;
+    --accent-border: #C4D8FF;
+
+    --green-bg: #ECF8F2;
+    --green-border: #B7E4CE;
+    --green-ink: #156F44;
+
+    --amber-bg: #FEF6E4;
+    --amber-border: #F2D28B;
+    --amber-ink: #8C5300;
+
+    --red-bg: #FDF0F0;
+    --red-border: #F2C2C2;
+    --red-ink: #B42318;
+
+    --suspect-bg: rgba(250, 204, 21, 0.28);
+    --suspect-line: #CA8A04;
+
+    --session-bg: #F5F3FF;
+    --session-ink: #5B21B6;
+    --session-border: #A78BFA;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+    --radius-control: 6px;
+    --radius-card: 10px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-window);
+    color: var(--ink-primary);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+    font-size: inherit;
+  }
+
+  /* ===== Top Prototype Toolbar ===== */
+  .proto-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 200;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .proto-brand-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .proto-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .proto-title .muted {
+    color: var(--ink-muted);
+    font-weight: 400;
+    margin-left: 6px;
+  }
+
+  .proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 4px 11px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .seg-btn:hover {
+    color: var(--ink-primary);
+  }
+
+  .seg-btn.active {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .seg-btn.mode-after.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .seg-btn.mode-before.active {
+    color: var(--red-ink);
+    font-weight: 600;
+  }
+
+  .toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+
+  .toggle-pill input {
+    accent-color: var(--accent);
+    margin: 0;
+  }
+
+  /* ===== Main Stage ===== */
+  .stage {
+    max-width: 1220px;
+    margin: 20px auto 48px;
+    padding: 0 20px;
+  }
+
+  .scene-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  .scene-heading {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+
+  .scene-heading span {
+    color: var(--ink-muted);
+    font-weight: 400;
+  }
+
+  .scene-sub {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+  }
+
+  .status-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+  }
+
+  .status-banner.is-after {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  .status-banner.is-before {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-ink);
+  }
+
+  /* ===== Annotation badges & callouts ===== */
+  .anno-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #fff;
+    vertical-align: middle;
+    margin-left: 4px;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(31, 95, 214, 0.25);
+  }
+
+  .anno-badge.warn {
+    background: var(--red-ink);
+    box-shadow: 0 1px 3px rgba(180, 35, 24, 0.25);
+  }
+
+  .anno-badge.ok {
+    background: var(--green-ink);
+  }
+
+  body.hide-annos .anno-only {
+    display: none !important;
+  }
+
+  /* ===== Mock Desktop Window ===== */
+  .app-window {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
+    overflow: visible;
+    position: relative;
+  }
+
+  .app-titlebar {
+    height: 44px;
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .app-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: #181A1F;
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .app-center-tabs {
+    display: inline-flex;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .app-tab {
+    padding: 3px 12px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .app-tab.active {
+    background: var(--bg-selected);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .app-right-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* ===== Shared Controls ===== */
+  .btn {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+  }
+  .btn-ghost:hover {
+    background: var(--bg-hover);
+    color: var(--ink-primary);
+  }
+
+  .btn-compact {
+    height: 30px;
+    padding: 0 12px;
+  }
+
+  .btn-tall-before {
+    height: 34px;
+    padding: 0 14px;
+  }
+
+  .input, .select {
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .input:focus, .select:focus { border-color: var(--accent); }
+
+  .input-tall-before {
+    height: 34px;
+    font-size: 13.5px;
+  }
+
+  /* ===== DictView Mock ===== */
+  .dict-profile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    gap: 12px;
+  }
+
+  .dict-profile-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+  }
+
+  .profile-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    font-weight: 500;
+  }
+
+  .dict-grid-wrap {
+    position: relative;
+  }
+
+  .dict-grid {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    background: var(--bg-surface);
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+  }
+
+  .pane + .pane {
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  .pane-header {
+    height: 40px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-hairline);
+    flex-shrink: 0;
+  }
+
+  .pane-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pane-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+
+  .pane-meta {
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* #54 before vs after */
+  .autosave-pill-before {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 3px 7px;
+    border-radius: 999px;
+    color: #15803d;
+    background: rgba(22, 163, 74, 0.1);
+    border: 1px solid rgba(22, 163, 74, 0.22);
+    white-space: nowrap;
+  }
+
+  .autosave-flash {
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    pointer-events: none;
+  }
+  .autosave-flash.visible {
+    opacity: 1;
+  }
+
+  .search-wrap {
+    flex: 1 1 140px;
+    max-width: 210px;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-input {
+    width: 100%;
+    height: 26px;
+    padding: 0 10px 0 26px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-icon {
+    position: absolute;
+    left: 8px;
+    width: 13px;
+    height: 13px;
+    color: var(--ink-muted);
+    pointer-events: none;
+  }
+
+  .dict-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* #55 dropdown */
+  .dropdown-wrap { position: relative; }
+  .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+    min-width: 214px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    z-index: 60;
+  }
+
+  .dropdown-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--ink-primary);
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .dropdown-item:hover { background: var(--bg-subtle); }
+  .dropdown-item.is-highlight {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .dropdown-item.is-highlight-warn {
+    background: var(--red-bg);
+    color: var(--red-ink);
+  }
+  .dropdown-item.danger { color: var(--red-ink); }
+  .dropdown-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-weight: 400;
+  }
+  .dropdown-divider {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 4px 6px;
+  }
+
+  /* Expandable add / batch panels */
+  .dict-add-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+  }
+  .dict-add-row.is-after-align {
+    height: 48px;
+    padding: 0 14px;
+  }
+  .dict-add-row.is-before-wl {
+    height: 59px;
+    padding: 12px 14px;
+  }
+
+  .batch-paste-box {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .batch-paste-box textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    resize: vertical;
+    font-size: 12.5px;
+    line-height: 1.5;
+    outline: none;
+  }
+  .batch-paste-box textarea:focus { border-color: var(--accent); }
+
+  /* Filter toolbar (#56) */
+  .dict-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .dict-toolbar.is-after-align {
+    height: 48px;
+  }
+  .dict-toolbar.is-before-align {
+    height: 41px;
+    padding: 8px 14px;
+  }
+
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    border-radius: 99px;
+    padding: 2px 9px;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .filter-pill.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Alignment Ruler Overlay (#56) */
+  .align-ruler {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 88px; /* 40px pane-header + 48px row2 */
+    border-top: 1.5px dashed var(--accent);
+    pointer-events: none;
+    z-index: 30;
+    display: flex;
+    justify-content: flex-end;
+    padding-right: 12px;
+  }
+  .align-ruler.is-before {
+    top: 81px;
+    border-top-color: var(--red-ink);
+  }
+  .align-ruler-right-before {
+    position: absolute;
+    left: 60.78%;
+    right: 0;
+    top: 99px;
+    border-top: 1.5px dashed var(--red-ink);
+    pointer-events: none;
+    z-index: 30;
+    display: flex;
+    justify-content: flex-end;
+    padding-right: 12px;
+  }
+  .align-ruler-tag {
+    transform: translateY(-100%);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px 4px 0 0;
+    background: var(--accent);
+    color: #fff;
+    white-space: nowrap;
+  }
+  .align-ruler.is-before .align-ruler-tag,
+  .align-ruler-right-before .align-ruler-tag {
+    background: var(--red-ink);
+  }
+  .height-gap-marker {
+    position: absolute;
+    left: 60.78%;
+    top: 81px;
+    height: 18px;
+    width: 5px;
+    background: rgba(180, 35, 24, 0.25);
+    border-left: 2px solid var(--red-ink);
+    pointer-events: none;
+    z-index: 31;
+  }
+
+  /* Notice bar */
+  .dict-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 12px;
+  }
+
+  /* Dict rows */
+  .dict-list {
+    padding: 10px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dict-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+
+  .dict-row-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .dict-row-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .cat-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .cat-tag.cat-proj {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+  }
+
+  .alias-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+    font-size: 11.5px;
+  }
+
+  .wl-tags {
+    padding: 12px 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .wl-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+    font-size: 12.5px;
+  }
+
+  .text-mode-box {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .text-mode-area {
+    width: 100%;
+    min-height: 220px;
+    padding: 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+  }
+
+  /* ===== RedactView Mock (#58 & #59) ===== */
+  .redact-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+    overflow: hidden;
+  }
+
+  .readonly-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    font-size: 12px;
+    color: var(--ink-secondary);
+    height: 36px;
+  }
+
+  .doc-surface {
+    padding: 18px 20px;
+    font-size: 15px;
+    line-height: 1.95;
+    color: var(--ink-primary);
+    min-height: 260px;
+  }
+
+  .doc-surface p {
+    margin: 0;
+  }
+
+  .doc-divider {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 14px 0;
+  }
+
+  .doc-section-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    letter-spacing: 0.02em;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Token highlights */
+  .tok {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.35;
+    padding: 0 5px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .tok.source-dict,
+  .src-tok.source-dict {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent-border);
+  }
+
+  .tok.source-session {
+    background: var(--session-bg);
+    color: var(--session-ink);
+    border: 1px dashed var(--session-border);
+  }
+
+  /* #58 BEFORE: actual browser medium (3px) dashed border causing layout shift */
+  .src-tok.source-session-before {
+    background: var(--session-bg);
+    color: var(--session-ink);
+    border-style: dashed;
+    border-color: var(--session-border);
+    border-width: 3px; /* default `medium` in Chromium when border-width omitted */
+    border-radius: 3px;
+    padding: 0 1px;
+  }
+
+  /* #58 AFTER: zero-layout-shift 1px dashed outline */
+  .src-tok.source-session-after {
+    background: var(--session-bg);
+    color: var(--session-ink);
+    outline: 1px dashed var(--session-border);
+    outline-offset: -0.5px;
+    border-radius: 3px;
+  }
+
+  /* Suspect highlight (#59) */
+  .src-suspect {
+    background: var(--suspect-bg);
+    text-decoration: underline wavy var(--suspect-line) 1.5px;
+    text-underline-offset: 4px;
+    text-decoration-skip-ink: none;
+    border-radius: 2px;
+  }
+
+  .missed-mark {
+    border-bottom: 1.5px dotted var(--red-ink);
+    background: rgba(180, 35, 24, 0.06);
+    border-radius: 2px;
+  }
+
+  /* ===== Rule Matrix & Summary Cards ===== */
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .note-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+
+  .note-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .note-card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .note-card p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.55;
+  }
+
+  .matrix-box {
+    margin-top: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .matrix-title {
+    padding: 9px 14px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .matrix-body {
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .case-chip {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+  .case-chip.pos {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+  }
+  .case-chip.neg {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--ink-secondary);
+    text-decoration: line-through;
+    text-decoration-color: rgba(180, 35, 24, 0.45);
+  }
+
+  /* ===== Summary Table ===== */
+  .summary-table-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+
+  table.summary {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  table.summary th,
+  table.summary td {
+    text-align: left;
+    padding: 11px 13px;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: top;
+    line-height: 1.55;
+  }
+
+  table.summary th {
+    background: var(--bg-subtle);
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+
+  table.summary tr:last-child td {
+    border-bottom: none;
+  }
+
+  .mono-file {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    background: var(--bg-subtle);
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .verdict-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+  .verdict-ok {
+    background: var(--green-bg);
+    color: var(--green-ink);
+    border: 1px solid var(--green-border);
+  }
+  .verdict-reframe {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-border);
+  }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 960px) {
+    .dict-grid, .redact-grid, .matrix-body {
+      grid-template-columns: 1fr;
+    }
+    .pane + .pane { border-left: none; border-top: 1px solid var(--border-hairline); }
+    .align-ruler, .align-ruler-right-before, .height-gap-marker { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="proto-topbar">
+  <div class="proto-brand">
+    <span class="proto-brand-dot"></span>
+    <div class="proto-title">
+      悟鸣文档脱敏专家 — 反馈 #54–#59 原型
+      <span class="muted">基于 v0.3.51 · Windows x64 实测反馈</span>
+    </div>
+  </div>
+
+  <div class="proto-controls">
+    <div class="seg-group" role="tablist" aria-label="场景切换">
+      <button type="button" class="seg-btn active" data-scene="dict">词库页优化 (#54–#57)</button>
+      <button type="button" class="seg-btn" data-scene="redact">脱敏页优化 (#58–#59)</button>
+      <button type="button" class="seg-btn" data-scene="summary">6 条反馈评估总表</button>
+    </div>
+
+    <div class="seg-group" role="group" aria-label="对比模式">
+      <button type="button" class="seg-btn mode-after active" data-mode="after">改造后（建议方案）</button>
+      <button type="button" class="seg-btn mode-before" data-mode="before">改造前（v0.3.51 现状）</button>
+    </div>
+
+    <label class="toggle-pill">
+      <input type="checkbox" id="toggle-annos" checked />
+      <span>显示变动标注</span>
+    </label>
+  </div>
+</header>
+
+<main class="stage">
+  <!-- ===== SCENE 1: DICT VIEW (#54–#57) ===== -->
+  <section id="scene-dict">
+    <div class="scene-head">
+      <div>
+        <h1 class="scene-heading">词库页交互与对齐优化 <span>· #54 / #55 / #56 / #57</span></h1>
+        <p class="scene-sub">可直接点击「模拟修改词条」「逐条添词」「批量添词」「更多 ▾」体验前后端状态变化与视觉对比。</p>
+      </div>
+      <div id="dict-mode-pill" class="status-banner is-after">当前预览：改造后（建议方案）</div>
+    </div>
+
+    <div class="app-window">
+      <div class="app-titlebar">
+        <div class="app-brand">
+          <span class="app-icon">鸣</span>
+          <span>悟鸣文档脱敏专家</span>
+        </div>
+        <div class="app-center-tabs">
+          <span class="app-tab">批量脱敏 0 份</span>
+          <span class="app-tab">批量还原</span>
+        </div>
+        <div class="app-right-actions">
+          <span class="btn" style="cursor:default">剪贴板速脱</span>
+          <span class="btn" style="cursor:default">已脱敏文件</span>
+          <span class="btn is-active" style="cursor:default">词库</span>
+        </div>
+      </div>
+
+      <div class="dict-profile-bar">
+        <div class="dict-profile-left">
+          <span class="profile-chip">词库：通用 ▾</span>
+          <span>当前为「通用」基础词库（所有项目场景默认叠加生效）</span>
+        </div>
+        <button type="button" class="btn" id="btn-sim-save">模拟修改词条（测试 #54）</button>
+      </div>
+
+      <div class="dict-grid-wrap">
+        <!-- Alignment rulers for #56 -->
+        <div id="align-ruler-after" class="align-ruler anno-only">
+          <span class="align-ruler-tag">#56 左右齐平 · 第二行统一 48px（0px 错台）</span>
+        </div>
+        <div id="align-ruler-before-left" class="align-ruler is-before anno-only hidden">
+          <span class="align-ruler-tag">左侧分类栏 41px</span>
+        </div>
+        <div id="align-ruler-before-right" class="align-ruler-right-before anno-only hidden">
+          <span class="align-ruler-tag">右侧白名单栏 59px（错台 +18px）</span>
+        </div>
+        <div id="align-gap-marker" class="height-gap-marker anno-only hidden"></div>
+
+        <div class="dict-grid">
+          <!-- LEFT PANE -->
+          <section class="pane">
+            <div class="pane-header">
+              <div class="pane-title-group">
+                <span class="pane-title">自定义必脱词库</span>
+                <span id="autosave-before" class="autosave-pill-before hidden">
+                  ✓ 已自动保存
+                  <span class="anno-badge warn anno-only">#54 待移除常驻绿标</span>
+                </span>
+                <span id="autosave-after-flash" class="autosave-flash">已保存</span>
+                <span id="autosave-after-tag" class="anno-badge ok anno-only">#54 改后静默，改动闪现 2s</span>
+              </div>
+
+              <div class="search-wrap" id="dict-search-slot">
+                <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.8"></circle>
+                  <path d="M10.7 10.7L14 14" stroke-linecap="round"></path>
+                </svg>
+                <input class="search-input" type="text" placeholder="搜索词条..." />
+              </div>
+
+              <div class="dict-actions">
+                <button type="button" class="btn" id="btn-toggle-single">逐条添词</button>
+                <button type="button" class="btn" id="btn-toggle-batch">批量添词</button>
+                <div class="dropdown-wrap">
+                  <button type="button" class="btn is-active" id="btn-more-menu">更多 ▾</button>
+                  <div class="dropdown-menu" id="dict-more-menu">
+                    <!-- Rendered dynamically by JS based on mode -->
+                  </div>
+                </div>
+                <button type="button" class="btn btn-primary hidden" id="btn-return-visual">返回列表模式</button>
+              </div>
+            </div>
+
+            <!-- Visual Mode Content -->
+            <div id="dict-visual-content">
+              <!-- Single Add Row -->
+              <div class="dict-add-row is-after-align hidden" id="dict-single-add-row">
+                <select class="select">
+                  <option>单位（企）</option>
+                  <option>人名（人）</option>
+                  <option>项目（项）</option>
+                </select>
+                <input class="input" style="flex:1.3" placeholder="输入单位全称（如：华东能源集团有限公司）" />
+                <input class="input" style="flex:1" placeholder="简称/别称（选填）" />
+                <button type="button" class="btn btn-primary btn-compact" id="btn-single-submit">添加</button>
+                <button type="button" class="btn btn-ghost" id="btn-single-close">收起</button>
+              </div>
+
+              <!-- Batch Paste Panel (#57) -->
+              <div class="batch-paste-box" id="dict-batch-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="pane-meta">每行一条，支持直接粘贴 Excel 多列（第一列为全称，后续列为简称）</span>
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <label id="batch-cat-label" style="font-size:12px; color:var(--ink-secondary); font-weight:500;">添加为</label>
+                    <span id="batch-cat-anno" class="anno-badge anno-only">#57</span>
+                    <select class="select" style="height:26px;">
+                      <option>单位（企）</option>
+                      <option>人名（人）</option>
+                      <option>敏感词（敏）</option>
+                    </select>
+                  </div>
+                </div>
+                <textarea id="batch-textarea" rows="3" placeholder="示例：&#10;华南电网建设公司	华南电网&#10;大理州审计局">楚雄日报社
+楚雄万和医院	万和医院</textarea>
+                <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
+                  <button type="button" class="btn" id="btn-batch-cancel">取消</button>
+                  <button type="button" class="btn btn-primary" id="btn-batch-confirm">确认添加</button>
+                  <span id="batch-btn-anno" class="anno-badge anno-only">#57 与「批量添词」统一</span>
+                </div>
+              </div>
+
+              <!-- Notice bar after batch add -->
+              <div class="dict-notice hidden" id="dict-notice-bar">
+                <span id="dict-notice-text"></span>
+                <button type="button" class="btn btn-ghost" style="height:22px; padding:0 6px; font-size:11.5px;" id="btn-notice-close">知道了</button>
+              </div>
+
+              <!-- Filter Pills Bar (#56) -->
+              <div class="dict-toolbar is-after-align" id="dict-filter-bar">
+                <button type="button" class="filter-pill active">全部 (161)</button>
+                <button type="button" class="filter-pill">单位 (20)</button>
+                <button type="button" class="filter-pill">人名 (5)</button>
+                <button type="button" class="filter-pill">项目 (1)</button>
+                <button type="button" class="filter-pill">地域 (131)</button>
+                <button type="button" class="filter-pill">地址 (0)</button>
+                <button type="button" class="filter-pill">敏感词 (2)</button>
+                <button type="button" class="filter-pill">公文文号 (1)</button>
+                <button type="button" class="filter-pill">更多分类 ▾</button>
+              </div>
+
+              <!-- Dict Rows -->
+              <div class="dict-list" id="dict-rows-list">
+                <div class="dict-row">
+                  <div class="dict-row-left">
+                    <span class="cat-tag">企 ▾</span>
+                    <strong>楚雄日报社</strong>
+                    <span class="pane-meta">+ 简称</span>
+                  </div>
+                  <div class="dict-row-right">→ 〔企〕 &nbsp;×</div>
+                </div>
+                <div class="dict-row">
+                  <div class="dict-row-left">
+                    <span class="cat-tag">企 ▾</span>
+                    <strong>华东能源集团有限公司</strong>
+                    <span class="alias-chip">华东能源 ×</span>
+                    <span class="alias-chip">华东能源集团 ×</span>
+                    <span class="pane-meta">+ 简称</span>
+                  </div>
+                  <div class="dict-row-right">→ 〔企01〕 / 〔企01a〕 &nbsp;×</div>
+                </div>
+                <div class="dict-row">
+                  <div class="dict-row-left">
+                    <span class="cat-tag cat-proj">项 ▾</span>
+                    <strong>海湾二期风电项目</strong>
+                    <span class="alias-chip">海湾二期 ×</span>
+                    <span class="pane-meta">+ 简称</span>
+                  </div>
+                  <div class="dict-row-right">→ 〔项01〕 / 〔项01a〕 &nbsp;×</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Text Mode Content (#55 preview) -->
+            <div id="dict-text-content" class="text-mode-box hidden">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="pane-meta">当前为纯文本视图（每行一条：<code>全称=简称|别名 #类别</code>）</span>
+                <span class="anno-badge ok anno-only">#55 点击「查看词库」进入</span>
+              </div>
+              <textarea class="text-mode-area" readonly>楚雄日报社 #企
+华东能源集团有限公司=华东能源|华东能源集团 #企
+海湾二期风电项目=海湾二期 #项
+明远机电设备有限公司=明远机电 #企</textarea>
+            </div>
+          </section>
+
+          <!-- RIGHT PANE (Whitelist) -->
+          <section class="pane">
+            <div class="pane-header">
+              <span class="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+              <span class="pane-meta">14 条</span>
+            </div>
+            <div class="dict-add-row is-after-align" id="wl-add-row">
+              <input class="input" id="wl-input" style="flex:1" placeholder="输入机构或专有名词，回车添加..." />
+              <button type="button" class="btn btn-primary btn-compact" id="wl-add-btn">添加</button>
+            </div>
+            <div class="wl-tags">
+              <span class="wl-tag">国资委 ×</span>
+              <span class="wl-tag">发改委 ×</span>
+              <span class="wl-tag">财政部 ×</span>
+              <span class="wl-tag">财务部 ×</span>
+              <span class="wl-tag">党中央 ×</span>
+              <span class="wl-tag">内部接口域名 ×</span>
+              <span class="wl-tag">来源于银行 ×</span>
+              <span class="wl-tag">仅限集团 ×</span>
+              <span class="wl-tag">任院长 ×</span>
+              <span class="wl-tag">陈经理 ×</span>
+              <span class="wl-tag">通达信 ×</span>
+              <span class="wl-tag">中共 ×</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes-grid">
+      <div class="note-card">
+        <div class="note-card-head">
+          <span class="note-card-title">#54 移除常驻「✓ 已自动保存」绿标</span>
+          <span class="anno-badge">#54</span>
+        </div>
+        <p>默认隐藏标题栏绿色药丸，释放约 80px 横向空间；仅在增删改词条后淡入无底色轻提示「已保存」并 2 秒后淡出，既去视觉噪音又保留保存确定感。</p>
+      </div>
+      <div class="note-card">
+        <div class="note-card-head">
+          <span class="note-card-title">#55「文本模式」置顶并更名「查看词库」</span>
+          <span class="anno-badge">#55</span>
+        </div>
+        <p>保留在「更多 ▾」下拉菜单内避免顶栏拥挤，但提到首项并更名为「查看词库」（右侧灰字标明 <code>纯文本</code>），普通用户看得懂、仍可直接编辑。</p>
+      </div>
+      <div class="note-card">
+        <div class="note-card-head">
+          <span class="note-card-title">#56 左右两栏第二行 48px 水平齐平</span>
+          <span class="anno-badge">#56</span>
+        </div>
+        <p>左侧分类栏（原 41px）与右侧白名单输入栏（原 59px）统一为 <code>height: 48px</code>；右侧输入框与按钮同步收紧到 30px，中缝分隔线严格对齐。</p>
+      </div>
+      <div class="note-card">
+        <div class="note-card-head">
+          <span class="note-card-title">#57 批量添词动词统一为「添加」</span>
+          <span class="anno-badge">#57</span>
+        </div>
+        <p>展开面板内标签「导入为」→「添加为」，确认按钮「确认导入」→「确认添加」，提示文案改为「已批量添加 N 条词条」，与「导入 (.toml)」彻底区分。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SCENE 2: REDACT VIEW (#58–#59) ===== -->
+  <section id="scene-redact" class="hidden">
+    <div class="scene-head">
+      <div>
+        <h1 class="scene-heading">脱敏页框线与疑似单位识别优化 <span>· #58 / #59</span></h1>
+        <p class="scene-sub">切换右上角「改造后 / 改造前」，可直接对比紫色虚线框粗细、光标偏移以及用户截图 6 行文本的识别差异。</p>
+      </div>
+      <div id="redact-mode-pill" class="status-banner is-after">当前预览：改造后（建议方案）</div>
+    </div>
+
+    <div class="app-window">
+      <div class="app-titlebar">
+        <div class="app-brand">
+          <span class="app-icon">鸣</span>
+          <span>悟鸣文档脱敏专家</span>
+        </div>
+        <div class="app-center-tabs">
+          <span class="app-tab active">批量脱敏 1 份</span>
+          <span class="app-tab">批量还原</span>
+        </div>
+        <div class="app-right-actions">
+          <span class="btn" style="cursor:default">剪贴板速脱</span>
+          <span class="btn" style="cursor:default">已脱敏文件</span>
+          <span class="btn" style="cursor:default">词库</span>
+        </div>
+      </div>
+
+      <div class="redact-grid">
+        <!-- LEFT: SOURCE -->
+        <section class="pane">
+          <div class="pane-header">
+            <span class="pane-title">原文 · 测试文稿.docx</span>
+            <span class="pane-meta">划选可入库 · 415 字</span>
+          </div>
+          <div class="readonly-bar">
+            <span>原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+            <span class="btn" style="height:24px; font-size:11.5px; cursor:default;">转为纯文本副本编辑</span>
+          </div>
+          <div class="doc-surface">
+            <div class="doc-section-label">
+              反馈 #58 · 临时脱敏高亮框线
+              <span id="fb58-label" class="anno-badge ok anno-only">outline: 1px dashed · 0px 光标偏移</span>
+            </div>
+            <p>
+              注：1. 此表根据<span class="src-tok source-dict">楚办字〔2019〕28号</span>文件整理。 2. 文件中，涉及领导职务时<span id="fb58-span" class="src-tok source-session-after">使用单位规范全称</span>，例：×××州林业和草原局副局长（用单位规范称谓），但陈述中为精简文字，责使用规范简称。
+            </p>
+            <p>
+              乡、镇、街道全称：<span class="src-tok source-dict">中国共产党楚雄市龙川镇委员会</span>
+            </p>
+
+            <div class="doc-divider"></div>
+
+            <div class="doc-section-label">
+              反馈 #59 · 疑似单位识别（用户截图原 6 行文本）
+              <span id="fb59-label" class="anno-badge ok anno-only">6 / 6 全部识别</span>
+            </div>
+            <p>可以坐24路公交车到<span id="fb59-wanhe" class="src-suspect">楚雄万和医院</span></p>
+            <p><span class="src-suspect">楚雄复明眼科医院</span></p>
+            <p><span class="src-suspect">楚雄长生肾脏病医院</span></p>
+            <p><span class="src-suspect">楚雄民康医院</span></p>
+            <p>我在<span id="fb59-ribao" class="src-suspect">楚雄日报社</span>上班</p>
+            <p>到了<span class="src-suspect">中国人民健康保险股份有限公司云南分公司</span>附近</p>
+          </div>
+        </section>
+
+        <!-- RIGHT: PREVIEW -->
+        <section class="pane">
+          <div class="pane-header">
+            <span class="pane-title">脱敏预览（点击标记核对）</span>
+            <span class="pane-meta" style="color:var(--amber-ink); background:var(--amber-bg); padding:1px 7px; border-radius:99px; border:1px solid var(--amber-border);">本次忽略 1 处</span>
+          </div>
+          <div class="readonly-bar" style="justify-content:flex-start; gap:6px;">
+            <span class="btn is-active" style="height:24px; font-size:11.5px; cursor:default;">标准占位符</span>
+            <span class="btn btn-ghost" style="height:24px; font-size:11.5px; cursor:default;">拟真假数据</span>
+            <span class="btn btn-ghost" style="height:24px; font-size:11.5px; cursor:default;">不可逆掩码</span>
+          </div>
+          <div class="doc-surface">
+            <div class="doc-section-label">右侧对应结果（始终为 1px dashed 胶囊）</div>
+            <p>
+              注：1. 此表根据 <span class="tok source-dict">〔文01〕</span> 文件整理。 2. 文件中，涉及领导职务时 <span class="tok source-session">〔临01〕</span> ，例：×××州林业和草原局副局长（用单位规范称谓），但陈述中为精简文字，责使用规范简称。
+            </p>
+            <p>
+              乡、镇、街道全称：<span class="tok source-dict">〔企01〕</span>
+            </p>
+
+            <div class="doc-divider"></div>
+
+            <div class="doc-section-label">右侧疑似标记同步预览（不自动替换，由用户确认）</div>
+            <p>可以坐24路公交车到<span id="fb59-wanhe-r" class="src-suspect">楚雄万和医院</span></p>
+            <p><span class="src-suspect">楚雄复明眼科医院</span></p>
+            <p><span class="src-suspect">楚雄长生肾脏病医院</span></p>
+            <p><span class="src-suspect">楚雄民康医院</span></p>
+            <p>我在<span id="fb59-ribao-r" class="src-suspect">楚雄日报社</span>上班</p>
+            <p>到了<span class="src-suspect">中国人民健康保险股份有限公司云南分公司</span>附近</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="matrix-box">
+      <div class="matrix-title">
+        <span>#59 真实根因修正与规则边界对照（非用户推测的“缺少州/市”）</span>
+        <span class="anno-badge ok">Rust + TS 双端同步</span>
+      </div>
+      <div class="matrix-body">
+        <div>
+          <div style="font-size:12px; font-weight:600; color:var(--green-ink);">正例：改造后精准标黄（疑似单位）</div>
+          <p style="margin:3px 0 0; font-size:11.5px; color:var(--ink-muted);">
+            <code>bare_suffix</code> 将单字连词 <code>和/与/及/或/为/对/向/到</code> 仅在位于前缀开头或紧邻前字非专名语素时拦截；同时增补新闻出版媒体后缀 <code>日报社 / 报社 / 晚报社 / 电视台 / 出版社</code>。
+          </p>
+          <div class="chip-row">
+            <span class="case-chip pos">楚雄万和医院</span>
+            <span class="case-chip pos">北京协和医院</span>
+            <span class="case-chip pos">仁和医院</span>
+            <span class="case-chip pos">光大银行</span>
+            <span class="case-chip pos">恒大集团</span>
+            <span class="case-chip pos">华为集团</span>
+            <span class="case-chip pos">楚雄日报社</span>
+            <span class="case-chip pos">楚雄广播电视台</span>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:12px; font-weight:600; color:var(--ink-secondary);">反例：必须继续拦截（防误报）</div>
+          <p style="margin:3px 0 0; font-size:11.5px; color:var(--ink-muted);">
+            保持泛指前缀过滤与通用名词拦截，避免普通句子中出现大量误报黄线干扰核对。
+          </p>
+          <div class="chip-row">
+            <span class="case-chip neg">渠道和银行</span>
+            <span class="case-chip neg">合同和银行</span>
+            <span class="case-chip neg">个人和医院</span>
+            <span class="case-chip neg">各大银行</span>
+            <span class="case-chip neg">专门为大学</span>
+            <span class="case-chip neg">地方日报社</span>
+            <span class="case-chip neg">省级电视台</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SCENE 3: SUMMARY TABLE ===== -->
+  <section id="scene-summary" class="hidden">
+    <div class="scene-head">
+      <div>
+        <h1 class="scene-heading">6 条未处理反馈评估总表 <span>· #54–#59</span></h1>
+        <p class="scene-sub">全部来自同一用户（cxysg@126.com · Windows 10 x64），逐条完成合理性判断、根因定位与取舍说明。</p>
+      </div>
+      <div class="status-banner is-after">待确认后自动研发并发布 v0.3.52</div>
+    </div>
+
+    <div class="summary-table-wrap">
+      <table class="summary">
+        <thead>
+          <tr>
+            <th>编号</th>
+            <th>版本</th>
+            <th>用户原诉求</th>
+            <th>判断</th>
+            <th>真实根因 / 分析</th>
+            <th>建议方案</th>
+            <th>涉及文件</th>
+            <th>取舍（Trade-off）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>#54</strong></td>
+            <td><code>0.3.50</code></td>
+            <td>删除顶栏「✓ 已自动保存」药丸，或把文本模式移到左侧更名为「查看词库」。</td>
+            <td><span class="verdict-pill verdict-ok">合理</span></td>
+            <td>标题栏同时放标题、绿标、搜索框和按钮群，在 1283px 窗宽下偏挤。</td>
+            <td>移除常驻绿色药丸；增删改后在标题旁淡入无底色轻提示「已保存」并 2 秒淡出。</td>
+            <td><span class="mono-file">DictView.tsx</span><br/><span class="mono-file">app.css</span></td>
+            <td>常驻绿标消失后，新用户首次可能疑惑是否需手动保存；通过改动后瞬时提示弥补。</td>
+          </tr>
+          <tr>
+            <td><strong>#55</strong></td>
+            <td><code>0.3.51</code></td>
+            <td>把「更多 ▾」里的「文本模式」移到顶部，更名为「查看词库」。</td>
+            <td><span class="verdict-pill verdict-reframe">部分采纳</span></td>
+            <td>「文本模式」措辞偏技术；但顶栏已有搜索、逐条添词、批量添词、更多 4 个控件，再平铺一个按钮会挤压搜索框。</td>
+            <td>保留在「更多 ▾」菜单内但<strong>提到首项</strong>，更名为「查看词库」并附浅灰副标 <code>纯文本</code>。</td>
+            <td><span class="mono-file">DictView.tsx</span></td>
+            <td>多一次点击，换取顶栏单行不折行、不挤压搜索框宽度；文案更直观。</td>
+          </tr>
+          <tr>
+            <td><strong>#56</strong></td>
+            <td><code>0.3.51</code></td>
+            <td>词库页左右两栏第二行水平对齐更好看。</td>
+            <td><span class="verdict-pill verdict-ok">合理</span></td>
+            <td>左侧 <code>.dict-toolbar</code> 实测约 <code>41px</code>，右侧 <code>.dict-add-row</code> 实测约 <code>59px</code>，中缝出现 18px 错台。</td>
+            <td>统一两侧第二行容器为 <code>height: 48px</code>；白名单输入框与按钮收紧至 <code>30px</code>。</td>
+            <td><span class="mono-file">DictView.tsx</span><br/><span class="mono-file">app.css</span></td>
+            <td>白名单输入控件视觉略紧凑，但两栏横线完全齐平，整体秩序感显著提升。</td>
+          </tr>
+          <tr>
+            <td><strong>#57</strong></td>
+            <td><code>0.3.51</code></td>
+            <td>批量添词面板的「确认导入」更名为「确认添加」，与「添词」对应。</td>
+            <td><span class="verdict-pill verdict-ok">合理</span></td>
+            <td>按钮群叫「批量添词」，面板内却叫「导入为 / 确认导入」，易与菜单里的「导入自定义词库 (.toml)」混淆。</td>
+            <td>统一改为「添加为 / 确认添加」，完成提示改为「已批量添加 N 条词条」。</td>
+            <td><span class="mono-file">DictView.tsx</span></td>
+            <td>无明显副作用；名词体系与「导入 .toml 文件」边界更清晰。</td>
+          </tr>
+          <tr>
+            <td><strong>#58</strong></td>
+            <td><code>0.3.51</code></td>
+            <td>原文中紫色临时脱敏虚线框线条过粗。</td>
+            <td><span class="verdict-pill verdict-ok">合理（真实 Bug）</span></td>
+            <td><code>.src-tok.source-session</code> 仅设 <code>border-style: dashed</code> 未设宽度，触发浏览器默认 <code>medium = 3px</code>；且 border 占位会造成原文叠加层约 6px 光标偏移。</td>
+            <td>改为 <code>outline: 1px dashed #a78bfa; outline-offset: -0.5px; border: none;</code>，与右侧胶囊一致且零占位偏移。</td>
+            <td><span class="mono-file">app.css</span></td>
+            <td><code>outline</code> 在多行断行处可能呈整块矩形外框，但视觉干净且彻底消除文本输入光标漂移。</td>
+          </tr>
+          <tr>
+            <td><strong>#59</strong></td>
+            <td><code>0.3.51</code></td>
+            <td>截图猜测「楚雄万和医院」「楚雄日报社」是因为楚雄后缺州/市导致漏识。</td>
+            <td><span class="verdict-pill verdict-reframe">需求合理<br/>归因修正</span></td>
+            <td>同文「楚雄复明眼科医院」已被识别，与缺州/市无关。真实根因是两处：① <code>bare_suffix</code> 把尾字为「和/大/为」的「万和医院」等一刀切误杀；② <code>org_suffix</code> 缺少「日报社/报社/电视台/出版社」后缀。</td>
+            <td>双端同步收窄 <code>bare_suffix</code>（保留拦截「渠道和银行」「各大银行」等泛指，放行「万和/协和/光大/恒大/华为」），并增补媒体出版后缀；补充 <code>fixtures-suspect-cases.json</code> 正反例测试。</td>
+            <td><span class="mono-file">suspects.rs</span><br/><span class="mono-file">suspectRules.ts</span><br/><span class="mono-file">fixtures-suspect-cases.json</span></td>
+            <td>需小心控制误报率；通过正反例单测锁定边界，宁可保守拦截泛指词（如「地方日报社」）。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+  const state = {
+    scene: "dict",
+    mode: "after",
+    showAnnos: true,
+    moreOpen: true,
+    dictViewMode: "visual", // visual | text
+    singleOpen: false,
+    batchOpen: true,
+    flashTimer: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function renderMoreMenu() {
+    const menu = $("dict-more-menu");
+    if (!state.moreOpen) {
+      menu.classList.add("hidden");
+      return;
+    }
+    menu.classList.remove("hidden");
+    const isAfter = state.mode === "after";
+    const viewItemAfter = `
+      <button type="button" class="dropdown-item is-highlight" data-action="toggle-text">
+        <span>查看词库 <span class="anno-badge ok anno-only">#55 置顶</span></span>
+        <span class="dropdown-sub">纯文本</span>
+      </button>
+      <div class="dropdown-divider"></div>
+    `;
+    const viewItemBefore = `
+      <button type="button" class="dropdown-item is-highlight-warn" data-action="toggle-text">
+        <span>文本模式 <span class="anno-badge warn anno-only">#55 原位置</span></span>
+      </button>
+    `;
+    menu.innerHTML = isAfter
+      ? `${viewItemAfter}
+         <button type="button" class="dropdown-item"><span>导入自定义词库 (.toml)</span></button>
+         <button type="button" class="dropdown-item"><span>导出自定义词库 (.toml)</span></button>
+         <div class="dropdown-divider"></div>
+         <button type="button" class="dropdown-item danger"><span>清空全部词库 (161)</span></button>`
+      : `<button type="button" class="dropdown-item"><span>导入自定义词库 (.toml)</span></button>
+         <button type="button" class="dropdown-item"><span>导出自定义词库 (.toml)</span></button>
+         ${viewItemBefore}
+         <div class="dropdown-divider"></div>
+         <button type="button" class="dropdown-item danger"><span>清空全部词库 (161)</span></button>`;
+
+    menu.querySelectorAll("[data-action='toggle-text']").forEach((el) => {
+      el.addEventListener("click", () => {
+        state.dictViewMode = state.dictViewMode === "visual" ? "text" : "visual";
+        state.moreOpen = false;
+        render();
+      });
+    });
+  }
+
+  function triggerSaveFlash() {
+    if (state.mode !== "after") return;
+    const el = $("autosave-after-flash");
+    el.classList.add("visible");
+    clearTimeout(state.flashTimer);
+    state.flashTimer = setTimeout(() => {
+      el.classList.remove("visible");
+    }, 2000);
+  }
+
+  function render() {
+    const isAfter = state.mode === "after";
+
+    // Scenes
+    document.querySelectorAll("[data-scene]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.scene === state.scene);
+    });
+    $("scene-dict").classList.toggle("hidden", state.scene !== "dict");
+    $("scene-redact").classList.toggle("hidden", state.scene !== "redact");
+    $("scene-summary").classList.toggle("hidden", state.scene !== "summary");
+
+    // Mode buttons
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === state.mode);
+    });
+
+    // Annotations
+    document.body.classList.toggle("hide-annos", !state.showAnnos);
+
+    // Status pills
+    const pillText = isAfter ? "当前预览：改造后（建议方案）" : "当前预览：改造前（v0.3.51 现状）";
+    ["dict-mode-pill", "redact-mode-pill"].forEach((id) => {
+      const el = $(id);
+      el.textContent = pillText;
+      el.classList.toggle("is-after", isAfter);
+      el.classList.toggle("is-before", !isAfter);
+    });
+
+    // #54 autosave pill vs flash
+    $("autosave-before").classList.toggle("hidden", isAfter);
+    $("autosave-after-flash").classList.toggle("hidden", !isAfter);
+    $("autosave-after-tag").classList.toggle("hidden", !isAfter);
+
+    // #55 dict visual/text mode
+    const inText = state.dictViewMode === "text";
+    $("dict-visual-content").classList.toggle("hidden", inText);
+    $("dict-text-content").classList.toggle("hidden", !inText);
+    $("dict-search-slot").classList.toggle("hidden", inText);
+    $("btn-toggle-single").classList.toggle("hidden", inText);
+    $("btn-toggle-batch").classList.toggle("hidden", inText);
+    $("btn-return-visual").classList.toggle("hidden", !inText);
+    $("btn-more-menu").classList.toggle("is-active", state.moreOpen);
+    renderMoreMenu();
+
+    // Single & Batch panels
+    $("dict-single-add-row").classList.toggle("hidden", !state.singleOpen || inText);
+    $("dict-batch-panel").classList.toggle("hidden", !state.batchOpen || inText);
+    $("btn-toggle-single").classList.toggle("is-active", state.singleOpen && !inText);
+    $("btn-toggle-batch").classList.toggle("is-active", state.batchOpen && !inText);
+
+    // #56 alignment bars & rulers (hide rulers when panel is expanded or in text mode)
+    const showRulers = !inText && !state.singleOpen && !state.batchOpen;
+    const filterBar = $("dict-filter-bar");
+    const wlRow = $("wl-add-row");
+    const wlInput = $("wl-input");
+    const wlBtn = $("wl-add-btn");
+
+    filterBar.classList.toggle("is-after-align", isAfter);
+    filterBar.classList.toggle("is-before-align", !isAfter);
+    wlRow.classList.toggle("is-after-align", isAfter);
+    wlRow.classList.toggle("is-before-wl", !isAfter);
+    wlInput.classList.toggle("input-tall-before", !isAfter);
+    wlBtn.classList.toggle("btn-tall-before", !isAfter);
+    wlBtn.classList.toggle("btn-compact", isAfter);
+
+    $("align-ruler-after").classList.toggle("hidden", !isAfter || !showRulers);
+    $("align-ruler-before-left").classList.toggle("hidden", isAfter || !showRulers);
+    $("align-ruler-before-right").classList.toggle("hidden", isAfter || !showRulers);
+    $("align-gap-marker").classList.toggle("hidden", isAfter || !showRulers);
+
+    // #57 batch wording
+    $("batch-cat-label").textContent = isAfter ? "添加为" : "导入为";
+    $("btn-batch-confirm").textContent = isAfter ? "确认添加" : "确认导入";
+    $("batch-cat-anno").className = isAfter ? "anno-badge ok anno-only" : "anno-badge warn anno-only";
+    $("batch-cat-anno").textContent = isAfter ? "#57 已统一" : "#57 原文案";
+    $("batch-btn-anno").className = isAfter ? "anno-badge ok anno-only" : "anno-badge warn anno-only";
+    $("batch-btn-anno").textContent = isAfter ? "#57 与「批量添词」对应" : "#57 易混「导入 .toml」";
+
+    // #58 border thickness
+    const fb58 = $("fb58-span");
+    fb58.className = isAfter
+      ? "src-tok source-session-after"
+      : "src-tok source-session-before";
+    const fb58Lbl = $("fb58-label");
+    fb58Lbl.className = isAfter ? "anno-badge ok anno-only" : "anno-badge warn anno-only";
+    fb58Lbl.textContent = isAfter
+      ? "outline: 1px dashed · 0px 光标偏移"
+      : "默认 border-width: 3px · +6px 光标偏移";
+
+    // #59 suspect highlights
+    const fb59Lbl = $("fb59-label");
+    fb59Lbl.className = isAfter ? "anno-badge ok anno-only" : "anno-badge warn anno-only";
+    fb59Lbl.textContent = isAfter ? "6 / 6 全部识别" : "4 / 6（漏检 2 处）";
+    ["fb59-wanhe", "fb59-wanhe-r", "fb59-ribao", "fb59-ribao-r"].forEach((id) => {
+      $(id).className = isAfter ? "src-suspect" : "missed-mark";
+    });
+  }
+
+  // Event bindings
+  document.querySelectorAll("[data-scene]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.scene = btn.dataset.scene;
+      render();
+    });
+  });
+
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode;
+      render();
+    });
+  });
+
+  $("toggle-annos").addEventListener("change", (e) => {
+    state.showAnnos = e.target.checked;
+    render();
+  });
+
+  $("btn-more-menu").addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.moreOpen = !state.moreOpen;
+    render();
+  });
+
+  $("btn-return-visual").addEventListener("click", () => {
+    state.dictViewMode = "visual";
+    render();
+  });
+
+  $("btn-toggle-single").addEventListener("click", () => {
+    state.singleOpen = !state.singleOpen;
+    if (state.singleOpen) state.batchOpen = false;
+    state.moreOpen = false;
+    render();
+  });
+
+  $("btn-single-close").addEventListener("click", () => {
+    state.singleOpen = false;
+    render();
+  });
+
+  $("btn-single-submit").addEventListener("click", () => {
+    triggerSaveFlash();
+    $("dict-notice-text").textContent = "已添加 1 条词条（模拟）";
+    $("dict-notice-bar").classList.remove("hidden");
+  });
+
+  $("btn-toggle-batch").addEventListener("click", () => {
+    state.batchOpen = !state.batchOpen;
+    if (state.batchOpen) state.singleOpen = false;
+    state.moreOpen = false;
+    render();
+  });
+
+  $("btn-batch-cancel").addEventListener("click", () => {
+    state.batchOpen = false;
+    render();
+  });
+
+  $("btn-batch-confirm").addEventListener("click", () => {
+    const lines = $("batch-textarea").value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
+    const isAfter = state.mode === "after";
+    $("dict-notice-text").textContent = isAfter
+      ? `已批量添加 ${lines} 条词条（#57 改造后提示）`
+      : `已批量导入 ${lines} 条词条（#57 原提示）`;
+    $("dict-notice-bar").classList.remove("hidden");
+    state.batchOpen = false;
+    triggerSaveFlash();
+    render();
+  });
+
+  $("btn-notice-close").addEventListener("click", () => {
+    $("dict-notice-bar").classList.add("hidden");
+  });
+
+  $("btn-sim-save").addEventListener("click", () => {
+    triggerSaveFlash();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".dropdown-wrap")) {
+      if (state.moreOpen) {
+        state.moreOpen = false;
+        render();
+      }
+    }
+  });
+
+  // Initial render: show Batch panel closed and Rulers visible? Let's keep batch open by default
+  // wait: user wants to verify #56 alignment at first glance too, so let's show #56 aligned + #55 menu open
+  state.batchOpen = false;
+  state.moreOpen = true;
+  render();
+</script>
+</body>
+</html>

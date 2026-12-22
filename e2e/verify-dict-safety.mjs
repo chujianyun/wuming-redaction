@@ -59,7 +59,7 @@ try {
   await page.locator(".batch-paste-box select").selectOption("址");
   const lines = Array.from({ length: 60 }, (_, i) => `示例街道${i + 1}号`).join("\n");
   await page.locator(".batch-paste-box textarea").fill(lines);
-  await page.getByRole("button", { name: "确认导入" }).click();
+  await page.getByRole("button", { name: "确认添加" }).click();
   await page.waitForTimeout(200);
 
   const afterImportTotal = await readPillCount("全部");

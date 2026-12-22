@@ -149,7 +149,7 @@ try {
   );
   console.log("PASS #49-2: 「逐条添词」展开聚焦与添加词条正常");
 
-  // ==================== 3. 反馈 #50/#51：批量添词互斥展开 + 外置「导入为」标签 ====================
+  // ==================== 3. 反馈 #50/#51/#57：批量添词互斥展开 + 外置「添加为」标签 ====================
   await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
   await page.locator(".batch-paste-box").waitFor({ state: "visible" });
   assert.equal(
@@ -158,22 +158,24 @@ try {
     "展开「批量添词」后应互斥收起「逐条添词」"
   );
   const importLabel = await page.locator('[data-testid="dict-batch-paste-cat-label"]').innerText();
-  assert.equal(importLabel.trim(), "导入为", "左侧应有独立静态标签「导入为」");
+  assert.equal(importLabel.trim(), "添加为", "左侧应有独立静态标签「添加为」");
   const batchOptions = await page
     .locator('[data-testid="dict-batch-paste-cat-select"] option')
     .allInnerTexts();
   assert.ok(batchOptions.length >= 19, "批量添词分类选项数量异常");
   assert.ok(
-    batchOptions.every((t) => !t.startsWith("导入为")),
-    `下拉选项不应再重复「导入为：」前缀: ${batchOptions.slice(0, 5).join(", ")}`
+    batchOptions.every((t) => !t.startsWith("导入为") && !t.startsWith("添加为")),
+    `下拉选项不应再重复前缀: ${batchOptions.slice(0, 5).join(", ")}`
   );
   await shot("03-dict-batch-add-clean-label.png");
   await page.getByRole("button", { name: "取消" }).click();
-  console.log("PASS #50/#51-1: 「批量添词」互斥展开，且「导入为」已外置为静态标签");
+  console.log("PASS #50/#51/#57-1: 「批量添词」互斥展开，且「添加为」已外置为静态标签");
 
-  // ==================== 4. 更多菜单：文本模式移入 + 移除恢复默认示例 + 切词库包重置全部 ====================
+  // ==================== 4. 更多菜单：查看词库置顶 + 移除恢复默认示例 + 切词库包重置全部 ====================
   await page.locator('[data-testid="dict-more-menu-btn"]').click();
   await page.locator('[data-testid="dict-text-mode-btn"]').waitFor({ state: "visible" });
+  const textModeLabel = await page.locator('[data-testid="dict-text-mode-btn"]').innerText();
+  assert.ok(textModeLabel.includes("查看词库"), `应显示「查看词库」，实际为: ${textModeLabel}`);
   assert.equal(
     await page.getByRole("menuitem", { name: "恢复默认示例" }).count(),
     0,
