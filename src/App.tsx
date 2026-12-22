@@ -150,6 +150,15 @@ import {
   WmapCandidate,
 } from "./types";
 import { computeEffectiveExportStem } from "./utils/exportFilename";
+import { detectSelectionSessionHint } from "./utils/dictCategories";
+
+function isEphemeralAmountOrDateTerm(term: DiscoveredTerm): boolean {
+  return (
+    term.category === "amount" ||
+    term.category === "date" ||
+    detectSelectionSessionHint(term.text) !== null
+  );
+}
 
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
 
@@ -1756,7 +1765,10 @@ export const App: React.FC = () => {
       setResultsMap(map);
       setGlobalMappings(out.globalMappings);
       setAmountScaleFactor(out.amountScaleFactor ?? null);
-      setDiscoveredTerms(out.discoveredTerms);
+      const eligibleDiscovered = out.discoveredTerms.filter(
+        (t) => !isEphemeralAmountOrDateTerm(t)
+      );
+      setDiscoveredTerms(eligibleDiscovered);
       setActiveInferenceBackends(out.activeInferenceBackends ?? []);
       setModelWarnings(out.modelWarnings ?? []);
       void getSecurityStatusApi()
@@ -1765,13 +1777,13 @@ export const App: React.FC = () => {
         })
         .catch(() => undefined);
 
-      if (autoAddModelTerms && out.discoveredTerms.length > 0) {
-        const linesToAdd = out.discoveredTerms.map(
+      if (autoAddModelTerms && eligibleDiscovered.length > 0) {
+        const linesToAdd = eligibleDiscovered.map(
           (t) => `${t.text} => ${CATEGORY_CODE[t.category]}`
         );
         setAutoDictTerms((prev) => {
           const next = new Set(prev);
-          out.discoveredTerms.forEach((t) => next.add(t.text));
+          eligibleDiscovered.forEach((t) => next.add(t.text));
           return next;
         });
         const nextRaw = dictRawRef.current
@@ -3853,15 +3865,16 @@ export const App: React.FC = () => {
           onMarkReviewed={handleMarkReviewed}
           onOpenDiscoverSheet={() => setDiscoverOpen(true)}
           onAddAllDiscovered={() => {
-            if (discoveredTerms.length === 0) return;
-            const lines = discoveredTerms.map(
+            const eligible = discoveredTerms.filter((t) => !isEphemeralAmountOrDateTerm(t));
+            if (eligible.length === 0) return;
+            const lines = eligible.map(
               (t) => `${t.text} => ${CATEGORY_CODE[t.category]}`
             );
             const nextRaw = dictRawRef.current
               ? `${lines.join("\n")}\n${dictRawRef.current}`
               : lines.join("\n");
             applyDictRawChange(nextRaw);
-            showToast(`已收纳 ${discoveredTerms.length} 个词到必脱词库`);
+            showToast(`已收纳 ${eligible.length} 个词到必脱词库`);
           }}
           onToggleAppendGuard={(checked) => {
             setAppendGuardPrompt(checked);
@@ -4000,15 +4013,6 @@ export const App: React.FC = () => {
             } catch (e) {
               showToast(`导入自定义词库失败：${e instanceof Error ? e.message : String(e)}`);
             }
-          }}
-          onResetDefault={() => {
-            setAutoDictTerms(new Set());
-            dictRawRef.current = DEFAULT_DICT_RAW;
-            whitelistRef.current = DEFAULT_WHITELIST;
-            setDictRaw(DEFAULT_DICT_RAW);
-            setWhitelist(DEFAULT_WHITELIST);
-            void persistDictionaryImmediate(DEFAULT_DICT_RAW, DEFAULT_WHITELIST);
-            showToast("已恢复默认示例词库与白名单");
           }}
           onAddWhitelist={(term) => {
             if (!whitelistRef.current.includes(term)) {
@@ -4648,13 +4652,14 @@ export const App: React.FC = () => {
         terms={discoveredTerms}
         onClose={() => setDiscoverOpen(false)}
         onConfirmAdd={(selected) => {
-          if (selected.length > 0) {
-            const lines = selected.map((t) => `${t.text} => ${CATEGORY_CODE[t.category]}`);
+          const eligible = selected.filter((t) => !isEphemeralAmountOrDateTerm(t));
+          if (eligible.length > 0) {
+            const lines = eligible.map((t) => `${t.text} => ${CATEGORY_CODE[t.category]}`);
             const nextRaw = dictRawRef.current
               ? `${lines.join("\n")}\n${dictRawRef.current}`
               : lines.join("\n");
             applyDictRawChange(nextRaw);
-            showToast(`已收纳 ${selected.length} 个词到必脱词库`);
+            showToast(`已收纳 ${eligible.length} 个词到必脱词库`);
           }
           setDiscoverOpen(false);
         }}

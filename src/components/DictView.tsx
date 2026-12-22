@@ -41,7 +41,7 @@ interface DictViewProps {
   onClearAutoDictTerms: () => void;
   onExportToml: () => void;
   onImportToml: () => void;
-  onResetDefault: () => void;
+  onResetDefault?: () => void;
   onAddWhitelist: (term: string) => void;
   onRemoveWhitelist: (term: string) => void;
   onRemoveWhitelistTerms?: (terms: string[]) => void;
@@ -73,7 +73,6 @@ export const DictView: React.FC<DictViewProps> = ({
   onClearAutoDictTerms,
   onExportToml,
   onImportToml,
-  onResetDefault,
   onAddWhitelist,
   onRemoveWhitelist,
   onRemoveWhitelistTerms,
@@ -89,6 +88,8 @@ export const DictView: React.FC<DictViewProps> = ({
   const [newCode, setNewCode] = useState<string>("企");
   const [newPrimary, setNewPrimary] = useState("");
   const [newAliases, setNewAliases] = useState("");
+  const [showSingleAdd, setShowSingleAdd] = useState(false);
+  const singlePrimaryInputRef = useRef<HTMLInputElement | null>(null);
   const [showBatchPaste, setShowBatchPaste] = useState(false);
   const batchPasteRef = useRef<HTMLTextAreaElement | null>(null);
   const [batchPasteCode, setBatchPasteCode] = useState<string>("企");
@@ -109,10 +110,8 @@ export const DictView: React.FC<DictViewProps> = ({
   } | null>(null);
   const [wlInput, setWlInput] = useState("");
   const [lastRemovedWhitelist, setLastRemovedWhitelist] = useState<string | null>(null);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [batchDeleteMode, setBatchDeleteMode] = useState<"filtered" | "all" | null>(null);
   const batchDeleteBackdropDismiss = useBackdropDismiss(() => setBatchDeleteMode(null));
-  const resetConfirmBackdropDismiss = useBackdropDismiss(() => setResetConfirmOpen(false));
   const [lastDeletedDict, setLastDeletedDict] = useState<{
     prevRaw: string;
     count: number;
@@ -346,6 +345,10 @@ export const DictView: React.FC<DictViewProps> = ({
     setBatchDeleteMode(null);
     setMoreMenuOpen(false);
     setOverflowMenuOpen(false);
+    setFilterCode("all");
+    setSearch("");
+    setShowSingleAdd(false);
+    setShowBatchPaste(false);
   }, [activeProfileId]);
 
   const removeConflictingWhitelist = (terms: string[]): string[] => {
@@ -975,21 +978,59 @@ export const DictView: React.FC<DictViewProps> = ({
               </div>
             )}
             <div className="dict-pane-actions">
-              {mode === "visual" && (
+              {mode === "visual" ? (
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-sm${showSingleAdd ? " is-active" : ""}`}
+                    data-testid="dict-single-add-toggle-btn"
+                    aria-expanded={showSingleAdd}
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setOverflowMenuOpen(false);
+                      setShowSingleAdd((v) => {
+                        const next = !v;
+                        if (next) {
+                          setShowBatchPaste(false);
+                          window.setTimeout(() => singlePrimaryInputRef.current?.focus(), 0);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    逐条添词
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm${showBatchPaste ? " is-active" : ""}`}
+                    data-testid="dict-batch-paste-toggle-btn"
+                    aria-expanded={showBatchPaste}
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setOverflowMenuOpen(false);
+                      setShowBatchPaste((v) => {
+                        const next = !v;
+                        if (next) {
+                          setShowSingleAdd(false);
+                          window.setTimeout(() => batchPasteRef.current?.focus(), 0);
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    批量添词
+                  </button>
+                </>
+              ) : (
                 <button
-                  className="btn btn-sm"
-                  data-testid="dict-batch-paste-toggle-btn"
-                  onClick={() => setShowBatchPaste((v) => !v)}
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  data-testid="dict-return-visual-btn"
+                  onClick={() => setMode("visual")}
                 >
-                  批量粘贴导入
+                  返回列表模式
                 </button>
               )}
-              <button
-                className="btn btn-sm"
-                onClick={() => setMode((m) => (m === "visual" ? "text" : "visual"))}
-              >
-                {mode === "visual" ? "文本模式" : "返回列表模式"}
-              </button>
               <div className="dropdown-wrap" ref={moreMenuRef}>
                 <button
                   type="button"
@@ -1029,6 +1070,18 @@ export const DictView: React.FC<DictViewProps> = ({
                       }}
                     >
                       导出自定义词库 (.toml)
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      role="menuitem"
+                      data-testid="dict-text-mode-btn"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setMode((m) => (m === "visual" ? "text" : "visual"));
+                      }}
+                    >
+                      {mode === "visual" ? "文本模式" : "返回列表模式"}
                     </button>
                     {(groups.length > 0 || canBatchDelete || autoDictTerms.size > 0) && (
                       <>
@@ -1077,18 +1130,6 @@ export const DictView: React.FC<DictViewProps> = ({
                         )}
                       </>
                     )}
-                    <div className="dropdown-divider" />
-                    <button
-                      type="button"
-                      className="dropdown-item dropdown-item-danger"
-                      role="menuitem"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setResetConfirmOpen(true);
-                      }}
-                    >
-                      恢复默认示例
-                    </button>
                   </div>
                 )}
               </div>
@@ -1097,94 +1138,115 @@ export const DictView: React.FC<DictViewProps> = ({
 
           {mode === "visual" ? (
             <>
-              <div className="dict-add-row">
-                <select
-                  className="select"
-                  data-testid="dict-add-cat-select"
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
-                >
-                  <optgroup label="常用分类">
-                    {QUICK_DICT_CATS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}（{c.code}）
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="其他分类">
-                    {MORE_REGULAR_DICT_CATS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}（{c.code}）
-                      </option>
-                    ))}
-                  </optgroup>
-                  {customTags.length > 0 && (
-                    <optgroup label="自定义标签">
-                      {customTags.map((t) => (
-                        <option key={t.code} value={t.code}>
-                          {t.label}（{t.code}）
+              {showSingleAdd && (
+                <div className="dict-add-row" data-testid="dict-single-add-row">
+                  <select
+                    className="select"
+                    data-testid="dict-add-cat-select"
+                    value={newCode}
+                    onChange={(e) => setNewCode(e.target.value)}
+                  >
+                    <optgroup label="常用分类">
+                      {QUICK_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
                         </option>
                       ))}
                     </optgroup>
-                  )}
-                </select>
-                <input
-                  className="input"
-                  style={{ flex: 1.4 }}
-                  placeholder={addCatPlaceholder}
-                  value={newPrimary}
-                  onChange={(e) => setNewPrimary(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
-                />
-                <input
-                  className="input"
-                  style={{ flex: 1 }}
-                  placeholder="简称/别称（选填，逗号隔开）"
-                  value={newAliases}
-                  onChange={(e) => setNewAliases(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
-                />
-                <button className="btn btn-primary" onClick={handleQuickAdd}>
-                  添加
-                </button>
-              </div>
+                    <optgroup label="其他分类">
+                      {MORE_REGULAR_DICT_CATS.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}（{c.code}）
+                        </option>
+                      ))}
+                    </optgroup>
+                    {customTags.length > 0 && (
+                      <optgroup label="自定义标签">
+                        {customTags.map((t) => (
+                          <option key={t.code} value={t.code}>
+                            {t.label}（{t.code}）
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                  <input
+                    ref={singlePrimaryInputRef}
+                    className="input"
+                    data-testid="dict-add-primary-input"
+                    style={{ flex: 1.4 }}
+                    placeholder={addCatPlaceholder}
+                    value={newPrimary}
+                    onChange={(e) => setNewPrimary(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                  />
+                  <input
+                    className="input"
+                    style={{ flex: 1 }}
+                    placeholder="简称/别称（选填，逗号隔开）"
+                    value={newAliases}
+                    onChange={(e) => setNewAliases(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleQuickAdd()}
+                  />
+                  <button className="btn btn-primary" onClick={handleQuickAdd}>
+                    添加
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setShowSingleAdd(false)}
+                  >
+                    收起
+                  </button>
+                </div>
+              )}
 
               {showBatchPaste && (
                 <div className="batch-paste-box">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                     <span className="pane-meta">
                       每行一条，支持直接粘贴 Excel 多列（第一列为全称，后续列为简称）
                     </span>
-                    <select
-                      className="select"
-                      data-testid="dict-batch-paste-cat-select"
-                      value={batchPasteCode}
-                      onChange={(e) => setBatchPasteCode(e.target.value)}
-                    >
-                      <optgroup label="常用分类">
-                        {QUICK_DICT_CATS.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            导入为：{c.label}（{c.code}）
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="其他分类">
-                        {MORE_REGULAR_DICT_CATS.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            导入为：{c.label}（{c.code}）
-                          </option>
-                        ))}
-                      </optgroup>
-                      {customTags.length > 0 && (
-                        <optgroup label="自定义标签">
-                          {customTags.map((t) => (
-                            <option key={t.code} value={t.code}>
-                              导入为：{t.label}（{t.code}）
+                    <div className="batch-paste-cat-wrap">
+                      <label
+                        className="batch-paste-cat-label"
+                        htmlFor="dict-batch-paste-cat-select"
+                        data-testid="dict-batch-paste-cat-label"
+                      >
+                        导入为
+                      </label>
+                      <select
+                        id="dict-batch-paste-cat-select"
+                        className="select"
+                        data-testid="dict-batch-paste-cat-select"
+                        value={batchPasteCode}
+                        onChange={(e) => setBatchPasteCode(e.target.value)}
+                      >
+                        <optgroup label="常用分类">
+                          {QUICK_DICT_CATS.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label}（{c.code}）
                             </option>
                           ))}
                         </optgroup>
-                      )}
-                    </select>
+                        <optgroup label="其他分类">
+                          {MORE_REGULAR_DICT_CATS.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label}（{c.code}）
+                            </option>
+                          ))}
+                        </optgroup>
+                        {customTags.length > 0 && (
+                          <optgroup label="自定义标签">
+                            {customTags.map((t) => (
+                              <option key={t.code} value={t.code}>
+                                {t.label}（{t.code}）
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    </div>
                   </div>
                   <textarea
                     ref={batchPasteRef}
@@ -1274,7 +1336,7 @@ export const DictView: React.FC<DictViewProps> = ({
                             const next = !prev;
                             if (next) {
                               const rect = overflowMenuRef.current?.getBoundingClientRect();
-                              setOverflowMenuAlignLeft(Boolean(rect && rect.right < 392));
+                              setOverflowMenuAlignLeft(Boolean(rect && rect.right < 304));
                             }
                             return next;
                           });
@@ -1583,7 +1645,7 @@ export const DictView: React.FC<DictViewProps> = ({
                   ))}
                   {filtered.length === 0 && (
                     <div className="dict-empty-hint">
-                      {groups.length === 0 ? "当前词库为空，可在上方添加或批量粘贴导入词条" : "没有匹配的词条"}
+                      {groups.length === 0 ? "当前词库为空，可点击上方「逐条添词」或「批量添词」录入词条" : "没有匹配的词条"}
                     </div>
                   )}
                 </div>
@@ -1966,57 +2028,6 @@ export const DictView: React.FC<DictViewProps> = ({
         </div>
       )}
 
-      {resetConfirmOpen && (
-        <div
-          className="sheet-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="恢复默认示例确认"
-          {...resetConfirmBackdropDismiss}
-        >
-          <div className="sheet" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-header">
-              <span className="sheet-title">确认恢复默认示例？</span>
-              <button
-                className="btn btn-sm btn-ghost"
-                onClick={() => setResetConfirmOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="sheet-body">
-              <p className="setting-desc" style={{ margin: 0, lineHeight: 1.6 }}>
-                此操作会用内置示例词库与默认白名单替换当前词库内容，并立即生效且无法撤销（替换后仍可随时增删改）。如需保留现有词库，请先点「先导出备份」。
-              </p>
-            </div>
-            <div className="sheet-footer">
-              <button className="btn" onClick={() => setResetConfirmOpen(false)}>
-                取消
-              </button>
-              <button
-                className="btn btn-ghost"
-                onClick={() => onExportToml()}
-              >
-                先导出备份
-              </button>
-              <button
-                className="btn btn-danger"
-                onClick={() => {
-                  setResetConfirmOpen(false);
-                  setLastDeletedDict(null);
-                  setLastCategoryChange(null);
-                  setLastPrimaryEdit(null);
-                  setLastMigratedRaw(null);
-                  setBatchPasteNotice(null);
-                  onResetDefault();
-                }}
-              >
-                确认恢复默认
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

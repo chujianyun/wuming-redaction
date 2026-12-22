@@ -223,6 +223,12 @@ try {
 
   // ── 场景 4 & 5：词库页 19 类同步 + 克制筛选栏 + 动态浮现「电话号码 (4)」 ──
   await page.locator('[data-testid="dict-tab-btn"]').click();
+  await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
+  const addSelectValues = await page
+    .locator('[data-testid="dict-add-cat-select"] option')
+    .evaluateAll((els) => els.map((e) => e.value));
+  assert.deepEqual(addSelectValues, EXPECTED_19_CODES, "单条添加下拉应含完整 19 个常规分类");
+
   await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
   const batchSelect = page.locator('[data-testid="dict-batch-paste-cat-select"]');
   await batchSelect.waitFor({ timeout: 5000 });
@@ -231,11 +237,6 @@ try {
     .locator("option")
     .evaluateAll((els) => els.map((e) => e.value));
   assert.deepEqual(batchOptValues, EXPECTED_19_CODES, "批量导入下拉应含完整 19 个常规分类");
-
-  const addSelectValues = await page
-    .locator('[data-testid="dict-add-cat-select"] option')
-    .evaluateAll((els) => els.map((e) => e.value));
-  assert.deepEqual(addSelectValues, EXPECTED_19_CODES, "单条添加下拉应含完整 19 个常规分类");
 
   // 导入前筛选栏应保持克制（全部 + 企/人/项/区/址/敏/词 = 8 项，无 0 计数「电话号码」）
   const pillsBefore = await page.locator(".dict-toolbar .filter-pill").allInnerTexts();

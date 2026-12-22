@@ -126,19 +126,20 @@ try {
   assert.match(await movedRow.innerText(), /云南省政府办公厅/);
   await shot("04-moved-to-org-tab.png");
 
-  // 7. Verify DSL text mode persisted properly
-  await page.getByRole("button", { name: "文本模式" }).click();
+  // 7. Verify DSL text mode persisted properly (via 「更多 ▾」 menu)
+  await page.locator('[data-testid="dict-more-menu-btn"]').click();
+  await page.locator('[data-testid="dict-text-mode-btn"]').click();
   const dsl = await page.locator("textarea.editor-textarea").inputValue();
   assert.ok(
     dsl.includes("云南省人民政府办公厅 | 云南省政府办公厅 => 企"),
     `expected DSL line with alias and 企, got:\n${dsl}`
   );
-  await page.getByRole("button", { name: "返回列表模式" }).click();
+  await page.locator('[data-testid="dict-return-visual-btn"]').click();
   console.log("PASS 点击右侧占位预览改类成功，简称与 DSL 文本模式均正确保存");
 
   // 8. Verify bottom-row menu stays inside viewport (flips upward when near bottom)
   await page.getByRole("button", { name: /^全部 \(/ }).click();
-  await page.getByRole("button", { name: "批量粘贴导入" }).click();
+  await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
   const filler = Array.from({ length: 25 }, (_, i) => `测试边界机构${String(i + 1).padStart(2, "0")}`).join("\n");
   await page.locator(".batch-paste-box textarea").evaluate((el, text) => {
     el.value = text;

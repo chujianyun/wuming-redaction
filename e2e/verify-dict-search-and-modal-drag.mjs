@@ -107,10 +107,11 @@ try {
   await searchInput.press("Escape");
   assert.equal(await searchInput.inputValue(), "", "Escape should clear search input");
 
-  // Text mode hides search input cleanly
-  await page.getByRole("button", { name: "文本模式" }).click();
+  // Text mode hides search input cleanly (moved into 「更多 ▾」 menu per feedback #49)
+  await page.locator('[data-testid="dict-more-menu-btn"]').click();
+  await page.locator('[data-testid="dict-text-mode-btn"]').click();
   assert.equal(await searchInput.count(), 0, "search input should hide in text mode");
-  await page.getByRole("button", { name: "返回列表模式" }).click();
+  await page.locator('[data-testid="dict-return-visual-btn"]').click();
   assert.equal(await searchInput.count(), 1, "search input should return in visual mode");
   console.log("PASS #9: 搜索实时过滤、×/Esc 一键清空与文本模式自动隐藏均正常");
 

@@ -55,7 +55,7 @@ try {
   await page.locator('[data-testid="dict-tab-btn"]').click();
   const baseTotal = await readPillCount("全部");
 
-  await page.getByRole("button", { name: "批量粘贴导入" }).click();
+  await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
   await page.locator(".batch-paste-box select").selectOption("址");
   const lines = Array.from({ length: 60 }, (_, i) => `示例街道${i + 1}号`).join("\n");
   await page.locator(".batch-paste-box textarea").fill(lines);
@@ -144,14 +144,15 @@ try {
   assert.equal(await readPillCount("全部"), afterImportTotal);
   console.log("PASS 「清空当前词库」确认与一键「撤销」完整恢复");
 
-  // 7. Verify reset-default modal copy
+  // 7. Verify reset-default item has been removed per feedback #49
   await page.getByRole("button", { name: "更多 ▾" }).click();
-  await page.getByRole("menuitem", { name: "恢复默认示例" }).click();
-  const resetText = await page.getByRole("dialog").innerText();
-  assert.ok(!resetText.includes("立即保存到本机"));
-  assert.ok(resetText.includes("先导出备份"));
-  await page.getByRole("button", { name: "取消" }).click();
-  console.log("PASS 「恢复默认示例」弹窗文案已同步更新");
+  assert.equal(
+    await page.getByRole("menuitem", { name: "恢复默认示例" }).count(),
+    0,
+    "恢复默认示例 must be removed from 更多 menu"
+  );
+  await page.keyboard.press("Escape");
+  console.log("PASS 「恢复默认示例」已按反馈 #49 从「更多 ▾」菜单移除");
 
   assert.deepEqual(errors, [], `unexpected page errors: ${errors.join("; ")}`);
 } finally {

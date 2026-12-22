@@ -44,7 +44,7 @@ try {
 
   // 1. Open Dict tab and batch-paste 20,000 administrative division entries (+ 5 duplicates)
   await page.locator('[data-testid="dict-tab-btn"]').click();
-  await page.getByRole("button", { name: "批量粘贴导入" }).click();
+  await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
 
   // Select "地址（址）"
   await page.locator(".batch-paste-box select").selectOption("址");
@@ -98,11 +98,12 @@ try {
   await page.locator('input[placeholder="搜索词条..."]').fill("");
   await page.waitForTimeout(250);
 
-  // 4. Text mode guard prevents freezing textarea for huge dicts
-  await page.getByRole("button", { name: "文本模式" }).click();
+  // 4. Text mode guard prevents freezing textarea for huge dicts (via 「更多 ▾」 menu)
+  await page.locator('[data-testid="dict-more-menu-btn"]').click();
+  await page.locator('[data-testid="dict-text-mode-btn"]').click();
   await page.locator('[data-testid="dict-text-guard"]').waitFor({ timeout: 3000 });
   await shot("02-text-mode-guard.png");
-  await page.getByRole("button", { name: "返回列表模式" }).first().click();
+  await page.locator('[data-testid="dict-return-visual-btn"]').click();
   console.log("PASS 超大词库切入「文本模式」触发防卡死保护卡片");
 
   // 5. Filter by "地址" and batch-delete all 20,000 imported address entries via 「更多 ▾」
