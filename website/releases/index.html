@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.50</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.51</span>
         </a>
 
         <button
@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.51 -->
+        <article class="release-entry is-latest" id="v0.3.51">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.51">v0.3.51</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-22">2026-12-22</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.51"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">词库界面清爽重构、文号精准识别与金额/日期防入库</h2>
+            <p class="release-summary">
+              根据用户反馈集中优化词库日常操作体验、修复公文文号误吞前置引导词问题，并进一步强化金额与日期默认仅本次脱敏、不写入永久词库的防护闭环。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">体验优化与问题修复</span>
+              <ul class="change-list">
+                <li><strong>词库界面清爽重构（#49）</strong>：顶栏精简为「逐条添词」「批量添词」「更多 ▾」，默认收起添加输入行与批量粘贴框，点击互斥展开并自动聚焦；将「文本模式」移入「更多 ▾」菜单，移除「恢复默认示例」，切换词库包时自动重置筛选回「全部」。</li>
+                <li><strong>分类弹窗与下拉框收紧（#50 / #51）</strong>：「更多分类 ▾」双列面板宽度收敛为紧凑布局，消除列间大片留白；批量添词的「导入为」外置为下拉框左侧静态标签，选项回归纯净分类名。</li>
+                <li><strong>公文文号精准化（#52）</strong>：在 Rust 与前端引擎双端同步引入确定性左边界裁剪算法，剥离「此表根据」「严格按照」「依据」「转发」「详见」等前置引导词，同时保护「自然资规」「经信委发」「本政发」等合法机关代字。</li>
+                <li><strong>金额与日期不写入词库防护（#53）</strong>：待确认金额/日期疑点浮层将主按钮调整为「仅本次脱敏」并附一次性数据提示；模型自动发现词链路硬过滤金额与日期；正则 Token 浮层明示「系统规则自动识别 · 仅本次生效，不写入永久词库」。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_macos-arm64.dmg"
+                download="wuming-redaction_0.3.51_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.51_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.51_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.51_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.50 -->
-        <article class="release-entry is-latest" id="v0.3.50">
+        <article class="release-entry" id="v0.3.50">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.50">v0.3.50</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-22">2026-12-22</time>
             <a
@@ -195,10 +257,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.50_macos-arm64.dmg"
                 download="wuming-redaction_0.3.50_macos-arm64.dmg"
               >
@@ -206,7 +267,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.50_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.50_windows-x64-setup.exe"
               >
@@ -214,7 +274,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.50_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.50_windows-arm64-setup.exe"
               >

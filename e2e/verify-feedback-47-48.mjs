@@ -173,6 +173,7 @@ try {
     await page.waitForSelector(".dict-toolbar");
     await page.waitForTimeout(200);
 
+    await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
     const addOptGroups = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid="dict-add-cat-select"] optgroup')).map((g) => ({
         label: g.label,
@@ -187,8 +188,8 @@ try {
     const leftCodesInOrder = addOptGroups.flatMap((g) => g.codes);
     assert.equal(leftCodesInOrder.length, 19);
 
-    // 批量粘贴导入下拉
-    await page.getByRole("button", { name: "批量粘贴导入" }).click();
+    // 批量添词下拉
+    await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
     const batchOptGroups = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid="dict-batch-paste-cat-select"] optgroup')).map((g) => g.label)
     );

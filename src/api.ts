@@ -7,6 +7,8 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
+import { findDocNoRanges } from "./utils/docNoRules";
+import { detectSelectionSessionHint } from "./utils/dictCategories";
 import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
@@ -570,11 +572,9 @@ function browserFallbackRedactBatch(
       );
     }
     if (rules.docNo) {
-      addRegex(
-        /[\u4e00-\u9fa5]{1,10}[ \t\u3000]*(?:〔(?:19|20)\d{2}〕|\[(?:19|20)\d{2}\]|【(?:19|20)\d{2}】|（(?:19|20)\d{2}）|\((?:19|20)\d{2}\)|﹝(?:19|20)\d{2}﹞)[ \t\u3000]*(?:第[ \t\u3000]*)?\d{1,6}[ \t\u3000]*号/g,
-        "doc_no",
-        0
-      );
+      for (const r of findDocNoRanges(doc.content, wl)) {
+        cands.push({ ...r, category: "doc_no", source: "regex" });
+      }
     }
     if (rules.dateYear || rules.dateYearMonth || rules.dateFull) {
       for (const r of findDateRanges(doc.content, wl, {
@@ -806,7 +806,14 @@ function browserFallbackRedactBatch(
         docOrigSet.add(entry.orig);
         docMappings.push(entry);
       }
-      if (span.source === "model" && !dictTermSet.has(span.text) && !wl.has(span.text)) {
+      if (
+        span.source === "model" &&
+        span.category !== "amount" &&
+        span.category !== "date" &&
+        detectSelectionSessionHint(span.text) === null &&
+        !dictTermSet.has(span.text) &&
+        !wl.has(span.text)
+      ) {
         if (!docDiscoveredSet.has(span.text)) {
           docDiscoveredSet.add(span.text);
           docDiscovered.push({ text: span.text, category: span.category });

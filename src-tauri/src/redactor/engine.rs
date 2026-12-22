@@ -743,6 +743,7 @@ fn redact_batch_internal(
             }
 
             if span.source == MatchSource::Model
+                && !matches!(span.category, EntityCategory::Amount | EntityCategory::Date)
                 && !dict_terms.contains(&span.text)
                 && !whitelist_set.contains(&span.text)
             {
@@ -1135,5 +1136,37 @@ mod tests {
             &session_terms,
         );
         assert_eq!(out_l.results[0].redacted_text, "昆明市【临01】元，涉及【词01】。");
+    }
+
+    #[test]
+    fn auto_detected_amounts_and_dates_never_enter_discovered_terms() {
+        let docs = vec![DocInput {
+            id: "d1".into(),
+            name: "contract.txt".into(),
+            content: "于2026年12月22日签订，合同金额3200万元，甲方张明远。".into(),
+        }];
+        let mut config = RuleConfig::default();
+        config.amount = true;
+        config.date_full = true;
+        config.date_year_month = true;
+        config.date_year = true;
+        let out = redact_batch_internal(
+            &docs,
+            &[],
+            &[],
+            &config,
+            false,
+            false,
+            &[],
+            Vec::new(),
+            &[],
+        );
+        assert!(
+            out.discovered_terms
+                .iter()
+                .all(|t| !matches!(t.category, EntityCategory::Amount | EntityCategory::Date)),
+            "amounts and dates must never appear in discovered_terms: {:?}",
+            out.discovered_terms
+        );
     }
 }

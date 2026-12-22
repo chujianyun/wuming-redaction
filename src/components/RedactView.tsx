@@ -1636,37 +1636,78 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </div>
               <div className="inspector-orig">{activeSuspect.text}</div>
               <div className="inspector-meta">{activeSuspect.reason}，当前未脱敏</div>
-              <div className="suspect-actions-grid" data-testid="suspect-primary-row">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  data-testid="suspect-add-dict-btn"
-                  title="打开词库添加框，可确认分类、微调词条并补充简称，保存后永久脱敏"
-                  onClick={() =>
-                    setAddDictDraft({
-                      mode: "suspect",
-                      term: activeSuspect.text,
-                      catCode: defaultDictCodeForCategory(activeSuspect.category),
-                      suspectKey: activeSuspect.text,
-                    })
-                  }
-                >
-                  脱敏并加入词库…
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-accent-soft"
-                  data-testid="suspect-redact-btn"
-                  title="仅在当前会话内脱敏，关闭软件后不写入永久词库"
-                  onClick={() =>
-                    decide(activeSuspect.text, () =>
-                      onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
-                    )
-                  }
-                >
-                  仅本次脱敏
-                </button>
-              </div>
+              {(activeSuspect.category === "amount" || activeSuspect.category === "date") ? (
+                <>
+                  <div className="inspector-session-tip" data-testid="suspect-session-tip">
+                    {activeSuspect.category === "date"
+                      ? "日期通常为一次性数据，默认仅本次脱敏，不写入永久词库。"
+                      : "金额通常为一次性数据，默认仅本次脱敏，不写入永久词库。"}
+                  </div>
+                  <div className="suspect-actions-grid" data-testid="suspect-primary-row">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="suspect-redact-btn"
+                      title="仅在当前会话内脱敏，关闭软件后不写入永久词库"
+                      onClick={() =>
+                        decide(activeSuspect.text, () =>
+                          onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
+                        )
+                      }
+                    >
+                      仅本次脱敏
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="suspect-add-dict-btn"
+                      title="打开词库添加框，如确需永久脱敏可手动加入词库"
+                      onClick={() =>
+                        setAddDictDraft({
+                          mode: "suspect",
+                          term: activeSuspect.text,
+                          catCode: defaultDictCodeForCategory(activeSuspect.category),
+                          suspectKey: activeSuspect.text,
+                        })
+                      }
+                    >
+                      加入词库…
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="suspect-actions-grid" data-testid="suspect-primary-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="suspect-add-dict-btn"
+                    title="打开词库添加框，可确认分类、微调词条并补充简称，保存后永久脱敏"
+                    onClick={() =>
+                      setAddDictDraft({
+                        mode: "suspect",
+                        term: activeSuspect.text,
+                        catCode: defaultDictCodeForCategory(activeSuspect.category),
+                        suspectKey: activeSuspect.text,
+                      })
+                    }
+                  >
+                    脱敏并加入词库…
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-accent-soft"
+                    data-testid="suspect-redact-btn"
+                    title="仅在当前会话内脱敏，关闭软件后不写入永久词库"
+                    onClick={() =>
+                      decide(activeSuspect.text, () =>
+                        onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
+                      )
+                    }
+                  >
+                    仅本次脱敏
+                  </button>
+                </div>
+              )}
               <div className="suspect-actions-divider" aria-hidden="true" />
               <div className="suspect-actions-grid" data-testid="suspect-secondary-row">
                 <button
@@ -1767,6 +1808,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     ? "仅在本次会话脱敏，关闭软件后不会保留"
                     : `作用域：${rules.sharedMapping ? "跨文档共享映射" : "当前文档独立映射"}`}
                 </div>
+                {!isSelectedSessionOnly &&
+                  selectedMapping.source === "regex" &&
+                  (selectedMapping.category === "amount" ||
+                    selectedMapping.category === "date") && (
+                    <div
+                      className="inspector-session-tip inspector-no-dict-tip"
+                      data-testid="inspector-no-dict-note"
+                    >
+                      系统规则自动识别 · 仅本次生效，不写入永久词库
+                    </div>
+                  )}
                 {isSelectedSessionOnly && (
                   <div className="inspector-primary-row">
                     <button

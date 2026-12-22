@@ -562,6 +562,13 @@ textarea {
   color: var(--accent);
 }
 
+.btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+}
+
 .btn-accent-soft:hover:not(:disabled) {
   filter: brightness(0.96);
 }
@@ -1737,6 +1744,23 @@ textarea {
   margin-bottom: 10px;
 }
 
+.inspector-session-tip {
+  margin: -2px 0 10px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.inspector-session-tip.inspector-no-dict-tip {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green-ink);
+}
+
 .inspector-actions {
   display: flex;
   gap: 6px;
@@ -1967,8 +1991,8 @@ textarea {
 }
 
 .dropdown-menu.dict-filter-more-menu {
-  width: 372px;
-  min-width: 340px;
+  width: 276px;
+  min-width: 260px;
   max-width: calc(100vw - 24px);
   max-height: min(460px, calc(100vh - 180px));
   overflow-y: auto;
@@ -2006,7 +2030,7 @@ textarea {
 .dict-filter-more-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 4px;
+  gap: 2px 6px;
 }
 
 @media (max-width: 420px) {
@@ -2534,6 +2558,19 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.batch-paste-cat-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.batch-paste-cat-label {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
 .whitelist-tags {

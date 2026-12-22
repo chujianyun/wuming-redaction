@@ -1,6 +1,7 @@
 pub mod contacts;
 pub mod dates;
 pub mod dictionary;
+pub mod doc_no;
 pub mod engine;
 pub mod hardware;
 pub mod model_adapter;

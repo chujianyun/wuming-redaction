@@ -175,9 +175,10 @@ async function run() {
       await page.waitForSelector(".dict-list");
       assert.equal(await dictBtn.getAttribute("aria-pressed"), "true", "dict button should be marked active");
       const beforeRows = await page.locator(".dict-row").count();
+      await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
       await page.fill('input[placeholder*="输入单位全称"]', "华南新能源有限公司");
       await page.fill('input[placeholder*="简称/别称"]', "华南新能");
-      await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+      await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
       const afterRows = await page.locator(".dict-row").count();
       assert.equal(afterRows, beforeRows + 1, "new dictionary group should be added");
       assert.ok((await page.locator(".dict-list").innerText()).includes("华南新能"));
@@ -676,7 +677,7 @@ async function run() {
         await page.locator('[data-testid="dict-autosave-badge"]').isVisible(),
         "dict autosave badge must be visible"
       );
-      // import/export/reset live in the 「更多 ▾」 dropdown
+      // import/export/text-mode live in the 「更多 ▾」 dropdown (恢复默认示例 has been removed per feedback #49)
       const moreMenuBtn = page.locator('[data-testid="dict-more-menu-btn"]');
       await moreMenuBtn.click();
       assert.ok(
@@ -688,21 +689,27 @@ async function run() {
         "导出自定义词库 button must be visible"
       );
       assert.ok(
-        await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).isVisible(),
-        "恢复默认示例 button must be visible"
+        await page.locator('[data-testid="dict-text-mode-btn"]').isVisible(),
+        "文本模式 menu item must be visible inside 更多 menu"
+      );
+      assert.equal(
+        await page.locator(".dict-grid button", { hasText: "恢复默认示例" }).count(),
+        0,
+        "恢复默认示例 button must be removed"
       );
       await moreMenuBtn.click();
 
-      // Add a new organization and a new whitelist entry
+      // Add a new organization via collapsible 逐条添词 row and a new whitelist entry
+      await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
       const primaryInput = page.locator('input[placeholder*="输入单位全称"]');
       await primaryInput.fill("杭州云澜科技有限公司");
       const aliasInput = page.locator('input[placeholder*="简称/别称"]');
       await aliasInput.fill("云澜科技");
-      await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+      await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
 
       const wlInput = page.locator('input[placeholder*="输入机构或专有名词"]');
       await wlInput.fill("国家能源局");
-      await page.locator(".dict-add-row button", { hasText: "添加" }).nth(1).click();
+      await page.locator(".dict-add-row button", { hasText: "添加" }).last().click();
 
       await page.waitForTimeout(200);
       await page.reload({ waitUntil: "networkidle" });
@@ -1832,8 +1839,9 @@ async function run() {
       const hintText = await tourPage.locator('[data-testid="dict-profile-hint"]').innerText();
       assert.ok(hintText.includes("星辰审计项目") && hintText.includes("叠加"), `expected overlay hint, got: ${hintText}`);
 
+      await tourPage.locator('[data-testid="dict-single-add-toggle-btn"]').click();
       await tourPage.locator('input[placeholder*="输入单位全称"]').fill("量子星图科技");
-      await tourPage.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+      await tourPage.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
       await tourPage.waitForTimeout(200);
 
       // Switch back to 批量脱敏 and verify 量子星图科技 is immediately redacted

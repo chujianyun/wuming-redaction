@@ -1,6 +1,7 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
 use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
+use crate::redactor::doc_no::find_doc_no_spans;
 use crate::redactor::regions::{find_region_spans, RegionRuleOptions};
 use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
@@ -33,7 +34,6 @@ struct CompiledRules {
     amount_cn_upper_bracketed_with_unit: Regex,
     amount_cn_upper_with_prefix: Regex,
     amount_cn_upper_bracketed_with_prefix: Regex,
-    doc_no: Regex,
     api_key: Regex,
     jwt_token: Regex,
     db_conn_url: Regex,
@@ -117,10 +117,6 @@ fn rules() -> &'static CompiledRules {
         .unwrap(),
         amount_cn_upper_bracketed_with_prefix: Regex::new(
             r"人民币[ \t]*[\[【（(〔][ \t]*([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)[ \t]*[\]】）)〕]",
-        )
-        .unwrap(),
-        doc_no: Regex::new(
-            r"[\u4e00-\u9fa5]{1,10}[ \t\u{3000}]*(?:〔(?:19|20)[0-9]{2}〕|\[(?:19|20)[0-9]{2}\]|【(?:19|20)[0-9]{2}】|（(?:19|20)[0-9]{2}）|\((?:19|20)[0-9]{2}\)|﹝(?:19|20)[0-9]{2}﹞)[ \t\u{3000}]*(?:第[ \t\u{3000}]*)?[0-9]{1,6}[ \t\u{3000}]*号",
         )
         .unwrap(),
         api_key: Regex::new(
@@ -636,7 +632,7 @@ pub fn find_regex_spans_with_region_merge(
     }
 
     if config.doc_no {
-        push_capture_spans(&r.doc_no, text, 0, EntityCategory::DocNo, whitelist, |_| true, &mut spans);
+        spans.extend(find_doc_no_spans(text, whitelist));
     }
 
     if config.any_date() {
