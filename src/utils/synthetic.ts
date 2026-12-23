@@ -24,11 +24,285 @@ const ORG_BASE_POOL = [
   "泰和精密", "宏图测绘", "领航科工", "聚力装备", "卓远咨询", "信达传感",
 ];
 
-const ORG_SUFFIXES = [
-  "股份有限公司", "有限责任公司", "集团有限公司", "科技有限公司",
-  "信息科技有限公司", "工程技术有限公司", "设备有限公司", "咨询有限公司",
-  "电力工程局", "工程局", "研究院", "设计院", "研究所", "委员会",
-  "集团公司", "有限公司", "集团", "银行", "事务所", "中心", "医院", "大学", "学院", "公司",
+const PUBLIC_ORG_BASE_POOL = [
+  "青桐", "白桦", "翠柏", "霜枫", "紫藤", "玉兰", "海棠", "银杉",
+  "雪松", "金桂", "幽兰", "碧禾", "碧荷", "晴川", "暖阳", "星澜",
+  "云杉", "竹影", "汀兰", "苇岸", "松涛", "柳岸", "桂香", "秋水",
+];
+
+type OrgSuffixKind = "corporate" | "public";
+
+// Strictly sorted by character length descending (longest-first).
+// Mirrored 1:1 with `src-tauri/src/redactor/synthetic.rs`.
+const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = [
+  // 12 chars
+  ["妇幼保健计划生育服务中心", "public"],
+  // 11 chars
+  ["人民代表大会常务委员会", "public"],
+  ["国有资产监督管理委员会", "public"],
+  // 10 chars
+  ["人力资源和社会保障局", "public"],
+  // 9 chars
+  ["地方金融监督管理局", "public"],
+  ["民族宗教事务委员会", "public"],
+  // 8 chars
+  ["工程技术有限公司", "corporate"],
+  ["信息科技有限公司", "corporate"],
+  ["文化传媒有限公司", "corporate"],
+  ["建设集团有限公司", "corporate"],
+  ["投资集团有限公司", "corporate"],
+  ["网络科技有限公司", "corporate"],
+  ["社区卫生服务中心", "public"],
+  ["疾病预防控制中心", "public"],
+  ["公共资源交易中心", "public"],
+  ["发展和改革委员会", "public"],
+  ["自然资源和规划局", "public"],
+  ["住房和城乡建设局", "public"],
+  // 7 chars
+  ["社区卫生服务站", "public"],
+  ["中西医结合医院", "public"],
+  ["人民政府办公室", "public"],
+  ["卫生健康委员会", "public"],
+  ["纪律检查委员会", "public"],
+  ["综合行政执法局", "public"],
+  ["市场监督管理局", "public"],
+  ["退役军人事务局", "public"],
+  ["政务服务管理局", "public"],
+  ["机关事务管理局", "public"],
+  ["工业和信息化厅", "public"],
+  ["工业和信息化局", "public"],
+  // 6 chars
+  ["股份有限公司", "corporate"],
+  ["有限责任公司", "corporate"],
+  ["集团有限公司", "corporate"],
+  ["科技有限公司", "corporate"],
+  ["设备有限公司", "corporate"],
+  ["咨询有限公司", "corporate"],
+  ["实业有限公司", "corporate"],
+  ["贸易有限公司", "corporate"],
+  ["商贸有限公司", "corporate"],
+  ["医药有限公司", "corporate"],
+  ["药业有限公司", "corporate"],
+  ["建设有限公司", "corporate"],
+  ["投资有限公司", "corporate"],
+  ["软件有限公司", "corporate"],
+  ["发展有限公司", "corporate"],
+  ["管理有限公司", "corporate"],
+  ["会计师事务所", "corporate"],
+  ["农村商业银行", "corporate"],
+  ["卫生服务中心", "public"],
+  ["文化和旅游厅", "public"],
+  ["文化和旅游局", "public"],
+  ["林业和草原局", "public"],
+  ["发展和改革局", "public"],
+  ["指挥部办公室", "public"],
+  ["党群服务中心", "public"],
+  ["政务服务中心", "public"],
+  ["高级人民法院", "public"],
+  ["中级人民法院", "public"],
+  ["职业技术学院", "public"],
+  ["中等职业学校", "public"],
+  // 5 chars
+  ["律师事务所", "corporate"],
+  ["妇幼保健院", "public"],
+  ["精神病医院", "public"],
+  ["传染病医院", "public"],
+  ["乡镇卫生院", "public"],
+  ["中心卫生院", "public"],
+  ["医院东院区", "public"],
+  ["医院西院区", "public"],
+  ["医院南院区", "public"],
+  ["医院北院区", "public"],
+  ["医院新院区", "public"],
+  ["医院老院区", "public"],
+  ["农业农村厅", "public"],
+  ["农业农村局", "public"],
+  ["生态环境厅", "public"],
+  ["生态环境局", "public"],
+  ["应急管理厅", "public"],
+  ["应急管理局", "public"],
+  ["交通运输厅", "public"],
+  ["交通运输局", "public"],
+  ["科学技术厅", "public"],
+  ["科学技术局", "public"],
+  ["自然资源厅", "public"],
+  ["自然资源局", "public"],
+  ["卫生健康局", "public"],
+  ["医疗保障局", "public"],
+  ["市场监管局", "public"],
+  ["行政审批局", "public"],
+  ["教育体育厅", "public"],
+  ["教育体育局", "public"],
+  ["电力工程局", "public"],
+  ["人大常委会", "public"],
+  ["村民委员会", "public"],
+  ["居民委员会", "public"],
+  ["监察委员会", "public"],
+  ["管理委员会", "public"],
+  ["人民检察院", "public"],
+  ["街道办事处", "public"],
+  ["融媒体中心", "public"],
+  ["党政办公室", "public"],
+  // 4 chars
+  ["集团公司", "corporate"],
+  ["有限公司", "corporate"],
+  ["商业银行", "corporate"],
+  ["发展银行", "corporate"],
+  ["中医医院", "public"],
+  ["人民医院", "public"],
+  ["中心医院", "public"],
+  ["附属医院", "public"],
+  ["儿童医院", "public"],
+  ["肿瘤医院", "public"],
+  ["口腔医院", "public"],
+  ["眼科医院", "public"],
+  ["骨科医院", "public"],
+  ["康复医院", "public"],
+  ["专科医院", "public"],
+  ["综合医院", "public"],
+  ["疾控中心", "public"],
+  ["口腔诊所", "public"],
+  ["中医诊所", "public"],
+  ["人民政府", "public"],
+  ["人民法院", "public"],
+  ["纪委监委", "public"],
+  ["服务中心", "public"],
+  ["红十字会", "public"],
+  ["行政学院", "public"],
+  ["广播电台", "public"],
+  ["附属中学", "public"],
+  ["附属小学", "public"],
+  ["实验中学", "public"],
+  ["实验小学", "public"],
+  ["初级中学", "public"],
+  ["高级中学", "public"],
+  ["中心小学", "public"],
+  ["完全中学", "public"],
+  ["职业中学", "public"],
+  // 3 chars
+  ["事务所", "corporate"],
+  ["制药厂", "corporate"],
+  ["中医院", "public"],
+  ["卫生院", "public"],
+  ["保健院", "public"],
+  ["门诊部", "public"],
+  ["卫生室", "public"],
+  ["东院区", "public"],
+  ["西院区", "public"],
+  ["南院区", "public"],
+  ["北院区", "public"],
+  ["新院区", "public"],
+  ["老院区", "public"],
+  ["工程局", "public"],
+  ["公安局", "public"],
+  ["公安厅", "public"],
+  ["财政局", "public"],
+  ["财政厅", "public"],
+  ["教育局", "public"],
+  ["教育厅", "public"],
+  ["民政局", "public"],
+  ["民政厅", "public"],
+  ["司法局", "public"],
+  ["司法厅", "public"],
+  ["审计局", "public"],
+  ["审计厅", "public"],
+  ["商务局", "public"],
+  ["商务厅", "public"],
+  ["税务局", "public"],
+  ["统计局", "public"],
+  ["水利局", "public"],
+  ["水利厅", "public"],
+  ["水务局", "public"],
+  ["医保局", "public"],
+  ["人社局", "public"],
+  ["住建局", "public"],
+  ["卫健委", "public"],
+  ["卫健局", "public"],
+  ["发改委", "public"],
+  ["发改局", "public"],
+  ["教体局", "public"],
+  ["工信局", "public"],
+  ["工信厅", "public"],
+  ["科技局", "public"],
+  ["科技厅", "public"],
+  ["文旅局", "public"],
+  ["文旅厅", "public"],
+  ["林草局", "public"],
+  ["城管局", "public"],
+  ["国资委", "public"],
+  ["气象局", "public"],
+  ["地震局", "public"],
+  ["信访局", "public"],
+  ["数据局", "public"],
+  ["交通局", "public"],
+  ["财政所", "public"],
+  ["派出所", "public"],
+  ["司法所", "public"],
+  ["村委会", "public"],
+  ["居委会", "public"],
+  ["管委会", "public"],
+  ["办事处", "public"],
+  ["办公室", "public"],
+  ["办公厅", "public"],
+  ["委员会", "public"],
+  ["指挥部", "public"],
+  ["检察院", "public"],
+  ["档案馆", "public"],
+  ["总工会", "public"],
+  ["工商联", "public"],
+  ["图书馆", "public"],
+  ["博物馆", "public"],
+  ["文化馆", "public"],
+  ["体育馆", "public"],
+  ["电视台", "public"],
+  ["出版社", "public"],
+  ["基金会", "public"],
+  ["研究院", "public"],
+  ["设计院", "public"],
+  ["研究所", "public"],
+  ["幼儿园", "public"],
+  // 2 chars
+  ["集团", "corporate"],
+  ["银行", "corporate"],
+  ["公司", "corporate"],
+  ["药房", "corporate"],
+  ["药店", "corporate"],
+  ["医院", "public"],
+  ["诊所", "public"],
+  ["分院", "public"],
+  ["政府", "public"],
+  ["法院", "public"],
+  ["党委", "public"],
+  ["纪委", "public"],
+  ["监委", "public"],
+  ["政协", "public"],
+  ["人大", "public"],
+  ["团委", "public"],
+  ["妇联", "public"],
+  ["残联", "public"],
+  ["科协", "public"],
+  ["党校", "public"],
+  ["报社", "public"],
+  ["中心", "public"],
+  ["协会", "public"],
+  ["学会", "public"],
+  ["商会", "public"],
+  ["大学", "public"],
+  ["学院", "public"],
+  ["中学", "public"],
+  ["小学", "public"],
+  ["学校", "public"],
+  // 1 char (only matched when stem >= 2 chars)
+  ["局", "public"],
+  ["厅", "public"],
+  ["委", "public"],
+  ["办", "public"],
+  ["站", "public"],
+  ["社", "public"],
+  ["所", "public"],
+  ["院", "public"],
+  ["校", "public"],
+  ["馆", "public"],
 ];
 
 const PROJECT_POOL = [
@@ -36,9 +310,23 @@ const PROJECT_POOL = [
   "星海二期项目", "明湖枢纽工程", "朗月升级计划", "景行示范项目",
 ];
 
-const REGION_POOL = [
-  "清河市", "明湖区", "云溪县", "青松镇", "松林街道", "南山新区",
-  "东湖市", "白鹭区", "翠竹县", "兰溪镇", "锦绣街道", "北辰新区",
+const REGION_BASE_POOL = [
+  "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
+  "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+];
+
+const REGION_SUFFIXES = [
+  "特别行政区", "自治州", "自治县", "自治旗",
+  "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "新区",
+  "街道", "社区", "苏木",
+  "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡",
+];
+
+const PERSON_TITLES = [
+  "副局长", "副主任", "副书记", "副部长", "副处长", "副科长", "副院长", "检察官",
+  "经理", "主任", "部长", "处长", "局长", "科长", "院长", "书记",
+  "总工", "总监", "教授", "博士", "医生", "大夫", "律师", "法官",
+  "先生", "女士", "小姐", "老师", "同志", "副总", "总",
 ];
 
 const ADDRESS_POOL = [
@@ -148,19 +436,63 @@ function shiftSyntheticDate(orig: string, deltaDays: number): string | null {
   return null;
 }
 
-function detectOrgSuffix(orig: string): string {
-  for (const suf of ORG_SUFFIXES) {
-    if (orig.endsWith(suf)) return suf;
+const ALL_HAN_RE = /^[\u4e00-\u9fa5]+$/;
+
+function detectOrgSuffix(orig: string): readonly [string, OrgSuffixKind] | null {
+  const trimmed = orig.trim();
+  for (const [suf, kind] of SYNTHETIC_ORG_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      const stem = trimmed.slice(0, -suf.length);
+      if (Array.from(suf).length === 1 && Array.from(stem).length < 2) {
+        continue;
+      }
+      return [suf, kind];
+    }
   }
-  return "";
+  return null;
+}
+
+function detectRegionSuffix(orig: string): string | null {
+  const trimmed = orig.trim();
+  for (const suf of REGION_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      const stem = trimmed.slice(0, -suf.length);
+      if (Array.from(stem).length >= 1) {
+        return suf;
+      }
+    }
+  }
+  return null;
+}
+
+function extractPersonTitle(orig: string): readonly [string, string] | null {
+  const trimmed = orig.trim();
+  if (/^[\x00-\x7f]+$/.test(trimmed)) return null;
+  for (const title of PERSON_TITLES) {
+    if (trimmed.endsWith(title)) {
+      const stem = trimmed.slice(0, -title.length);
+      const stemLen = Array.from(stem).length;
+      if (stemLen >= 1 && ALL_HAN_RE.test(stem)) {
+        if (Array.from(title).length === 1 && stemLen > 2) {
+          continue;
+        }
+        return [stem, title];
+      }
+    }
+  }
+  return null;
 }
 
 export class SyntheticGenerator {
   private seed: number;
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
+  private publicOrgCounter = 0;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
+  private usedOrgBases = new Set<string>();
+  private usedPublicOrgBases = new Set<string>();
+  private usedRegionBases = new Set<string>();
   private usedTokens = new Set<string>();
   private corpusHaystack: string;
 
@@ -188,23 +520,54 @@ export class SyntheticGenerator {
     return next;
   }
 
-  private pickOrgBase(groupId?: number): string {
+  private pickOrgBase(groupId: number | undefined, kind: OrgSuffixKind): string {
     if (groupId !== undefined && this.groupOrgBase.has(groupId)) {
       return this.groupOrgBase.get(groupId)!;
     }
-    const start = this.seed % ORG_BASE_POOL.length;
-    const n = this.nextCounter("org");
     let chosen = "";
-    const usedBases = new Set(this.groupOrgBase.values());
-    for (let i = 0; i < ORG_BASE_POOL.length; i++) {
-      const cand = ORG_BASE_POOL[(start + n - 1 + i) % ORG_BASE_POOL.length];
-      if (!this.corpusHaystack.includes(cand) && !usedBases.has(cand)) {
+    if (kind === "public") {
+      this.publicOrgCounter += 1;
+      const n = this.publicOrgCounter;
+      const start = this.seed % PUBLIC_ORG_BASE_POOL.length;
+      for (let i = 0; i < PUBLIC_ORG_BASE_POOL.length; i++) {
+        const cand = PUBLIC_ORG_BASE_POOL[(start + n - 1 + i) % PUBLIC_ORG_BASE_POOL.length];
+        if (!this.corpusHaystack.includes(cand) && !this.usedPublicOrgBases.has(cand)) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (!chosen) chosen = `示例机构${String(n).padStart(2, "0")}`;
+      this.usedPublicOrgBases.add(chosen);
+    } else {
+      const start = this.seed % ORG_BASE_POOL.length;
+      const n = this.nextCounter("org");
+      for (let i = 0; i < ORG_BASE_POOL.length; i++) {
+        const cand = ORG_BASE_POOL[(start + n - 1 + i) % ORG_BASE_POOL.length];
+        if (!this.corpusHaystack.includes(cand) && !this.usedOrgBases.has(cand)) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (!chosen) chosen = `示例企业${String(n).padStart(2, "0")}`;
+      this.usedOrgBases.add(chosen);
+    }
+    if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
+    return chosen;
+  }
+
+  private pickRegionBase(): string {
+    const start = this.seed % REGION_BASE_POOL.length;
+    const n = this.nextCounter("region");
+    let chosen = "";
+    for (let i = 0; i < REGION_BASE_POOL.length; i++) {
+      const cand = REGION_BASE_POOL[(start + n - 1 + i) % REGION_BASE_POOL.length];
+      if (!this.corpusHaystack.includes(cand) && !this.usedRegionBases.has(cand)) {
         chosen = cand;
         break;
       }
     }
-    if (!chosen) chosen = `示例企业${String(n).padStart(2, "0")}`;
-    if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
+    if (!chosen) chosen = `示例地区${String(n).padStart(2, "0")}`;
+    this.usedRegionBases.add(chosen);
     return chosen;
   }
 
@@ -234,28 +597,40 @@ export class SyntheticGenerator {
     switch (category) {
       case "person": {
         const base = this.pickPersonBase(orig, aliasGroupId);
-        if (aliasSlot > 0 && !/^[\x00-\x7f]+$/.test(orig)) {
-          const surname = base.slice(0, 1);
-          if (orig.endsWith("总")) candidate = `${surname}总`;
-          else if (orig.endsWith("经理")) candidate = `${surname}经理`;
-          else if (orig.endsWith("主任")) candidate = `${surname}主任`;
-          else if (orig.endsWith("先生")) candidate = `${surname}先生`;
-          else if (orig.endsWith("女士")) candidate = `${surname}女士`;
-          else candidate = base.slice(1) || `${base}(${aliasSlot})`;
+        if (!/^[\x00-\x7f]+$/.test(orig)) {
+          const titled = extractPersonTitle(orig);
+          if (titled) {
+            const [stem, title] = titled;
+            if (Array.from(stem).length <= 2) {
+              const surname = Array.from(base).slice(0, 1).join("");
+              candidate = `${surname}${title}`;
+            } else {
+              candidate = `${base}${title}`;
+            }
+          } else if (aliasSlot > 0) {
+            const given = Array.from(base).slice(1).join("");
+            candidate = given || `${base}(${aliasSlot})`;
+          } else {
+            candidate = base;
+          }
         } else {
           candidate = base;
         }
         break;
       }
       case "org": {
-        const base = this.pickOrgBase(aliasGroupId);
-        const suf = detectOrgSuffix(orig);
+        const detected = detectOrgSuffix(orig);
+        const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+        const base = this.pickOrgBase(aliasGroupId, kind);
         if (aliasSlot > 0) {
-          if (suf) candidate = `${base}${suf}`;
+          if (detected) candidate = `${base}${detected[0]}`;
           else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
           else candidate = base;
+        } else if (detected) {
+          candidate = `${base}${detected[0]}`;
         } else {
-          candidate = suf ? `${base}${suf}` : `${base}公司`;
+          // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
+          candidate = base;
         }
         break;
       }
@@ -307,8 +682,9 @@ export class SyntheticGenerator {
         break;
       }
       case "region": {
-        const n = this.nextCounter(category);
-        candidate = REGION_POOL[(this.seed + n - 1) % REGION_POOL.length];
+        const base = this.pickRegionBase();
+        const suf = detectRegionSuffix(orig);
+        candidate = suf ? `${base}${suf}` : base;
         break;
       }
       case "address": {
