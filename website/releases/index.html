@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.53</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.54</span>
         </a>
 
         <button
@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.54 -->
+        <article class="release-entry is-latest" id="v0.3.54">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.54">v0.3.54</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-23">2026-12-23</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.54"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">仿真脱敏模式全面升级语义保真：后缀统一、分池去串味</h2>
+            <p class="release-summary">
+              针对用户反馈仿真脱敏稿中医疗机构被替换为商业公司后缀、前缀串味影响 AI 分析的问题，全面升级仿真生成引擎，保持机构类别、行政区划级别与人名称谓语义与原文一致，并维持 100% 零残留无损还原。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">功能增强与优化</span>
+              <ul class="change-list">
+                <li><strong>全量机构后缀最长优先匹配</strong>：扩充并统一医疗、政务、教育、基层与企业全量机构后缀表（按字符长度严格降序），修复「妇幼保健院」「人民政府办公室」「卫生院」「财政所」「村委会」等被强行兜底为「公司」的问题。</li>
+                <li><strong>公共机构与商业企业分池去串味</strong>：新增中性虚构前缀池供医疗、政务、教育与基层机构使用，与商业企业池、行政区划池、人名池与项目池彻底隔离，杜绝「资管医院」「软件公司」等行业串味。</li>
+                <li><strong>行政区划级别与人名称谓对齐</strong>：行政区划按原行政级别保留 <code>省</code>、<code>自治州</code>、<code>州</code>、<code>县</code>、<code>镇</code>、<code>社区</code> 等后缀；带称谓人名保留 <code>局长</code>、<code>院长</code>、<code>副局长</code> 等通用职务后缀，主词位与简称别名组一致联动。</li>
+                <li><strong>Rust 与前端预览 1:1 同步</strong>：桌面端核心引擎与浏览器预览共用同一套后缀表、前缀池与去重规则，全部仿真替换词支持无损可逆还原。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
+                download="wuming-redaction_0.3.54_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.53 -->
-        <article class="release-entry is-latest" id="v0.3.53">
+        <article class="release-entry" id="v0.3.53">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.53">v0.3.53</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-23">2026-12-23</time>
             <a
@@ -196,28 +258,28 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_macos-arm64.dmg"
-                download="wuming-redaction_0.3.53_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
+                download="wuming-redaction_0.3.54_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.53_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.53_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>
@@ -319,28 +381,28 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_macos-arm64.dmg"
-                download="wuming-redaction_0.3.53_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
+                download="wuming-redaction_0.3.54_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.53_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.53_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.53_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

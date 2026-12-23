@@ -28,11 +28,289 @@ const ORG_BASE_POOL: &[&str] = &[
     "泰和精密", "宏图测绘", "领航科工", "聚力装备", "卓远咨询", "信达传感",
 ];
 
-const ORG_SUFFIXES: &[&str] = &[
-    "股份有限公司", "有限责任公司", "集团有限公司", "科技有限公司",
-    "信息科技有限公司", "工程技术有限公司", "设备有限公司", "咨询有限公司",
-    "电力工程局", "工程局", "研究院", "设计院", "研究所", "委员会",
-    "集团公司", "有限公司", "集团", "银行", "事务所", "中心", "医院", "大学", "学院", "公司",
+const PUBLIC_ORG_BASE_POOL: &[&str] = &[
+    "青桐", "白桦", "翠柏", "霜枫", "紫藤", "玉兰", "海棠", "银杉",
+    "雪松", "金桂", "幽兰", "碧禾", "碧荷", "晴川", "暖阳", "星澜",
+    "云杉", "竹影", "汀兰", "苇岸", "松涛", "柳岸", "桂香", "秋水",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OrgSuffixKind {
+    Corporate,
+    Public,
+}
+
+/// Strictly sorted by character length descending (longest-first).
+/// Mirrored 1:1 in `src/utils/synthetic.ts`.
+const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
+    // 12 chars
+    ("妇幼保健计划生育服务中心", OrgSuffixKind::Public),
+    // 11 chars
+    ("人民代表大会常务委员会", OrgSuffixKind::Public),
+    ("国有资产监督管理委员会", OrgSuffixKind::Public),
+    // 10 chars
+    ("人力资源和社会保障局", OrgSuffixKind::Public),
+    // 9 chars
+    ("地方金融监督管理局", OrgSuffixKind::Public),
+    ("民族宗教事务委员会", OrgSuffixKind::Public),
+    // 8 chars
+    ("工程技术有限公司", OrgSuffixKind::Corporate),
+    ("信息科技有限公司", OrgSuffixKind::Corporate),
+    ("文化传媒有限公司", OrgSuffixKind::Corporate),
+    ("建设集团有限公司", OrgSuffixKind::Corporate),
+    ("投资集团有限公司", OrgSuffixKind::Corporate),
+    ("网络科技有限公司", OrgSuffixKind::Corporate),
+    ("社区卫生服务中心", OrgSuffixKind::Public),
+    ("疾病预防控制中心", OrgSuffixKind::Public),
+    ("公共资源交易中心", OrgSuffixKind::Public),
+    ("发展和改革委员会", OrgSuffixKind::Public),
+    ("自然资源和规划局", OrgSuffixKind::Public),
+    ("住房和城乡建设局", OrgSuffixKind::Public),
+    // 7 chars
+    ("社区卫生服务站", OrgSuffixKind::Public),
+    ("中西医结合医院", OrgSuffixKind::Public),
+    ("人民政府办公室", OrgSuffixKind::Public),
+    ("卫生健康委员会", OrgSuffixKind::Public),
+    ("纪律检查委员会", OrgSuffixKind::Public),
+    ("综合行政执法局", OrgSuffixKind::Public),
+    ("市场监督管理局", OrgSuffixKind::Public),
+    ("退役军人事务局", OrgSuffixKind::Public),
+    ("政务服务管理局", OrgSuffixKind::Public),
+    ("机关事务管理局", OrgSuffixKind::Public),
+    ("工业和信息化厅", OrgSuffixKind::Public),
+    ("工业和信息化局", OrgSuffixKind::Public),
+    // 6 chars
+    ("股份有限公司", OrgSuffixKind::Corporate),
+    ("有限责任公司", OrgSuffixKind::Corporate),
+    ("集团有限公司", OrgSuffixKind::Corporate),
+    ("科技有限公司", OrgSuffixKind::Corporate),
+    ("设备有限公司", OrgSuffixKind::Corporate),
+    ("咨询有限公司", OrgSuffixKind::Corporate),
+    ("实业有限公司", OrgSuffixKind::Corporate),
+    ("贸易有限公司", OrgSuffixKind::Corporate),
+    ("商贸有限公司", OrgSuffixKind::Corporate),
+    ("医药有限公司", OrgSuffixKind::Corporate),
+    ("药业有限公司", OrgSuffixKind::Corporate),
+    ("建设有限公司", OrgSuffixKind::Corporate),
+    ("投资有限公司", OrgSuffixKind::Corporate),
+    ("软件有限公司", OrgSuffixKind::Corporate),
+    ("发展有限公司", OrgSuffixKind::Corporate),
+    ("管理有限公司", OrgSuffixKind::Corporate),
+    ("会计师事务所", OrgSuffixKind::Corporate),
+    ("农村商业银行", OrgSuffixKind::Corporate),
+    ("卫生服务中心", OrgSuffixKind::Public),
+    ("文化和旅游厅", OrgSuffixKind::Public),
+    ("文化和旅游局", OrgSuffixKind::Public),
+    ("林业和草原局", OrgSuffixKind::Public),
+    ("发展和改革局", OrgSuffixKind::Public),
+    ("指挥部办公室", OrgSuffixKind::Public),
+    ("党群服务中心", OrgSuffixKind::Public),
+    ("政务服务中心", OrgSuffixKind::Public),
+    ("高级人民法院", OrgSuffixKind::Public),
+    ("中级人民法院", OrgSuffixKind::Public),
+    ("职业技术学院", OrgSuffixKind::Public),
+    ("中等职业学校", OrgSuffixKind::Public),
+    // 5 chars
+    ("律师事务所", OrgSuffixKind::Corporate),
+    ("妇幼保健院", OrgSuffixKind::Public),
+    ("精神病医院", OrgSuffixKind::Public),
+    ("传染病医院", OrgSuffixKind::Public),
+    ("乡镇卫生院", OrgSuffixKind::Public),
+    ("中心卫生院", OrgSuffixKind::Public),
+    ("医院东院区", OrgSuffixKind::Public),
+    ("医院西院区", OrgSuffixKind::Public),
+    ("医院南院区", OrgSuffixKind::Public),
+    ("医院北院区", OrgSuffixKind::Public),
+    ("医院新院区", OrgSuffixKind::Public),
+    ("医院老院区", OrgSuffixKind::Public),
+    ("农业农村厅", OrgSuffixKind::Public),
+    ("农业农村局", OrgSuffixKind::Public),
+    ("生态环境厅", OrgSuffixKind::Public),
+    ("生态环境局", OrgSuffixKind::Public),
+    ("应急管理厅", OrgSuffixKind::Public),
+    ("应急管理局", OrgSuffixKind::Public),
+    ("交通运输厅", OrgSuffixKind::Public),
+    ("交通运输局", OrgSuffixKind::Public),
+    ("科学技术厅", OrgSuffixKind::Public),
+    ("科学技术局", OrgSuffixKind::Public),
+    ("自然资源厅", OrgSuffixKind::Public),
+    ("自然资源局", OrgSuffixKind::Public),
+    ("卫生健康局", OrgSuffixKind::Public),
+    ("医疗保障局", OrgSuffixKind::Public),
+    ("市场监管局", OrgSuffixKind::Public),
+    ("行政审批局", OrgSuffixKind::Public),
+    ("教育体育厅", OrgSuffixKind::Public),
+    ("教育体育局", OrgSuffixKind::Public),
+    ("电力工程局", OrgSuffixKind::Public),
+    ("人大常委会", OrgSuffixKind::Public),
+    ("村民委员会", OrgSuffixKind::Public),
+    ("居民委员会", OrgSuffixKind::Public),
+    ("监察委员会", OrgSuffixKind::Public),
+    ("管理委员会", OrgSuffixKind::Public),
+    ("人民检察院", OrgSuffixKind::Public),
+    ("街道办事处", OrgSuffixKind::Public),
+    ("融媒体中心", OrgSuffixKind::Public),
+    ("党政办公室", OrgSuffixKind::Public),
+    // 4 chars
+    ("集团公司", OrgSuffixKind::Corporate),
+    ("有限公司", OrgSuffixKind::Corporate),
+    ("商业银行", OrgSuffixKind::Corporate),
+    ("发展银行", OrgSuffixKind::Corporate),
+    ("中医医院", OrgSuffixKind::Public),
+    ("人民医院", OrgSuffixKind::Public),
+    ("中心医院", OrgSuffixKind::Public),
+    ("附属医院", OrgSuffixKind::Public),
+    ("儿童医院", OrgSuffixKind::Public),
+    ("肿瘤医院", OrgSuffixKind::Public),
+    ("口腔医院", OrgSuffixKind::Public),
+    ("眼科医院", OrgSuffixKind::Public),
+    ("骨科医院", OrgSuffixKind::Public),
+    ("康复医院", OrgSuffixKind::Public),
+    ("专科医院", OrgSuffixKind::Public),
+    ("综合医院", OrgSuffixKind::Public),
+    ("疾控中心", OrgSuffixKind::Public),
+    ("口腔诊所", OrgSuffixKind::Public),
+    ("中医诊所", OrgSuffixKind::Public),
+    ("人民政府", OrgSuffixKind::Public),
+    ("人民法院", OrgSuffixKind::Public),
+    ("纪委监委", OrgSuffixKind::Public),
+    ("服务中心", OrgSuffixKind::Public),
+    ("红十字会", OrgSuffixKind::Public),
+    ("行政学院", OrgSuffixKind::Public),
+    ("广播电台", OrgSuffixKind::Public),
+    ("附属中学", OrgSuffixKind::Public),
+    ("附属小学", OrgSuffixKind::Public),
+    ("实验中学", OrgSuffixKind::Public),
+    ("实验小学", OrgSuffixKind::Public),
+    ("初级中学", OrgSuffixKind::Public),
+    ("高级中学", OrgSuffixKind::Public),
+    ("中心小学", OrgSuffixKind::Public),
+    ("完全中学", OrgSuffixKind::Public),
+    ("职业中学", OrgSuffixKind::Public),
+    // 3 chars
+    ("事务所", OrgSuffixKind::Corporate),
+    ("制药厂", OrgSuffixKind::Corporate),
+    ("中医院", OrgSuffixKind::Public),
+    ("卫生院", OrgSuffixKind::Public),
+    ("保健院", OrgSuffixKind::Public),
+    ("门诊部", OrgSuffixKind::Public),
+    ("卫生室", OrgSuffixKind::Public),
+    ("东院区", OrgSuffixKind::Public),
+    ("西院区", OrgSuffixKind::Public),
+    ("南院区", OrgSuffixKind::Public),
+    ("北院区", OrgSuffixKind::Public),
+    ("新院区", OrgSuffixKind::Public),
+    ("老院区", OrgSuffixKind::Public),
+    ("工程局", OrgSuffixKind::Public),
+    ("公安局", OrgSuffixKind::Public),
+    ("公安厅", OrgSuffixKind::Public),
+    ("财政局", OrgSuffixKind::Public),
+    ("财政厅", OrgSuffixKind::Public),
+    ("教育局", OrgSuffixKind::Public),
+    ("教育厅", OrgSuffixKind::Public),
+    ("民政局", OrgSuffixKind::Public),
+    ("民政厅", OrgSuffixKind::Public),
+    ("司法局", OrgSuffixKind::Public),
+    ("司法厅", OrgSuffixKind::Public),
+    ("审计局", OrgSuffixKind::Public),
+    ("审计厅", OrgSuffixKind::Public),
+    ("商务局", OrgSuffixKind::Public),
+    ("商务厅", OrgSuffixKind::Public),
+    ("税务局", OrgSuffixKind::Public),
+    ("统计局", OrgSuffixKind::Public),
+    ("水利局", OrgSuffixKind::Public),
+    ("水利厅", OrgSuffixKind::Public),
+    ("水务局", OrgSuffixKind::Public),
+    ("医保局", OrgSuffixKind::Public),
+    ("人社局", OrgSuffixKind::Public),
+    ("住建局", OrgSuffixKind::Public),
+    ("卫健委", OrgSuffixKind::Public),
+    ("卫健局", OrgSuffixKind::Public),
+    ("发改委", OrgSuffixKind::Public),
+    ("发改局", OrgSuffixKind::Public),
+    ("教体局", OrgSuffixKind::Public),
+    ("工信局", OrgSuffixKind::Public),
+    ("工信厅", OrgSuffixKind::Public),
+    ("科技局", OrgSuffixKind::Public),
+    ("科技厅", OrgSuffixKind::Public),
+    ("文旅局", OrgSuffixKind::Public),
+    ("文旅厅", OrgSuffixKind::Public),
+    ("林草局", OrgSuffixKind::Public),
+    ("城管局", OrgSuffixKind::Public),
+    ("国资委", OrgSuffixKind::Public),
+    ("气象局", OrgSuffixKind::Public),
+    ("地震局", OrgSuffixKind::Public),
+    ("信访局", OrgSuffixKind::Public),
+    ("数据局", OrgSuffixKind::Public),
+    ("交通局", OrgSuffixKind::Public),
+    ("财政所", OrgSuffixKind::Public),
+    ("派出所", OrgSuffixKind::Public),
+    ("司法所", OrgSuffixKind::Public),
+    ("村委会", OrgSuffixKind::Public),
+    ("居委会", OrgSuffixKind::Public),
+    ("管委会", OrgSuffixKind::Public),
+    ("办事处", OrgSuffixKind::Public),
+    ("办公室", OrgSuffixKind::Public),
+    ("办公厅", OrgSuffixKind::Public),
+    ("委员会", OrgSuffixKind::Public),
+    ("指挥部", OrgSuffixKind::Public),
+    ("检察院", OrgSuffixKind::Public),
+    ("档案馆", OrgSuffixKind::Public),
+    ("总工会", OrgSuffixKind::Public),
+    ("工商联", OrgSuffixKind::Public),
+    ("图书馆", OrgSuffixKind::Public),
+    ("博物馆", OrgSuffixKind::Public),
+    ("文化馆", OrgSuffixKind::Public),
+    ("体育馆", OrgSuffixKind::Public),
+    ("电视台", OrgSuffixKind::Public),
+    ("出版社", OrgSuffixKind::Public),
+    ("基金会", OrgSuffixKind::Public),
+    ("研究院", OrgSuffixKind::Public),
+    ("设计院", OrgSuffixKind::Public),
+    ("研究所", OrgSuffixKind::Public),
+    ("幼儿园", OrgSuffixKind::Public),
+    // 2 chars
+    ("集团", OrgSuffixKind::Corporate),
+    ("银行", OrgSuffixKind::Corporate),
+    ("公司", OrgSuffixKind::Corporate),
+    ("药房", OrgSuffixKind::Corporate),
+    ("药店", OrgSuffixKind::Corporate),
+    ("医院", OrgSuffixKind::Public),
+    ("诊所", OrgSuffixKind::Public),
+    ("分院", OrgSuffixKind::Public),
+    ("政府", OrgSuffixKind::Public),
+    ("法院", OrgSuffixKind::Public),
+    ("党委", OrgSuffixKind::Public),
+    ("纪委", OrgSuffixKind::Public),
+    ("监委", OrgSuffixKind::Public),
+    ("政协", OrgSuffixKind::Public),
+    ("人大", OrgSuffixKind::Public),
+    ("团委", OrgSuffixKind::Public),
+    ("妇联", OrgSuffixKind::Public),
+    ("残联", OrgSuffixKind::Public),
+    ("科协", OrgSuffixKind::Public),
+    ("党校", OrgSuffixKind::Public),
+    ("报社", OrgSuffixKind::Public),
+    ("中心", OrgSuffixKind::Public),
+    ("协会", OrgSuffixKind::Public),
+    ("学会", OrgSuffixKind::Public),
+    ("商会", OrgSuffixKind::Public),
+    ("大学", OrgSuffixKind::Public),
+    ("学院", OrgSuffixKind::Public),
+    ("中学", OrgSuffixKind::Public),
+    ("小学", OrgSuffixKind::Public),
+    ("学校", OrgSuffixKind::Public),
+    // 1 char (only matched when stem >= 2 chars)
+    ("局", OrgSuffixKind::Public),
+    ("厅", OrgSuffixKind::Public),
+    ("委", OrgSuffixKind::Public),
+    ("办", OrgSuffixKind::Public),
+    ("站", OrgSuffixKind::Public),
+    ("社", OrgSuffixKind::Public),
+    ("所", OrgSuffixKind::Public),
+    ("院", OrgSuffixKind::Public),
+    ("校", OrgSuffixKind::Public),
+    ("馆", OrgSuffixKind::Public),
 ];
 
 const PROJECT_POOL: &[&str] = &[
@@ -40,9 +318,23 @@ const PROJECT_POOL: &[&str] = &[
     "星海二期项目", "明湖枢纽工程", "朗月升级计划", "景行示范项目",
 ];
 
-const REGION_POOL: &[&str] = &[
-    "清河市", "明湖区", "云溪县", "青松镇", "松林街道", "南山新区",
-    "东湖市", "白鹭区", "翠竹县", "兰溪镇", "锦绣街道", "北辰新区",
+const REGION_BASE_POOL: &[&str] = &[
+    "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
+    "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+];
+
+const REGION_SUFFIXES: &[&str] = &[
+    "特别行政区", "自治州", "自治县", "自治旗",
+    "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "新区",
+    "街道", "社区", "苏木",
+    "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡",
+];
+
+const PERSON_TITLES: &[&str] = &[
+    "副局长", "副主任", "副书记", "副部长", "副处长", "副科长", "副院长", "检察官",
+    "经理", "主任", "部长", "处长", "局长", "科长", "院长", "书记",
+    "总工", "总监", "教授", "博士", "医生", "大夫", "律师", "法官",
+    "先生", "女士", "小姐", "老师", "同志", "副总", "总",
 ];
 
 const ADDRESS_POOL: &[&str] = &[
@@ -255,22 +547,64 @@ fn shift_synthetic_date(orig: &str, delta_days: i32) -> Option<String> {
     None
 }
 
-fn detect_org_suffix(orig: &str) -> &'static str {
-    for &suf in ORG_SUFFIXES {
-        if orig.ends_with(suf) {
-            return suf;
+fn is_han(c: char) -> bool {
+    ('\u{4e00}'..='\u{9fa5}').contains(&c)
+}
+
+fn detect_org_suffix(orig: &str) -> Option<(&'static str, OrgSuffixKind)> {
+    let trimmed = orig.trim();
+    for &(suf, kind) in SYNTHETIC_ORG_SUFFIXES {
+        if let Some(stem) = trimmed.strip_suffix(suf) {
+            if suf.chars().count() == 1 && stem.chars().count() < 2 {
+                continue;
+            }
+            return Some((suf, kind));
         }
     }
-    ""
+    None
+}
+
+fn detect_region_suffix(orig: &str) -> Option<&'static str> {
+    let trimmed = orig.trim();
+    for &suf in REGION_SUFFIXES {
+        if let Some(stem) = trimmed.strip_suffix(suf) {
+            if stem.chars().count() >= 1 {
+                return Some(suf);
+            }
+        }
+    }
+    None
+}
+
+fn extract_person_title(orig: &str) -> Option<(&str, &'static str)> {
+    let trimmed = orig.trim();
+    if trimmed.is_ascii() {
+        return None;
+    }
+    for &title in PERSON_TITLES {
+        if let Some(stem) = trimmed.strip_suffix(title) {
+            let stem_len = stem.chars().count();
+            if stem_len >= 1 && stem.chars().all(is_han) {
+                if title.chars().count() == 1 && stem_len > 2 {
+                    continue;
+                }
+                return Some((stem, title));
+            }
+        }
+    }
+    None
 }
 
 pub struct SyntheticGenerator {
     seed: u64,
     date_offset_days: i32,
     counters: HashMap<EntityCategory, usize>,
+    public_org_counter: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
     used_org_bases: HashSet<String>,
+    used_public_org_bases: HashSet<String>,
+    used_region_bases: HashSet<String>,
     used_tokens: HashSet<String>,
     corpus_haystack: String,
 }
@@ -282,9 +616,12 @@ impl SyntheticGenerator {
             seed,
             date_offset_days,
             counters: HashMap::new(),
+            public_org_counter: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
             used_org_bases: HashSet::new(),
+            used_public_org_bases: HashSet::new(),
+            used_region_bases: HashSet::new(),
             used_tokens: HashSet::new(),
             corpus_haystack,
         }
@@ -306,29 +643,70 @@ impl SyntheticGenerator {
         *c
     }
 
-    fn pick_org_base(&mut self, group_id: Option<usize>) -> String {
+    fn pick_org_base(&mut self, group_id: Option<usize>, kind: OrgSuffixKind) -> String {
         if let Some(gid) = group_id {
             if let Some(base) = self.group_org_base.get(&gid) {
                 return base.clone();
             }
         }
-        let start = (self.seed as usize) % ORG_BASE_POOL.len();
-        let n = self.next_counter(EntityCategory::Org);
+        let chosen = match kind {
+            OrgSuffixKind::Public => {
+                self.public_org_counter += 1;
+                let n = self.public_org_counter;
+                let start = (self.seed as usize) % PUBLIC_ORG_BASE_POOL.len();
+                let mut picked = String::new();
+                for attempt in 0..PUBLIC_ORG_BASE_POOL.len() {
+                    let cand = PUBLIC_ORG_BASE_POOL[(start + n - 1 + attempt) % PUBLIC_ORG_BASE_POOL.len()];
+                    if !self.corpus_haystack.contains(cand) && !self.used_public_org_bases.contains(cand) {
+                        picked = cand.to_string();
+                        break;
+                    }
+                }
+                if picked.is_empty() {
+                    picked = format!("示例机构{:02}", n);
+                }
+                self.used_public_org_bases.insert(picked.clone());
+                picked
+            }
+            OrgSuffixKind::Corporate => {
+                let start = (self.seed as usize) % ORG_BASE_POOL.len();
+                let n = self.next_counter(EntityCategory::Org);
+                let mut picked = String::new();
+                for attempt in 0..ORG_BASE_POOL.len() {
+                    let cand = ORG_BASE_POOL[(start + n - 1 + attempt) % ORG_BASE_POOL.len()];
+                    if !self.corpus_haystack.contains(cand) && !self.used_org_bases.contains(cand) {
+                        picked = cand.to_string();
+                        break;
+                    }
+                }
+                if picked.is_empty() {
+                    picked = format!("示例企业{:02}", n);
+                }
+                self.used_org_bases.insert(picked.clone());
+                picked
+            }
+        };
+        if let Some(gid) = group_id {
+            self.group_org_base.insert(gid, chosen.clone());
+        }
+        chosen
+    }
+
+    fn pick_region_base(&mut self) -> String {
+        let start = (self.seed as usize) % REGION_BASE_POOL.len();
+        let n = self.next_counter(EntityCategory::Region);
         let mut chosen = String::new();
-        for attempt in 0..ORG_BASE_POOL.len() {
-            let cand = ORG_BASE_POOL[(start + n - 1 + attempt) % ORG_BASE_POOL.len()];
-            if !self.corpus_haystack.contains(cand) && !self.used_org_bases.contains(cand) {
+        for attempt in 0..REGION_BASE_POOL.len() {
+            let cand = REGION_BASE_POOL[(start + n - 1 + attempt) % REGION_BASE_POOL.len()];
+            if !self.corpus_haystack.contains(cand) && !self.used_region_bases.contains(cand) {
                 chosen = cand.to_string();
                 break;
             }
         }
         if chosen.is_empty() {
-            chosen = format!("示例企业{:02}", n);
+            chosen = format!("示例地区{:02}", n);
         }
-        self.used_org_bases.insert(chosen.clone());
-        if let Some(gid) = group_id {
-            self.group_org_base.insert(gid, chosen.clone());
-        }
+        self.used_region_bases.insert(chosen.clone());
         chosen
     }
 
@@ -373,41 +751,41 @@ impl SyntheticGenerator {
         let candidate = match category {
             EntityCategory::Person => {
                 let base = self.pick_person_base(orig, alias_group_id);
-                if alias_slot > 0 && !orig.is_ascii() {
-                    let surname: String = base.chars().take(1).collect();
-                    if orig.ends_with('总') {
-                        format!("{surname}总")
-                    } else if orig.ends_with("经理") {
-                        format!("{surname}经理")
-                    } else if orig.ends_with("主任") {
-                        format!("{surname}主任")
-                    } else if orig.ends_with("先生") {
-                        format!("{surname}先生")
-                    } else if orig.ends_with("女士") {
-                        format!("{surname}女士")
-                    } else {
+                if !orig.is_ascii() {
+                    if let Some((stem, title)) = extract_person_title(orig) {
+                        if stem.chars().count() <= 2 {
+                            let surname: String = base.chars().take(1).collect();
+                            format!("{surname}{title}")
+                        } else {
+                            format!("{base}{title}")
+                        }
+                    } else if alias_slot > 0 {
                         let given: String = base.chars().skip(1).collect();
                         if !given.is_empty() { given } else { format!("{base}({alias_slot})") }
+                    } else {
+                        base
                     }
                 } else {
                     base
                 }
             }
             EntityCategory::Org => {
-                let base = self.pick_org_base(alias_group_id);
-                let suffix = detect_org_suffix(orig);
+                let detected = detect_org_suffix(orig);
+                let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
+                let base = self.pick_org_base(alias_group_id, kind);
                 if alias_slot > 0 {
-                    if !suffix.is_empty() {
-                        format!("{base}{suffix}")
+                    if let Some((suf, _)) = detected {
+                        format!("{base}{suf}")
                     } else if orig.chars().count() <= 2 {
                         base.chars().take(2).collect()
                     } else {
                         base
                     }
-                } else if !suffix.is_empty() {
-                    format!("{base}{suffix}")
+                } else if let Some((suf, _)) = detected {
+                    format!("{base}{suf}")
                 } else {
-                    format!("{base}公司")
+                    // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
+                    base
                 }
             }
             EntityCategory::Project => {
@@ -466,8 +844,12 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Region => {
-                let n = self.next_counter(category);
-                REGION_POOL[((self.seed as usize) + n - 1) % REGION_POOL.len()].to_string()
+                let base = self.pick_region_base();
+                if let Some(suf) = detect_region_suffix(orig) {
+                    format!("{base}{suf}")
+                } else {
+                    base
+                }
             }
             EntityCategory::Address => {
                 let n = self.next_counter(category);
@@ -673,5 +1055,176 @@ pub fn mask_entity(orig: &str, category: EntityCategory) -> String {
                 "****".to_string()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn org_suffixes_are_strictly_longest_first_and_unique() {
+        let mut seen = HashSet::new();
+        let mut prev_len = usize::MAX;
+        for &(suf, _) in SYNTHETIC_ORG_SUFFIXES {
+            let len = suf.chars().count();
+            assert!(
+                len <= prev_len,
+                "suffix {suf} (len {len}) appears after shorter suffix (prev {prev_len})"
+            );
+            assert!(seen.insert(suf), "duplicate suffix: {suf}");
+            prev_len = len;
+        }
+        let mut seen_reg = HashSet::new();
+        let mut prev_reg_len = usize::MAX;
+        for &suf in REGION_SUFFIXES {
+            let len = suf.chars().count();
+            assert!(len <= prev_reg_len, "region suffix out of order: {suf}");
+            assert!(seen_reg.insert(suf), "duplicate region suffix: {suf}");
+            prev_reg_len = len;
+        }
+        let mut seen_title = HashSet::new();
+        let mut prev_title_len = usize::MAX;
+        for &t in PERSON_TITLES {
+            let len = t.chars().count();
+            assert!(len <= prev_title_len, "person title out of order: {t}");
+            assert!(seen_title.insert(t), "duplicate person title: {t}");
+            prev_title_len = len;
+        }
+    }
+
+    #[test]
+    fn disjoint_pools_have_no_cross_contamination() {
+        let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+        let corp_set: HashSet<&str> = ORG_BASE_POOL.iter().copied().collect();
+        let reg_set: HashSet<&str> = REGION_BASE_POOL.iter().copied().collect();
+        let per_set: HashSet<&str> = PERSON_POOL.iter().copied().collect();
+        let proj_set: HashSet<&str> = PROJECT_POOL.iter().copied().collect();
+
+        assert_eq!(pub_set.len(), PUBLIC_ORG_BASE_POOL.len());
+        assert_eq!(corp_set.len(), ORG_BASE_POOL.len());
+        assert_eq!(reg_set.len(), REGION_BASE_POOL.len());
+
+        for &p in PUBLIC_ORG_BASE_POOL {
+            assert!(!corp_set.contains(p), "overlap pub/corp: {p}");
+            assert!(!reg_set.contains(p), "overlap pub/reg: {p}");
+            assert!(!per_set.contains(p), "overlap pub/person: {p}");
+            assert!(!proj_set.contains(p), "overlap pub/proj: {p}");
+            for &c in ORG_BASE_POOL {
+                assert!(
+                    !c.contains(p) && !p.contains(c),
+                    "substring overlap pub={p} corp={c}"
+                );
+            }
+        }
+        for &r in REGION_BASE_POOL {
+            assert!(!corp_set.contains(r), "overlap reg/corp: {r}");
+            for &c in ORG_BASE_POOL {
+                assert!(
+                    !c.contains(r) && !r.contains(c),
+                    "substring overlap reg={r} corp={c}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn medical_and_grassroots_orgs_preserve_suffix_and_use_public_pool() {
+        let cases = [
+            ("楚雄州人民医院", "人民医院"),
+            ("楚雄州第二人民医院", "人民医院"),
+            ("楚雄州中医医院", "中医医院"),
+            ("楚雄州妇幼保健院", "妇幼保健院"),
+            ("大姚县人民医院", "人民医院"),
+            ("楚雄州精神病医院", "精神病医院"),
+            ("永定镇人民政府办公室", "人民政府办公室"),
+            ("维的乡财政所", "财政所"),
+            ("大把关村委会", "村委会"),
+            ("永定镇卫生院", "卫生院"),
+            ("楚雄州中（彝）医医院东院区", "医院东院区"),
+        ];
+        let haystack = cases.iter().map(|(o, _)| *o).collect::<Vec<_>>().join("\n");
+        let mut gen = SyntheticGenerator::new(42, haystack);
+        let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+        for &(orig, expected_suf) in &cases {
+            let tok = gen.generate(orig, EntityCategory::Org, None, 0);
+            assert!(
+                tok.ends_with(expected_suf),
+                "{orig} -> {tok}, expected suffix {expected_suf}"
+            );
+            assert!(!tok.ends_with("公司"), "{orig} must not become 公司: {tok}");
+            assert!(!tok.contains("第二"), "{orig} leaked ordinal: {tok}");
+            assert!(!tok.contains("楚雄"), "{orig} leaked region: {tok}");
+            for bad in ["物联", "资管", "软件", "环保", "新材", "数智"] {
+                assert!(!tok.contains(bad), "{orig} leaked industry stem {bad}: {tok}");
+            }
+            let base = tok.strip_suffix(expected_suf).unwrap();
+            assert!(
+                pub_set.contains(base),
+                "{orig} -> {tok} base {base} not in PUBLIC_ORG_BASE_POOL"
+            );
+        }
+    }
+
+    #[test]
+    fn corporate_orgs_longest_first_aliases_and_no_fabricated_suffix() {
+        let mut gen = SyntheticGenerator::new(
+            7,
+            "星河信息科技有限公司\n华东能源集团有限公司\n华东能源\n字节跳动".to_string(),
+        );
+        let t1 = gen.generate("星河信息科技有限公司", EntityCategory::Org, None, 0);
+        assert!(t1.ends_with("信息科技有限公司"), "expected longest suffix: {t1}");
+        let base1 = t1.strip_suffix("信息科技有限公司").unwrap();
+        assert!(ORG_BASE_POOL.contains(&base1), "unexpected corp base: {base1}");
+
+        let t2 = gen.generate("华东能源集团有限公司", EntityCategory::Org, Some(1), 0);
+        let t2_alias = gen.generate("华东能源", EntityCategory::Org, Some(1), 1);
+        assert!(t2.ends_with("集团有限公司"), "expected 集团有限公司: {t2}");
+        let base2 = t2.strip_suffix("集团有限公司").unwrap();
+        assert_eq!(t2_alias, base2, "alias must share corporate base: {t2} vs {t2_alias}");
+
+        let t3 = gen.generate("字节跳动", EntityCategory::Org, None, 0);
+        assert!(!t3.ends_with("公司"), "must not fabricate 公司 for unmatched org: {t3}");
+        assert!(ORG_BASE_POOL.contains(&t3.as_str()), "unmatched org base: {t3}");
+    }
+
+    #[test]
+    fn regions_preserve_admin_level_and_persons_preserve_titles() {
+        let mut gen = SyntheticGenerator::new(
+            13,
+            "云南省 楚雄彝族自治州 楚雄州 大姚县 永定镇 彝海街道小河口社区 陈志强 陈局长 陈总 王志强院长 王志强".to_string(),
+        );
+        for (orig, suf) in [
+            ("云南省", "省"),
+            ("楚雄彝族自治州", "自治州"),
+            ("楚雄州", "州"),
+            ("大姚县", "县"),
+            ("永定镇", "镇"),
+            ("彝海街道小河口社区", "社区"),
+        ] {
+            let tok = gen.generate(orig, EntityCategory::Region, None, 0);
+            assert!(tok.ends_with(suf), "{orig} -> {tok}, expected suffix {suf}");
+            let base = tok.strip_suffix(suf).unwrap();
+            assert!(REGION_BASE_POOL.contains(&base), "unexpected region base: {base}");
+        }
+
+        let full = gen.generate("陈志强", EntityCategory::Person, Some(1), 0);
+        let chief = gen.generate("陈局长", EntityCategory::Person, Some(1), 1);
+        let boss = gen.generate("陈总", EntityCategory::Person, Some(1), 2);
+        let surname: String = full.chars().take(1).collect();
+        assert_eq!(chief, format!("{surname}局长"));
+        assert_eq!(boss, format!("{surname}总"));
+
+        let standalone_chief = gen.generate("陈局长", EntityCategory::Person, None, 0);
+        assert!(standalone_chief.ends_with("局长"));
+        assert_eq!(standalone_chief.chars().count(), 3);
+
+        let full_titled = gen.generate("王志强院长", EntityCategory::Person, None, 0);
+        assert!(full_titled.ends_with("院长"));
+        assert_eq!(full_titled.chars().count(), 5);
+
+        let bare = gen.generate("王志强", EntityCategory::Person, None, 0);
+        assert_eq!(bare.chars().count(), 3);
+        assert!(PERSON_POOL.contains(&bare.as_str()));
     }
 }

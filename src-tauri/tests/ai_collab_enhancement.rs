@@ -254,3 +254,56 @@ fn l2_deep_rules_cover_extended_contacts_cloud_secrets_ipv6_and_optional_public_
     let restored = restore_document("d1", r_pub, &out_pub.global_mappings, false);
     assert_eq!(restored.restored_text, text);
 }
+
+#[test]
+fn synthetic_semantic_suffixes_roundtrip_with_zero_residuals() {
+    let dict = parse_dict_dsl(
+        "楚雄州人民医院 => 企\n楚雄州第二人民医院 => 企\n楚雄州中医医院 => 企\n楚雄州妇幼保健院 => 企\n大姚县人民医院 => 企\n楚雄州精神病医院 => 企\n永定镇人民政府办公室 => 企\n维的乡财政所 => 企\n永定镇卫生院 => 企\n大把关村委会 => 企\n星河信息科技有限公司 => 企\n华东能源集团有限公司 | 华东能源 => 企\n陈局长 => 人\n王志强院长 => 人\n李明华 => 人",
+        &HashSet::new(),
+    );
+    let text = [
+        "楚雄州人民医院、楚雄州第二人民医院、楚雄州中医医院、楚雄州妇幼保健院、大姚县人民医院、楚雄州精神病医院。",
+        "永定镇人民政府办公室、维的乡财政所、永定镇卫生院、大把关村委会。",
+        "星河信息科技有限公司与华东能源集团有限公司（简称华东能源）在云南省楚雄彝族自治州大姚县永定镇彝海街道小河口社区签约。",
+        "陈局长、王志强院长和李明华出席。",
+    ]
+    .join("\n");
+
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(&text), &[], &dict, &cfg, false);
+    let redacted = &out.results[0].redacted_text;
+
+    for (orig, suf) in [
+        ("楚雄州人民医院", "人民医院"),
+        ("楚雄州第二人民医院", "人民医院"),
+        ("楚雄州中医医院", "中医医院"),
+        ("楚雄州妇幼保健院", "妇幼保健院"),
+        ("大姚县人民医院", "人民医院"),
+        ("楚雄州精神病医院", "精神病医院"),
+        ("永定镇人民政府办公室", "人民政府办公室"),
+        ("维的乡财政所", "财政所"),
+        ("永定镇卫生院", "卫生院"),
+        ("大把关村委会", "村委会"),
+        ("星河信息科技有限公司", "信息科技有限公司"),
+        ("华东能源集团有限公司", "集团有限公司"),
+    ] {
+        let entry = out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == orig)
+            .unwrap_or_else(|| panic!("missing mapping for {orig}: {:?}", out.global_mappings));
+        assert!(
+            entry.token.ends_with(suf),
+            "{orig} mapped to {}, expected suffix {suf}",
+            entry.token
+        );
+    }
+
+    let restored = restore_document("d1", redacted, &out.global_mappings, false);
+    assert!(restored.synthetic_mode);
+    assert_eq!(restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[restored]));
+}
