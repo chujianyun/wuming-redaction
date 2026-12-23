@@ -76,6 +76,7 @@ interface RedactViewProps {
   onToggleSharedMapping: () => void;
   onChangeRedactionMode: (mode: RedactionMode) => void;
   onToggleAmountProportionalScale: (enabled: boolean) => void;
+  onToggleKeepEntitySuffix: (enabled: boolean) => void;
   amountScaleFactor?: number | null;
   onOpenModelSettings: () => void;
   onSelectDoc: (id: string) => void;
@@ -167,6 +168,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onToggleSharedMapping,
   onChangeRedactionMode,
   onToggleAmountProportionalScale,
+  onToggleKeepEntitySuffix,
   amountScaleFactor = null,
   onOpenModelSettings,
   onSelectDoc,
@@ -1317,6 +1319,23 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
 
             <label
+              className={`mode-scale-chip ${rules.redactionMode !== "placeholder" ? "disabled" : ""} ${
+                rules.keepEntitySuffix && rules.redactionMode === "placeholder" ? "active" : ""
+              }`}
+              data-testid="keep-suffix-label"
+              title="仅在标准占位符模式下生效：保留公司/医院/卫生院/镇/社区/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
+            >
+              <input
+                type="checkbox"
+                data-testid="keep-suffix-toggle"
+                disabled={rules.redactionMode !== "placeholder"}
+                checked={rules.keepEntitySuffix && rules.redactionMode === "placeholder"}
+                onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
+              />
+              <span>保留类型后缀</span>
+            </label>
+
+            <label
               className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
                 rules.amountProportionalScale && rules.redactionMode !== "mask" ? "active" : ""
               }`}
@@ -1433,9 +1452,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
                   const isSessionOnly = sessionOnlyTermSet.has(seg.orig);
                   const isLowConf = isLowConfidence(seg) && !reviewedTerms.has(seg.orig);
+                  const suffixedMatch =
+                    rules.redactionMode === "placeholder"
+                      ? /^([〔【][\u4e00-\u9fa5]\d+[a-z]*[〕】])(.+)$/.exec(seg.token)
+                      : null;
                   const isAliasTok =
                     rules.redactionMode === "placeholder" &&
-                    /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]$/.test(seg.token);
+                    /^[〔【][\u4e00-\u9fa5]\d+[a-z]+[〕】]/.test(seg.token);
                   const isScaledAmt =
                     rules.redactionMode !== "mask" &&
                     rules.amountProportionalScale &&
@@ -1458,6 +1481,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       title={
                         isLowConf && typeof seg.confidence === "number"
                           ? `已脱敏，但把握只有 ${Math.round(seg.confidence * 100)}%，建议点击核对`
+                          : suffixedMatch
+                          ? `保留类型后缀「${suffixedMatch[2]}」（完整原文：${seg.orig}）`
                           : isAliasTok
                           ? `同组别名关联编号（原文：${seg.orig}）`
                           : isScaledAmt && typeof amountScaleFactor === "number"
@@ -1466,7 +1491,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           ? "仅本次会话临时脱敏，关闭软件后不写入词库（点击可加入词库）"
                           : undefined
                       }
-                      className={`tok source-${seg.source} ${isSessionOnly ? "source-session" : ""} ${modeClass} ${isSelected ? "selected" : ""} ${
+                      className={`tok source-${seg.source} ${isSessionOnly ? "source-session" : ""} ${
+                        suffixedMatch ? "has-suffix" : ""
+                      } ${modeClass} ${isSelected ? "selected" : ""} ${
                         isDimmed ? "dimmed" : ""
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
@@ -1481,7 +1508,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         });
                       }}
                     >
-                      {seg.token}
+                      {suffixedMatch ? (
+                        <>
+                          <span className="tok-core">{suffixedMatch[1]}</span>
+                          <span className="tok-suffix">{suffixedMatch[2]}</span>
+                        </>
+                      ) : (
+                        seg.token
+                      )}
                     </span>
                   );
                 })

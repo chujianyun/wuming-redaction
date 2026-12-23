@@ -150,6 +150,15 @@ export function trimDocNoPrefixOffset(rawPrefix: string): number {
       searchFrom = idx + 1;
     }
   }
+  for (const conj of ["及", "与"]) {
+    const idx = rawPrefix.lastIndexOf(conj);
+    if (idx !== -1) {
+      const absEnd = idx + conj.length;
+      if (rawPrefix.length - absEnd >= 2 && absEnd > bestEnd) {
+        bestEnd = absEnd;
+      }
+    }
+  }
   if (bestEnd > 0) {
     offset = bestEnd;
   }

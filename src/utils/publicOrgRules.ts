@@ -318,6 +318,63 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
   "机关事务中心",
   "社会保险事业中心",
   "就业服务中心",
+  // 乡镇/街道派驻与直属站所、基层医疗及公立医疗卫生机构（反馈 #60 / #61-A）
+  "财政所",
+  "市场监督管理所",
+  "市场监管所",
+  "自然资源所",
+  "林业站",
+  "水利站",
+  "农业农村综合服务中心",
+  "农业综合服务中心",
+  "社会保障服务中心",
+  "社保所",
+  "党群服务中心",
+  "综合行政执法队",
+  "综合治理办公室",
+  "综治中心",
+  "乡村振兴办",
+  "退役军人服务站",
+  "供电所",
+  "税务分局",
+  "税务所",
+  "中心卫生院",
+  "卫生院",
+  "社区卫生服务中心",
+  "社区卫生服务站",
+  "医疗保障服务中心",
+  "人民医院",
+  "中心医院",
+  "总医院",
+  "附属医院",
+  "附院",
+  "中西医结合医院",
+  "中医医院",
+  "中医院",
+  "藏医院",
+  "蒙医院",
+  "彝医院",
+  "民族医院",
+  "妇幼保健计划生育服务中心",
+  "妇幼保健院",
+  "儿童医院",
+  "肿瘤医院",
+  "精神病医院",
+  "精神卫生中心",
+  "传染病医院",
+  "眼科医院",
+  "口腔医院",
+  "康复医院",
+  "骨科医院",
+  "胸科医院",
+  "皮肤病医院",
+  "职业病防治院",
+  "结核病防治所",
+  "皮防所",
+  "中心血站",
+  "血站",
+  "120急救中心",
+  "急救中心",
 ];
 
 const TIER2_BODY_ONLY_DEPTS_RAW: readonly string[] = [
@@ -490,17 +547,27 @@ function endsWithTailExt(s: string): boolean {
 function appendOptionalTail(rest: string, baseLen: number): number {
   const base = rest.slice(0, baseLen);
   if (endsWithTailExt(base)) return baseLen;
-  const tail = rest.slice(baseLen);
+  let len = baseLen;
+  const tail = rest.slice(len);
   if (base.endsWith("办")) {
     for (const rem of ["公室", "公厅"]) {
-      if (tail.startsWith(rem)) return baseLen + rem.length;
+      if (tail.startsWith(rem)) return len + rem.length;
     }
-    return baseLen;
+    return len;
   }
+  if (isMedicalBase(base)) {
+    for (const campus of MEDICAL_CAMPUS_TAILS) {
+      if (tail.startsWith(campus)) {
+        len += campus.length;
+        break;
+      }
+    }
+  }
+  const tailAfterCampus = rest.slice(len);
   for (const ext of ORG_TAIL_EXTENSIONS) {
-    if (tail.startsWith(ext)) return baseLen + ext.length;
+    if (tailAfterCampus.startsWith(ext)) return len + ext.length;
   }
-  return baseLen;
+  return len;
 }
 
 function isValidCompositionalTheme(theme: string, minChars: number, maxChars: number): boolean {
@@ -901,7 +968,135 @@ function proposePublicOrg(
     });
   }
 
+  // Ordinal public hospital (`楚雄州第二人民医院`, `云南省第一医院`, `东院区`)
+  const ordMatch = ORDINAL_HOSPITAL_RE.exec(rest);
+  if (ordMatch && ordMatch[0]) {
+    best = consider(best, {
+      start: regionStart,
+      end: regionEnd + ordMatch[0].length,
+      regionStart,
+      regionEnd,
+    });
+  }
+
   return best;
+}
+
+const MEDICAL_CAMPUS_TAILS: readonly string[] = [
+  "东院区", "西院区", "南院区", "北院区", "新院区", "老院区", "分院", "总院",
+];
+
+function isMedicalBase(base: string): boolean {
+  return (
+    base.endsWith("医院") ||
+    base.endsWith("附院") ||
+    base.endsWith("卫生院") ||
+    base.endsWith("保健院") ||
+    base.endsWith("精神卫生中心") ||
+    base.endsWith("妇幼保健计划生育服务中心")
+  );
+}
+
+const ORDINAL_HOSPITAL_RE =
+  /^第[一二三四五六七八九十\d]{1,3}(?:人民|中心|中医|中西医结合|附属)?医院(?:东院区|西院区|南院区|北院区|新院区|老院区|分院|总院)?(?:办公室|办公厅)?/;
+
+const GRASSROOTS_HARD_DELIMS = new Set(
+  "的在到赴从自于往经由及与和或对向至为是被让给着了过请".split("")
+);
+const GRASSROOTS_LEAD_CUES: readonly string[] = [
+  "前往", "走访", "深入", "位于", "来到", "调研", "考察", "慰问", "帮扶", "联系",
+  "通知", "通报", "关于", "联合", "协调", "指导", "督导", "检查", "推进", "落实",
+  "召开", "举办", "报告", "报送", "抄送", "印发", "下发", "发布", "包括", "涉及",
+  "涵盖", "来自", "回到", "走进", "组织", "开展", "支持", "服务", "覆盖",
+];
+const GRASSROOTS_STOP_STEMS = new Set([
+  "本", "各", "该", "某", "其", "此", "这", "那", "农村", "城市", "乡镇", "社区",
+  "标准化", "示范", "重点", "先进", "优秀", "文明", "星级", "规范化", "基层",
+  "有关", "相关", "所属", "下属", "辖区", "所有", "全部", "多个", "部分", "建设",
+]);
+const GRASSROOTS_RE =
+  /([\u4e00-\u9fa5]{2,14})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?/g;
+
+function trimGrassrootsLead(text: string, rawStart: number, bodyEnd: number): number {
+  let start = rawStart;
+  while (true) {
+    const body = text.slice(start, bodyEnd);
+    let bestCut = -1;
+    for (let i = 0; i < body.length; i++) {
+      if (GRASSROOTS_HARD_DELIMS.has(body[i]) && body.length - (i + 1) >= 2) {
+        bestCut = i + 1;
+      }
+    }
+    if (bestCut !== -1) start += bestCut;
+    else break;
+  }
+  while (true) {
+    const body = text.slice(start, bodyEnd);
+    let stripped = false;
+    for (const cue of GRASSROOTS_LEAD_CUES) {
+      if (body.startsWith(cue) && body.length - cue.length >= 2) {
+        start += cue.length;
+        stripped = true;
+        break;
+      }
+    }
+    if (!stripped) break;
+  }
+  for (const cue of GRASSROOTS_LEAD_CUES) {
+    const body = text.slice(start, bodyEnd);
+    const pos = body.lastIndexOf(cue);
+    if (pos !== -1) {
+      const after = pos + cue.length;
+      if (body.length - after >= 2) start += after;
+    }
+  }
+  return start;
+}
+
+function collectGrassrootsProposals(
+  text: string,
+  anchors: Array<[number, number, [number, number]]>,
+  whitelist: ReadonlySet<string>,
+  wlRanges: Array<[number, number]>
+): OrgProposal[] {
+  const props: OrgProposal[] = [];
+  GRASSROOTS_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = GRASSROOTS_RE.exec(text)) !== null) {
+    const rawStart = m.index;
+    const bodyEnd = rawStart + m[1].length;
+    const end = rawStart + m[0].length;
+    let start = trimGrassrootsLead(text, rawStart, bodyEnd);
+    let anchorRegion: [number, number] | null = null;
+    for (const [aStart, aEnd] of anchors) {
+      if (aEnd <= bodyEnd && aStart <= start && aEnd >= rawStart && aEnd <= start + 1) {
+        if (aStart < start) start = aStart;
+        anchorRegion = [aStart, aEnd];
+        break;
+      }
+    }
+    const stem = text.slice(start, bodyEnd);
+    const checkStem = anchorRegion && anchorRegion[1] < bodyEnd ? text.slice(anchorRegion[1], bodyEnd) : stem;
+    let normStem = checkStem;
+    if (normStem.endsWith("村")) normStem = normStem.slice(0, -1);
+    else if (normStem.endsWith("社区")) normStem = normStem.slice(0, -2);
+    const anchoredExact = anchorRegion !== null && stem === text.slice(anchorRegion[0], anchorRegion[1]);
+    let blocked = false;
+    for (const stop of GRASSROOTS_STOP_STEMS) {
+      if (checkStem === stop || normStem === stop || normStem.endsWith(stop)) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!anchoredExact && (normStem.length < 2 || blocked)) continue;
+    const regionStart = anchorRegion ? anchorRegion[0] : start;
+    const regionEnd = anchorRegion ? anchorRegion[1] : start;
+    const prop: OrgProposal = { start, end, regionStart, regionEnd };
+    if (!blockedByWhitelistSymmetric(text, prop, whitelist, wlRanges)) {
+      props.push(prop);
+    }
+  }
+  return props;
 }
 
 function blockedByWhitelistSymmetric(
@@ -984,8 +1179,6 @@ export function resolvePublicOrgSpans<T extends MergeableSpan>(
     allowInternalRegionLookup,
     mergeAdjacentRegions
   );
-  if (anchors.length === 0) return spans;
-
   const wlRanges = findWhitelistRanges(text, whitelist);
   const rawProposals: OrgProposal[] = [];
   for (const [rStart, rEnd, bounds] of anchors) {
@@ -994,6 +1187,7 @@ export function resolvePublicOrgSpans<T extends MergeableSpan>(
       rawProposals.push(prop);
     }
   }
+  rawProposals.push(...collectGrassrootsProposals(text, anchors, whitelist, wlRanges));
   if (rawProposals.length === 0) return spans;
 
   rawProposals.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);

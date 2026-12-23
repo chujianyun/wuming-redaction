@@ -9,6 +9,7 @@ import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
+import { extractKeptEntitySuffix, splitSuffixedPlaceholder } from "./utils/entitySuffix";
 import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
@@ -280,6 +281,10 @@ function browserFallbackRedactBatch(
           const next = (state.counters.get(code) ?? 0) + 1;
           state.counters.set(code, next);
           token = `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
+        }
+        if (rules.keepEntitySuffix) {
+          const kept = extractKeptEntitySuffix(text, category);
+          if (kept) token += kept;
         }
       }
     }
@@ -1125,8 +1130,8 @@ function browserFallbackRestoreBatch(
 
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
-    const canonicalMap = new Map<string, MappingEntry>();
-    const bareEntries: Array<{ needle: string; entry: MappingEntry }> = [];
+    const canonicalMap = new Map<string, { entry: MappingEntry; keptSuffix: string | null }>();
+    const bareEntries: Array<{ needle: string; entry: MappingEntry; keptSuffix: string | null }> = [];
     const literalEntries: Array<{ needle: string; entry: MappingEntry }> = [];
 
     for (const m of d.mappings) {
@@ -1134,13 +1139,25 @@ function browserFallbackRestoreBatch(
         exactMap.set(m.token, m);
         const stripped = m.token.replace(/[〔〕【】\[\]\(\)（）\s]/g, "");
         const canon = parseCanonicalPlaceholder(stripped);
-        if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, m);
+        if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptSuffix: null });
         if (stripped && !bareEntries.some((b) => b.needle === stripped)) {
-          bareEntries.push({ needle: stripped, entry: m });
+          bareEntries.push({ needle: stripped, entry: m, keptSuffix: null });
         }
-      } else if (m.token.trim()) {
-        if (!literalEntries.some((l) => l.needle === m.token)) {
-          literalEntries.push({ needle: m.token, entry: m });
+      } else {
+        const suffixed = splitSuffixedPlaceholder(m.token);
+        if (suffixed) {
+          const [core, keptSuffix] = suffixed;
+          exactMap.set(core, m);
+          const stripped = core.replace(/[〔〕【】\[\]\(\)（）\s]/g, "");
+          const canon = parseCanonicalPlaceholder(stripped);
+          if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptSuffix });
+          if (stripped && !bareEntries.some((b) => b.needle === stripped)) {
+            bareEntries.push({ needle: stripped, entry: m, keptSuffix });
+          }
+        } else if (m.token.trim()) {
+          if (!literalEntries.some((l) => l.needle === m.token)) {
+            literalEntries.push({ needle: m.token, entry: m });
+          }
         }
       }
     }
@@ -1172,22 +1189,21 @@ function browserFallbackRestoreBatch(
       const suffixRaw = m[5] ?? "";
       const mdClose = Boolean(m[6]);
       const rb = m[7];
-      const exact = exactMap.get(raw);
-      if (exact) {
-        cands.push({ start: m.index, end: m.index + raw.length, priority: 4, kind: "exact", entry: exact });
-        continue;
-      }
       const num = Number(numStr);
       const canon = `${code}:${num}:${suffixRaw.toLowerCase()}`;
-      const fuzzy = canonicalMap.get(canon);
-      if (fuzzy) {
-        const expectedLb = fuzzy.token.startsWith("〔") ? "〔" : "【";
-        const expectedRb = fuzzy.token.startsWith("〔") ? "〕" : "】";
+      const matchObj = canonicalMap.get(canon);
+      if (matchObj) {
+        const { entry: fuzzy, keptSuffix } = matchObj;
+        const splitTok = splitSuffixedPlaceholder(fuzzy.token);
+        const expectedCore = splitTok ? splitTok[0] : fuzzy.token;
+        const expectedLb = expectedCore.startsWith("〔") ? "〔" : "【";
+        const expectedRb = expectedCore.startsWith("〔") ? "〕" : "】";
+        const isExactCore = raw === expectedCore;
         const bracketsChanged = lb !== expectedLb || rb !== expectedRb;
         const zeroStripped = num < 10 && numStr.length < 2;
         const mdWrapped = mdOpen || mdClose;
         const suffixChanged = suffixRaw.length > 0 && /[A-Z]/.test(suffixRaw);
-        const reason = mdWrapped
+        const baseReason = mdWrapped
           ? "Markdown 样式包裹"
           : bracketsChanged && zeroStripped
           ? "括号变化 + 去前导零"
@@ -1198,7 +1214,48 @@ function browserFallbackRestoreBatch(
           : bracketsChanged
           ? "括号变化"
           : "空格或格式变化";
-        cands.push({ start: m.index, end: m.index + raw.length, priority: 3, kind: "fuzzy", entry: fuzzy, reason });
+        const coreEnd = m.index + raw.length;
+        if (keptSuffix !== null) {
+          const after = d.aiText.slice(coreEnd);
+          if (after.startsWith(keptSuffix)) {
+            cands.push({
+              start: m.index,
+              end: coreEnd + keptSuffix.length,
+              priority: isExactCore ? 4 : 3,
+              kind: isExactCore ? "exact" : "fuzzy",
+              entry: fuzzy,
+              ...(isExactCore ? {} : { reason: baseReason }),
+            });
+          } else {
+            const before = d.aiText.slice(0, m.index);
+            const outerMd = ["**", "__", "~~", "*", "_", "`"].find(
+              (w) => after.startsWith(w) && after.slice(w.length).startsWith(keptSuffix) && before.endsWith(w)
+            );
+            if (outerMd) {
+              cands.push({
+                start: m.index - outerMd.length,
+                end: coreEnd + outerMd.length + keptSuffix.length,
+                priority: 3,
+                kind: "fuzzy",
+                entry: fuzzy,
+                reason: "Markdown 样式包裹",
+              });
+            } else {
+              cands.push({
+                start: m.index,
+                end: coreEnd,
+                priority: 2,
+                kind: "fuzzy",
+                entry: fuzzy,
+                reason: "AI 省略类型后缀",
+              });
+            }
+          }
+        } else if (isExactCore) {
+          cands.push({ start: m.index, end: coreEnd, priority: 4, kind: "exact", entry: fuzzy });
+        } else {
+          cands.push({ start: m.index, end: coreEnd, priority: 3, kind: "fuzzy", entry: fuzzy, reason: baseReason });
+        }
       } else if (((lb === "〔" && rb === "〕") || (lb === "【" && rb === "】")) && numStr.length >= 2) {
         cands.push({ start: m.index, end: m.index + raw.length, priority: 2, kind: "unmatched" });
       }
@@ -1210,25 +1267,32 @@ function browserFallbackRestoreBatch(
         const code = EN_LABEL_TO_CN_CODE[m[3].toLowerCase()];
         const num = Number(m[4]);
         const suffixRaw = (m[5] ?? "").toLowerCase();
-        const fuzzy = code ? canonicalMap.get(`${code}:${num}:${suffixRaw}`) : undefined;
-        if (fuzzy) {
+        const matchObj = code ? canonicalMap.get(`${code}:${num}:${suffixRaw}`) : undefined;
+        if (matchObj) {
+          let end = m.index + m[0].length;
+          if (matchObj.keptSuffix && d.aiText.slice(end).startsWith(matchObj.keptSuffix)) {
+            end += matchObj.keptSuffix.length;
+          }
           cands.push({
             start: m.index,
-            end: m.index + m[0].length,
+            end,
             priority: 3,
             kind: "fuzzy",
-            entry: fuzzy,
+            entry: matchObj.entry,
             reason: "AI 翻译为英文",
           });
         }
       }
     }
 
-    for (const { needle, entry } of bareEntries) {
+    for (const { needle, entry, keptSuffix } of bareEntries) {
       let pos = 0;
       while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
-        const end = pos + needle.length;
+        let end = pos + needle.length;
         if (hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+          if (keptSuffix && d.aiText.slice(end).startsWith(keptSuffix)) {
+            end += keptSuffix.length;
+          }
           cands.push({ start: pos, end, priority: 1, kind: "fuzzy", entry, reason: "括号被剥离" });
         }
         pos += needle.length;
