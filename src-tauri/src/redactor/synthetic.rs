@@ -48,6 +48,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     // 11 chars
     ("人民代表大会常务委员会", OrgSuffixKind::Public),
     ("国有资产监督管理委员会", OrgSuffixKind::Public),
+    ("教育工作领导小组秘书组", OrgSuffixKind::Public),
     // 10 chars
     ("人力资源和社会保障局", OrgSuffixKind::Public),
     // 9 chars
@@ -73,12 +74,17 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("卫生健康委员会", OrgSuffixKind::Public),
     ("纪律检查委员会", OrgSuffixKind::Public),
     ("综合行政执法局", OrgSuffixKind::Public),
+    ("综合行政执法队", OrgSuffixKind::Public),
+    ("统一战线工作部", OrgSuffixKind::Public),
     ("市场监督管理局", OrgSuffixKind::Public),
+    ("市场监督管理所", OrgSuffixKind::Public),
     ("退役军人事务局", OrgSuffixKind::Public),
+    ("退役军人服务站", OrgSuffixKind::Public),
     ("政务服务管理局", OrgSuffixKind::Public),
     ("机关事务管理局", OrgSuffixKind::Public),
     ("工业和信息化厅", OrgSuffixKind::Public),
     ("工业和信息化局", OrgSuffixKind::Public),
+    ("120急救中心", OrgSuffixKind::Public),
     // 6 chars
     ("股份有限公司", OrgSuffixKind::Corporate),
     ("有限责任公司", OrgSuffixKind::Corporate),
@@ -99,6 +105,10 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("会计师事务所", OrgSuffixKind::Corporate),
     ("农村商业银行", OrgSuffixKind::Corporate),
     ("卫生服务中心", OrgSuffixKind::Public),
+    ("健康体检中心", OrgSuffixKind::Public),
+    ("精神卫生中心", OrgSuffixKind::Public),
+    ("职业病防治院", OrgSuffixKind::Public),
+    ("结核病防治所", OrgSuffixKind::Public),
     ("文化和旅游厅", OrgSuffixKind::Public),
     ("文化和旅游局", OrgSuffixKind::Public),
     ("林业和草原局", OrgSuffixKind::Public),
@@ -135,10 +145,14 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("科学技术局", OrgSuffixKind::Public),
     ("自然资源厅", OrgSuffixKind::Public),
     ("自然资源局", OrgSuffixKind::Public),
+    ("自然资源所", OrgSuffixKind::Public),
     ("卫生健康局", OrgSuffixKind::Public),
     ("医疗保障局", OrgSuffixKind::Public),
     ("市场监管局", OrgSuffixKind::Public),
+    ("市场监管所", OrgSuffixKind::Public),
     ("行政审批局", OrgSuffixKind::Public),
+    ("社会工作部", OrgSuffixKind::Public),
+    ("政策研究室", OrgSuffixKind::Public),
     ("教育体育厅", OrgSuffixKind::Public),
     ("教育体育局", OrgSuffixKind::Public),
     ("电力工程局", OrgSuffixKind::Public),
@@ -154,6 +168,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     // 4 chars
     ("集团公司", OrgSuffixKind::Corporate),
     ("有限公司", OrgSuffixKind::Corporate),
+    ("合伙企业", OrgSuffixKind::Corporate),
     ("商业银行", OrgSuffixKind::Corporate),
     ("发展银行", OrgSuffixKind::Corporate),
     ("中医医院", OrgSuffixKind::Public),
@@ -168,9 +183,18 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("康复医院", OrgSuffixKind::Public),
     ("专科医院", OrgSuffixKind::Public),
     ("综合医院", OrgSuffixKind::Public),
+    ("民族医院", OrgSuffixKind::Public),
     ("疾控中心", OrgSuffixKind::Public),
+    ("急救中心", OrgSuffixKind::Public),
+    ("体检中心", OrgSuffixKind::Public),
+    ("医疗中心", OrgSuffixKind::Public),
+    ("综治中心", OrgSuffixKind::Public),
+    ("中心血站", OrgSuffixKind::Public),
     ("口腔诊所", OrgSuffixKind::Public),
     ("中医诊所", OrgSuffixKind::Public),
+    ("村卫生室", OrgSuffixKind::Public),
+    ("村党支部", OrgSuffixKind::Public),
+    ("村党总支", OrgSuffixKind::Public),
     ("人民政府", OrgSuffixKind::Public),
     ("人民法院", OrgSuffixKind::Public),
     ("纪委监委", OrgSuffixKind::Public),
@@ -191,6 +215,9 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("事务所", OrgSuffixKind::Corporate),
     ("制药厂", OrgSuffixKind::Corporate),
     ("中医院", OrgSuffixKind::Public),
+    ("藏医院", OrgSuffixKind::Public),
+    ("蒙医院", OrgSuffixKind::Public),
+    ("彝医院", OrgSuffixKind::Public),
     ("卫生院", OrgSuffixKind::Public),
     ("保健院", OrgSuffixKind::Public),
     ("门诊部", OrgSuffixKind::Public),
@@ -243,9 +270,17 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("信访局", OrgSuffixKind::Public),
     ("数据局", OrgSuffixKind::Public),
     ("交通局", OrgSuffixKind::Public),
+    ("统战部", OrgSuffixKind::Public),
+    ("政研室", OrgSuffixKind::Public),
     ("财政所", OrgSuffixKind::Public),
     ("派出所", OrgSuffixKind::Public),
     ("司法所", OrgSuffixKind::Public),
+    ("供电所", OrgSuffixKind::Public),
+    ("税务所", OrgSuffixKind::Public),
+    ("社保所", OrgSuffixKind::Public),
+    ("皮防所", OrgSuffixKind::Public),
+    ("林业站", OrgSuffixKind::Public),
+    ("水利站", OrgSuffixKind::Public),
     ("村委会", OrgSuffixKind::Public),
     ("居委会", OrgSuffixKind::Public),
     ("管委会", OrgSuffixKind::Public),
@@ -258,6 +293,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("档案馆", OrgSuffixKind::Public),
     ("总工会", OrgSuffixKind::Public),
     ("工商联", OrgSuffixKind::Public),
+    ("社科联", OrgSuffixKind::Public),
     ("图书馆", OrgSuffixKind::Public),
     ("博物馆", OrgSuffixKind::Public),
     ("文化馆", OrgSuffixKind::Public),
@@ -277,6 +313,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("药店", OrgSuffixKind::Corporate),
     ("医院", OrgSuffixKind::Public),
     ("诊所", OrgSuffixKind::Public),
+    ("血站", OrgSuffixKind::Public),
     ("分院", OrgSuffixKind::Public),
     ("政府", OrgSuffixKind::Public),
     ("法院", OrgSuffixKind::Public),
@@ -289,6 +326,9 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("妇联", OrgSuffixKind::Public),
     ("残联", OrgSuffixKind::Public),
     ("科协", OrgSuffixKind::Public),
+    ("文联", OrgSuffixKind::Public),
+    ("作协", OrgSuffixKind::Public),
+    ("侨联", OrgSuffixKind::Public),
     ("党校", OrgSuffixKind::Public),
     ("报社", OrgSuffixKind::Public),
     ("中心", OrgSuffixKind::Public),
@@ -340,6 +380,29 @@ const PERSON_TITLES: &[&str] = &[
 const ADDRESS_POOL: &[&str] = &[
     "青松路101号", "明湖大道208号", "云溪街88号", "晨光路56号",
     "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
+];
+
+const ADDRESS_COMPOUND_BASE_POOL: &[&str] = &[
+    "景澜", "栖云", "望岳", "听风", "润泽", "瑞景",
+    "御澜", "怡景", "书香", "翰林", "澜湾", "溪谷",
+    "翠微", "梧桐", "芳华", "春晖", "映月", "临溪",
+    "清韵", "逸景", "鸿禧", "熙和", "风华", "澄景",
+];
+
+/// Strictly sorted by character length descending (longest-first).
+/// Aligned with `KEPT_ADDRESS_SUFFIXES` and mirrored 1:1 in `src/utils/synthetic.ts`.
+const SYNTHETIC_ADDRESS_SUFFIXES: &[&str] = &[
+    // 4 chars
+    "住宅小区",
+    // 3 chars
+    "写字楼",
+    // 2 chars
+    "小区", "花园", "家园", "公寓", "大厦", "大楼",
+    "广场", "新村", "山庄", "公馆", "华府", "名邸",
+    "佳苑", "嘉苑", "雅苑", "丽苑", "锦苑", "名苑",
+    "别墅", "庄园", "园区", "中心",
+    // 1 char
+    "苑", "庭", "府", "城",
 ];
 
 /// Safe proportional scaling factors avoiding obvious round multiples (0.5, 1.0, 1.5, 2.0, 2.5).
@@ -576,6 +639,26 @@ fn detect_region_suffix(orig: &str) -> Option<&'static str> {
     None
 }
 
+fn detect_address_suffix(orig: &str) -> Option<&'static str> {
+    let trimmed = orig.trim();
+    for &suf in SYNTHETIC_ADDRESS_SUFFIXES {
+        if let Some(stem) = trimmed.strip_suffix(suf) {
+            if stem.chars().count() >= 2 {
+                return Some(suf);
+            }
+        }
+    }
+    None
+}
+
+fn has_road_house_prefix(orig: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)").unwrap()
+    })
+    .is_match(orig)
+}
+
 fn extract_person_title(orig: &str) -> Option<(&str, &'static str)> {
     let trimmed = orig.trim();
     if trimmed.is_ascii() {
@@ -600,11 +683,13 @@ pub struct SyntheticGenerator {
     date_offset_days: i32,
     counters: HashMap<EntityCategory, usize>,
     public_org_counter: usize,
+    address_compound_counter: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
     used_org_bases: HashSet<String>,
     used_public_org_bases: HashSet<String>,
     used_region_bases: HashSet<String>,
+    used_address_bases: HashSet<String>,
     used_tokens: HashSet<String>,
     corpus_haystack: String,
 }
@@ -617,11 +702,13 @@ impl SyntheticGenerator {
             date_offset_days,
             counters: HashMap::new(),
             public_org_counter: 0,
+            address_compound_counter: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
             used_org_bases: HashSet::new(),
             used_public_org_bases: HashSet::new(),
             used_region_bases: HashSet::new(),
+            used_address_bases: HashSet::new(),
             used_tokens: HashSet::new(),
             corpus_haystack,
         }
@@ -707,6 +794,26 @@ impl SyntheticGenerator {
             chosen = format!("示例地区{:02}", n);
         }
         self.used_region_bases.insert(chosen.clone());
+        chosen
+    }
+
+    fn pick_address_compound_base(&mut self) -> String {
+        self.address_compound_counter += 1;
+        let n = self.address_compound_counter;
+        let start = (self.seed as usize) % ADDRESS_COMPOUND_BASE_POOL.len();
+        let mut chosen = String::new();
+        for attempt in 0..ADDRESS_COMPOUND_BASE_POOL.len() {
+            let cand =
+                ADDRESS_COMPOUND_BASE_POOL[(start + n - 1 + attempt) % ADDRESS_COMPOUND_BASE_POOL.len()];
+            if !self.corpus_haystack.contains(cand) && !self.used_address_bases.contains(cand) {
+                chosen = cand.to_string();
+                break;
+            }
+        }
+        if chosen.is_empty() {
+            chosen = format!("示例地段{:02}", n);
+        }
+        self.used_address_bases.insert(chosen.clone());
         chosen
     }
 
@@ -852,8 +959,19 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Address => {
-                let n = self.next_counter(category);
-                ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
+                if let Some(suf) = detect_address_suffix(orig) {
+                    let base = self.pick_address_compound_base();
+                    if has_road_house_prefix(orig) {
+                        let n = self.next_counter(category);
+                        let road = ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()];
+                        format!("{road}{base}{suf}")
+                    } else {
+                        format!("{base}{suf}")
+                    }
+                } else {
+                    let n = self.next_counter(category);
+                    ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
+                }
             }
             EntityCategory::LicensePlate => {
                 let n = self.next_counter(category);
@@ -1100,6 +1218,14 @@ mod tests {
             assert!(seen_title.insert(t), "duplicate person title: {t}");
             prev_title_len = len;
         }
+        let mut seen_addr = HashSet::new();
+        let mut prev_addr_len = usize::MAX;
+        for &suf in SYNTHETIC_ADDRESS_SUFFIXES {
+            let len = suf.chars().count();
+            assert!(len <= prev_addr_len, "address suffix out of order: {suf}");
+            assert!(seen_addr.insert(suf), "duplicate address suffix: {suf}");
+            prev_addr_len = len;
+        }
     }
 
     #[test]
@@ -1109,16 +1235,19 @@ mod tests {
         let reg_set: HashSet<&str> = REGION_BASE_POOL.iter().copied().collect();
         let per_set: HashSet<&str> = PERSON_POOL.iter().copied().collect();
         let proj_set: HashSet<&str> = PROJECT_POOL.iter().copied().collect();
+        let addr_set: HashSet<&str> = ADDRESS_COMPOUND_BASE_POOL.iter().copied().collect();
 
         assert_eq!(pub_set.len(), PUBLIC_ORG_BASE_POOL.len());
         assert_eq!(corp_set.len(), ORG_BASE_POOL.len());
         assert_eq!(reg_set.len(), REGION_BASE_POOL.len());
+        assert_eq!(addr_set.len(), ADDRESS_COMPOUND_BASE_POOL.len());
 
         for &p in PUBLIC_ORG_BASE_POOL {
             assert!(!corp_set.contains(p), "overlap pub/corp: {p}");
             assert!(!reg_set.contains(p), "overlap pub/reg: {p}");
             assert!(!per_set.contains(p), "overlap pub/person: {p}");
             assert!(!proj_set.contains(p), "overlap pub/proj: {p}");
+            assert!(!addr_set.contains(p), "overlap pub/addr: {p}");
             for &c in ORG_BASE_POOL {
                 assert!(
                     !c.contains(p) && !p.contains(c),
@@ -1135,6 +1264,204 @@ mod tests {
                 );
             }
         }
+        for &a in ADDRESS_COMPOUND_BASE_POOL {
+            for &suf in SYNTHETIC_ADDRESS_SUFFIXES {
+                assert!(!a.ends_with(suf), "address base {a} ends with suffix {suf}");
+            }
+            for &other in PUBLIC_ORG_BASE_POOL
+                .iter()
+                .chain(ORG_BASE_POOL.iter())
+                .chain(REGION_BASE_POOL.iter())
+                .chain(PERSON_POOL.iter())
+                .chain(PROJECT_POOL.iter())
+                .chain(ADDRESS_POOL.iter())
+            {
+                assert!(
+                    !other.contains(a) && !a.contains(other),
+                    "substring overlap addr_base={a} other={other}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_public_org_tier1_and_grassroots_suffixes_map_to_public_pool() {
+        for &suf in crate::redactor::public_org::tier1_direct_org_suffixes()
+            .iter()
+            .chain(crate::redactor::public_org::grassroots_org_suffixes().iter())
+        {
+            let sample = format!("明湖市{suf}");
+            let detected = detect_org_suffix(&sample);
+            assert!(
+                matches!(detected, Some((_, OrgSuffixKind::Public))),
+                "public_org suffix `{suf}` must match SYNTHETIC_ORG_SUFFIXES as Public, got {detected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn grassroots_party_station_and_medical_suffixes_preserve_exact_semantics() {
+        let public_cases = [
+            ("松林村党支部", "村党支部"),
+            ("松林村党总支", "村党总支"),
+            ("松林村卫生室", "村卫生室"),
+            ("晨曦镇综合行政执法队", "综合行政执法队"),
+            ("明湖市统一战线工作部", "统一战线工作部"),
+            ("明湖市统战部", "统战部"),
+            ("明湖市社会工作部", "社会工作部"),
+            ("明湖市政策研究室", "政策研究室"),
+            ("明湖市政研室", "政研室"),
+            ("明湖市教育工作领导小组秘书组", "教育工作领导小组秘书组"),
+            ("明湖市社科联", "社科联"),
+            ("明湖市文联", "文联"),
+            ("明湖市作协", "作协"),
+            ("明湖市侨联", "侨联"),
+            ("晨曦乡林业站", "林业站"),
+            ("晨曦乡水利站", "水利站"),
+            ("晨曦镇退役军人服务站", "退役军人服务站"),
+            ("明湖市中心血站", "中心血站"),
+            ("明湖市血站", "血站"),
+            ("晨曦镇市场监督管理所", "市场监督管理所"),
+            ("晨曦镇市场监管所", "市场监管所"),
+            ("晨曦镇自然资源所", "自然资源所"),
+            ("晨曦镇供电所", "供电所"),
+            ("晨曦镇税务所", "税务所"),
+            ("晨曦镇社保所", "社保所"),
+            ("明湖市结核病防治所", "结核病防治所"),
+            ("明湖市皮防所", "皮防所"),
+            ("明湖市120急救中心", "120急救中心"),
+            ("明湖市急救中心", "急救中心"),
+            ("明湖市精神卫生中心", "精神卫生中心"),
+            ("晨曦镇综治中心", "综治中心"),
+            ("明湖健康体检中心", "健康体检中心"),
+            ("明湖体检中心", "体检中心"),
+            ("明湖医疗中心", "医疗中心"),
+            ("明湖市职业病防治院", "职业病防治院"),
+            ("明湖藏医院", "藏医院"),
+            ("明湖蒙医院", "蒙医院"),
+            ("明湖彝医院", "彝医院"),
+            ("明湖民族医院", "民族医院"),
+            ("仁爱诊所", "诊所"),
+            ("康华口腔诊所", "口腔诊所"),
+        ];
+        let haystack = public_cases
+            .iter()
+            .map(|(o, _)| *o)
+            .chain(std::iter::once("远景合伙企业"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut gen = SyntheticGenerator::new(19, haystack);
+        let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+        for &(orig, expected_suf) in &public_cases {
+            let tok = gen.generate(orig, EntityCategory::Org, None, 0);
+            assert!(
+                tok.ends_with(expected_suf),
+                "{orig} -> {tok}, expected suffix {expected_suf}"
+            );
+            let base = tok.strip_suffix(expected_suf).unwrap();
+            assert!(
+                pub_set.contains(base) || base.starts_with("示例机构"),
+                "{orig} -> {tok}, expected public base, got {base}"
+            );
+            for corp_stem in ["物联", "资管", "软件", "环保", "新材", "数智"] {
+                assert!(!tok.contains(corp_stem), "{orig} leaked corporate stem: {tok}");
+            }
+        }
+
+        let partnership = gen.generate("远景合伙企业", EntityCategory::Org, None, 0);
+        assert!(
+            partnership.ends_with("合伙企业"),
+            "expected 合伙企业 suffix, got {partnership}"
+        );
+        let corp_base = partnership.strip_suffix("合伙企业").unwrap();
+        assert!(
+            ORG_BASE_POOL.contains(&corp_base),
+            "合伙企业 must use Corporate pool, got {corp_base}"
+        );
+    }
+
+    #[test]
+    fn chinese_clinic_suspect_confirmed_preserves_suffix_and_placeholder_xx_not_false_positive() {
+        let cfg = crate::domain::RuleConfig::default();
+        let wl = HashSet::new();
+        let suspects = crate::redactor::suspects::find_suspect_spans(
+            "患者先后就诊于仁爱诊所、康华口腔诊所以及Xx诊所。",
+            &cfg,
+            &wl,
+        );
+        let texts: Vec<&str> = suspects.iter().map(|s| s.text.as_str()).collect();
+        assert!(texts.contains(&"仁爱诊所"), "expected 仁爱诊所 suspect: {texts:?}");
+        assert!(texts.contains(&"康华口腔诊所"), "expected 康华口腔诊所 suspect: {texts:?}");
+        assert!(
+            !texts.iter().any(|t| t.contains("Xx诊所")),
+            "placeholder Xx诊所 must not false-positive: {texts:?}"
+        );
+
+        let mut gen = SyntheticGenerator::new(7, "仁爱诊所 康华口腔诊所".to_string());
+        let t1 = gen.generate("仁爱诊所", EntityCategory::Org, None, 0);
+        let t2 = gen.generate("康华口腔诊所", EntityCategory::Org, None, 0);
+        assert!(t1.ends_with("诊所") && !t1.contains("仁爱"), "t1={t1}");
+        assert!(t2.ends_with("口腔诊所") && !t2.contains("康华"), "t2={t2}");
+    }
+
+    #[test]
+    fn address_synthetic_preserves_residential_building_suffixes_and_composite_structure() {
+        let standalone_cases = [
+            ("龙和小区", "小区"),
+            ("翠湖花园", "花园"),
+            ("星光大厦", "大厦"),
+            ("明湖家园", "家园"),
+            ("悦湾公寓", "公寓"),
+            ("万象广场", "广场"),
+            ("锦绣佳苑", "佳苑"),
+            ("金桂雅苑", "雅苑"),
+            ("紫金公馆", "公馆"),
+            ("阳光别墅", "别墅"),
+            ("松涛庄园", "庄园"),
+            ("东湖新村", "新村"),
+            ("碧水山庄", "山庄"),
+            ("星耀写字楼", "写字楼"),
+            ("宏泰住宅小区", "住宅小区"),
+            ("锦瑟名苑", "名苑"),
+            ("长宁华府", "华府"),
+            ("云舒名邸", "名邸"),
+        ];
+        let composite = "清澜省明湖市青松区团山路198号龙和小区";
+        let plain_road = "文三路388号";
+        let unit_addr = "翠湖花园3栋2单元501室";
+        let haystack = standalone_cases
+            .iter()
+            .map(|(o, _)| *o)
+            .chain([composite, plain_road, unit_addr])
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut gen = SyntheticGenerator::new(23, haystack);
+        let addr_bases: HashSet<&str> = ADDRESS_COMPOUND_BASE_POOL.iter().copied().collect();
+
+        for &(orig, suf) in &standalone_cases {
+            let tok = gen.generate(orig, EntityCategory::Address, None, 0);
+            assert!(tok.ends_with(suf), "{orig} -> {tok}, expected suffix {suf}");
+            let base = tok.strip_suffix(suf).unwrap();
+            assert!(
+                addr_bases.contains(base),
+                "{orig} -> {tok} base {base} not in ADDRESS_COMPOUND_BASE_POOL"
+            );
+            assert!(!tok.contains(orig), "{orig} leaked into {tok}");
+        }
+
+        let comp_tok = gen.generate(composite, EntityCategory::Address, None, 0);
+        assert!(comp_tok.ends_with("小区"), "composite must keep 小区: {comp_tok}");
+        assert!(has_road_house_prefix(&comp_tok), "composite should preserve road structure: {comp_tok}");
+        for leak in ["清澜", "明湖", "青松区", "团山", "198", "龙和"] {
+            assert!(!comp_tok.contains(leak), "composite leaked {leak}: {comp_tok}");
+        }
+
+        let road_tok = gen.generate(plain_road, EntityCategory::Address, None, 0);
+        assert!(ADDRESS_POOL.contains(&road_tok.as_str()), "plain road must use ADDRESS_POOL: {road_tok}");
+
+        let unit_tok = gen.generate(unit_addr, EntityCategory::Address, None, 0);
+        assert!(ADDRESS_POOL.contains(&unit_tok.as_str()), "unit/room addr must hide unit digits via ADDRESS_POOL: {unit_tok}");
+        assert!(!unit_tok.contains("501") && !unit_tok.contains("翠湖"), "unit_tok={unit_tok}");
     }
 
     #[test]

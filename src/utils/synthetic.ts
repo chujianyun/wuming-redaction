@@ -24,7 +24,7 @@ const ORG_BASE_POOL = [
   "泰和精密", "宏图测绘", "领航科工", "聚力装备", "卓远咨询", "信达传感",
 ];
 
-const PUBLIC_ORG_BASE_POOL = [
+export const PUBLIC_ORG_BASE_POOL = [
   "青桐", "白桦", "翠柏", "霜枫", "紫藤", "玉兰", "海棠", "银杉",
   "雪松", "金桂", "幽兰", "碧禾", "碧荷", "晴川", "暖阳", "星澜",
   "云杉", "竹影", "汀兰", "苇岸", "松涛", "柳岸", "桂香", "秋水",
@@ -34,12 +34,13 @@ type OrgSuffixKind = "corporate" | "public";
 
 // Strictly sorted by character length descending (longest-first).
 // Mirrored 1:1 with `src-tauri/src/redactor/synthetic.rs`.
-const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = [
+export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = [
   // 12 chars
   ["妇幼保健计划生育服务中心", "public"],
   // 11 chars
   ["人民代表大会常务委员会", "public"],
   ["国有资产监督管理委员会", "public"],
+  ["教育工作领导小组秘书组", "public"],
   // 10 chars
   ["人力资源和社会保障局", "public"],
   // 9 chars
@@ -65,12 +66,17 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["卫生健康委员会", "public"],
   ["纪律检查委员会", "public"],
   ["综合行政执法局", "public"],
+  ["综合行政执法队", "public"],
+  ["统一战线工作部", "public"],
   ["市场监督管理局", "public"],
+  ["市场监督管理所", "public"],
   ["退役军人事务局", "public"],
+  ["退役军人服务站", "public"],
   ["政务服务管理局", "public"],
   ["机关事务管理局", "public"],
   ["工业和信息化厅", "public"],
   ["工业和信息化局", "public"],
+  ["120急救中心", "public"],
   // 6 chars
   ["股份有限公司", "corporate"],
   ["有限责任公司", "corporate"],
@@ -91,6 +97,10 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["会计师事务所", "corporate"],
   ["农村商业银行", "corporate"],
   ["卫生服务中心", "public"],
+  ["健康体检中心", "public"],
+  ["精神卫生中心", "public"],
+  ["职业病防治院", "public"],
+  ["结核病防治所", "public"],
   ["文化和旅游厅", "public"],
   ["文化和旅游局", "public"],
   ["林业和草原局", "public"],
@@ -127,10 +137,14 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["科学技术局", "public"],
   ["自然资源厅", "public"],
   ["自然资源局", "public"],
+  ["自然资源所", "public"],
   ["卫生健康局", "public"],
   ["医疗保障局", "public"],
   ["市场监管局", "public"],
+  ["市场监管所", "public"],
   ["行政审批局", "public"],
+  ["社会工作部", "public"],
+  ["政策研究室", "public"],
   ["教育体育厅", "public"],
   ["教育体育局", "public"],
   ["电力工程局", "public"],
@@ -146,6 +160,7 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   // 4 chars
   ["集团公司", "corporate"],
   ["有限公司", "corporate"],
+  ["合伙企业", "corporate"],
   ["商业银行", "corporate"],
   ["发展银行", "corporate"],
   ["中医医院", "public"],
@@ -160,9 +175,18 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["康复医院", "public"],
   ["专科医院", "public"],
   ["综合医院", "public"],
+  ["民族医院", "public"],
   ["疾控中心", "public"],
+  ["急救中心", "public"],
+  ["体检中心", "public"],
+  ["医疗中心", "public"],
+  ["综治中心", "public"],
+  ["中心血站", "public"],
   ["口腔诊所", "public"],
   ["中医诊所", "public"],
+  ["村卫生室", "public"],
+  ["村党支部", "public"],
+  ["村党总支", "public"],
   ["人民政府", "public"],
   ["人民法院", "public"],
   ["纪委监委", "public"],
@@ -183,6 +207,9 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["事务所", "corporate"],
   ["制药厂", "corporate"],
   ["中医院", "public"],
+  ["藏医院", "public"],
+  ["蒙医院", "public"],
+  ["彝医院", "public"],
   ["卫生院", "public"],
   ["保健院", "public"],
   ["门诊部", "public"],
@@ -235,9 +262,17 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["信访局", "public"],
   ["数据局", "public"],
   ["交通局", "public"],
+  ["统战部", "public"],
+  ["政研室", "public"],
   ["财政所", "public"],
   ["派出所", "public"],
   ["司法所", "public"],
+  ["供电所", "public"],
+  ["税务所", "public"],
+  ["社保所", "public"],
+  ["皮防所", "public"],
+  ["林业站", "public"],
+  ["水利站", "public"],
   ["村委会", "public"],
   ["居委会", "public"],
   ["管委会", "public"],
@@ -250,6 +285,7 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["档案馆", "public"],
   ["总工会", "public"],
   ["工商联", "public"],
+  ["社科联", "public"],
   ["图书馆", "public"],
   ["博物馆", "public"],
   ["文化馆", "public"],
@@ -269,6 +305,7 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["药店", "corporate"],
   ["医院", "public"],
   ["诊所", "public"],
+  ["血站", "public"],
   ["分院", "public"],
   ["政府", "public"],
   ["法院", "public"],
@@ -281,6 +318,9 @@ const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = 
   ["妇联", "public"],
   ["残联", "public"],
   ["科协", "public"],
+  ["文联", "public"],
+  ["作协", "public"],
+  ["侨联", "public"],
   ["党校", "public"],
   ["报社", "public"],
   ["中心", "public"],
@@ -332,6 +372,29 @@ const PERSON_TITLES = [
 const ADDRESS_POOL = [
   "青松路101号", "明湖大道208号", "云溪街88号", "晨光路56号",
   "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
+];
+
+export const ADDRESS_COMPOUND_BASE_POOL = [
+  "景澜", "栖云", "望岳", "听风", "润泽", "瑞景",
+  "御澜", "怡景", "书香", "翰林", "澜湾", "溪谷",
+  "翠微", "梧桐", "芳华", "春晖", "映月", "临溪",
+  "清韵", "逸景", "鸿禧", "熙和", "风华", "澄景",
+];
+
+// Strictly sorted by character length descending (longest-first).
+// Mirrored 1:1 with `src-tauri/src/redactor/synthetic.rs`.
+export const SYNTHETIC_ADDRESS_SUFFIXES: readonly string[] = [
+  // 4 chars
+  "住宅小区",
+  // 3 chars
+  "写字楼",
+  // 2 chars
+  "小区", "花园", "家园", "公寓", "大厦", "大楼",
+  "广场", "新村", "山庄", "公馆", "华府", "名邸",
+  "佳苑", "嘉苑", "雅苑", "丽苑", "锦苑", "名苑",
+  "别墅", "庄园", "园区", "中心",
+  // 1 char
+  "苑", "庭", "府", "城",
 ];
 
 const SAFE_SCALE_FACTORS = [
@@ -465,6 +528,25 @@ function detectRegionSuffix(orig: string): string | null {
   return null;
 }
 
+function detectAddressSuffix(orig: string): string | null {
+  const trimmed = orig.trim();
+  for (const suf of SYNTHETIC_ADDRESS_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      const stem = trimmed.slice(0, -suf.length);
+      if (Array.from(stem).length >= 2) {
+        return suf;
+      }
+    }
+  }
+  return null;
+}
+
+const ROAD_HOUSE_PREFIX_RE = /(?:路|街|大道|巷|弄|胡同)[0-9]{1,5}(?:-[0-9]{1,4})?(?:号院|号|弄)/;
+
+function hasRoadHousePrefix(orig: string): boolean {
+  return ROAD_HOUSE_PREFIX_RE.test(orig);
+}
+
 function extractPersonTitle(orig: string): readonly [string, string] | null {
   const trimmed = orig.trim();
   if (/^[\x00-\x7f]+$/.test(trimmed)) return null;
@@ -488,11 +570,13 @@ export class SyntheticGenerator {
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
   private publicOrgCounter = 0;
+  private addressCompoundCounter = 0;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
   private usedOrgBases = new Set<string>();
   private usedPublicOrgBases = new Set<string>();
   private usedRegionBases = new Set<string>();
+  private usedAddressBases = new Set<string>();
   private usedTokens = new Set<string>();
   private corpusHaystack: string;
 
@@ -568,6 +652,24 @@ export class SyntheticGenerator {
     }
     if (!chosen) chosen = `示例地区${String(n).padStart(2, "0")}`;
     this.usedRegionBases.add(chosen);
+    return chosen;
+  }
+
+  private pickAddressCompoundBase(): string {
+    this.addressCompoundCounter += 1;
+    const n = this.addressCompoundCounter;
+    const start = this.seed % ADDRESS_COMPOUND_BASE_POOL.length;
+    let chosen = "";
+    for (let i = 0; i < ADDRESS_COMPOUND_BASE_POOL.length; i++) {
+      const cand =
+        ADDRESS_COMPOUND_BASE_POOL[(start + n - 1 + i) % ADDRESS_COMPOUND_BASE_POOL.length];
+      if (!this.corpusHaystack.includes(cand) && !this.usedAddressBases.has(cand)) {
+        chosen = cand;
+        break;
+      }
+    }
+    if (!chosen) chosen = `示例地段${String(n).padStart(2, "0")}`;
+    this.usedAddressBases.add(chosen);
     return chosen;
   }
 
@@ -688,8 +790,20 @@ export class SyntheticGenerator {
         break;
       }
       case "address": {
-        const n = this.nextCounter(category);
-        candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+        const suf = detectAddressSuffix(orig);
+        if (suf) {
+          const base = this.pickAddressCompoundBase();
+          if (hasRoadHousePrefix(orig)) {
+            const n = this.nextCounter(category);
+            const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+            candidate = `${road}${base}${suf}`;
+          } else {
+            candidate = `${base}${suf}`;
+          }
+        } else {
+          const n = this.nextCounter(category);
+          candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+        }
         break;
       }
       case "license_plate": {

@@ -18,6 +18,15 @@ import sys
 
 TEXT = re.compile(r'(<(\w+)\b[^>]*\bdata-release="([^"]+)"[^>]*>)[^<]*(</\2>)')
 LINK = re.compile(r'<a\b[^>]*\bdata-release-link="([^"]+)"[^>]*>')
+RELEASE_ARTICLE = re.compile(
+    r'<article\b[^>]*\bclass="[^"]*\brelease-entry\b[^"]*"[^>]*>.*?</article>',
+    re.S,
+)
+
+
+def is_latest_release_article(article_html: str) -> bool:
+    open_tag = article_html.split(">", 1)[0]
+    return bool(re.search(r'\bis-latest\b', open_tag)) or 'id="latest-release-downloads"' in article_html
 
 
 def render(html: str, manifest: dict) -> str:
@@ -46,7 +55,34 @@ def render(html: str, manifest: dict) -> str:
             tag = re.sub(r'(\bdata-track=")/d/v[^/"]+/[^"]+"', rf'\g<1>/d/v{version}/{fname}"', tag, count=1)
         return tag
 
-    html = LINK.sub(link, TEXT.sub(text, html))
+    def render_fragment(fragment: str) -> str:
+        return LINK.sub(link, TEXT.sub(text, fragment))
+
+    # 更新日志页仅同步最新版 <article class="release-entry is-latest"> 及其外部区域，
+    # 严禁覆盖历史版本条目的下载链接（即使误留了 data-release-link 属性）。
+    if RELEASE_ARTICLE.search(html):
+        parts = []
+        cursor = 0
+        for m in RELEASE_ARTICLE.finditer(html):
+            parts.append(render_fragment(html[cursor:m.start()]))
+            article = m.group(0)
+            if is_latest_release_article(article):
+                parts.append(render_fragment(article))
+            else:
+                if "data-release-link=" in article:
+                    art_id_m = re.search(r'\bid="([^"]+)"', article.split(">", 1)[0])
+                    label = art_id_m.group(1) if art_id_m else "unknown"
+                    print(
+                        f"  提醒：历史版本 {label} 含 data-release-link 属性，已跳过同步以保护历史链接",
+                        file=sys.stderr,
+                    )
+                parts.append(article)
+            cursor = m.end()
+        parts.append(render_fragment(html[cursor:]))
+        html = "".join(parts)
+    else:
+        html = render_fragment(html)
+
     html = re.sub(r'("softwareVersion":\s*")[^"]*"', rf'\g<1>{version}"', html)
     primary = next((a["url"] for a in manifest["artifacts"] if a.get("url")), None)
     if primary:

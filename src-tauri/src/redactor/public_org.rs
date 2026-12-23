@@ -423,6 +423,24 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: &[&str] = &[
     "急救中心",
 ];
 
+#[cfg(test)]
+pub(crate) fn tier1_direct_org_suffixes() -> &'static [&'static str] {
+    TIER1_DIRECT_ORG_SUFFIXES_RAW
+}
+
+#[cfg(test)]
+pub(crate) fn grassroots_org_suffixes() -> &'static [&'static str] {
+    &[
+        "村民委员会",
+        "居民委员会",
+        "村委会",
+        "居委会",
+        "村党支部",
+        "村党总支",
+        "村卫生室",
+    ]
+}
+
 /// Slot 4A Tier-2: Department suffixes valid ONLY immediately after a public `Body`
 /// (e.g. `委员会`/`工作委员会`/`委`/`党委`/`党工委`/`工委`/`人民政府`/`人大常委会`/`政协`).
 /// Never allowed directly after a bare `<Region>`, preventing false positives like `北京办公室`.

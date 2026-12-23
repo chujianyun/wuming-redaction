@@ -307,3 +307,112 @@ fn synthetic_semantic_suffixes_roundtrip_with_zero_residuals() {
     assert_eq!(restored.restored_text, text);
     assert!(zero_residual_gate_passes(&[restored]));
 }
+
+#[test]
+fn synthetic_grassroots_party_station_and_address_fidelity_roundtrips_losslessly() {
+    let dict = parse_dict_dsl(
+        "松林村党支部 => 企\n松林村党总支 => 企\n松林村卫生室 => 企\n晨曦镇综合行政执法队 => 企\n明湖市统一战线工作部 => 企\n明湖市统战部 => 企\n明湖市社会工作部 => 企\n明湖市政研室 => 企\n明湖市社科联 => 企\n明湖市文联 => 企\n远景合伙企业 => 企\n晨曦乡林业站 => 企\n晨曦镇市场监管所 => 企\n晨曦镇自然资源所 => 企\n晨曦镇供电所 => 企\n明湖市急救中心 => 企\n明湖市中心血站 => 企\n明湖市精神卫生中心 => 企\n明湖市职业病防治院 => 企\n明湖民族医院 => 企\n仁爱诊所 => 企\n康华口腔诊所 => 企",
+        &HashSet::new(),
+    );
+    let text = [
+        "松林村党支部、松林村党总支、松林村卫生室与晨曦镇综合行政执法队联合开展排查。",
+        "明湖市统一战线工作部、明湖市统战部、明湖市社会工作部、明湖市政研室、明湖市社科联、明湖市文联及远景合伙企业参会。",
+        "晨曦乡林业站、晨曦镇市场监管所、晨曦镇自然资源所、晨曦镇供电所协同明湖市急救中心、明湖市中心血站、明湖市精神卫生中心、明湖市职业病防治院和明湖民族医院保障。",
+        "民营机构方面，仁爱诊所与康华口腔诊所已登记，测试占位Xx诊所保留原文。",
+        "走访范围涵盖龙和小区、翠湖花园、星光大厦、文三路388号，以及清澜省明湖市青松区团山路198号龙和小区。",
+    ]
+    .join("\n");
+
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(&text), &[], &dict, &cfg, false);
+    let redacted = &out.results[0].redacted_text;
+
+    assert!(redacted.contains("Xx诊所"), "placeholder Xx诊所 must remain untouched");
+    for (orig, suf) in [
+        ("松林村党支部", "村党支部"),
+        ("松林村党总支", "村党总支"),
+        ("松林村卫生室", "村卫生室"),
+        ("晨曦镇综合行政执法队", "综合行政执法队"),
+        ("明湖市统一战线工作部", "统一战线工作部"),
+        ("明湖市统战部", "统战部"),
+        ("明湖市社会工作部", "社会工作部"),
+        ("明湖市政研室", "政研室"),
+        ("明湖市社科联", "社科联"),
+        ("明湖市文联", "文联"),
+        ("远景合伙企业", "合伙企业"),
+        ("晨曦乡林业站", "林业站"),
+        ("晨曦镇市场监管所", "市场监管所"),
+        ("晨曦镇自然资源所", "自然资源所"),
+        ("晨曦镇供电所", "供电所"),
+        ("明湖市急救中心", "急救中心"),
+        ("明湖市中心血站", "中心血站"),
+        ("明湖市精神卫生中心", "精神卫生中心"),
+        ("明湖市职业病防治院", "职业病防治院"),
+        ("明湖民族医院", "民族医院"),
+        ("仁爱诊所", "诊所"),
+        ("康华口腔诊所", "口腔诊所"),
+        ("龙和小区", "小区"),
+        ("翠湖花园", "花园"),
+        ("星光大厦", "大厦"),
+    ] {
+        let entry = out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == orig)
+            .unwrap_or_else(|| panic!("missing mapping for {orig}: {:?}", out.global_mappings));
+        assert!(
+            entry.token.ends_with(suf),
+            "{orig} mapped to {}, expected suffix {suf}",
+            entry.token
+        );
+    }
+
+    let comp_entry = out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig.ends_with("团山路198号龙和小区"))
+        .expect("composite road+compound address mapping present");
+    assert!(
+        comp_entry.token.ends_with("小区"),
+        "composite address should keep 小区: {}",
+        comp_entry.token
+    );
+    assert!(
+        !comp_entry.token.contains("团山") && !comp_entry.token.contains("龙和"),
+        "composite address leaked source text: {}",
+        comp_entry.token
+    );
+
+    let restored = restore_document("d1", redacted, &out.global_mappings, false);
+    assert!(restored.synthetic_mode);
+    assert_eq!(restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[restored]));
+
+    // Standard placeholder (keep_entity_suffix = true) and Mask modes stay compatible.
+    let ph_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Placeholder,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let ph_out = redact_batch(&doc("走访龙和小区与星光大厦。"), &[], &[], &ph_cfg, false);
+    assert!(ph_out.results[0].redacted_text.contains("〕小区"));
+    assert!(ph_out.results[0].redacted_text.contains("〕大厦"));
+    let ph_restored = restore_document(
+        "d1",
+        &ph_out.results[0].redacted_text,
+        &ph_out.global_mappings,
+        false,
+    );
+    assert_eq!(ph_restored.restored_text, "走访龙和小区与星光大厦。");
+
+    let mask_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Mask,
+        ..RuleConfig::default()
+    };
+    let mask_out = redact_batch(&doc("走访龙和小区与星光大厦。"), &[], &[], &mask_cfg, false);
+    assert!(mask_out.results[0].redacted_text.contains("****小区"));
+    assert!(mask_out.results[0].redacted_text.contains("****大厦"));
+}

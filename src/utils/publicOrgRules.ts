@@ -71,7 +71,7 @@ const STRONG_GOV_BODIES: ReadonlyArray<readonly [string, boolean]> = [
   ["监委", false],
 ];
 
-const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
+export const TIER1_DIRECT_ORG_SUFFIXES_RAW: readonly string[] = [
   "国有资产监督管理委员会",
   "人力资源和社会保障局",
   "地方金融监督管理局",
