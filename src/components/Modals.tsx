@@ -1148,7 +1148,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">脱敏输出模式</div>
                     <div className="setting-desc">
-                      「标准占位符」抗 AI 改写最强；「拟真假数据」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
+                      「占位符」抗 AI 改写最强；「仿真替换」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
                     </div>
                   </div>
                   <select
@@ -1157,8 +1157,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     value={redactionMode}
                     onChange={(e) => onChangeRedactionMode(e.target.value as RedactionMode)}
                   >
-                    <option value="placeholder">标准占位符（推荐）</option>
-                    <option value="synthetic">拟真假数据（可逆）</option>
+                    <option value="placeholder">占位符（推荐）</option>
+                    <option value="synthetic">仿真替换（可逆）</option>
                     <option value="mask">不可逆掩码（对外披露）</option>
                   </select>
                 </div>
@@ -1238,9 +1238,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="keep-entity-suffix-setting">
                   <div>
-                    <div className="setting-title">保留类型后缀（后缀不脱）</div>
+                    <div className="setting-title">保留后缀（后缀不脱）</div>
                     <div className="setting-desc">
-                      默认开启，同时作用于「标准占位符」与「拟真假数据」两种可逆模式（「不可逆掩码」下禁用）。开启后保留机构、行政级别、小区/楼宇、日期量词、文号「号」及职务称谓等通用类型尾词，便于外部 AI 准确理解语境；关闭后进入强隐匿模式（标准模式为纯编号，拟真模式为无行业特征中性替身）。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                      默认开启，同时作用于「占位符」与「仿真替换」两种可逆模式（「不可逆掩码」下禁用）。开启后保留机构、行政级别、小区/楼宇、日期量词、文号「号」及职务称谓等通用类型尾词，便于外部 AI 准确理解语境；关闭后进入强隐匿模式（占位符为纯编号，仿真替换为无行业特征中性替身）。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
@@ -1260,14 +1260,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             <span className="setting-whitebox-tok">雪松妇幼保健院</span>
                             <span className="setting-whitebox-tok">青松路101号云溪小区</span>
                             <span className="setting-whitebox-tok">陶局长</span>
-                            <span>（拟真保语义且 100% 可逆）</span>
+                            <span>（仿真保语义且 100% 可逆）</span>
                           </>
                         ) : (
                           <>
                             <span className="setting-whitebox-tok">雪松单位</span>
                             <span className="setting-whitebox-tok">青松路101号</span>
                             <span className="setting-whitebox-tok">陶安澜</span>
-                            <span>（拟真强隐匿，不暴露机构/小区/职务类型）</span>
+                            <span>（仿真强隐匿，不暴露机构/小区/职务类型）</span>
                           </>
                         )
                       ) : keepEntitySuffix ? (
@@ -2452,7 +2452,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                 />
                 <span>
                   同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)
-                  {redactionMode === "synthetic" ? "（支持拟真假数据无损还原）" : ""}
+                  {redactionMode === "synthetic" ? "（支持仿真替换无损还原）" : ""}
                 </span>
               </label>
               <div className="metadata-honest-note" style={{ marginBottom: 8 }}>

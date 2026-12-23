@@ -1,0 +1,98 @@
+{
+  "01_placeholder_with_suffix": {
+    "viewportW": 1283,
+    "viewportH": 809,
+    "rightStripW": 506,
+    "rightStripH": 40,
+    "leftBarH": 40,
+    "diffPx": 0,
+    "overflow": false,
+    "childrenTops": [
+      {
+        "text": "占位符仿真替换不可逆掩码",
+        "top": 140
+      },
+      {
+        "text": "保留后缀",
+        "top": 141
+      },
+      {
+        "text": "金额缩放",
+        "top": 141
+      }
+    ]
+  },
+  "02_placeholder_suffix_and_scale": {
+    "viewportW": 1283,
+    "viewportH": 809,
+    "rightStripW": 506,
+    "rightStripH": 40,
+    "leftBarH": 40,
+    "diffPx": 0,
+    "overflow": false,
+    "childrenTops": [
+      {
+        "text": "占位符仿真替换不可逆掩码",
+        "top": 140
+      },
+      {
+        "text": "保留后缀",
+        "top": 141
+      },
+      {
+        "text": "金额缩放×0.43",
+        "top": 141
+      }
+    ]
+  },
+  "03_synthetic_replace": {
+    "viewportW": 1283,
+    "viewportH": 809,
+    "rightStripW": 506,
+    "rightStripH": 40,
+    "leftBarH": 40,
+    "diffPx": 0,
+    "overflow": false,
+    "childrenTops": [
+      {
+        "text": "占位符仿真替换不可逆掩码",
+        "top": 140
+      },
+      {
+        "text": "保留后缀",
+        "top": 141
+      },
+      {
+        "text": "金额缩放×0.43",
+        "top": 141
+      }
+    ]
+  },
+  "04_mask_with_notice": {
+    "viewportW": 1283,
+    "viewportH": 809,
+    "rightStripW": 506,
+    "rightStripH": 40,
+    "leftBarH": 40,
+    "diffPx": 0,
+    "overflow": false,
+    "childrenTops": [
+      {
+        "text": "占位符仿真替换不可逆掩码",
+        "top": 140
+      },
+      {
+        "text": "保留后缀",
+        "top": 141
+      },
+      {
+        "text": "金额缩放",
+        "top": 141
+      },
+      {
+        "text": "不生成 .wmap",
+        "top": 143
+      }
+    ]
+  }
+}

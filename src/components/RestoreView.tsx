@@ -167,7 +167,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         ) : (
           <>
             <span>
-              {anySynthetic ? "【拟真还原模式】" : ""}
+              {anySynthetic ? "【仿真还原模式】" : ""}
               共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 全部零残留 · 可放心批量发稿
             </span>
             <div className="gate-actions">
@@ -457,7 +457,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               还原终稿（绿色为已回填原词）
               {activeRes?.syntheticMode && (
                 <span className="restore-synthetic-pill" data-testid="restore-synthetic-badge">
-                  拟真还原模式
+                  仿真还原模式
                 </span>
               )}
             </span>
