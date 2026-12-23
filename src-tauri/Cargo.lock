@@ -6724,7 +6724,7 @@ dependencies = [
 
 [[package]]
 name = "wuming-redaction"
-version = "0.3.55"
+version = "0.3.56"
 dependencies = [
  "aes-gcm",
  "aho-corasick",

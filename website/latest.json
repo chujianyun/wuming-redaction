@@ -1,19 +1,19 @@
 {
-  "version": "0.3.55",
-  "notes": "v0.3.55：新增分层中文详细地址与小区/楼宇自动脱敏引擎（支持复合地址合并、保留小区等类型后缀、不可逆掩码保护与顶部「地域 3/3」独立开关）；客户端与官网所有可见示例全面去实名化，同时完整保留 v0.3.54 仿真语义保真升级。",
-  "pub_date": "2026-12-23T15:21:41Z",
+  "version": "0.3.56",
+  "notes": "v0.3.56：补齐仿真脱敏基层党政/站所/医疗与合伙企业全量机构后缀并新增双端防漂移守卫；新增小区/花园/大厦等住宅楼宇地址仿真后缀保真与复合地址结构保留（100% 无损还原）；修复官网历史版本下载链接并加固同步脚本防止复发。",
+  "pub_date": "2026-12-23T15:39:51Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpwbWNFMEwzKzhKQ1ZiS3Rkay9sb1d4aUJzR3Yvd3RLUm5UOTQrU2g5TTlDMFdieEtoUlVTZHIrMEJjaFRGOVljeCtqNE14K0s0bHpuUmk5MzBrZ2c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5MzUyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTUKUXdhUE1yUmxQV2piUWtRVlphV3BYTUlHeHdsQkZEMG94QnU1UitKNzRDOURFN0g0ZVBad1k2MEVKM3BkMDRNYWd3b1BHdWJnRzJCR2JWSEttS0NyRGc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHEzdk4rQSt3aVpqamRnQnBoV09iVWZFdFVxdyt0RjU1K2xTb090eVRxRXoyL2FINHdKS0E0cVd1cjdWelpqUDAzSE5NODdRQW80bDRQYTduT3JmSkFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQwNTI1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTYKcVM5U2tIV25RV3NKRXdMdm43Mmh5UklPaFcwUWJESUFGSHBpbUc0d21hcVVLV2FwUUM0UVpnRUNRR0JkcWJad013VHdMdHNONitWMmhHbmdOTEZtQWc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmaEhlZFplOE1FTDdhUytQdVU1WlU3WWZtN050VEFhT1NOb1hXdndvZWJuckxpb1V0c2ZsRVUyZnM0YTlTWXA3K29tdjZMeVNoamYxMVcxanpSTFFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5NDEwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU1CnM0dU9OSzliVXFzdXpobkp0YzZ4NWo1YkFmU2czRTdhQmNwVEJVV2dlN0xmYVNzbXB1YlMvNjFOcjFwVElJVzZzYUtuNmxzZlU1b1l1dVVMVjAxY0NBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHJTNDhCZFhNY3U2R0xJZSttRUFzdHdkakdyMVYrOW04MmtvWEt1UzVTRWc1KzhMMnR6eWdQd09ZMFVRWmJyLzQxMHVEemVjYTFuamlDcTB3ZXpQdGd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQwNjc3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41Nl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU2Ci9UMzk3Rm83MitzalVuZHdVazBydFdaMS9JL3FoNjNDK3hjUlR0dThlYXEvajdBUitpd1NIUTVwQjg2ZERONlhTVGdST0xzYlFGQ3FpYXBqOC8xSkFRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHQwS3ZEbmdscDVIYlFTeitlUkdzZHg0TC9uRW4xOGhmYUZOM2dRdWNKb3hHbWVMYlNzSy9FNEwrekh1dVZWNEd6dUxXNTFyblNwWGxBSU5NSFc2YndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5NDY0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTUKUndEZzMzNGVldGFqWm9jcXhMa0plZ1ZoaGNBczNabS9hZmtaKzJjbmlQbGtBRVhndVBpYlQrTzdCVmZJekNKNDh5UkFUZFlXNnhhaHZneTZ2Tkh5RFE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpRa1hBdnlNYzM4djJramNKYTN1YnozM1laZTc3MjZBUDBBUUJaOWl6dGVBU0FtcTdRYnFhR2FZb0xMZmdiUitzQXNERDJ4UmZ1WmNJOEJ0bFJLUFE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQwNzkyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41Nl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTYKVUhDUWJtdHRYeFd4UlUvYTAvaENNcnNMNktKVGU4QnQ3aktVMTVGdCtpRVNXWGZyZ0dNY29HeTNHcWlmcUNOdFJ1RVV1QTRqVVFvVXdmUzNkRmZqRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_windows-arm64-setup.exe"
     }
   }
 }
