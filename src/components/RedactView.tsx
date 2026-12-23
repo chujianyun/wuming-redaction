@@ -1296,16 +1296,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 title="标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆"
                 onClick={() => onChangeRedactionMode("placeholder")}
               >
-                标准占位符
+                占位符
               </button>
               <button
                 type="button"
                 className={`mode-seg-btn mode-synthetic ${rules.redactionMode === "synthetic" ? "active" : ""}`}
                 data-testid="mode-btn-synthetic"
-                title="离线生成零冲突拟真替身（如林致远、启明智联），AI 阅读更自然且可无损还原"
+                title="离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
                 onClick={() => onChangeRedactionMode("synthetic")}
               >
-                拟真假数据
+                仿真替换
               </button>
               <button
                 type="button"
@@ -1323,7 +1323,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 rules.keepEntitySuffix && rules.redactionMode === "placeholder" ? "active" : ""
               }`}
               data-testid="keep-suffix-label"
-              title="仅在标准占位符模式下生效：保留公司/医院/卫生院/镇/社区/小区/花园/大厦/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
+              title="仅在占位符模式下生效：保留公司/医院/卫生院/镇/社区/小区/花园/大厦/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
             >
               <input
                 type="checkbox"
@@ -1332,7 +1332,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 checked={rules.keepEntitySuffix && rules.redactionMode === "placeholder"}
                 onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
               />
-              <span>保留类型后缀</span>
+              <span>保留后缀</span>
             </label>
 
             <label
@@ -1349,7 +1349,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 checked={rules.amountProportionalScale && rules.redactionMode !== "mask"}
                 onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
               />
-              <span>金额保比例缩放</span>
+              <span>金额缩放</span>
               {rules.amountProportionalScale &&
                 rules.redactionMode !== "mask" &&
                 typeof amountScaleFactor === "number" && (
@@ -1360,8 +1360,12 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </label>
 
             {rules.redactionMode === "mask" && (
-              <span className="mode-mask-notice" data-testid="mode-mask-notice">
-                不可逆对外披露模式（不生成 .wmap）
+              <span
+                className="mode-mask-notice"
+                data-testid="mode-mask-notice"
+                title="不可逆对外披露模式：导出仅生成星号遮蔽成品，不生成 .wmap 还原钥匙（导出的文件无法还原回原文）"
+              >
+                不生成 .wmap
               </span>
             )}
           </div>

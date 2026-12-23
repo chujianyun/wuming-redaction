@@ -3742,10 +3742,10 @@ export const App: React.FC = () => {
             });
             showToast(
               mode === "synthetic"
-                ? "已切换为「拟真假数据（可逆）」模式"
+                ? "已切换为「仿真替换（可逆）」模式"
                 : mode === "mask"
                 ? "已切换为「不可逆掩码（对外披露）」模式"
-                : "已切换为「标准占位符」模式"
+                : "已切换为「占位符」模式"
             );
           }}
           onToggleAmountProportionalScale={(enabled) => {
@@ -3768,8 +3768,8 @@ export const App: React.FC = () => {
             });
             showToast(
               enabled
-                ? "已开启保留类型后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
-                : "已关闭保留类型后缀（恢复全脱模式）"
+                ? "已开启保留后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
+                : "已关闭保留后缀（恢复全脱模式）"
             );
           }}
           onOpenModelSettings={() => {
@@ -4352,10 +4352,10 @@ export const App: React.FC = () => {
           });
           showToast(
             mode === "synthetic"
-              ? "已切换为「拟真假数据（可逆）」模式"
+              ? "已切换为「仿真替换（可逆）」模式"
               : mode === "mask"
               ? "已切换为「不可逆掩码（对外披露）」模式"
-              : "已切换为「标准占位符」模式"
+              : "已切换为「占位符」模式"
           );
         }}
         onToggleAmountProportionalScale={(enabled) => {
@@ -4373,8 +4373,8 @@ export const App: React.FC = () => {
           });
           showToast(
             enabled
-              ? "已开启保留类型后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
-              : "已关闭保留类型后缀（恢复全脱模式）"
+              ? "已开启保留后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
+              : "已关闭保留后缀（恢复全脱模式）"
           );
         }}
         onToggleLinkAliasTokens={(enabled) => {

@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.56</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.57</span>
         </a>
 
         <button
@@ -162,12 +162,72 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.57 -->
+        <article class="release-entry is-latest" id="v0.3.57">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.57">v0.3.57</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-24">2026-12-24</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.57"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">脱敏模式栏文案精简与左右单行对齐，「拟真假数据」更名为「仿真替换」</h2>
+            <p class="release-summary">
+              根据用户实测反馈优化脱敏预览模式栏在 1283px 等常见窗口宽度下的单行排版与左右基准线对齐，并将「拟真假数据」统一更名为更直观准确的「仿真替换」。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">体验优化与文案统一</span>
+              <ul class="change-list">
+                <li><strong>脱敏模式栏精简与单行对齐（#66）</strong>：将模式栏按钮与开关文案精简为「占位符 / 仿真替换 / 不可逆掩码」「保留后缀」「金额缩放」，掩码提示精简为「不生成 .wmap」（完整说明保留在悬停提示与设置页/导出弹窗中）；统一左右栏顶部条最小高度为 <code>40px</code>，确保在 <code>1283×809</code> 窗宽下默认、开启金额缩放系数徽标及不可逆掩码三种状态均严格单行、左右基准线 <code>0px</code> 齐平。</li>
+                <li><strong>「拟真假数据」更名为「仿真替换」（#67）</strong>：原名称偏工程术语且易被窄化理解，现统一更新为覆盖人名、机构、地址、号码、日期、文号全实体类型的「仿真替换」，同步覆盖模式栏、设置页下拉与说明、导出弹窗、Toast 提示及批量还原页「仿真还原模式」徽标。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.57_macos-arm64.dmg"
+                download="wuming-redaction_0.3.57_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.57_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.57_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.57_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.57_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.56 -->
-        <article class="release-entry is-latest" id="v0.3.56">
+        <article class="release-entry" id="v0.3.56">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.56">v0.3.56</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-23">2026-12-23</time>
             <a
@@ -195,10 +255,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_macos-arm64.dmg"
                 download="wuming-redaction_0.3.56_macos-arm64.dmg"
               >
@@ -206,7 +265,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.56_windows-x64-setup.exe"
               >
@@ -214,7 +272,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.56_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.56_windows-arm64-setup.exe"
               >

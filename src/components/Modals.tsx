@@ -1148,7 +1148,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">脱敏输出模式</div>
                     <div className="setting-desc">
-                      「标准占位符」抗 AI 改写最强；「拟真假数据」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
+                      「占位符」抗 AI 改写最强；「仿真替换」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
                     </div>
                   </div>
                   <select
@@ -1157,8 +1157,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     value={redactionMode}
                     onChange={(e) => onChangeRedactionMode(e.target.value as RedactionMode)}
                   >
-                    <option value="placeholder">标准占位符（推荐）</option>
-                    <option value="synthetic">拟真假数据（可逆）</option>
+                    <option value="placeholder">占位符（推荐）</option>
+                    <option value="synthetic">仿真替换（可逆）</option>
                     <option value="mask">不可逆掩码（对外披露）</option>
                   </select>
                 </div>
@@ -1240,7 +1240,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">占位符保留类型后缀（后缀不脱）</div>
                     <div className="setting-desc">
-                      默认关闭（全脱）。开启后仅在「标准占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、小区、花园、大厦、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                      默认关闭（全脱）。开启后仅在「占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、小区、花园、大厦、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
@@ -1273,7 +1273,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           </span>
                           <span>
                             {redactionMode !== "placeholder"
-                              ? "（仅标准占位符模式可用）"
+                              ? "（仅占位符模式可用）"
                               : "（默认全脱）"}
                           </span>
                         </>
@@ -2433,7 +2433,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                 />
                 <span>
                   同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)
-                  {redactionMode === "synthetic" ? "（支持拟真假数据无损还原）" : ""}
+                  {redactionMode === "synthetic" ? "（支持仿真替换无损还原）" : ""}
                 </span>
               </label>
               <div className="metadata-honest-note" style={{ marginBottom: 8 }}>

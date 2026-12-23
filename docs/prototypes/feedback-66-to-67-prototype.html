@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>悟鸣文档脱敏专家 — 反馈 #66 / #67 方案评审原型</title>
+<style>
+  :root {
+    --bg-stage: #ECEEF2;
+    --bg-window: #F6F7F9;
+    --bg-titlebar: #EFF1F4;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3F4F6;
+    --bg-hover: #EAECEF;
+    --bg-selected: #E8F0FC;
+
+    --ink-primary: #17191E;
+    --ink-secondary: #4E5563;
+    --ink-muted: #7C8494;
+
+    --border-hairline: #E2E5EB;
+    --border-strong: #CBD0DA;
+
+    --accent: #1F5FD6;
+    --accent-hover: #1950B8;
+    --accent-soft: #ECF2FF;
+    --accent-border: #C2D5FF;
+
+    --green-bg: #ECF8F2;
+    --green-border: #B7E4CE;
+    --green-ink: #156F44;
+
+    --amber-bg: #FEF7E6;
+    --amber-border: #F2D28B;
+    --amber-ink: #8C5300;
+
+    --red-bg: #FDF0F0;
+    --red-border: #F2C2C2;
+    --red-ink: #B42318;
+
+    --new-bg: #FFF3E8;
+    --new-border: #FDBA74;
+    --new-ink: #C2410C;
+
+    --adj-bg: #EFF6FF;
+    --adj-border: #93C5FD;
+    --adj-ink: #1D4ED8;
+
+    --dec-bg: #F5F3FF;
+    --dec-border: #C4B5FD;
+    --dec-ink: #6D28D9;
+
+    --org-bg: #EEF2FF;
+    --org-border: #C7D2FE;
+    --org-ink: #3730A3;
+
+    --addr-bg: #FFF7ED;
+    --addr-border: #FED7AA;
+    --addr-ink: #9A3412;
+
+    --person-bg: #ECFDF5;
+    --person-border: #A7F3D0;
+    --person-ink: #065F46;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  [data-theme="dark"] {
+    --bg-stage: #0F1115;
+    --bg-window: #16191F;
+    --bg-titlebar: #1C2027;
+    --bg-surface: #1D2129;
+    --bg-subtle: #242933;
+    --bg-hover: #2C323E;
+    --bg-selected: #1E304D;
+
+    --ink-primary: #ECEFF4;
+    --ink-secondary: #B4BAC7;
+    --ink-muted: #7F8796;
+
+    --border-hairline: #2C323E;
+    --border-strong: #3E4656;
+
+    --accent: #5B93FF;
+    --accent-hover: #76A5FF;
+    --accent-soft: #1C2B47;
+    --accent-border: #2E4B80;
+
+    --green-bg: #152D22;
+    --green-border: #245740;
+    --green-ink: #72D3A4;
+
+    --amber-bg: #332610;
+    --amber-border: #6B4D18;
+    --amber-ink: #F2C46D;
+
+    --red-bg: #35191A;
+    --red-border: #6E2B2E;
+    --red-ink: #F29C9C;
+
+    --new-bg: #362216;
+    --new-border: #7C3D18;
+    --new-ink: #FDBA74;
+
+    --adj-bg: #172540;
+    --adj-border: #2E4C80;
+    --adj-ink: #93C5FD;
+
+    --dec-bg: #261D3E;
+    --dec-border: #4C3A7C;
+    --dec-ink: #C4B5FD;
+
+    --org-bg: #262A4A;
+    --org-border: #3E457A;
+    --org-ink: #C7D2FE;
+
+    --addr-bg: #362216;
+    --addr-border: #6E3E1F;
+    --addr-ink: #FDBA74;
+
+    --person-bg: #143226;
+    --person-border: #26604A;
+    --person-ink: #6EE7B7;
+
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-stage);
+    color: var(--ink-primary);
+    font-size: 13.5px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+
+  /* 顶部评审条 */
+  .review-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .review-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .review-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .review-subtitle {
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+  }
+  .review-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .legend-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .chg-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .chg-new { background: var(--new-bg); border-color: var(--new-border); color: var(--new-ink); }
+  .chg-adj { background: var(--adj-bg); border-color: var(--adj-border); color: var(--adj-ink); }
+  .chg-dec { background: var(--dec-bg); border-color: var(--dec-border); color: var(--dec-ink); }
+
+  .btn-plain {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .btn-plain:hover { background: var(--bg-hover); color: var(--ink-primary); border-color: var(--border-strong); }
+  .btn-plain.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* 主容器 */
+  .page {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 20px 24px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-note {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* 区块 1：双栏诊断卡片 */
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 980px) {
+    .diag-grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-hairline);
+    flex-wrap: wrap;
+  }
+  .card-head h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .meta-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+  }
+  .verdict-ok {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+    font-weight: 600;
+  }
+  .verdict-opt {
+    background: var(--dec-bg);
+    border-color: var(--dec-border);
+    color: var(--dec-ink);
+    font-weight: 600;
+  }
+  .diag-lead {
+    margin: 0 0 10px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+  }
+
+  .mini-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .mini-table th, .mini-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: top;
+  }
+  .mini-table th {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-weight: 600;
+    background: var(--bg-subtle);
+  }
+  .mini-table tr:last-child td { border-bottom: none; }
+  .strike { text-decoration: line-through; color: var(--ink-muted); }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    padding: 0 4px;
+    border-radius: 3px;
+  }
+
+  .extra-list {
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    background: var(--bg-window);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .extra-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  /* #67 方案选择器 */
+  .limit-box {
+    margin: 8px 0 12px;
+    padding: 8px 11px;
+    border-left: 2px solid var(--amber-border);
+    background: var(--amber-bg);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    font-size: 12px;
+    color: var(--amber-ink);
+  }
+  .limit-box strong { font-weight: 600; }
+  .naming-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 640px) {
+    .naming-options { grid-template-columns: 1fr; }
+  }
+  .naming-opt {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-window);
+    border-radius: var(--radius-md);
+    padding: 10px 11px;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    color: var(--ink-primary);
+    transition: border-color 0.14s, background 0.14s;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .naming-opt:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+  .naming-opt.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-border) inset;
+  }
+  .naming-opt-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .naming-opt-key {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .naming-opt.selected .naming-opt-key { color: var(--accent); }
+  .naming-badge {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+    font-weight: 600;
+  }
+  .naming-badge.rec {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+  }
+  .naming-word {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  .naming-desc {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    line-height: 1.4;
+  }
+
+  /* 区块 2：模拟控制栏 */
+  .sim-controls {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ctrl-label {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-right: 2px;
+  }
+  .toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 9px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    background: var(--bg-window);
+  }
+  .toggle-pill input { margin: 0; accent-color: var(--accent); }
+
+  /* 模拟窗口容器 */
+  .compare-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .sim-stage {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .win-frame {
+    margin: 0 auto;
+    background: var(--bg-window);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    transition: width 0.2s ease;
+  }
+  .win-titlebar {
+    height: 36px;
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .win-title-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .state-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .state-before { background: var(--red-bg); border-color: var(--red-border); color: var(--red-ink); }
+  .state-after { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+
+  .metrics-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  .metrics-badge.ok {
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+    font-weight: 600;
+  }
+  .metrics-badge.bad {
+    background: var(--red-bg);
+    border-color: var(--red-border);
+    color: var(--red-ink);
+    font-weight: 600;
+  }
+
+  /* 工作台三栏布局：真实 app.css 为 272px 1fr 1fr */
+  .workspace {
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr) minmax(0, 1fr);
+    background: var(--bg-surface);
+    position: relative;
+  }
+  .queue-pane {
+    border-right: 1px solid var(--border-hairline);
+    background: var(--bg-window);
+    padding: 10px 10px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .queue-title {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-weight: 600;
+    padding: 0 4px;
+  }
+  .queue-item {
+    background: var(--bg-selected);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-sm);
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .queue-item-name {
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-item-meta {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+  }
+  .pane-left {
+    border-right: 1px solid var(--border-hairline);
+  }
+  .pane-header {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    flex-shrink: 0;
+  }
+  .pane-header strong { color: var(--ink-primary); font-weight: 600; }
+  .pane-header-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .pill-warn {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    color: var(--amber-ink);
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-weight: 600;
+  }
+  .pill-meta {
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+  }
+
+  /* 左栏只读提示条 */
+  .office-readonly-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    font-size: 12px;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+  }
+  .office-readonly-bar.aligned {
+    min-height: 40px;
+    padding: 5px 12px;
+  }
+  .office-readonly-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .btn-xs {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    border-radius: 5px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: default;
+    font-family: inherit;
+  }
+
+  /* 右栏模式条：改造前（还原 src/styles/app.css 现状） */
+  .preview-mode-strip-before {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    flex-shrink: 0;
+  }
+  .mode-seg-group-before {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--bg-window);
+    border: 1px solid var(--border-hairline);
+    gap: 2px;
+  }
+  .mode-seg-btn-before {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 5px;
+    white-space: nowrap;
+    font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, sans-serif;
+  }
+  .mode-seg-btn-before.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .mode-scale-chip-before {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    font-family: "Microsoft YaHei UI", "PingFang SC", -apple-system, sans-serif;
+  }
+  .mode-scale-chip-before input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+  .mode-scale-chip-before.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .mode-scale-chip-before input { margin: 0; accent-color: var(--accent); }
+
+  /* 右栏模式条：改造后 */
+  .preview-mode-strip-after {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 40px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    flex-shrink: 0;
+  }
+  .mode-seg-group-after {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--bg-window);
+    border: 1px solid var(--border-hairline);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .mode-seg-btn-after {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s;
+    white-space: nowrap;
+    font-family: inherit;
+  }
+  .mode-seg-btn-after:hover {
+    color: var(--ink-primary);
+    background: var(--bg-hover);
+  }
+  .mode-seg-btn-after.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .mode-seg-btn-after.active.mode-synthetic { color: var(--green-ink); }
+  .mode-seg-btn-after.active.mode-mask { color: var(--amber-ink); }
+
+  .mode-scale-chip-after {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 6px;
+    padding: 3px 7px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .mode-scale-chip-after:hover:not(.disabled) { border-color: var(--border-strong); color: var(--ink-primary); }
+  .mode-scale-chip-after.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .mode-scale-chip-after.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .mode-scale-chip-after input { margin: 0; accent-color: var(--accent); }
+
+  .mode-scale-factor {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+    line-height: 1.4;
+  }
+
+  .mode-mask-notice {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--amber-ink);
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* 基准线参考线叠加层 */
+  .baseline-line {
+    display: none;
+    position: absolute;
+    left: 272px;
+    right: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 12;
+  }
+  .show-baselines .baseline-line { display: block; }
+  .baseline-left-ref {
+    border-top: 1.5px dashed #DC2626;
+  }
+  .baseline-left-ref.aligned-ok {
+    border-top: 1.5px dashed #16A34A;
+  }
+  .baseline-right-ref {
+    border-top: 1.5px dotted #EA580C;
+  }
+  .baseline-tag {
+    position: absolute;
+    right: 8px;
+    top: -17px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: #DC2626;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .baseline-left-ref.aligned-ok .baseline-tag {
+    background: #16A34A;
+  }
+  .baseline-right-ref .baseline-tag {
+    top: 2px;
+    background: #EA580C;
+  }
+
+  /* 正文区域 */
+  .pane-body {
+    padding: 14px 16px;
+    font-size: 14px;
+    line-height: 1.9;
+    color: var(--ink-primary);
+    min-height: 180px;
+  }
+  .src-hit {
+    border-bottom: 1.5px solid var(--accent);
+    color: var(--accent);
+  }
+  .tok {
+    display: inline;
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .tok-syn {
+    font-family: var(--font-sans);
+    background: var(--green-bg);
+    border-color: var(--green-border);
+    color: var(--green-ink);
+    font-weight: 500;
+  }
+  .tok-mask {
+    font-family: var(--font-mono);
+    background: var(--amber-bg);
+    border-color: var(--amber-border);
+    color: var(--amber-ink);
+  }
+  .tok-scaled {
+    font-family: var(--font-mono);
+    background: rgba(14, 165, 233, 0.12);
+    border-color: rgba(14, 165, 233, 0.36);
+    color: #0369a1;
+  }
+  [data-theme="dark"] .tok-scaled { color: #7dd3fc; }
+  .tok-with-suffix {
+    display: inline;
+    white-space: nowrap;
+  }
+  .tok-core {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    padding: 1px 5px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-right-style: dashed;
+    border-radius: 4px 0 0 4px;
+    color: var(--accent);
+  }
+  .tok-suf {
+    font-size: 0.92em;
+    padding: 1px 4px 1px 3px;
+    background: var(--bg-subtle);
+    border: 1px dashed var(--accent-border);
+    border-left: none;
+    border-right-style: solid;
+    border-radius: 0 4px 4px 0;
+    color: var(--ink-primary);
+    font-weight: 500;
+  }
+
+  /* 区块 3：联动清单 & 设置页预览 */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 980px) {
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+  .settings-preview-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .settings-preview-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .setting-title { font-size: 13px; font-weight: 600; color: var(--ink-primary); }
+  .setting-desc { font-size: 11.5px; color: var(--ink-muted); margin-top: 2px; line-height: 1.45; }
+  .setting-select {
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    flex-shrink: 0;
+  }
+  .restore-badge-preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    color: var(--green-ink);
+  }
+
+  .wontdo-list {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sim-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%) translateY(16px);
+    background: #17191E;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 90;
+    white-space: nowrap;
+  }
+  .sim-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hidden { display: none !important; }
+  .hint-red { color: var(--red-ink); font-weight: 600; }
+  .hint-green { color: var(--green-ink); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header class="review-topbar">
+  <div class="review-title-wrap">
+    <h1 class="review-title">悟鸣文档脱敏专家 — 反馈 #66 / #67 方案评审原型</h1>
+    <span class="review-subtitle">基于 v0.3.56 · Windows 10 x64 (1283×809)</span>
+  </div>
+  <div class="review-right">
+    <div class="legend-group">
+      <span class="chg-tag chg-adj">ADJ 文案精简</span>
+      <span class="chg-tag chg-new">NEW 新增对齐与防折行</span>
+      <span class="chg-tag chg-dec">DECISION #67 命名待拍板</span>
+    </div>
+    <button type="button" class="btn-plain" id="themeToggle">切换深色</button>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- 区块 1：问题诊断与方案取舍 -->
+  <section>
+    <div class="section-head">
+      <h2 class="section-title">1. 问题诊断与产品判断</h2>
+      <span class="section-note">先确认方案取舍，再进入研发与打包；不改动核心脱敏/还原算法</span>
+    </div>
+    <div class="diag-grid">
+      <!-- #66 -->
+      <article class="card">
+        <div class="card-head">
+          <h3><span>反馈 #66：模式条文案精简与单行对齐</span><span class="chg-tag chg-adj">ADJ</span><span class="chg-tag chg-new">NEW</span></h3>
+          <span class="meta-pill verdict-ok">合理 · 全部采纳并补全</span>
+        </div>
+        <p class="diag-lead">
+          实际三栏布局为 <code>272px 1fr 1fr</code>，在 <code>1283×809</code> 窗宽下右栏仅约 <strong>505px</strong>，原模式条总宽 ~516px 导致「金额保比例缩放」折行到第二行，右侧正文比左侧 <code>.office-readonly-bar</code> 下沉约 <strong>30px</strong>，左右对照基准线错位。
+        </p>
+        <table class="mini-table">
+          <thead>
+            <tr><th style="width:36%;">现状（v0.3.56）</th><th style="width:28%;">精简后</th><th>信息下沉去向</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="strike">标准</span>占位符</td>
+              <td><strong>占位符</strong> <span class="chg-tag chg-adj">ADJ</span></td>
+              <td>hover tooltip &amp; 设置页保留完整说明</td>
+            </tr>
+            <tr>
+              <td>保留<span class="strike">类型</span>后缀</td>
+              <td><strong>保留后缀</strong> <span class="chg-tag chg-adj">ADJ</span></td>
+              <td>hover tooltip 列出公司/医院/镇/小区/年/月/日/号等</td>
+            </tr>
+            <tr>
+              <td>金额<span class="strike">保比例</span>缩放</td>
+              <td><strong>金额缩放</strong> <span class="chg-tag chg-adj">ADJ</span></td>
+              <td>勾选后紧邻显示 <code>×0.63</code>，自带等比缩放白盒证明</td>
+            </tr>
+            <tr>
+              <td><span class="strike">不可逆对外披露模式（</span>不生成 .wmap<span class="strike">）</span></td>
+              <td><strong>不生成 .wmap</strong> <span class="chg-tag chg-new">NEW</span></td>
+              <td>仅掩码模式显示，防折行；完整警示在 tooltip 与导出弹窗</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="extra-list">
+          <div class="extra-item"><span class="chg-tag chg-new">NEW</span><span><strong>左右横线像素级对齐：</strong>左侧 <code>.office-readonly-bar</code> 与右侧 <code>.preview-mode-strip</code> 统一 <code>min-height: 40px</code>，紧凑间距 <code>gap: 6px; padding: 5px 12px</code>，分段按钮 <code>padding: 3px 8px</code>，芯片 <code>padding: 3px 7px</code>。</span></div>
+          <div class="extra-item"><span class="chg-tag chg-new">NEW</span><span><strong>保留安全关键词：</strong><code>不可逆掩码</code> 不删「不可逆」，防止用户误以为掩码模式也能还原。</span></div>
+          <div class="extra-item"><span class="chg-tag chg-new">NEW</span><span><strong>实测容量余量：</strong>精简后整条约 398px（开启 <code>×0.63</code> 后约 440px，掩码模式约 445px），在 <code>1283px</code> 甚至 <code>1120px</code> 紧凑窗下均严格单行。</span></div>
+        </div>
+      </article>
+
+      <!-- #67 -->
+      <article class="card">
+        <div class="card-head">
+          <h3><span>反馈 #67：「拟真假数据」更名</span><span class="chg-tag chg-dec">DECISION</span></h3>
+          <span class="meta-pill verdict-opt">痛点合理 · 建议优化用词</span>
+        </div>
+        <p class="diag-lead">
+          用户指出「拟真假数据」偏工程术语、略拗口（且 5 字偏长），建议改为「假名代替」。
+        </p>
+        <div class="limit-box">
+          <strong>客观分析「假名代替」的 2 个局限：</strong><br />
+          1. <strong>语义窄化：</strong>该模式除了人名/单位名，还会替换<strong>地址/小区、电话/邮箱、日期、文号、金额</strong>等全部敏感实体；叫「假名代替」容易让人误以为只换名字。<br />
+          2. <strong>词汇歧义：</strong>「假名」在中文里有「日语假名 / 化名」联想，在正式办公与政企文档场景下专业感偏弱。
+        </div>
+        <p class="diag-lead" style="margin-bottom:6px; font-weight:600; color:var(--ink-primary);">请点击切换 3 个 4 字候选（实时联动下方工作台与设置页预览）：</p>
+        <div class="naming-options" role="radiogroup" aria-label="反馈 67 命名候选">
+          <button type="button" class="naming-opt selected" data-choice="A" data-testid="naming-opt-A">
+            <div class="naming-opt-top">
+              <span class="naming-opt-key">方案 A</span>
+              <span class="naming-badge rec">推荐</span>
+            </div>
+            <div class="naming-word">仿真替换</div>
+            <div class="naming-desc">覆盖全实体类型，通俗直白无歧义，与「占位符 / 不可逆掩码」语气统一。</div>
+          </button>
+          <button type="button" class="naming-opt" data-choice="B" data-testid="naming-opt-B">
+            <div class="naming-opt-top">
+              <span class="naming-opt-key">方案 B</span>
+              <span class="naming-badge">用户原建议</span>
+            </div>
+            <div class="naming-word">假名代替</div>
+            <div class="naming-desc">最口语化、完全顺应反馈原话，但易误解为仅替换人名且含“假名”歧义。</div>
+          </button>
+          <button type="button" class="naming-opt" data-choice="C" data-testid="naming-opt-C">
+            <div class="naming-opt-top">
+              <span class="naming-opt-key">方案 C</span>
+              <span class="naming-badge">备选</span>
+            </div>
+            <div class="naming-word">仿真替身</div>
+            <div class="naming-desc">与现有 tooltip「离线生成零冲突替身」一致，画面感强、偏拟人化。</div>
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 区块 2：改造前 vs 改造后 交互式工作台对比 -->
+  <section>
+    <div class="section-head">
+      <h2 class="section-title">2. 改造前 vs 改造后 工作台实时对比</h2>
+      <span class="section-note">正文均为虚构示例；切换模式、开关与模拟窗宽，实测单行与左右基准线对齐</span>
+    </div>
+
+    <div class="sim-controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">模拟窗宽：</span>
+        <button type="button" class="btn-plain active" data-width="1283" data-right="505">1283px（原反馈 · 右栏 505px）</button>
+        <button type="button" class="btn-plain" data-width="1440" data-right="584">1440px（宽屏 · 右栏 584px）</button>
+        <button type="button" class="btn-plain" data-width="1120" data-right="424">1120px（紧凑 · 右栏 424px）</button>
+      </div>
+      <div class="ctrl-group">
+        <label class="toggle-pill">
+          <input type="checkbox" id="toggleBaselines" checked />
+          <span>显示左右基线对齐参考线</span>
+        </label>
+        <button type="button" class="btn-plain active" data-view="both">对比视图</button>
+        <button type="button" class="btn-plain" data-view="after">仅看改造后</button>
+      </div>
+    </div>
+
+    <div class="compare-stack show-baselines" id="compareStack">
+
+      <!-- 改造前 -->
+      <div class="sim-stage" id="beforeStage">
+        <div class="win-frame" id="beforeWin" style="width:1283px; --right-pane-w:520px;">
+          <div class="win-titlebar">
+            <div class="win-title-left">
+              <span class="state-chip state-before">改造前 · v0.3.56 现状</span>
+              <span>模式条 5 项过长折行，右侧下沉错位</span>
+            </div>
+            <span class="metrics-badge bad tabular-nums" id="beforeMetrics">测量中…</span>
+          </div>
+          <div class="workspace" id="beforeWorkspace">
+            <div class="queue-pane">
+              <div class="queue-title">待处理队列（1 份）</div>
+              <div class="queue-item">
+                <div class="queue-item-name">示例·测试文稿.docx</div>
+                <div class="queue-item-meta"><span>DOCX</span><span>· 6 处</span></div>
+              </div>
+            </div>
+
+            <div class="pane pane-left">
+              <div class="pane-header">
+                <strong>原文</strong>
+                <div class="pane-header-right"><span>划选可入库 · 128 字</span></div>
+              </div>
+              <div class="office-readonly-bar" id="beforeLeftBar">
+                <span class="office-readonly-text">原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+                <button type="button" class="btn-xs">转为纯文本副本编辑</button>
+              </div>
+              <div class="pane-body">
+                <div>1. <span class="src-hit">清河县永安镇星河村委会</span></div>
+                <div>2. <span class="src-hit">海阳市明湖街道云山路198号翠庭小区</span></div>
+                <div>3. <span class="src-hit">2026年12月1日</span>至<span class="src-hit">2026年12月5日</span></div>
+                <div>4. 营收 <span class="src-hit">4850万元</span>，联系人 <span class="src-hit">陈明远</span></div>
+              </div>
+            </div>
+
+            <div class="pane pane-right">
+              <div class="pane-header">
+                <strong>脱敏预览</strong>
+                <div class="pane-header-right">
+                  <span class="pill-warn">待确认 (2)</span>
+                  <span class="pill-meta">正则 6</span>
+                  <span>本份识别 6 处</span>
+                </div>
+              </div>
+              <div class="preview-mode-strip-before" id="beforeRightBar">
+                <div class="mode-seg-group-before">
+                  <span class="mode-seg-btn-before active">标准占位符</span>
+                  <span class="mode-seg-btn-before">拟真假数据</span>
+                  <span class="mode-seg-btn-before">不可逆掩码</span>
+                </div>
+                <label class="mode-scale-chip-before active">
+                  <input type="checkbox" checked disabled />
+                  <span>保留类型后缀</span>
+                </label>
+                <label class="mode-scale-chip-before">
+                  <input type="checkbox" disabled />
+                  <span>金额保比例缩放</span>
+                </label>
+              </div>
+              <div class="pane-body">
+                <div>1. <span class="tok-with-suffix"><span class="tok-core">〔企01〕</span><span class="tok-suf">村委会</span></span></div>
+                <div>2. <span class="tok-with-suffix"><span class="tok-core">〔址01〕</span><span class="tok-suf">小区</span></span></div>
+                <div>3. <span class="tok-with-suffix"><span class="tok-core">〔日01〕</span><span class="tok-suf">日</span></span>至<span class="tok-with-suffix"><span class="tok-core">〔日02〕</span><span class="tok-suf">日</span></span></div>
+                <div>4. 营收 <span class="tok">〔金01〕</span>万元，联系人 <span class="tok">〔人01〕</span></div>
+              </div>
+            </div>
+
+            <div class="baseline-line baseline-left-ref" id="beforeLineL"><span class="baseline-tag" id="beforeTagL">左栏底边</span></div>
+            <div class="baseline-line baseline-right-ref" id="beforeLineR"><span class="baseline-tag" id="beforeTagR">右栏底边</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 改造后（全交互） -->
+      <div class="sim-stage" id="afterStage">
+        <div class="win-frame" id="afterWin" style="width:1283px; --right-pane-w:520px;">
+          <div class="win-titlebar">
+            <div class="win-title-left">
+              <span class="state-chip state-after">改造后 · 可交互预览</span>
+              <span>单行紧凑排布 · 左右 40px 基准线严格对齐</span>
+              <span class="chg-tag chg-adj">ADJ</span>
+              <span class="chg-tag chg-new">NEW</span>
+            </div>
+            <span class="metrics-badge ok tabular-nums" id="afterMetrics">测量中…</span>
+          </div>
+          <div class="workspace" id="afterWorkspace">
+            <div class="queue-pane">
+              <div class="queue-title">待处理队列（1 份）</div>
+              <div class="queue-item">
+                <div class="queue-item-name">示例·测试文稿.docx</div>
+                <div class="queue-item-meta"><span>DOCX</span><span>· 6 处</span></div>
+              </div>
+              <div style="font-size:11px; color:var(--ink-muted); padding:2px 4px; line-height:1.5;">
+                试试点击右侧：<br />
+                · 切换 3 种输出模式<br />
+                · 勾选「金额缩放」看 <code>×0.63</code><br />
+                · 切换顶部 #67 方案 A/B/C
+              </div>
+            </div>
+
+            <div class="pane pane-left">
+              <div class="pane-header">
+                <strong>原文</strong>
+                <div class="pane-header-right"><span>划选可入库 · 128 字</span></div>
+              </div>
+              <div class="office-readonly-bar aligned" id="afterLeftBar">
+                <span class="office-readonly-text">原格式文件默认只读，导出时直接按原 XML 结构安全替换</span>
+                <button type="button" class="btn-xs">转为纯文本副本编辑</button>
+              </div>
+              <div class="pane-body">
+                <div>1. <span class="src-hit">清河县永安镇星河村委会</span></div>
+                <div>2. <span class="src-hit">海阳市明湖街道云山路198号翠庭小区</span></div>
+                <div>3. <span class="src-hit">2026年12月1日</span>至<span class="src-hit">2026年12月5日</span></div>
+                <div>4. 营收 <span class="src-hit">4850万元</span>，联系人 <span class="src-hit">陈明远</span></div>
+              </div>
+            </div>
+
+            <div class="pane pane-right">
+              <div class="pane-header">
+                <strong>脱敏预览</strong>
+                <div class="pane-header-right">
+                  <span class="pill-warn">待确认 (2)</span>
+                  <span class="pill-meta">正则 6</span>
+                  <span>本份识别 6 处</span>
+                </div>
+              </div>
+              <div class="preview-mode-strip-after" id="afterRightBar" data-testid="after-preview-mode-strip">
+                <div class="mode-seg-group-after" role="group" aria-label="脱敏输出模式">
+                  <button
+                    type="button"
+                    class="mode-seg-btn-after active"
+                    data-mode="placeholder"
+                    data-testid="sim-mode-placeholder"
+                    title="标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆"
+                  >占位符</button>
+                  <button
+                    type="button"
+                    class="mode-seg-btn-after mode-synthetic"
+                    data-mode="synthetic"
+                    data-testid="sim-mode-synthetic"
+                    id="simSyntheticBtn"
+                    title="离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
+                  >仿真替换</button>
+                  <button
+                    type="button"
+                    class="mode-seg-btn-after mode-mask"
+                    data-mode="mask"
+                    data-testid="sim-mode-mask"
+                    title="不可逆星号遮蔽（如 陈*远、138****8000），供对外公示或截图使用"
+                  >不可逆掩码</button>
+                </div>
+
+                <label
+                  class="mode-scale-chip-after active"
+                  id="simKeepSuffixLabel"
+                  title="仅在占位符模式下生效：保留公司/医院/卫生院/镇/社区/小区/花园/大厦/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
+                >
+                  <input type="checkbox" id="simKeepSuffix" checked />
+                  <span>保留后缀</span>
+                </label>
+
+                <label
+                  class="mode-scale-chip-after"
+                  id="simAmountScaleLabel"
+                  title="所有金额数字乘以同会话安全系数，保留毛利率与同比增速供 AI 验算，还原时精确回填原值"
+                >
+                  <input type="checkbox" id="simAmountScale" />
+                  <span>金额缩放</span>
+                  <span class="mode-scale-factor hidden" id="simScaleBadge">×0.63</span>
+                </label>
+
+                <span
+                  class="mode-mask-notice hidden"
+                  id="simMaskNotice"
+                  title="不可逆对外披露模式：导出时不会生成 .wmap 还原钥匙，导出的文件无法还原回原文"
+                >不生成 .wmap</span>
+              </div>
+              <div class="pane-body" id="afterPreviewBody"></div>
+            </div>
+
+            <div class="baseline-line baseline-left-ref aligned-ok" id="afterLineL"><span class="baseline-tag" id="afterTagL">左右齐平 0px</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 区块 3：全量联动变更清单 & 本期坚决不做 -->
+  <section class="bottom-grid">
+    <article class="card">
+      <div class="card-head">
+        <h3>3. 确认后全量联动修改清单</h3>
+        <span class="meta-pill">仅 UI 文案与样式 · 零算法风险</span>
+      </div>
+      <table class="mini-table">
+        <thead>
+          <tr><th style="width:30%;">文件</th><th>改动内容</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>src/components/RedactView.tsx</code></td>
+            <td>模式条文案更新为 <code>占位符</code> / <code id="tblSynName1">仿真替换</code> / <code>不可逆掩码</code>、<code>保留后缀</code>、<code>金额缩放</code>、<code>不生成 .wmap</code>；保留完整 hover <code>title</code>。</td>
+          </tr>
+          <tr>
+            <td><code>src/styles/app.css</code></td>
+            <td><code>.office-readonly-bar</code> 与 <code>.preview-mode-strip</code> 统一 <code>min-height: 40px</code>；模式条微调 <code>padding</code> 与 <code>gap</code> 确保 1283px / 1120px 严格单行。</td>
+          </tr>
+          <tr>
+            <td><code>src/components/Modals.tsx</code></td>
+            <td>设置页下拉与说明同步改为「<span id="tblSynName2">仿真替换</span>（可逆）」，导出弹窗提示同步更新，完整说明不精简。</td>
+          </tr>
+          <tr>
+            <td><code>src/components/RestoreView.tsx</code></td>
+            <td>批量还原徽标与提示文案同步改为「<span id="tblSynBadge">仿真还原模式</span>」。</td>
+          </tr>
+          <tr>
+            <td><code>src/App.tsx</code></td>
+            <td>切换模式 / 保留后缀 / 金额缩放的 Toast 提示文案同步统一。</td>
+          </tr>
+          <tr>
+            <td><code>e2e/*.mjs</code></td>
+            <td>新增 <code>1283×809</code> 下 3 种模式及开启 <code>×0.63</code> 时的单行与左右对齐高度断言，截图归档测试报告。</td>
+          </tr>
+        </tbody>
+      </table>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h3>设置页 &amp; 还原页联动预览</h3>
+        <span class="chg-tag chg-dec">随 #67 方案同步</span>
+      </div>
+      <div class="settings-preview-row">
+        <div>
+          <div class="setting-title">默认脱敏输出模式</div>
+          <div class="setting-desc">「占位符」抗 AI 改写最强；「<span id="setSynDesc">仿真替换</span>」用离线零冲突替身提升 AI 阅读自然度且可无损还原。</div>
+        </div>
+        <select class="setting-select" id="setModeSelect" aria-label="设置页默认脱敏输出模式预览">
+          <option value="placeholder">占位符（推荐）</option>
+          <option value="synthetic" id="setModeOptSyn">仿真替换（可逆）</option>
+          <option value="mask">不可逆掩码（对外披露）</option>
+        </select>
+      </div>
+      <div class="settings-preview-row">
+        <div>
+          <div class="setting-title">批量还原页模式徽标</div>
+          <div class="setting-desc">导入对应 <code>.wmap</code> 后顶部自动显示当前还原策略。</div>
+        </div>
+        <span class="restore-badge-preview" id="restoreBadgePreview">仿真还原模式</span>
+      </div>
+
+      <div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-hairline);">
+        <div style="font-size:12px; font-weight:600; color:var(--ink-primary);">本期坚决不做（边界约束）</div>
+        <ul class="wontdo-list">
+          <li>不改动任何识别、脱敏、仿真替换与还原核心算法。</li>
+          <li>不改动 <code>.wmap</code> 映射文件协议与导出安全性校验。</li>
+          <li>不删减「不可逆掩码」中的「不可逆」安全警示。</li>
+          <li>不回改官网历史版本的更新日志文案。</li>
+        </ul>
+      </div>
+    </article>
+  </section>
+
+</main>
+
+<div class="sim-toast" id="simToast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const CHOICES = {
+    A: {
+      btn: "仿真替换",
+      option: "仿真替换（可逆）",
+      badge: "仿真还原模式",
+      toast: "已切换为「仿真替换（可逆）」模式",
+      tooltip: "离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
+    },
+    B: {
+      btn: "假名代替",
+      option: "假名代替（可逆）",
+      badge: "假名还原模式",
+      toast: "已切换为「假名代替（可逆）」模式",
+      tooltip: "离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
+    },
+    C: {
+      btn: "仿真替身",
+      option: "仿真替身（可逆）",
+      badge: "替身还原模式",
+      toast: "已切换为「仿真替身（可逆）」模式",
+      tooltip: "离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
+    }
+  };
+
+  const state = {
+    choice: "A",
+    mode: "placeholder",
+    keepSuffix: true,
+    amountScale: false,
+    winWidth: 1283,
+    rightWidth: 520,
+    toastTimer: null
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(msg) {
+    const el = $("simToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+  }
+
+  function renderPreviewBody() {
+    const body = $("afterPreviewBody");
+    const amtHtml = state.amountScale && state.mode !== "mask"
+      ? `<span class="tok-scaled" title="等比缩放系数 ×0.63，原文：4850万元">3055.5万元</span>`
+      : state.mode === "placeholder"
+        ? `<span class="tok">〔金01〕</span>万元`
+        : state.mode === "synthetic"
+          ? `<span class="tok-syn">3120万元</span>`
+          : `<span class="tok-mask">****万元</span>`;
+
+    if (state.mode === "placeholder") {
+      if (state.keepSuffix) {
+        body.innerHTML = `
+          <div>1. <span class="tok-with-suffix"><span class="tok-core">〔企01〕</span><span class="tok-suf">村委会</span></span></div>
+          <div>2. <span class="tok-with-suffix"><span class="tok-core">〔址01〕</span><span class="tok-suf">小区</span></span></div>
+          <div>3. <span class="tok-with-suffix"><span class="tok-core">〔日01〕</span><span class="tok-suf">日</span></span>至<span class="tok-with-suffix"><span class="tok-core">〔日02〕</span><span class="tok-suf">日</span></span></div>
+          <div>4. 营收 ${amtHtml}，联系人 <span class="tok">〔人01〕</span></div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div>1. <span class="tok">〔企01〕</span></div>
+          <div>2. <span class="tok">〔址01〕</span></div>
+          <div>3. <span class="tok">〔日01〕</span>至<span class="tok">〔日02〕</span></div>
+          <div>4. 营收 ${amtHtml}，联系人 <span class="tok">〔人01〕</span></div>
+        `;
+      }
+    } else if (state.mode === "synthetic") {
+      body.innerHTML = `
+        <div>1. <span class="tok-syn">安宁县青溪镇松林村委会</span></div>
+        <div>2. <span class="tok-syn">东川市白鹭街道竹园路86号梧桐小区</span></div>
+        <div>3. <span class="tok-syn">2026年12月3日</span>至<span class="tok-syn">2026年12月7日</span></div>
+        <div>4. 营收 ${amtHtml}，联系人 <span class="tok-syn">林致远</span></div>
+      `;
+    } else {
+      body.innerHTML = `
+        <div>1. <span class="tok-mask">********村委会</span></div>
+        <div>2. <span class="tok-mask">************小区</span></div>
+        <div>3. <span class="tok-mask">****年**月**日</span>至<span class="tok-mask">****年**月**日</span></div>
+        <div>4. 营收 ${amtHtml}，联系人 <span class="tok-mask">陈*远</span></div>
+      `;
+    }
+  }
+
+  function measureBar(wsId, leftBarId, rightBarId, lineLId, lineRId, tagLId, tagRId, metricsId, isBefore) {
+    const ws = $(wsId);
+    const leftBar = $(leftBarId);
+    const rightBar = $(rightBarId);
+    if (!ws || !leftBar || !rightBar || ws.offsetParent === null) return;
+
+    const wsRect = ws.getBoundingClientRect();
+    const lRect = leftBar.getBoundingClientRect();
+    const rRect = rightBar.getBoundingClientRect();
+
+    const lBottom = lRect.bottom - wsRect.top;
+    const rBottom = rRect.bottom - wsRect.top;
+    const lH = Math.round(lRect.height);
+    const rH = Math.round(rRect.height);
+    const diff = Math.round(rBottom - lBottom);
+    const overflow = rightBar.scrollWidth > rightBar.clientWidth + 1;
+
+    const lineL = $(lineLId);
+    if (lineL) lineL.style.top = `${lBottom}px`;
+
+    if (isBefore) {
+      const lineR = $(lineRId);
+      if (lineR) lineR.style.top = `${rBottom}px`;
+      $(tagLId).textContent = `左栏底边 y=${lH}px`;
+      $(tagRId).textContent = `右栏折行底边 y=${rH}px（错位 +${diff}px）`;
+      const m = $(metricsId);
+      m.textContent = `右栏 ${Math.round(rRect.width)}px · 模式条高 ${rH}px · ${diff > 2 ? `折行错位 +${diff}px ✗` : "单行 ✓"}`;
+      m.className = `metrics-badge tabular-nums ${diff > 2 || overflow ? "bad" : "ok"}`;
+    } else {
+      const ok = diff === 0 && rH <= 42 && !overflow;
+      $(tagLId).textContent = ok ? `左右齐平 0px（高 ${rH}px）` : `偏移 ${diff >= 0 ? "+" : ""}${diff}px（高 ${rH}px）`;
+      lineL.className = `baseline-line baseline-left-ref ${ok ? "aligned-ok" : ""}`;
+      const m = $(metricsId);
+      m.textContent = `右栏 ${Math.round(rRect.width)}px · 模式条高 ${rH}px · ${ok ? "单行对齐 ✓" : overflow ? "横向溢出 ✗" : `错位 ${diff}px ✗`}`;
+      m.className = `metrics-badge tabular-nums ${ok ? "ok" : "bad"}`;
+    }
+  }
+
+  function updateMeasurements() {
+    requestAnimationFrame(() => {
+      measureBar("beforeWorkspace", "beforeLeftBar", "beforeRightBar", "beforeLineL", "beforeLineR", "beforeTagL", "beforeTagR", "beforeMetrics", true);
+      measureBar("afterWorkspace", "afterLeftBar", "afterRightBar", "afterLineL", null, "afterTagL", null, "afterMetrics", false);
+    });
+  }
+
+  function syncUI() {
+    const c = CHOICES[state.choice];
+    // 同步 #67 命名
+    $("simSyntheticBtn").textContent = c.btn;
+    $("simSyntheticBtn").title = c.tooltip;
+    $("tblSynName1").textContent = c.btn;
+    $("tblSynName2").textContent = c.btn;
+    $("tblSynBadge").textContent = c.badge;
+    $("setSynDesc").textContent = c.btn;
+    $("setModeOptSyn").textContent = c.option;
+    $("restoreBadgePreview").textContent = c.badge;
+
+    document.querySelectorAll(".naming-opt").forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.choice === state.choice);
+    });
+
+    // 同步模式按钮
+    document.querySelectorAll(".mode-seg-btn-after").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === state.mode);
+    });
+    $("setModeSelect").value = state.mode;
+
+    // 保留后缀
+    const suffixAllowed = state.mode === "placeholder";
+    $("simKeepSuffix").disabled = !suffixAllowed;
+    $("simKeepSuffix").checked = suffixAllowed && state.keepSuffix;
+    $("simKeepSuffixLabel").classList.toggle("disabled", !suffixAllowed);
+    $("simKeepSuffixLabel").classList.toggle("active", suffixAllowed && state.keepSuffix);
+
+    // 金额缩放
+    const scaleAllowed = state.mode !== "mask";
+    $("simAmountScale").disabled = !scaleAllowed;
+    $("simAmountScale").checked = scaleAllowed && state.amountScale;
+    $("simAmountScaleLabel").classList.toggle("disabled", !scaleAllowed);
+    $("simAmountScaleLabel").classList.toggle("active", scaleAllowed && state.amountScale);
+    $("simScaleBadge").classList.toggle("hidden", !(scaleAllowed && state.amountScale));
+
+    // 掩码提示
+    $("simMaskNotice").classList.toggle("hidden", state.mode !== "mask");
+
+    // 窗口宽度
+    ["beforeWin", "afterWin"].forEach((id) => {
+      const el = $(id);
+      el.style.width = `${state.winWidth}px`;
+      el.style.setProperty("--right-pane-w", `${state.rightWidth}px`);
+    });
+
+    renderPreviewBody();
+    updateMeasurements();
+  }
+
+  // 事件绑定
+  document.querySelectorAll(".naming-opt").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.choice = btn.dataset.choice;
+      syncUI();
+      showToast(`#67 已预览方案 ${state.choice}：「${CHOICES[state.choice].btn}」`);
+    });
+  });
+
+  document.querySelectorAll(".mode-seg-btn-after").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode;
+      syncUI();
+      const msg = state.mode === "synthetic"
+        ? CHOICES[state.choice].toast
+        : state.mode === "mask"
+          ? "已切换为「不可逆掩码（对外披露）」模式"
+          : "已切换为「占位符」模式";
+      showToast(msg);
+    });
+  });
+
+  $("simKeepSuffix").addEventListener("change", (e) => {
+    state.keepSuffix = e.target.checked;
+    syncUI();
+    showToast(state.keepSuffix ? "已开启保留后缀" : "已关闭保留后缀（恢复全脱）");
+  });
+
+  $("simAmountScale").addEventListener("change", (e) => {
+    state.amountScale = e.target.checked;
+    syncUI();
+    showToast(state.amountScale ? "已开启金额保比例缩放（×0.63）" : "已关闭金额缩放");
+  });
+
+  $("setModeSelect").addEventListener("change", (e) => {
+    state.mode = e.target.value;
+    syncUI();
+  });
+
+  document.querySelectorAll("[data-width]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-width]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.winWidth = Number(btn.dataset.width);
+      state.rightWidth = Number(btn.dataset.right);
+      syncUI();
+    });
+  });
+
+  document.querySelectorAll("[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-view]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      $("beforeStage").classList.toggle("hidden", btn.dataset.view === "after");
+      updateMeasurements();
+    });
+  });
+
+  $("toggleBaselines").addEventListener("change", (e) => {
+    $("compareStack").classList.toggle("show-baselines", e.target.checked);
+    updateMeasurements();
+  });
+
+  $("themeToggle").addEventListener("click", () => {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    if (dark) {
+      document.documentElement.removeAttribute("data-theme");
+      $("themeToggle").textContent = "切换深色";
+    } else {
+      document.documentElement.setAttribute("data-theme", "dark");
+      $("themeToggle").textContent = "切换浅色";
+    }
+  });
+
+  window.addEventListener("resize", updateMeasurements);
+  syncUI();
+})();
+</script>
+</body>
+</html>
