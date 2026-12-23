@@ -112,10 +112,13 @@ try {
   await shot(page, "03-mask-mode-and-export-guard.png");
   await page.keyboard.press("Escape");
 
-  // 4. 切回标准占位符（关闭缩放）→ 切至批量还原，测试 5 类 AI 改写智能容错 + 一键确认
+  // 4. 切回标准占位符（关闭缩放与保留类型后缀）→ 切至批量还原，测试 5 类 AI 改写智能容错 + 一键确认
   await page.getByTestId("mode-btn-placeholder").click();
   if (await page.getByTestId("amount-scale-toggle").isChecked()) {
     await page.getByTestId("amount-scale-toggle").uncheck();
+  }
+  if (await page.getByTestId("keep-suffix-toggle").isChecked()) {
+    await page.getByTestId("keep-suffix-toggle").uncheck();
   }
   await page.waitForTimeout(250);
   await page.getByRole("button", { name: "批量还原" }).click();

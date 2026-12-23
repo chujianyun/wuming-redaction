@@ -855,16 +855,34 @@ impl SyntheticGenerator {
         alias_group_id: Option<usize>,
         alias_slot: usize,
     ) -> String {
+        self.generate_with_suffix(orig, category, alias_group_id, alias_slot, true)
+    }
+
+    pub fn generate_with_suffix(
+        &mut self,
+        orig: &str,
+        category: EntityCategory,
+        alias_group_id: Option<usize>,
+        alias_slot: usize,
+        keep_suffix: bool,
+    ) -> String {
         let candidate = match category {
             EntityCategory::Person => {
                 let base = self.pick_person_base(orig, alias_group_id);
                 if !orig.is_ascii() {
-                    if let Some((stem, title)) = extract_person_title(orig) {
-                        if stem.chars().count() <= 2 {
-                            let surname: String = base.chars().take(1).collect();
-                            format!("{surname}{title}")
+                    if keep_suffix {
+                        if let Some((stem, title)) = extract_person_title(orig) {
+                            if stem.chars().count() <= 2 {
+                                let surname: String = base.chars().take(1).collect();
+                                format!("{surname}{title}")
+                            } else {
+                                format!("{base}{title}")
+                            }
+                        } else if alias_slot > 0 {
+                            let given: String = base.chars().skip(1).collect();
+                            if !given.is_empty() { given } else { format!("{base}({alias_slot})") }
                         } else {
-                            format!("{base}{title}")
+                            base
                         }
                     } else if alias_slot > 0 {
                         let given: String = base.chars().skip(1).collect();
@@ -877,22 +895,32 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Org => {
-                let detected = detect_org_suffix(orig);
-                let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
-                let base = self.pick_org_base(alias_group_id, kind);
-                if alias_slot > 0 {
-                    if let Some((suf, _)) = detected {
-                        format!("{base}{suf}")
-                    } else if orig.chars().count() <= 2 {
-                        base.chars().take(2).collect()
+                if !keep_suffix {
+                    // Strong privacy mode: use neutral public pool without revealing industry/type suffix.
+                    let base = self.pick_org_base(alias_group_id, OrgSuffixKind::Public);
+                    if alias_slot > 0 {
+                        base
                     } else {
+                        format!("{base}单位")
+                    }
+                } else {
+                    let detected = detect_org_suffix(orig);
+                    let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
+                    let base = self.pick_org_base(alias_group_id, kind);
+                    if alias_slot > 0 {
+                        if let Some((suf, _)) = detected {
+                            format!("{base}{suf}")
+                        } else if orig.chars().count() <= 2 {
+                            base.chars().take(2).collect()
+                        } else {
+                            base
+                        }
+                    } else if let Some((suf, _)) = detected {
+                        format!("{base}{suf}")
+                    } else {
+                        // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
                         base
                     }
-                } else if let Some((suf, _)) = detected {
-                    format!("{base}{suf}")
-                } else {
-                    // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
-                    base
                 }
             }
             EntityCategory::Project => {
@@ -952,21 +980,30 @@ impl SyntheticGenerator {
             }
             EntityCategory::Region => {
                 let base = self.pick_region_base();
-                if let Some(suf) = detect_region_suffix(orig) {
-                    format!("{base}{suf}")
+                if keep_suffix {
+                    if let Some(suf) = detect_region_suffix(orig) {
+                        format!("{base}{suf}")
+                    } else {
+                        base
+                    }
                 } else {
-                    base
+                    format!("{base}地区")
                 }
             }
             EntityCategory::Address => {
-                if let Some(suf) = detect_address_suffix(orig) {
-                    let base = self.pick_address_compound_base();
-                    if has_road_house_prefix(orig) {
-                        let n = self.next_counter(category);
-                        let road = ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()];
-                        format!("{road}{base}{suf}")
+                if keep_suffix {
+                    if let Some(suf) = detect_address_suffix(orig) {
+                        let base = self.pick_address_compound_base();
+                        if has_road_house_prefix(orig) {
+                            let n = self.next_counter(category);
+                            let road = ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()];
+                            format!("{road}{base}{suf}")
+                        } else {
+                            format!("{base}{suf}")
+                        }
                     } else {
-                        format!("{base}{suf}")
+                        let n = self.next_counter(category);
+                        ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
                     }
                 } else {
                     let n = self.next_counter(category);
@@ -1562,5 +1599,44 @@ mod tests {
         let bare = gen.generate("王志强", EntityCategory::Person, None, 0);
         assert_eq!(bare.chars().count(), 3);
         assert!(PERSON_POOL.contains(&bare.as_str()));
+    }
+
+    #[test]
+    fn synthetic_keep_suffix_false_hides_org_region_address_and_title_suffixes() {
+        let haystack = "清河市妇幼保健院\n星河信息科技有限公司\n星河科技\n东岚省\n青松镇\n团山路198号龙和小区\n龙和小区\n陈局长\n王志强".to_string();
+        let mut gen = SyntheticGenerator::new(19, haystack);
+        let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+
+        let org_pub = gen.generate_with_suffix("清河市妇幼保健院", EntityCategory::Org, None, 0, false);
+        assert!(org_pub.ends_with("单位"), "expected neutral 单位 suffix: {org_pub}");
+        assert!(!org_pub.contains("妇幼保健院"));
+        let base_pub = org_pub.strip_suffix("单位").unwrap();
+        assert!(pub_set.contains(base_pub), "must use neutral public pool: {org_pub}");
+
+        let org_corp = gen.generate_with_suffix("星河信息科技有限公司", EntityCategory::Org, Some(1), 0, false);
+        let org_alias = gen.generate_with_suffix("星河科技", EntityCategory::Org, Some(1), 1, false);
+        assert!(org_corp.ends_with("单位"), "expected neutral 单位 suffix: {org_corp}");
+        assert!(!org_corp.contains("公司") && !org_corp.contains("科技"));
+        let base_corp = org_corp.strip_suffix("单位").unwrap();
+        assert!(pub_set.contains(base_corp), "must use neutral public pool: {org_corp}");
+        assert_eq!(org_alias, base_corp, "alias should share neutral base without 单位 suffix");
+
+        let reg1 = gen.generate_with_suffix("东岚省", EntityCategory::Region, None, 0, false);
+        let reg2 = gen.generate_with_suffix("青松镇", EntityCategory::Region, None, 0, false);
+        assert!(reg1.ends_with("地区") && !reg1.ends_with("省"), "reg1={reg1}");
+        assert!(reg2.ends_with("地区") && !reg2.ends_with("镇"), "reg2={reg2}");
+
+        let addr1 = gen.generate_with_suffix("团山路198号龙和小区", EntityCategory::Address, None, 0, false);
+        let addr2 = gen.generate_with_suffix("龙和小区", EntityCategory::Address, None, 0, false);
+        assert!(ADDRESS_POOL.contains(&addr1.as_str()), "addr1={addr1}");
+        assert!(ADDRESS_POOL.contains(&addr2.as_str()), "addr2={addr2}");
+        assert!(!addr1.contains("小区") && !addr2.contains("小区"));
+
+        let titled = gen.generate_with_suffix("陈局长", EntityCategory::Person, None, 0, false);
+        assert!(!titled.contains("局长"), "titled={titled}");
+        assert!(PERSON_POOL.contains(&titled.as_str()), "titled should be plain fake name: {titled}");
+
+        let bare = gen.generate_with_suffix("王志强", EntityCategory::Person, None, 0, false);
+        assert!(PERSON_POOL.contains(&bare.as_str()), "bare={bare}");
     }
 }

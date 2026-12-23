@@ -40,7 +40,8 @@ fn aho_corasick_longest_match_beats_shorter_alias() {
     }];
 
     // Default link_alias_tokens = true binds the alias group to shared base index `01`.
-    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
+    let pure_cfg = RuleConfig { keep_entity_suffix: false, ..RuleConfig::default() };
+    let out = redact_batch(&docs, &[], &dict, &pure_cfg, false);
     assert_eq!(out.results[0].redacted_text, "甲方：〔企01a〕，简称〔企01〕。");
     assert_eq!(out.global_mappings[0].orig, "华东能源集团有限公司");
     assert_eq!(out.global_mappings[1].orig, "华东能源");
@@ -52,6 +53,7 @@ fn aho_corasick_longest_match_beats_shorter_alias() {
         &dict,
         &RuleConfig {
             link_alias_tokens: false,
+            keep_entity_suffix: false,
             ..RuleConfig::default()
         },
         false,
@@ -328,7 +330,8 @@ fn region_and_domain_tags_are_distinct() {
     let content = "涉事地域为云南省大理州，内部查证入口为 oa.cxz.gov.cn。";
     let docs = [DocInput { id: "d".into(), name: "region.txt".into(), content: content.into() }];
     // Default (`region_merge_adjacent = true`): adjacent descending dict regions merge into one `区` token.
-    let out = redact_batch(&docs, &[], &dict, &RuleConfig::default(), false);
+    let pure_cfg = RuleConfig { keep_entity_suffix: false, ..RuleConfig::default() };
+    let out = redact_batch(&docs, &[], &dict, &pure_cfg, false);
     assert_eq!(
         out.results[0].redacted_text,
         "涉事地域为〔区01〕，内部查证入口为 〔域01〕。"
@@ -337,7 +340,7 @@ fn region_and_domain_tags_are_distinct() {
     assert_eq!(restored.restored_text, content);
 
     // Turning off `region_merge_adjacent` keeps parent/child dict regions split as distinct `区` tokens.
-    let split_cfg = RuleConfig { region_merge_adjacent: false, ..RuleConfig::default() };
+    let split_cfg = RuleConfig { region_merge_adjacent: false, keep_entity_suffix: false, ..RuleConfig::default() };
     let split_out = redact_batch(&docs, &[], &dict, &split_cfg, false);
     assert_eq!(
         split_out.results[0].redacted_text,
@@ -372,6 +375,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
     }];
     let cfg = RuleConfig {
         region_merge_org_suffix: false,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let out = redact_batch(&docs, &[], &dict, &cfg, false);
@@ -478,6 +482,7 @@ fn license_plates_and_social_accounts_redact_and_round_trip() {
     let docs = [DocInput { id: "d".into(), name: "contacts.txt".into(), content: content.into() }];
     let cfg = RuleConfig {
         region_merge_org_suffix: false,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let out = redact_batch(&docs, &[], &[], &cfg, false);
@@ -548,6 +553,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     // 1. Explicitly OFF: preserves region + plain suffix and alias linking.
     let off_cfg = RuleConfig {
         region_merge_org_suffix: false,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let off_out = redact_batch(&docs, &[], &dict, &off_cfg, false);
@@ -562,6 +568,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     // 2. Enabled (ON) with `org: true`: upgrades exact regions + high-confidence gov suffixes to Org.
     let on_cfg = RuleConfig {
         region_merge_org_suffix: true,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let on_out = redact_batch(&docs, &[], &dict, &on_cfg, false);
@@ -589,6 +596,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     let leaf_cfg = RuleConfig {
         region_merge_adjacent: false,
         region_merge_org_suffix: true,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let leaf_out = redact_batch(
@@ -609,6 +617,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     let both_off_cfg = RuleConfig {
         org: false,
         region_merge_org_suffix: false,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let both_off_out = redact_batch(&docs, &[], &dict, &both_off_cfg, false);
@@ -699,6 +708,7 @@ fn test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge() {
     let on_cfg = RuleConfig {
         region_merge_adjacent: true,
         region_merge_org_suffix: true,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
 
@@ -813,6 +823,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         region_admin: false,
         region_town: false,
         region_merge_org_suffix: true,
+        keep_entity_suffix: false,
         ..RuleConfig::default()
     };
     let fb42_content = concat!(
@@ -957,7 +968,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
     assert_eq!(decoupled_restored.restored_text, all_19_and_sectors);
 
     // 3. Zero-false-positive & clause-boundary guard matrix (with region_admin & region_town ON).
-    let on_cfg = RuleConfig::default();
+    let on_cfg = RuleConfig { keep_entity_suffix: false, ..RuleConfig::default() };
     let guard_content = concat!(
         "1. 北京市办公室与上海市研究室（另含北京办公室）\n",
         "2. 云南省委托第三方评估\n",

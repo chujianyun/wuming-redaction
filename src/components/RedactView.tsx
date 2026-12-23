@@ -1319,17 +1319,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
 
             <label
-              className={`mode-scale-chip ${rules.redactionMode !== "placeholder" ? "disabled" : ""} ${
-                rules.keepEntitySuffix && rules.redactionMode === "placeholder" ? "active" : ""
+              className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
+                rules.keepEntitySuffix && rules.redactionMode !== "mask" ? "active" : ""
               }`}
               data-testid="keep-suffix-label"
-              title="仅在占位符模式下生效：保留公司/医院/卫生院/镇/社区/小区/花园/大厦/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
+              title="同时作用于占位符与仿真替换模式（仅不可逆掩码下禁用）：开启后保留机构、行政级别、小区/楼宇、日期量词、文号及职务称谓后缀；关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
             >
               <input
                 type="checkbox"
                 data-testid="keep-suffix-toggle"
-                disabled={rules.redactionMode !== "placeholder"}
-                checked={rules.keepEntitySuffix && rules.redactionMode === "placeholder"}
+                disabled={rules.redactionMode === "mask"}
+                checked={rules.keepEntitySuffix && rules.redactionMode !== "mask"}
                 onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
               />
               <span>保留后缀</span>

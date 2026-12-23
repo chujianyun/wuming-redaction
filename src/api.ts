@@ -258,7 +258,8 @@ function browserFallbackRedactBatch(
           text,
           category,
           aliasInfo?.groupId,
-          aliasInfo?.aliasSlot ?? 0
+          aliasInfo?.aliasSlot ?? 0,
+          rules.keepEntitySuffix
         );
       }
     } else {

@@ -22,7 +22,11 @@ fn alias_group_links_primary_and_aliases_even_when_alias_appears_first() {
         &HashSet::new(),
     );
     let text = "会议伊始，星河科技（即甲方星河科技有限公司）代表张总汇报，最后由张伟明代表星河签字。";
-    let out = redact_batch(&doc(text), &[], &dict, &RuleConfig::default(), false);
+    let cfg = RuleConfig {
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(&doc(text), &[], &dict, &cfg, false);
     let redacted = &out.results[0].redacted_text;
 
     assert_eq!(
@@ -415,4 +419,56 @@ fn synthetic_grassroots_party_station_and_address_fidelity_roundtrips_losslessly
     let mask_out = redact_batch(&doc("走访龙和小区与星光大厦。"), &[], &[], &mask_cfg, false);
     assert!(mask_out.results[0].redacted_text.contains("****小区"));
     assert!(mask_out.results[0].redacted_text.contains("****大厦"));
+}
+
+#[test]
+fn keep_entity_suffix_defaults_on_and_controls_both_placeholder_and_synthetic_modes() {
+    assert!(
+        RuleConfig::default().keep_entity_suffix,
+        "keep_entity_suffix must default to true for AI-ready semantics"
+    );
+
+    let dict = parse_dict_dsl(
+        "清河市人民医院 => 企\n清河市妇幼保健院 => 企\n青松镇人民政府办公室 => 企\n星河信息科技有限公司 | 星河科技 => 企\n陈局长 => 人\n王志强 => 人",
+        &HashSet::new(),
+    );
+    let text = "清河市人民医院、清河市妇幼保健院、青松镇人民政府办公室、星河信息科技有限公司（简称星河科技），走访龙和小区，参会人陈局长、王志强，电话13800138000。";
+
+    // 1. Default ON in placeholder mode keeps fine-grained suffixes while protecting bare person/phone.
+    let ph_on = redact_batch(&doc(text), &[], &dict, &RuleConfig::default(), false);
+    let ph_on_text = &ph_on.results[0].redacted_text;
+    for expected in ["〕人民医院", "〕妇幼保健院", "〕人民政府办公室", "〕小区", "〕局长", "〔号01〕"] {
+        assert!(ph_on_text.contains(expected), "missing {expected} in {ph_on_text}");
+    }
+    assert!(!ph_on_text.contains("王志强") && !ph_on_text.contains("〕强"));
+    let ph_on_restored = restore_document("d1", ph_on_text, &ph_on.global_mappings, false);
+    assert_eq!(ph_on_restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[ph_on_restored]));
+
+    // 2. OFF in placeholder mode produces pure numbered tokens.
+    let ph_off_cfg = RuleConfig {
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
+    let ph_off = redact_batch(&doc(text), &[], &dict, &ph_off_cfg, false);
+    for forbidden in ["〕人民医院", "〕妇幼保健院", "〕人民政府办公室", "〕小区", "〕局长"] {
+        assert!(!ph_off.results[0].redacted_text.contains(forbidden));
+    }
+
+    // 3. OFF in synthetic mode hides org/addr/title suffixes while restoring 100% losslessly.
+    let syn_off_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
+    let syn_off = redact_batch(&doc(text), &[], &dict, &syn_off_cfg, false);
+    let syn_off_text = &syn_off.results[0].redacted_text;
+    for forbidden in ["人民医院", "妇幼保健院", "人民政府办公室", "信息科技", "小区", "局长"] {
+        assert!(!syn_off_text.contains(forbidden), "syn OFF leaked {forbidden}: {syn_off_text}");
+    }
+    assert!(syn_off_text.contains("单位"), "syn OFF expected neutral 单位 tokens: {syn_off_text}");
+    let syn_off_restored = restore_document("d1", syn_off_text, &syn_off.global_mappings, false);
+    assert!(syn_off_restored.synthetic_mode);
+    assert_eq!(syn_off_restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[syn_off_restored]));
 }

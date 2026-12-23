@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>悟鸣文档脱敏专家 — 反馈 #63 / #64 / #65 及微信追问 · 交互原型</title>
+<style>
+  :root {
+    --bg-stage: #ECEEF2;
+    --bg-window: #F6F7F9;
+    --bg-titlebar: #EFF1F4;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3F4F6;
+    --bg-hover: #EAECEF;
+    --bg-selected: #E8F0FC;
+
+    --ink-primary: #17191E;
+    --ink-secondary: #4E5563;
+    --ink-muted: #7C8494;
+
+    --border-hairline: #E2E5EB;
+    --border-strong: #CBD0DA;
+
+    --accent: #1F5FD6;
+    --accent-hover: #1950B8;
+    --accent-soft: #ECF2FF;
+    --accent-border: #C2D5FF;
+
+    --org-bg: #EEF2FF;
+    --org-border: #C7D2FE;
+    --org-ink: #3730A3;
+
+    --reg-bg: #E8F1FF;
+    --reg-border: #BBD4FF;
+    --reg-ink: #1D4ED8;
+
+    --addr-bg: #FFF7ED;
+    --addr-border: #FED7AA;
+    --addr-ink: #9A3412;
+
+    --person-bg: #ECFDF5;
+    --person-border: #A7F3D0;
+    --person-ink: #065F46;
+
+    --phone-bg: #F3F4F6;
+    --phone-border: #D5D9E2;
+    --phone-ink: #374151;
+
+    --syn-bg: #ECF8F2;
+    --syn-border: #A9DFC4;
+    --syn-ink: #14633D;
+
+    --mask-bg: #F3F4F6;
+    --mask-border: #D1D5DB;
+    --mask-ink: #374151;
+
+    --green-bg: #ECF8F2;
+    --green-border: #B7E4CE;
+    --green-ink: #156F44;
+
+    --amber-bg: #FEF7E6;
+    --amber-border: #F2D28B;
+    --amber-ink: #8C5300;
+    --amber-mark: #FFF1C2;
+
+    --red-bg: #FDF0F0;
+    --red-border: #F2C2C2;
+    --red-ink: #B42318;
+
+    --new-bg: #FFF3E8;
+    --new-border: #FDBA74;
+    --new-ink: #C2410C;
+
+    --adj-bg: #EFF6FF;
+    --adj-border: #93C5FD;
+    --adj-ink: #1D4ED8;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  [data-theme="dark"] {
+    --bg-stage: #0F1115;
+    --bg-window: #16191F;
+    --bg-titlebar: #1C2027;
+    --bg-surface: #1D2129;
+    --bg-subtle: #242933;
+    --bg-hover: #2C323E;
+    --bg-selected: #1E304D;
+
+    --ink-primary: #ECEFF4;
+    --ink-secondary: #B4BAC7;
+    --ink-muted: #7F8796;
+
+    --border-hairline: #2C323E;
+    --border-strong: #3E4656;
+
+    --accent: #5B93FF;
+    --accent-hover: #76A5FF;
+    --accent-soft: #1C2B47;
+    --accent-border: #2E4B80;
+
+    --org-bg: #262A4A;
+    --org-border: #3E457A;
+    --org-ink: #C7D2FE;
+
+    --reg-bg: #1B2D4B;
+    --reg-border: #2C4A7C;
+    --reg-ink: #93C5FD;
+
+    --addr-bg: #362216;
+    --addr-border: #6E3E1F;
+    --addr-ink: #FDBA74;
+
+    --person-bg: #143326;
+    --person-border: #245A43;
+    --person-ink: #86EFAC;
+
+    --phone-bg: #272B35;
+    --phone-border: #3B4252;
+    --phone-ink: #D8DEE9;
+
+    --syn-bg: #133022;
+    --syn-border: #245940;
+    --syn-ink: #86EFAC;
+
+    --mask-bg: #272B35;
+    --mask-border: #3E4656;
+    --mask-ink: #D1D5DB;
+
+    --green-bg: #143225;
+    --green-border: #235841;
+    --green-ink: #86EFAC;
+
+    --amber-bg: #362811;
+    --amber-border: #63491E;
+    --amber-ink: #FCD34D;
+    --amber-mark: #4A3714;
+
+    --red-bg: #3A1A1A;
+    --red-border: #6C2E2E;
+    --red-ink: #FCA5A5;
+
+    --new-bg: #3A2213;
+    --new-border: #7C401D;
+    --new-ink: #FDBA74;
+
+    --adj-bg: #1A2B48;
+    --adj-border: #2C4C82;
+    --adj-ink: #93C5FD;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-window);
+    color: var(--ink-primary);
+    font-size: 13.5px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, .mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  button, input, select { font-family: inherit; }
+
+  /* ===== Sticky Header ===== */
+  .proto-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 12px 24px 0;
+  }
+  .proto-header-top {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+  }
+  .proto-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .proto-brand h1 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  .proto-brand .muted {
+    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .proto-version {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .proto-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .legend-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .tag-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 3px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .tag-new  { background: var(--new-bg); border-color: var(--new-border); color: var(--new-ink); }
+  .tag-adj  { background: var(--adj-bg); border-color: var(--adj-border); color: var(--adj-ink); }
+  .tag-done { background: var(--green-bg); border-color: var(--green-border); color: var(--green-ink); }
+  .tag-no   { background: var(--red-bg); border-color: var(--red-border); color: var(--red-ink); }
+  .tag-warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-ink); }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 29px;
+    padding: 0 11px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--bg-hover); }
+
+  /* Tabs */
+  .proto-tabs {
+    max-width: 1240px;
+    margin: 0 auto;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .proto-tab {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 9px 14px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .proto-tab:hover { color: var(--ink-primary); }
+  .proto-tab.active {
+    color: var(--ink-primary);
+    font-weight: 600;
+    border-bottom-color: var(--accent);
+  }
+  .tab-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .proto-tab.active .tab-count {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* ===== Layout ===== */
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .summary-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .summary-bar h2 {
+    margin: 0 0 3px;
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+  .summary-bar p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-secondary);
+  }
+
+  .decision-banner {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .decision-banner-title {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--amber-ink);
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .decision-banner-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-primary);
+  }
+  .decision-choices {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .choice-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    cursor: pointer;
+  }
+  .choice-pill.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Cards */
+  .triage-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .card-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fb-id {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: var(--radius-xs);
+    background: var(--ink-primary);
+    color: var(--bg-surface);
+    font-variant-numeric: tabular-nums;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink-primary);
+  }
+  .card-meta {
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .card-body {
+    padding: 16px 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 18px;
+  }
+  @media (max-width: 900px) {
+    .card-body { grid-template-columns: 1fr; }
+  }
+  .col-label {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+  .quote-box {
+    background: var(--bg-window);
+    border: 1px solid var(--border-hairline);
+    border-left: 3px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    margin-bottom: 10px;
+  }
+  .quote-box strong { color: var(--ink-primary); }
+  .issue-list, .plan-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12.8px;
+    color: var(--ink-secondary);
+  }
+  .issue-list li, .plan-list li { margin-bottom: 6px; }
+  .plan-list li strong { color: var(--ink-primary); }
+
+  .boundary-box {
+    margin-top: 10px;
+    background: var(--red-bg);
+    border: 1px solid var(--red-border);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    font-size: 12px;
+    color: var(--ink-primary);
+  }
+  .boundary-box .b-label {
+    font-weight: 650;
+    color: var(--red-ink);
+    margin-right: 4px;
+  }
+
+  .verdict-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+  }
+  .verdict-ok { color: var(--green-ink); border-color: var(--green-border); background: var(--green-bg); }
+  .verdict-adj { color: var(--adj-ink); border-color: var(--adj-border); background: var(--adj-bg); }
+
+  /* ===== Tab 2: Interactive Preview Workbench ===== */
+  .app-shell {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+  }
+  .app-titlebar {
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+  }
+  .app-titlebar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+  .traffic-dots {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .traffic-dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    background: var(--border-strong);
+  }
+  .app-pane-headers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+  }
+  @media (max-width: 900px) {
+    .app-pane-headers, .workbench-panes { grid-template-columns: 1fr !important; }
+  }
+  .pane-head {
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .pane-head:first-child { border-right: 1px solid var(--border-hairline); }
+  .pane-meta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .preview-mode-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .mode-seg-group {
+    display: inline-flex;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    gap: 2px;
+  }
+  .mode-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mode-seg-btn:hover { color: var(--ink-primary); }
+  .mode-seg-btn.active {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .mode-seg-btn.mode-synthetic.active {
+    color: var(--syn-ink);
+    background: var(--syn-bg);
+    box-shadow: inset 0 0 0 1px var(--syn-border);
+  }
+
+  .mode-scale-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+  }
+  .mode-scale-chip.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .mode-scale-chip.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    background: var(--bg-subtle);
+  }
+  .mode-scale-chip input { margin: 0; accent-color: var(--accent); }
+  .mode-scale-chip.disabled input { cursor: not-allowed; }
+  .strip-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border-hairline);
+  }
+  .mode-hint-bar {
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--bg-window);
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .mode-hint-bar strong { color: var(--ink-primary); }
+
+  .workbench-panes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .doc-pane {
+    padding: 16px 20px;
+    font-size: 13.5px;
+    line-height: 1.9;
+    min-height: 430px;
+  }
+  .doc-pane:first-child {
+    border-right: 1px solid var(--border-hairline);
+  }
+  .doc-group-label {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--ink-muted);
+    letter-spacing: 0.03em;
+    margin: 14px 0 5px;
+    padding-bottom: 3px;
+    border-bottom: 1px dashed var(--border-hairline);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .doc-group-label:first-child { margin-top: 0; }
+  .doc-line {
+    margin: 2px 0;
+  }
+  .orig-hit {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 3px;
+    padding: 0 2px;
+  }
+  .orig-hit.redline {
+    color: var(--ink-primary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+  }
+  .suspect-btn {
+    appearance: none;
+    border: none;
+    background: var(--amber-mark);
+    color: var(--ink-primary);
+    font: inherit;
+    line-height: 1.5;
+    padding: 0 3px;
+    border-radius: 3px;
+    text-decoration: underline wavy #D97706 1.5px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .suspect-btn:hover { filter: brightness(0.96); }
+  .suspect-btn.confirmed {
+    background: var(--addr-bg);
+    color: var(--addr-ink);
+    text-decoration: none;
+    border: 1px solid var(--addr-border);
+  }
+  .inline-note {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-left: 6px;
+  }
+
+  /* Tokens */
+  .tok {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.4;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--org-border);
+    background: var(--org-bg);
+    color: var(--org-ink);
+    vertical-align: baseline;
+  }
+  .tok-suf {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: baseline;
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px dashed var(--border-strong);
+    background: var(--bg-surface);
+  }
+  .tok-suf .tok {
+    border: none;
+    border-radius: 0;
+  }
+  .tok-suf .suf-text {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 0 5px 0 3px;
+    color: var(--ink-primary);
+  }
+  .tok.reg { background: var(--reg-bg); border-color: var(--reg-border); color: var(--reg-ink); }
+  .tok.addr { background: var(--addr-bg); border-color: var(--addr-border); color: var(--addr-ink); }
+  .tok.person { background: var(--person-bg); border-color: var(--person-border); color: var(--person-ink); }
+  .tok.phone { background: var(--phone-bg); border-color: var(--phone-border); color: var(--phone-ink); }
+  .tok.syn {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--syn-bg);
+    border-color: var(--syn-border);
+    color: var(--syn-ink);
+  }
+  .tok.mask {
+    background: var(--mask-bg);
+    border-color: var(--mask-border);
+    color: var(--mask-ink);
+  }
+
+  .ai-eval-footer {
+    border-top: 1px solid var(--border-hairline);
+    padding: 11px 16px;
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+  .ai-eval-footer .eval-score {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+
+  /* ===== Tab 3: Settings & Clean Sweep ===== */
+  .settings-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-card);
+  }
+  .setting-row-mock {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .setting-title {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .setting-desc {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    margin: 5px 0 10px;
+    max-width: 860px;
+  }
+  .setting-whitebox {
+    background: var(--bg-window);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+    padding: 10px 13px;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .wb-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .switch-btn {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-hover);
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .switch-btn::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: transform 0.15s;
+  }
+  .switch-btn.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .switch-btn.on::after { transform: translateX(18px); }
+  .switch-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Audit Table */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    padding: 9px 13px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-hairline);
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg-subtle);
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  .before-text {
+    color: var(--red-ink);
+    background: var(--red-bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: inline-block;
+  }
+  .after-text {
+    color: var(--green-ink);
+    background: var(--green-bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: inline-block;
+  }
+  .file-loc {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .footer-note {
+    margin-top: 20px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    text-align: right;
+  }
+</style>
+</head>
+<body>
+
+<header class="proto-header">
+  <div class="proto-header-top">
+    <div class="proto-brand">
+      <h1>悟鸣文档脱敏专家 · 反馈 #63 / #64 / #65 及微信追问</h1>
+      <span class="muted">设计方案与交互原型</span>
+      <span class="proto-version">基线 v0.3.54 → 拟发 v0.3.55</span>
+    </div>
+    <div class="proto-actions">
+      <div class="legend-pills">
+        <span class="tag-badge tag-new">新增</span>
+        <span class="tag-badge tag-adj">调整</span>
+        <span class="tag-badge tag-done">v0.3.54 已落地</span>
+        <span class="tag-badge tag-no">边界·不做</span>
+      </div>
+      <button type="button" class="btn" id="themeToggle" onclick="toggleTheme()">切换深浅色</button>
+    </div>
+  </div>
+  <nav class="proto-tabs" role="tablist">
+    <button type="button" class="proto-tab active" data-tab="triage" role="tab">
+      反馈分诊与设计决策 <span class="tab-count">4</span>
+    </button>
+    <button type="button" class="proto-tab" data-tab="workbench" role="tab">
+      交互式脱敏预览台 <span class="tab-count">实时</span>
+    </button>
+    <button type="button" class="proto-tab" data-tab="settings" role="tab">
+      设置页白盒 &amp; #63 全量清扫 <span class="tab-count">11处</span>
+    </button>
+  </nav>
+</header>
+
+<main class="container">
+
+  <!-- ==================== TAB 1: TRIAGE ==================== -->
+  <section class="tab-panel active" id="tab-triage">
+    <div class="summary-bar">
+      <div>
+        <h2>本轮结论：3 条管理中台反馈 + 1 条微信追问全部收敛为最小可落地改动</h2>
+        <p>遵循 yetone 克制原则：<strong>复用现有「保留类型后缀」单开关同时控制标准占位符与拟真假数据</strong>，不新增重复开关；仅在「不可逆掩码」下禁用，与「金额保比例缩放」交互完全一致。</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="verdict-chip verdict-ok">本轮仅出原型 · 尚未改源码</span>
+      </div>
+    </div>
+
+    <div class="decision-banner" id="defaultDecisionBanner">
+      <div style="max-width:720px;">
+        <div class="decision-banner-title">
+          <span class="tag-badge tag-warn">待你拍板</span>
+          「保留类型后缀」开关的默认值选哪个？
+        </div>
+        <p class="decision-banner-desc" id="decisionHint">
+          推荐改为<strong>默认开启（true）</strong>：用户把文档脱敏后上传 AI 是核心主路径，开箱即保住「医院 / 妇幼保健院 / 财政所 / 小区 / 局长」语境；同时不让拟真模式从 v0.3.54 的语义保真出现倒退。高敏场景取消勾选即可切回强隐匿。
+        </p>
+      </div>
+      <div class="decision-choices">
+        <button type="button" class="choice-pill active" data-default="on" onclick="setDefaultChoice('on')">
+          推荐：默认开启（true）
+        </button>
+        <button type="button" class="choice-pill" data-default="off" onclick="setDefaultChoice('off')">
+          备选：保持默认关闭（false）
+        </button>
+      </div>
+    </div>
+
+    <div class="triage-grid">
+      <!-- Feedback #63 -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="fb-id">#63</span>
+            <span class="card-title">设置页与词库示例含真实地名与实名单位</span>
+            <span class="tag-badge tag-adj">调整</span>
+          </div>
+          <div class="card-head-left">
+            <span class="card-meta">Windows · v0.3.53 · 2026-12-23 19:08</span>
+            <span class="verdict-chip verdict-ok">合理 · 全量清扫</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div>
+            <div class="col-label">用户反馈原状</div>
+            <div class="quote-box">
+              截图红圈标注两处真实示例（仅作为现状问题引用）：<br />
+              1. 设置页「合并连续多级地域名」示例含真实省州县乡地名<br />
+              2. 词库批量添加示例含真实地州市审计机关名称
+            </div>
+            <ul class="issue-list">
+              <li>顺手全局审计 <code>src/</code> 后，还发现 <strong>9 处</strong>同类真实云南/楚雄/大理/昆明地名、区号、身份证号段、政务域名与车牌示例。</li>
+              <li>注意：<code>cnRegionsData.ts</code>、<code>publicOrgRules.ts</code>、<code>regionRules.ts</code> 中的内置词典数据属识别规则库，<strong>保留不动</strong>。</li>
+            </ul>
+          </div>
+          <div>
+            <div class="col-label">改动方案</div>
+            <ul class="plan-list">
+              <li><strong>UI 示例全量虚构化</strong>：将 <code>Modals.tsx</code>、<code>RuleSwitches.tsx</code>、<code>dictCategories.ts</code>、<code>App.tsx</code> 中的真实地名/单位/区号/域名/文号/号段统一替换为纯虚构中性示例（详见「设置页白盒 &amp; #63 全量清扫」Tab 的 11 处逐条对照）。</li>
+              <li><strong>不影响识别能力</strong>：仅替换界面文案与 placeholder 演示字符串，不修改内置行政区划库与单测。</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <!-- Feedback #64 -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="fb-id">#64</span>
+            <span class="card-title">门牌地址漏掉后面的「XX小区」名称</span>
+            <span class="tag-badge tag-new">新增</span>
+            <span class="tag-badge tag-adj">调整</span>
+          </div>
+          <div class="card-head-left">
+            <span class="card-meta">Windows · v0.3.53 · 2026-12-23 19:25</span>
+            <span class="verdict-chip verdict-ok">合理 · 规则补齐 + 后缀保真</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div>
+            <div class="col-label">用户反馈原状</div>
+            <div class="quote-box">
+              原文：<code>大洋市彝海街道团山路198号龙和小区</code><br />
+              现象：门牌号 <code>团山路198号</code> 被标为黄色疑似地址，但紧跟在后面的 <strong><code>龙和小区</code></strong> 完全漏掉，直接明文暴露。
+            </div>
+            <ul class="issue-list">
+              <li>根因 1：<code>ADDRESS</code> 正则在 <code>号</code> 后只允许续接「数字+楼/栋/单元/室」，不允许续接小区/花园/新村等楼盘名称。</li>
+              <li>根因 2：<code>ADDRESS_BUILDING</code> 强制要求小区名后带楼栋号/单元号，独立出现的 <code>龙和小区</code> 无法命中。</li>
+              <li>根因 3：<code>suffix.rs</code> 与 <code>synthetic.rs</code> 均未支持 <code>Address</code> 类别的后缀保留。</li>
+            </ul>
+          </div>
+          <div>
+            <div class="col-label">三步修复（Rust &amp; TS 1:1 同步）</div>
+            <ul class="plan-list">
+              <li><strong>地址正则续接小区名</strong>：<code>ADDRESS</code> 在门牌号后可选续接 <code>[\u4e00-\u9fa5]{1,12}(?:小区|花园|家园|公寓|新村|山庄|苑|府)</code> 及可选楼栋室号，合并为一条完整地址疑似项（如 <code>团山路198号龙和小区</code>）。</li>
+              <li><strong>独立具名「XX小区」疑似识别</strong>：无门牌时也标黄疑似；内置泛指词黑名单（排除 <code>老旧小区</code> / <code>住宅小区</code> / <code>居民小区</code> / <code>安置小区</code> / <code>新建小区</code> / <code>示范小区</code> / <code>商品房小区</code> / <code>周边小区</code> / <code>附近小区</code> / <code>物业小区</code> / <code>该小区</code> / <code>本小区</code> / <code>某小区</code> 等）。</li>
+              <li><strong>地址类型后缀保留</strong>：<code>suffix.rs</code> / <code>entitySuffix.ts</code> 与 <code>synthetic.rs</code> / <code>synthetic.ts</code> 支持 <code>小区/花园/家园/公寓/新村/山庄/大厦/大楼/广场/园区/写字楼</code>，开启开关后保留后缀。</li>
+            </ul>
+            <div class="boundary-box">
+              <span class="b-label">边界·不做：</span>
+              ① 不对无门牌/无楼栋号的裸 <code>大厦/广场/中心/园区/城/里</code> 做独立识别（防止 <code>数据中心</code>、<code>购物中心</code>、<code>工业园区</code> 满屏误报）；
+              ② 地址仍维持「黄色疑似确认」机制，不强行盲脱以免误伤正文。
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Feedback #65 + WeChat -->
+      <article class="card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="fb-id">#65</span>
+            <span class="card-title">拟真假数据后缀一致性 + 微信「净业了凡」要求可开关控制</span>
+            <span class="tag-badge tag-done">v0.3.54 已落地</span>
+            <span class="tag-badge tag-adj">调整</span>
+          </div>
+          <div class="card-head-left">
+            <span class="card-meta">Windows · v0.3.53 · 2026-12-23 21:21 / 微信 23:13</span>
+            <span class="verdict-chip verdict-adj">补齐开关 + 双向对齐</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div>
+            <div class="col-label">用户反馈与微信追问</div>
+            <div class="quote-box">
+              <strong>#65（v0.3.53 发出）</strong>：「用拟真假数据时，保持原文、脱敏文的后缀词一致，便于 AI 更准确的理解文章的意思」（附图指出 <code>妇幼保健院 → 软件公司</code> 不一致）。<br /><br />
+              <strong>微信 · 净业了凡（23:13）</strong>：「脱敏的最终目的是为了上传 AI 处理……可以设置一个开关，让用户自己选择是否保持后缀名。」
+            </div>
+            <ul class="issue-list">
+              <li><code>#65</code> 提出的「妇幼保健院变软件公司 / 商业前缀串味」问题，<strong>已在 v0.3.54 通过中性公共机构池 + 最长后缀匹配修复</strong>。</li>
+              <li><strong>当前真正的体验毛刺</strong>：预览栏和设置页的「保留类型后缀」复选框在「拟真假数据」下被<strong>置灰禁用</strong>，用户既不知道已生效，也无法在高敏场景关闭后缀。</li>
+            </ul>
+          </div>
+          <div>
+            <div class="col-label">改动方案（单开关双模式）</div>
+            <ul class="plan-list">
+              <li><strong>复用同一个「保留类型后缀」开关</strong>：同时控制「标准占位符」与「拟真假数据」两种可逆模式；仅在「不可逆掩码」模式下置灰禁用（与「金额保比例缩放」行为对齐）。</li>
+              <li><strong>开启（保语境，供 AI 分析）</strong>：标准模式输出 <code>〔企01〕妇幼保健院</code> / <code>〔址01〕小区</code> / <code>〔人01〕局长</code>；拟真模式输出中性池 + 对齐后缀 <code>雪松妇幼保健院</code> / <code>兰溪镇</code> / <code>青松路101号云溪小区</code> / <code>陶局长</code>。</li>
+              <li><strong>关闭（强隐匿，高敏场景）</strong>：标准模式输出纯 <code>〔企01〕</code> / <code>〔址01〕</code> / <code>〔人01〕</code>；拟真模式输出无后缀中性替身 <code>雪松单位</code> / <code>兰溪地区</code> / <code>青松路101号</code> / <code>陶安澜</code>，不暴露机构/级别/职级。</li>
+              <li><strong>细粒度后缀补齐</strong>：标准模式 <code>suffix.rs</code> / <code>entitySuffix.ts</code> 对齐拟真模式常用医疗与政务后缀（如 <code>人民政府办公室</code>、<code>精神病医院</code>、<code>中医医院</code>、<code>人民医院</code> 等）。</li>
+            </ul>
+            <div class="boundary-box">
+              <span class="b-label">边界·不做：</span>
+              ① 不再新增第二个「拟真保持后缀」独立开关（避免双开关打架）；
+              ② 截图中的 <code>Xx诊所</code> 属拉丁字母占位符，不做硬匹配（真实中文诊所已有疑似提示）；
+              ③ <strong>红线永不破</strong>：纯人名、手机号、证件号、银行卡、密钥、网址无论开关如何，绝不保留任何原后缀字符。
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: INTERACTIVE WORKBENCH ==================== -->
+  <section class="tab-panel" id="tab-workbench">
+    <div class="summary-bar">
+      <div>
+        <h2>交互式脱敏预览台（完全使用虚构样例）</h2>
+        <p>动手切换 <strong>输出模式</strong> 与 <strong>保留类型后缀</strong> 开关，验证单开关双模式效果；点击左侧带波浪线的 <strong>黄色疑似地址/小区</strong> 可实时切换「确认脱敏 / 撤销」。</p>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <span class="tag-badge tag-adj">模拟真实预览栏</span>
+      </div>
+    </div>
+
+    <div class="app-shell">
+      <div class="app-titlebar">
+        <div class="app-titlebar-left">
+          <span class="traffic-dots"><i></i><i></i><i></i></span>
+          <span>悟鸣文档脱敏专家</span>
+          <span style="font-weight:400;color:var(--ink-muted);">· 预览区工具条原型</span>
+        </div>
+        <span class="pane-meta" id="wbDefaultStateLabel">预设默认：保留类型后缀 = 开启</span>
+      </div>
+
+      <div class="app-pane-headers">
+        <div class="pane-head">
+          <span>原文 · 综合测试文稿（虚构样例）.docx</span>
+          <span class="pane-meta">点击黄标疑似项确认脱敏</span>
+        </div>
+        <div class="pane-head">
+          <span>脱敏预览（实时联动）</span>
+          <span class="pane-meta" id="wbMappingMeta">已识别 0 处</span>
+        </div>
+      </div>
+
+      <div class="preview-mode-strip">
+        <div class="mode-seg-group" role="group" aria-label="脱敏输出模式">
+          <button type="button" class="mode-seg-btn" data-mode="placeholder" onclick="setMode('placeholder')">标准占位符</button>
+          <button type="button" class="mode-seg-btn mode-synthetic active" data-mode="synthetic" onclick="setMode('synthetic')">拟真假数据</button>
+          <button type="button" class="mode-seg-btn" data-mode="mask" onclick="setMode('mask')">不可逆掩码</button>
+        </div>
+
+        <span class="strip-divider"></span>
+
+        <label class="mode-scale-chip active" id="wbSuffixLabel" title="同时作用于「标准占位符」与「拟真假数据」两种可逆模式；不可逆掩码下禁用">
+          <input type="checkbox" id="wbSuffixToggle" checked onchange="setKeepSuffix(this.checked)" />
+          <span>保留类型后缀</span>
+          <span class="tag-badge tag-adj" style="padding:1px 5px;font-size:10px;">调整</span>
+        </label>
+
+        <label class="mode-scale-chip" id="wbScaleLabel" title="金额保比例缩放（示例展示现有控件位置）">
+          <input type="checkbox" id="wbScaleToggle" onchange="renderWorkbench()" />
+          <span>金额保比例缩放</span>
+        </label>
+      </div>
+
+      <div class="mode-hint-bar" id="wbHintBar"></div>
+
+      <div class="workbench-panes">
+        <div class="doc-pane" id="wbOrigPane"></div>
+        <div class="doc-pane" id="wbOutPane"></div>
+      </div>
+
+      <div class="ai-eval-footer" id="wbEvalFooter"></div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: SETTINGS & #63 CLEAN SWEEP ==================== -->
+  <section class="tab-panel" id="tab-settings">
+    <div class="settings-card">
+      <div class="col-label" style="margin-bottom:10px;">设置页 → 脱敏规则 → 白盒示例卡片改动预览</div>
+      <div class="setting-row-mock">
+        <div style="flex:1;min-width:280px;">
+          <div class="setting-title">
+            保留类型后缀（后缀不脱）
+            <span class="tag-badge tag-adj">调整 · 标题与文案升级</span>
+          </div>
+          <div class="setting-desc">
+            同时作用于「标准占位符」与「拟真假数据」两种可逆模式（「不可逆掩码」下自动禁用）。开启后保留机构、行政级别、地址类型（小区/花园等）、日期量词、文号「号」与职务称谓后缀，让外部 AI 更准确理解语境；关闭后进入强隐匿模式（标准模式为纯编号，拟真模式使用无行业特征中性替身）。<strong>纯人名、证件、电话、银行卡、密钥与网址永不保留任何字符。</strong>
+          </div>
+
+          <div class="wb-controls">
+            <span style="font-size:12px;color:var(--ink-muted);">切换卡片演示模式：</span>
+            <div class="mode-seg-group">
+              <button type="button" class="mode-seg-btn" data-setmode="placeholder" onclick="setMode('placeholder')">标准占位符</button>
+              <button type="button" class="mode-seg-btn mode-synthetic active" data-setmode="synthetic" onclick="setMode('synthetic')">拟真假数据</button>
+              <button type="button" class="mode-seg-btn" data-setmode="mask" onclick="setMode('mask')">不可逆掩码</button>
+            </div>
+          </div>
+
+          <div class="setting-whitebox" id="settingsWhitebox"></div>
+        </div>
+
+        <button type="button" class="switch-btn on" id="settingsSwitchBtn" aria-label="保留类型后缀开关" onclick="setKeepSuffix(!state.keepSuffix)"></button>
+      </div>
+    </div>
+
+    <div class="settings-card" style="padding-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <div class="setting-title">
+            反馈 #63：界面真实地名与实名单位全量清扫表（11 处）
+            <span class="tag-badge tag-adj">调整</span>
+          </div>
+          <div class="setting-desc" style="margin-bottom:0;">
+            左侧「现状」列仅用于核对问题定位；右侧「修改后」列为纯虚构中性示例。内置识别词库（<code>cnRegionsData.ts</code> 等）不受影响。
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>序号</th>
+              <th>位置</th>
+              <th>来源</th>
+              <th>现状（含真实地名 / 实名 / 号段）</th>
+              <th>修改后（纯虚构中性示例）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">1</td>
+              <td class="file-loc">Modals.tsx:1402</td>
+              <td><span class="tag-badge tag-warn">用户红圈</span></td>
+              <td><span class="before-text">云南省楚雄彝族自治州永仁县莲池乡</span></td>
+              <td><span class="after-text">东岚省清河市青松县兰溪镇</span></td>
+            </tr>
+            <tr>
+              <td class="mono">2</td>
+              <td class="file-loc">dictCategories.ts:58</td>
+              <td><span class="tag-badge tag-warn">用户红圈</span></td>
+              <td><span class="before-text">华南电网建设公司 / 大理州审计局</span></td>
+              <td><span class="after-text">华东能源建设公司 / 清河市审计局</span></td>
+            </tr>
+            <tr>
+              <td class="mono">3</td>
+              <td class="file-loc">Modals.tsx:1249</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">楚办字〔2019〕28号</span></td>
+              <td><span class="after-text">示办发〔2026〕12号</span></td>
+            </tr>
+            <tr>
+              <td class="mono">4</td>
+              <td class="file-loc">Modals.tsx:1447</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">中共云南省委宣传部、云南省人民政府</span></td>
+              <td><span class="after-text">中共东岚省委宣传部、东岚省人民政府</span></td>
+            </tr>
+            <tr>
+              <td class="mono">5</td>
+              <td class="file-loc">RuleSwitches.tsx:120</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">中共云南省委宣传部 ｜ 云南省人民政府</span></td>
+              <td><span class="after-text">中共东岚省委宣传部 ｜ 东岚省人民政府</span></td>
+            </tr>
+            <tr>
+              <td class="mono">6</td>
+              <td class="file-loc">RuleSwitches.tsx:343</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">攀枝花市 ｜ 禄丰市 ｜ 栋川镇 ｜ 彝海街道</span></td>
+              <td><span class="after-text">清河市 ｜ 云溪县 ｜ 兰溪镇 ｜ 明湖街道</span></td>
+            </tr>
+            <tr>
+              <td class="mono">7</td>
+              <td class="file-loc">RuleSwitches.tsx:408</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">https://oa.cxz.gov.cn/a ｜ oa.cxz.gov.cn</span></td>
+              <td><span class="after-text">https://oa.example.cn/a ｜ oa.example.cn</span></td>
+            </tr>
+            <tr>
+              <td class="mono">8</td>
+              <td class="file-loc">dictCategories.ts:69-74</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">景哈哈尼族乡 / 永仁县莲池乡 / 春城路 120 号</span></td>
+              <td><span class="after-text">青松县兰溪镇 / 清河市云溪街道 / 青松路 120 号</span></td>
+            </tr>
+            <tr>
+              <td class="mono">9</td>
+              <td class="file-loc">dictCategories.ts:89-98</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">云A·12345 / 云财预〔2026〕12号</span></td>
+              <td><span class="after-text">示例车牌 A·12345 / 示财预〔2026〕12号</span></td>
+            </tr>
+            <tr>
+              <td class="mono">10</td>
+              <td class="file-loc">dictCategories.ts:105-110</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">08883152688 / 0878-3012345 / 530102199001011234</span></td>
+              <td><span class="after-text">010-55501234 / 13800138000 / 110101199001011234</span></td>
+            </tr>
+            <tr>
+              <td class="mono">11</td>
+              <td class="file-loc">App.tsx:4400, 4412</td>
+              <td><span class="tag-badge tag-adj">顺手清扫</span></td>
+              <td><span class="before-text">永仁县莲池乡 / 中共云南省委宣传部 / 云南省人民政府</span></td>
+              <td><span class="after-text">青松县兰溪镇 / 中共东岚省委宣传部 / 东岚省人民政府</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:var(--ink-secondary);">
+        注：<code>dictCategories.ts:138</code> 的兜底示例 <code>华南电网建设公司</code> 也顺手同步为 <code>华东能源建设公司</code>；<code>FeedbackModal.tsx:406</code> 的隐私提示文案（「某镇卫生院」「某口腔诊所」）已是虚构示例，无需改动。
+      </div>
+    </div>
+
+    <div class="footer-note">
+      原型文件：docs/prototypes/feedback-63-to-65-prototype.html · 确认后将自动关闭本页并启动研发、测试与发布流程
+    </div>
+  </section>
+
+</main>
+
+<script>
+const state = {
+  mode: "synthetic",
+  keepSuffix: true,
+  defaultChoice: "on",
+  confirmedSuspects: new Set(),
+};
+
+// Tab switching
+document.querySelectorAll(".proto-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const id = btn.dataset.tab;
+    document.querySelectorAll(".proto-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${id}`));
+  });
+});
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme");
+  document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+}
+
+function setDefaultChoice(val) {
+  state.defaultChoice = val;
+  document.querySelectorAll("[data-default]").forEach((el) => {
+    el.classList.toggle("active", el.dataset.default === val);
+  });
+  const hint = document.getElementById("decisionHint");
+  const label = document.getElementById("wbDefaultStateLabel");
+  if (val === "on") {
+    hint.innerHTML = '推荐改为<strong>默认开启（true）</strong>：用户把文档脱敏后上传 AI 是核心主路径，开箱即保住「医院 / 妇幼保健院 / 财政所 / 小区 / 局长」语境；同时不让拟真模式从 v0.3.54 的语义保真出现倒退。高敏场景取消勾选即可切回强隐匿。';
+    label.textContent = "预设默认：保留类型后缀 = 开启";
+  } else {
+    hint.innerHTML = '备选<strong>保持默认关闭（false）</strong>：首屏最保守、强隐匿优先；但用户首次切到「拟真假数据」时会看到无后缀中性替身（如「雪松单位」），需要手动勾选开关才能恢复后缀一致。';
+    label.textContent = "预设默认：保留类型后缀 = 关闭";
+  }
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  document.querySelectorAll("[data-setmode]").forEach((b) => b.classList.toggle("active", b.dataset.setmode === mode));
+  renderAll();
+}
+
+function setKeepSuffix(checked) {
+  if (state.mode === "mask") return;
+  state.keepSuffix = Boolean(checked);
+  renderAll();
+}
+
+function toggleSuspect(id) {
+  if (state.confirmedSuspects.has(id)) {
+    state.confirmedSuspects.delete(id);
+  } else {
+    state.confirmedSuspects.add(id);
+  }
+  renderWorkbench();
+}
+
+function renderTok(code, num, suf, cls, orig, synOn, synOff, maskText) {
+  if (state.mode === "mask") {
+    return `<span class="tok mask" title="不可逆掩码（原文：${orig}）">${maskText}</span>`;
+  }
+  if (state.mode === "synthetic") {
+    const val = state.keepSuffix ? synOn : synOff;
+    return `<span class="tok syn" title="拟真替身（保留后缀：${state.keepSuffix ? "开" : "关"} · 原文：${orig}）">${val}</span>`;
+  }
+  const core = `〔${code}${String(num).padStart(2, "0")}〕`;
+  if (state.keepSuffix && suf) {
+    return `<span class="tok-suf" title="保留类型后缀「${suf}」（原文：${orig}）"><span class="tok ${cls}">${core}</span><span class="suf-text">${suf}</span></span>`;
+  }
+  return `<span class="tok ${cls}" title="标准占位符（原文：${orig}）">${core}</span>`;
+}
+
+const ITEMS = [
+  { group: "医疗与基层机构（#65 核心验证 · 纯虚构示例）", badge: '<span class="tag-badge tag-done">v0.3.54 分池</span>', rows: [
+    { kind: "entity", orig: "清河州人民医院", code: "企", num: 1, suf: "人民医院", cls: "", synOn: "玉兰人民医院", synOff: "玉兰单位", mask: "清河****医院" },
+    { kind: "entity", orig: "清河州中医医院", code: "企", num: 2, suf: "中医医院", cls: "", synOn: "银杉中医医院", synOff: "银杉单位", mask: "清河****医院" },
+    { kind: "entity", orig: "清河州妇幼保健院", code: "企", num: 3, suf: "妇幼保健院", cls: "", synOn: "雪松妇幼保健院", synOff: "雪松单位", mask: "清河****健院" },
+    { kind: "entity", orig: "清河州精神病医院", code: "企", num: 4, suf: "精神病医院", cls: "", synOn: "幽兰精神病医院", synOff: "幽兰单位", mask: "清河****医院" },
+    { kind: "entity", orig: "青松镇人民政府办公室", code: "企", num: 5, suf: "人民政府办公室", cls: "", synOn: "碧禾人民政府办公室", synOff: "碧禾单位", mask: "青松****公室" },
+    { kind: "entity", orig: "青松镇财政所", code: "企", num: 6, suf: "财政所", cls: "", synOn: "碧荷财政所", synOff: "碧荷单位", mask: "青松****政所" },
+    { kind: "entity", orig: "青松镇卫生院", code: "企", num: 7, suf: "卫生院", cls: "", synOn: "晴川卫生院", synOff: "晴川单位", mask: "青松****生院" },
+    { kind: "entity", orig: "暖阳村委会", code: "企", num: 8, suf: "村委会", cls: "", synOn: "松涛村委会", synOff: "松涛单位", mask: "暖阳****委会" },
+  ]},
+  { group: "地址与小区（#64 核心修复 · 可点击黄标疑似体验确认）", badge: '<span class="tag-badge tag-new">新增规则</span>', rows: [
+    { kind: "addr_combo", id: "s1", regionOrig: "大洋市云溪街道", regionNum: 1, regionSuf: "街道", regionSynOn: "东岚街道", regionSynOff: "东岚地区", regionMask: "大洋****街道", addrOrig: "团山路198号龙和小区", addrNum: 1, addrSuf: "小区", addrSynOn: "青松路101号云溪小区", addrSynOff: "青松路101号", addrMask: "团山****小区" },
+    { kind: "addr_solo", id: "s2", prefix: "调研组走访了", addrOrig: "龙和小区", addrNum: 2, addrSuf: "小区", addrSynOn: "明湖小区", addrSynOff: "青松路208号", addrMask: "龙***区", suffix: "周边居民。" },
+    { kind: "plain", text: "推进老旧小区与住宅小区改造工作。", note: "泛指词，不误报" },
+  ]},
+  { group: "人物称谓与隐私红线", badge: '<span class="tag-badge tag-no">红线永不破</span>', rows: [
+    { kind: "entity", orig: "陈局长", code: "人", num: 1, suf: "局长", cls: "person", synOn: "陶局长", synOff: "陶安澜", mask: "陈*长", note: "仅保留职务称谓，不留姓" },
+    { kind: "entity", orig: "王志强", code: "人", num: 2, suf: "", cls: "person", synOn: "姜云起", synOff: "姜云起", mask: "王*强", redline: true, note: "纯人名永不保留任何字" },
+    { kind: "entity", orig: "13812345678", code: "号", num: 1, suf: "", cls: "phone", synOn: "13900139001", synOff: "13900139001", mask: "138****5678", redline: true, note: "手机号永不保留后缀" },
+  ]},
+];
+
+function renderWorkbench() {
+  const isMask = state.mode === "mask";
+  const toggle = document.getElementById("wbSuffixToggle");
+  const label = document.getElementById("wbSuffixLabel");
+  toggle.disabled = isMask;
+  toggle.checked = !isMask && state.keepSuffix;
+  label.classList.toggle("disabled", isMask);
+  label.classList.toggle("active", !isMask && state.keepSuffix);
+
+  const scaleToggle = document.getElementById("wbScaleToggle");
+  const scaleLabel = document.getElementById("wbScaleLabel");
+  scaleToggle.disabled = isMask;
+  scaleLabel.classList.toggle("disabled", isMask);
+  scaleLabel.classList.toggle("active", !isMask && scaleToggle.checked);
+
+  const hintBar = document.getElementById("wbHintBar");
+  if (isMask) {
+    hintBar.innerHTML = '<span>当前为 <strong>不可逆掩码模式</strong>：专供对外公示或截图分享，「保留类型后缀」自动禁用，无法无损还原。</span>';
+  } else if (state.mode === "synthetic") {
+    hintBar.innerHTML = state.keepSuffix
+      ? '<span>当前为 <strong>拟真假数据 · 保留后缀（推荐）</strong>：采用中性公共机构池，后缀与原文完全对齐（<code>妇幼保健院 → 妇幼保健院</code>、<code>小区 → 小区</code>），AI 理解准确率最高且 100% 可还原。</span>'
+      : '<span>当前为 <strong>拟真假数据 · 关闭后缀（强隐匿）</strong>：输出中性无特征替身（<code>妇幼保健院 → 雪松单位</code>、<code>街道 → 东岚地区</code>、<code>局长 → 陶安澜</code>），隐藏机构/级别/职级特征，仍 100% 可还原。</span>';
+  } else {
+    hintBar.innerHTML = state.keepSuffix
+      ? '<span>当前为 <strong>标准占位符 · 保留后缀</strong>：抗 AI 改写最强，同时保留通用类型尾词（<code>〔企03〕妇幼保健院</code>、<code>〔址01〕小区</code>），完整原文仍保存在映射表与 .wmap 中。</span>'
+      : '<span>当前为 <strong>标准占位符 · 关闭后缀（全脱）</strong>：输出最简纯编号标记（<code>〔企03〕</code>、<code>〔址01〕</code>），隐私遮蔽力度最大。</span>';
+  }
+
+  let origHtml = "";
+  let outHtml = "";
+  let count = 0;
+
+  for (const g of ITEMS) {
+    origHtml += `<div class="doc-group-label">${g.group} ${g.badge}</div>`;
+    outHtml += `<div class="doc-group-label">${g.group}</div>`;
+
+    for (const r of g.rows) {
+      if (r.kind === "entity") {
+        count += 1;
+        origHtml += `<div class="doc-line"><span class="orig-hit ${r.redline ? "redline" : ""}">${r.orig}</span>${r.note ? `<span class="inline-note">${r.note}</span>` : ""}</div>`;
+        outHtml += `<div class="doc-line">${renderTok(r.code, r.num, r.suf, r.cls, r.orig, r.synOn, r.synOff, r.mask)}</div>`;
+      } else if (r.kind === "addr_combo") {
+        count += 1;
+        const confirmed = state.confirmedSuspects.has(r.id);
+        if (confirmed) count += 1;
+        origHtml += `<div class="doc-line"><span class="orig-hit">${r.regionOrig}</span><button type="button" class="suspect-btn ${confirmed ? "confirmed" : ""}" data-suspect="${r.id}" onclick="toggleSuspect('${r.id}')" title="点击切换确认脱敏 / 撤销">${r.addrOrig}</button><span class="inline-note">${confirmed ? "已确认脱敏（再点撤销）" : "完整地址疑似项 · 点此确认"}</span></div>`;
+        const regOut = renderTok("区", r.regionNum, r.regionSuf, "reg", r.regionOrig, r.regionSynOn, r.regionSynOff, r.regionMask);
+        const addrOut = confirmed
+          ? renderTok("址", r.addrNum, r.addrSuf, "addr", r.addrOrig, r.addrSynOn, r.addrSynOff, r.addrMask)
+          : `<button type="button" class="suspect-btn" data-suspect-out="${r.id}" onclick="toggleSuspect('${r.id}')" title="点击确认脱敏">${r.addrOrig}</button>`;
+        outHtml += `<div class="doc-line">${regOut}${addrOut}</div>`;
+      } else if (r.kind === "addr_solo") {
+        const confirmed = state.confirmedSuspects.has(r.id);
+        if (confirmed) count += 1;
+        origHtml += `<div class="doc-line">${r.prefix}<button type="button" class="suspect-btn ${confirmed ? "confirmed" : ""}" data-suspect="${r.id}" onclick="toggleSuspect('${r.id}')" title="点击切换确认脱敏 / 撤销">${r.addrOrig}</button>${r.suffix}<span class="inline-note">${confirmed ? "已确认脱敏（再点撤销）" : "独立具名小区疑似 · 点此确认"}</span></div>`;
+        const addrOut = confirmed
+          ? renderTok("址", r.addrNum, r.addrSuf, "addr", r.addrOrig, r.addrSynOn, r.addrSynOff, r.addrMask)
+          : `<button type="button" class="suspect-btn" data-suspect-out="${r.id}" onclick="toggleSuspect('${r.id}')" title="点击确认脱敏">${r.addrOrig}</button>`;
+        outHtml += `<div class="doc-line">${r.prefix}${addrOut}${r.suffix}</div>`;
+      } else if (r.kind === "plain") {
+        origHtml += `<div class="doc-line">${r.text}<span class="inline-note">（${r.note}）</span></div>`;
+        outHtml += `<div class="doc-line">${r.text}</div>`;
+      }
+    }
+  }
+
+  document.getElementById("wbOrigPane").innerHTML = origHtml;
+  document.getElementById("wbOutPane").innerHTML = outHtml;
+  document.getElementById("wbMappingMeta").textContent = `已脱敏 ${count} 处 · 待确认 ${2 - state.confirmedSuspects.size} 处`;
+
+  const footer = document.getElementById("wbEvalFooter");
+  if (isMask) {
+    footer.innerHTML = `<span class="eval-score" style="color:var(--ink-secondary);">不可逆掩码 · 适用于对外公示截图，不支持还原</span><span class="pane-meta">红线字段：纯人名/手机号已保护</span>`;
+  } else if (state.keepSuffix) {
+    footer.innerHTML = `<span class="eval-score" style="color:var(--green-ink);">AI 语义理解：高（准确区分妇幼保健院、财政所、卫生院、小区、局长）</span><span class="pane-meta">可逆性：100% 零残留无损还原</span>`;
+  } else {
+    footer.innerHTML = `<span class="eval-score" style="color:var(--amber-ink);">强隐匿模式：已隐藏机构类型、行政级别、小区后缀与职务称谓</span><span class="pane-meta">可逆性：100% 零残留无损还原</span>`;
+  }
+}
+
+function renderSettingsWhitebox() {
+  const isMask = state.mode === "mask";
+  const sw = document.getElementById("settingsSwitchBtn");
+  sw.disabled = isMask;
+  sw.classList.toggle("on", !isMask && state.keepSuffix);
+
+  const wb = document.getElementById("settingsWhitebox");
+  if (isMask) {
+    wb.innerHTML = `<span>示例：清河州妇幼保健院 · 龙和小区 · 陈局长 →</span>
+      <span class="tok mask">清河****健院</span>
+      <span class="tok mask">龙***区</span>
+      <span class="tok mask">陈*长</span>
+      <span style="color:var(--ink-muted);">（不可逆掩码模式下开关禁用）</span>`;
+  } else if (state.mode === "synthetic") {
+    wb.innerHTML = `<span>示例：清河州妇幼保健院 · 团山路198号龙和小区 · 陈局长 →</span>
+      ${renderTok("企", 1, "妇幼保健院", "", "清河州妇幼保健院", "雪松妇幼保健院", "雪松单位", "")}
+      ${renderTok("址", 1, "小区", "addr", "团山路198号龙和小区", "青松路101号云溪小区", "青松路101号", "")}
+      ${renderTok("人", 1, "局长", "person", "陈局长", "陶局长", "陶安澜", "")}
+      <span style="color:var(--ink-muted);">${state.keepSuffix ? "（拟真保语义，100% 可还原）" : "（拟真强隐匿，100% 可还原）"}</span>`;
+  } else {
+    wb.innerHTML = `<span>示例：清河州妇幼保健院 · 团山路198号龙和小区 · 陈局长 →</span>
+      ${renderTok("企", 1, "妇幼保健院", "", "清河州妇幼保健院", "", "", "")}
+      ${renderTok("址", 1, "小区", "addr", "团山路198号龙和小区", "", "", "")}
+      ${renderTok("人", 1, "局长", "person", "陈局长", "", "", "")}
+      <span style="color:var(--ink-muted);">${state.keepSuffix ? "（标准占位符保后缀，100% 可还原）" : "（标准占位符全脱，100% 可还原）"}</span>`;
+  }
+}
+
+function renderAll() {
+  renderWorkbench();
+  renderSettingsWhitebox();
+}
+
+renderAll();
+</script>
+</body>
+</html>
