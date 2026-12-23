@@ -174,6 +174,17 @@ fn trim_doc_no_prefix_byte_offset(raw_prefix: &str) -> usize {
             search_from = search_from + rel + step_char;
         }
     }
+    for conj in ['及', '与'] {
+        if let Some(rel) = raw_prefix.rfind(conj) {
+            let abs_end = rel + conj.len_utf8();
+            if raw_prefix[abs_end..].chars().count() >= 2 {
+                match best_end {
+                    Some(prev) if abs_end <= prev => {}
+                    _ => best_end = Some(abs_end),
+                }
+            }
+        }
+    }
     if let Some(end) = best_end {
         offset = end;
     }
@@ -314,5 +325,17 @@ mod tests {
         let mut wl = HashSet::new();
         wl.insert("楚办字〔2019〕28号".to_string());
         assert!(find_doc_no_spans("注：1.此表根据楚办字〔2019〕28号文件整理。", &wl).is_empty());
+    }
+
+    #[test]
+    fn splits_conjunction_before_doc_no_without_swallowing_month() {
+        assert_eq!(
+            doc_nos("通报了2026年3月项目进度及楚办字〔2019〕28号文件落实情况。"),
+            vec!["楚办字〔2019〕28号"]
+        );
+        assert_eq!(
+            doc_nos("项目情况与国发〔2025〕9号一致。"),
+            vec!["国发〔2025〕9号"]
+        );
     }
 }

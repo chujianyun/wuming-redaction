@@ -136,6 +136,7 @@ export interface RuleConfig extends Record<RuleKey, boolean> {
   sharedMapping: boolean;
   placeholderStyle: PlaceholderStyle;
   keepAmountUnit: boolean;
+  keepEntitySuffix: boolean;
   regionMergeAdjacent: boolean;
   redactionMode: RedactionMode;
   amountProportionalScale: boolean;

@@ -61,7 +61,7 @@ function validShortAdminBoundary(text: string, start: number, end: number): bool
 }
 
 const HARD_DELIM_CHARS = new Set(
-  "的地得之了着过在到赴从自于往经由及与和或等对向将把沿至为是有无被让给替按照据凭靠因以而且但却若如则便就都也还再又更最很太已曾正拟要需应须可能回会".split(
+  "的地得之了着过在到赴从自于往经由及与和或等对向将把沿至为是有无被让给替按照据凭靠因以而且但却若如则便就都也还再又更最很太已曾正拟要需应须可能回会请".split(
     ""
   )
 );
@@ -226,12 +226,69 @@ function stripSuffixFrom(val: string, suffixes: readonly string[]): [string, str
   return null;
 }
 
+const COMMUNITY_HARD_DELIMS = new Set(
+  "的在到赴从自于往经由及与和或对向至为是被让给请".split("")
+);
+
+const COMMUNITY_SUFFIX_STOP = [
+  "开源", "开发者", "技术", "用户", "线上", "线下", "网络", "虚拟", "国际", "全国",
+  "城市", "农村", "乡村", "老旧", "新建", "智慧", "数字", "绿色", "低碳", "生态",
+  "示范", "试点", "重点", "核心", "美丽", "文明", "平安", "幸福", "和谐", "健康",
+  "未来", "完整", "现代", "特色", "传统", "大型", "小型", "周边", "附近", "相关",
+  "有关", "各类", "各大", "多个", "部分", "所有", "全部", "社区",
+  "推进", "加强", "做好", "开展", "建设", "打造", "创新", "完善", "深化", "提升",
+  "优化", "构建", "探索", "发展", "促进", "推动", "赋能", "融入", "治理", "服务",
+  "本", "各", "该", "某", "其", "此", "这", "那", "一",
+];
+
+function trimCommunityLead(text: string, rawStart: number, bodyEnd: number): number {
+  let start = rawStart;
+  while (true) {
+    const body = text.slice(start, bodyEnd);
+    let bestCut = -1;
+    for (let i = 0; i < body.length; i++) {
+      if (COMMUNITY_HARD_DELIMS.has(body[i]) && body.length - (i + 1) >= 2) {
+        bestCut = i + 1;
+      }
+    }
+    if (bestCut !== -1) {
+      start += bestCut;
+    } else {
+      break;
+    }
+  }
+  while (true) {
+    const body = text.slice(start, bodyEnd);
+    let stripped = false;
+    for (const cue of LEAD_PREFIX_CUES) {
+      if (body.startsWith(cue) && body.length - cue.length >= 2) {
+        start += cue.length;
+        stripped = true;
+        break;
+      }
+    }
+    if (!stripped) break;
+  }
+  for (const cue of LEAD_PREFIX_CUES) {
+    const body = text.slice(start, bodyEnd);
+    const pos = body.lastIndexOf(cue);
+    if (pos !== -1) {
+      const after = pos + cue.length;
+      if (body.length - after >= 2) {
+        start += after;
+      }
+    }
+  }
+  return start;
+}
+
 const CASCADE_GENERIC_DISTRICT_RE = /^(?:东区|西区|南区|北区|中区|城区|郊区|矿区)/;
 const AUTONOMOUS_RE = /[\u4e00-\u9fa5]{2,12}(?:自治州|自治县|自治旗|特别行政区)/g;
 const DEV_ZONE_RE =
   /[\u4e00-\u9fa5]{2,12}(?:高新技术产业开发区|经济技术开发区|高新区|经开区|示范区|保税区|自贸区|深度合作区|新片区|新区)/g;
 const ADMIN_FALLBACK_RE = /[\u4e00-\u9fa5]{2,10}(?:市|县|盟)/g;
 const TOWN_RE = /[\u4e00-\u9fa5]{2,12}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)/g;
+const COMMUNITY_RE = /[\u4e00-\u9fa5]{2,12}社区/g;
 
 export function findRegionRanges(
   text: string,
@@ -410,12 +467,38 @@ export function findRegionRanges(
       const stemLen = bodyEnd - start;
       const val = text.slice(start, end);
       const validLen =
-        suf === "民族乡" || suf === "民族镇"
-          ? stemLen >= 2 && stemLen <= 6
+        suf === "民族乡" || suf === "民族镇" || text.slice(start, bodyEnd).includes("族")
+          ? stemLen >= 2 && stemLen <= 10
           : stemLen >= 2 && stemLen <= 4;
       if (
         !validLen ||
         TOWN_SUFFIX_STOP.some((stop) => val.endsWith(stop)) ||
+        overlapsAny(start, end, claimed)
+      ) {
+        continue;
+      }
+      if (whitelist.has(val) || insideWhitelist(start, end, wlRanges)) continue;
+      claimed.push([start, end]);
+      out.push({ start, end, text: val, category: "region" });
+    }
+
+    // Layer 2c: L5 named communities
+    COMMUNITY_RE.lastIndex = 0;
+    while ((m = COMMUNITY_RE.exec(text)) !== null) {
+      let start = clampStartAfterClaimed(m.index, m.index + m[0].length, claimed);
+      const end = m.index + m[0].length;
+      if (start >= end || overlapsAny(start, end, claimed)) continue;
+      if (end < text.length && text[end] === "街") continue;
+      const split = stripSuffixFrom(text.slice(start, end), ["社区"]);
+      if (!split) continue;
+      const bodyEnd = start + split[0].length;
+      start = trimCommunityLead(text, start, bodyEnd);
+      const stem = text.slice(start, bodyEnd);
+      const val = text.slice(start, end);
+      if (
+        stem.length < 2 ||
+        stem.length > 6 ||
+        COMMUNITY_SUFFIX_STOP.some((stop) => stem === stop || stem.endsWith(stop)) ||
         overlapsAny(start, end, claimed)
       ) {
         continue;

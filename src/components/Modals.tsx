@@ -277,6 +277,7 @@ interface SettingsSheetProps {
   placeholderStyle: PlaceholderStyle;
   redactionMode: RedactionMode;
   amountProportionalScale: boolean;
+  keepEntitySuffix: boolean;
   linkAliasTokens: boolean;
   regionMergeAdjacent: boolean;
   regionMergeOrgSuffix: boolean;
@@ -316,6 +317,7 @@ interface SettingsSheetProps {
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
   onChangeRedactionMode: (mode: RedactionMode) => void;
   onToggleAmountProportionalScale: (enabled: boolean) => void;
+  onToggleKeepEntitySuffix: (enabled: boolean) => void;
   onToggleLinkAliasTokens: (enabled: boolean) => void;
   onToggleRegionMergeAdjacent: (enabled: boolean) => void;
   onToggleRegionMergeOrgSuffix: (enabled: boolean) => void;
@@ -361,6 +363,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   placeholderStyle,
   redactionMode,
   amountProportionalScale,
+  keepEntitySuffix,
   linkAliasTokens,
   regionMergeAdjacent,
   regionMergeOrgSuffix,
@@ -400,6 +403,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangePlaceholderStyle,
   onChangeRedactionMode,
   onToggleAmountProportionalScale,
+  onToggleKeepEntitySuffix,
   onToggleLinkAliasTokens,
   onToggleRegionMergeAdjacent,
   onToggleRegionMergeOrgSuffix,
@@ -1229,6 +1233,59 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     data-testid="settings-link-alias-toggle"
                     checked={linkAliasTokens}
                     onChange={(e) => onToggleLinkAliasTokens(e.target.checked)}
+                  />
+                </div>
+
+                <div className="setting-row" data-testid="keep-entity-suffix-setting">
+                  <div>
+                    <div className="setting-title">占位符保留类型后缀（后缀不脱）</div>
+                    <div className="setting-desc">
+                      默认关闭（全脱）。开启后仅在「标准占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                    </div>
+                    <div
+                      className="setting-whitebox-example"
+                      data-testid="keep-entity-suffix-whitebox"
+                    >
+                      <span>示例：华东能源集团有限公司 · 2026年 · 楚办字〔2019〕28号 →</span>
+                      {keepEntitySuffix && redactionMode === "placeholder" ? (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}公司
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【年01】" : "〔年01〕"}年
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【文01】" : "〔文01〕"}号
+                          </span>
+                          <span>（语义完整且 100% 可逆）</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【年01】" : "〔年01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【文01】" : "〔文01〕"}
+                          </span>
+                          <span>
+                            {redactionMode !== "placeholder"
+                              ? "（仅标准占位符模式可用）"
+                              : "（默认全脱）"}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-keep-suffix-toggle"
+                    disabled={redactionMode !== "placeholder"}
+                    checked={keepEntitySuffix && redactionMode === "placeholder"}
+                    onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
                   />
                 </div>
 

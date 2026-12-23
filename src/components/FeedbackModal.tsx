@@ -390,6 +390,21 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               fontFamily: "inherit",
             }}
           />
+          <div
+            data-testid="feedback-example-privacy-hint"
+            style={{
+              marginTop: -6,
+              fontSize: 11.5,
+              lineHeight: 1.5,
+              color: "#9a3412",
+              background: "#fff7ed",
+              border: "1px solid #fed7aa",
+              borderRadius: 7,
+              padding: "6px 10px",
+            }}
+          >
+            反馈识别盲区时，建议用虚构或公开示例（如“某镇卫生院”“某口腔诊所”），切勿粘贴真实人名、单位或涉密原文。
+          </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             <input

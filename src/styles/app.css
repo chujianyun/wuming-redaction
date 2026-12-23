@@ -5662,6 +5662,56 @@ textarea {
   cursor: not-allowed;
 }
 
+.tok.has-suffix {
+  display: inline;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.tok.has-suffix .tok-core {
+  display: inline;
+  padding: 1px 5px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-right-style: dashed;
+  border-radius: 5px 0 0 5px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.tok.has-suffix.source-dict .tok-core {
+  background: var(--dict-bg, var(--accent-soft));
+  border-color: var(--dict-border, var(--accent-border));
+  color: var(--dict-ink, var(--accent));
+}
+
+.tok.has-suffix.source-session .tok-core {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.tok.has-suffix .tok-suffix {
+  display: inline;
+  padding: 1px 4px 1px 3px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--accent-border);
+  border-left: none;
+  border-right-style: solid;
+  border-radius: 0 5px 5px 0;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.tok.has-suffix.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 5px;
+}
+
 .mode-scale-factor {
   font-family: var(--font-mono);
   font-size: 11px;

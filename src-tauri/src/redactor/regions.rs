@@ -20,6 +20,7 @@ struct RegionMatchers {
     dev_zone_re: Regex,
     admin_fallback_re: Regex,
     town_re: Regex,
+    community_re: Regex,
     cascade_generic_district_re: Regex,
 }
 
@@ -46,6 +47,7 @@ fn matchers() -> &'static RegionMatchers {
             ),
             admin_fallback_re: re(r"[\u{4e00}-\u{9fa5}]{2,10}(?:市|县|盟)"),
             town_re: re(r"[\u{4e00}-\u{9fa5}]{2,12}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)"),
+            community_re: re(r"[\u{4e00}-\u{9fa5}]{2,12}社区"),
             cascade_generic_district_re: re(r"^(?:东区|西区|南区|北区|中区|城区|郊区|矿区)"),
         }
     })
@@ -95,7 +97,7 @@ const HARD_DELIM_CHARS: &[char] = &[
     '由', '及', '与', '和', '或', '等', '对', '向', '将', '把', '沿', '至', '为', '是', '有',
     '无', '被', '让', '给', '替', '按', '照', '据', '凭', '靠', '因', '以', '而', '且', '但',
     '却', '若', '如', '则', '便', '就', '都', '也', '还', '再', '又', '更', '最', '很', '太',
-    '已', '曾', '正', '拟', '要', '需', '应', '须', '可', '能', '会',
+    '已', '曾', '正', '拟', '要', '需', '应', '须', '可', '能', '会', '请',
 ];
 
 const LEAD_PREFIX_CUES: &[&str] = &[
@@ -225,6 +227,70 @@ const TOWN_SUFFIX_STOP: &[&str] = &[
     "中心街道", "重点街道", "示范街道", "文明街道", "卫生街道", "整洁街道", "美丽街道",
     "两侧街道", "周边街道", "附近街道", "主要街道", "背街小街道",
 ];
+
+const COMMUNITY_HARD_DELIMS: &[char] = &[
+    '的', '在', '到', '赴', '从', '自', '于', '往', '经', '由', '及', '与', '和', '或',
+    '对', '向', '至', '为', '是', '被', '让', '给', '请',
+];
+
+const COMMUNITY_SUFFIX_STOP: &[&str] = &[
+    "开源", "开发者", "技术", "用户", "线上", "线下", "网络", "虚拟", "国际", "全国",
+    "城市", "农村", "乡村", "老旧", "新建", "智慧", "数字", "绿色", "低碳", "生态",
+    "示范", "试点", "重点", "核心", "美丽", "文明", "平安", "幸福", "和谐", "健康",
+    "未来", "完整", "现代", "特色", "传统", "大型", "小型", "周边", "附近", "相关",
+    "有关", "各类", "各大", "多个", "部分", "所有", "全部", "社区",
+    "推进", "加强", "做好", "开展", "建设", "打造", "创新", "完善", "深化", "提升",
+    "优化", "构建", "探索", "发展", "促进", "推动", "赋能", "融入", "治理", "服务",
+    "本", "各", "该", "某", "其", "此", "这", "那", "一",
+];
+
+/// Trims leading prepositions/verbs before a named community stem without cutting isolated `'把'`.
+fn trim_community_lead(text: &str, raw_start: usize, body_end: usize) -> usize {
+    let mut start = raw_start;
+    loop {
+        let body = &text[start..body_end];
+        let mut best_cut: Option<usize> = None;
+        for (idx, ch) in body.char_indices() {
+            if COMMUNITY_HARD_DELIMS.contains(&ch) {
+                let after = idx + ch.len_utf8();
+                if body[after..].chars().count() >= 2 {
+                    best_cut = Some(after);
+                }
+            }
+        }
+        if let Some(cut) = best_cut {
+            start += cut;
+        } else {
+            break;
+        }
+    }
+    loop {
+        let body = &text[start..body_end];
+        let mut stripped = false;
+        for cue in LEAD_PREFIX_CUES {
+            if let Some(rest) = body.strip_prefix(cue) {
+                if rest.chars().count() >= 2 {
+                    start += cue.len();
+                    stripped = true;
+                    break;
+                }
+            }
+        }
+        if !stripped {
+            break;
+        }
+    }
+    for cue in LEAD_PREFIX_CUES {
+        let body = &text[start..body_end];
+        if let Some(pos) = body.rfind(cue) {
+            let after = pos + cue.len();
+            if body[after..].chars().count() >= 2 {
+                start += after;
+            }
+        }
+    }
+    start
+}
 
 fn overlaps_any(range: (usize, usize), claimed: &[(usize, usize)]) -> bool {
     claimed
@@ -530,13 +596,57 @@ pub fn find_region_spans(
             start = trim_region_lead(text, start, body_end);
             let stem_chars = text[start..body_end].chars().count();
             let val = &text[start..end];
-            let valid_len = if suf == "民族乡" || suf == "民族镇" {
-                (2..=6).contains(&stem_chars)
+            let valid_len = if suf == "民族乡"
+                || suf == "民族镇"
+                || text[start..body_end].contains('族')
+            {
+                (2..=10).contains(&stem_chars)
             } else {
                 (2..=4).contains(&stem_chars)
             };
             if !valid_len
                 || TOWN_SUFFIX_STOP.iter().any(|stop| val.ends_with(stop))
+                || overlaps_any((start, end), &claimed)
+            {
+                continue;
+            }
+            if whitelist.contains(val) || inside_whitelist(start, end, &wl_ranges) {
+                continue;
+            }
+            claimed.push((start, end));
+            spans.push(Span {
+                start,
+                end,
+                text: val.to_string(),
+                category: EntityCategory::Region,
+                custom_code: None,
+                source: MatchSource::Regex,
+                confidence: None,
+            });
+        }
+
+        // Layer 2c: L5 named communities (`小河口社区`, `彝海街道小河口社区`).
+        for mat in m.community_re.find_iter(text) {
+            let mut start = clamp_start_after_claimed(mat.start(), mat.end(), &claimed);
+            let end = mat.end();
+            if start >= end || overlaps_any((start, end), &claimed) {
+                continue;
+            }
+            if next_char(text, end) == Some('街') {
+                continue;
+            }
+            let Some((raw_stem, _suf)) = strip_suffix_from(&text[start..end], &["社区"]) else {
+                continue;
+            };
+            let body_end = start + raw_stem.len();
+            start = trim_community_lead(text, start, body_end);
+            let stem = &text[start..body_end];
+            let stem_chars = stem.chars().count();
+            let val = &text[start..end];
+            if !(2..=6).contains(&stem_chars)
+                || COMMUNITY_SUFFIX_STOP
+                    .iter()
+                    .any(|stop| stem == *stop || stem.ends_with(stop))
                 || overlaps_any((start, end), &claimed)
             {
                 continue;
@@ -1125,6 +1235,25 @@ mod tests {
                 ("云南省", EntityCategory::Region, MatchSource::Regex),
                 ("华东能源集团有限公司", EntityCategory::Org, MatchSource::Dict),
             ]
+        );
+    }
+
+    #[test]
+    fn covers_feedback_60_named_communities_and_multi_ethnic_townships() {
+        assert_eq!(
+            hits("彝海街道小河口社区", true, true),
+            vec!["彝海街道小河口社区"]
+        );
+        assert_eq!(
+            hits_with_merge("彝海街道小河口社区", true, true, false),
+            vec!["彝海街道", "小河口社区"]
+        );
+        assert_eq!(hits("走访小河口社区群众", true, true), vec!["小河口社区"]);
+        assert_eq!(hits("湾碧傣族傈僳族乡", true, true), vec!["湾碧傣族傈僳族乡"]);
+        let fp = "开源社区、开发者社区、技术社区、城市社区、农村社区、老旧社区、智慧社区、示范社区、推进社区治理。";
+        assert!(
+            hits(fp, true, true).is_empty(),
+            "generic community phrases must not false-positive"
         );
     }
 }

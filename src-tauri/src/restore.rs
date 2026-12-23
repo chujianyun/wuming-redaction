@@ -1,4 +1,5 @@
 use crate::domain::{DocRestoreResult, MappingEntry, RestoreSegment};
+use crate::redactor::suffix::split_suffixed_placeholder;
 use aho_corasick::{AhoCorasickBuilder, MatchKind};
 use regex::Regex;
 use std::collections::{BTreeSet, HashMap};
@@ -198,23 +199,33 @@ pub fn restore_document(
     mappings: &[MappingEntry],
     fuzzy_confirmed: bool,
 ) -> DocRestoreResult {
-    let mut exact_map: HashMap<&str, &MappingEntry> = HashMap::new();
-    let mut canonical_map: HashMap<CanonicalPlaceholder, &MappingEntry> = HashMap::new();
+    let mut canonical_map: HashMap<CanonicalPlaceholder, (&MappingEntry, Option<&str>)> =
+        HashMap::new();
     let mut bare_needles: Vec<String> = Vec::new();
-    let mut bare_entries: Vec<&MappingEntry> = Vec::new();
+    let mut bare_entries: Vec<(&MappingEntry, Option<&str>)> = Vec::new();
     let mut literal_needles: Vec<&str> = Vec::new();
     let mut literal_entries: Vec<&MappingEntry> = Vec::new();
 
     for entry in mappings {
         if is_standard_placeholder_token(&entry.token) {
-            exact_map.entry(entry.token.as_str()).or_insert(entry);
             let stripped = strip_brackets(&entry.token);
             if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
-                canonical_map.entry(canon).or_insert(entry);
+                canonical_map.entry(canon).or_insert((entry, None));
             }
             if !stripped.is_empty() && !bare_needles.contains(&stripped) {
                 bare_needles.push(stripped);
-                bare_entries.push(entry);
+                bare_entries.push((entry, None));
+            }
+        } else if let Some((core, kept_suffix)) = split_suffixed_placeholder(&entry.token) {
+            let stripped = strip_brackets(core);
+            if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
+                canonical_map
+                    .entry(canon)
+                    .or_insert((entry, Some(kept_suffix)));
+            }
+            if !stripped.is_empty() && !bare_needles.contains(&stripped) {
+                bare_needles.push(stripped);
+                bare_entries.push((entry, Some(kept_suffix)));
             }
         } else if !entry.token.trim().is_empty() {
             if !literal_needles.contains(&entry.token.as_str()) {
@@ -248,16 +259,6 @@ pub fn restore_document(
         let md_close = caps.get(6).is_some();
         let rb = caps.get(7).unwrap().as_str();
 
-        if let Some(&entry) = exact_map.get(raw) {
-            candidates.push(CandidateMatch {
-                start: full.start(),
-                end: full.end(),
-                priority: 4,
-                kind: MatchKindTag::ExactPlaceholder(entry),
-            });
-            continue;
-        }
-
         let Ok(index) = num_str.parse::<usize>() else {
             continue;
         };
@@ -267,38 +268,106 @@ pub fn restore_document(
             alias_suffix: suffix_raw.to_ascii_lowercase(),
         };
 
-        if let Some(&entry) = canonical_map.get(&canon) {
-            let expected_lb_rb = if entry.token.starts_with('〔') {
+        if let Some(&(entry, kept_suffix_opt)) = canonical_map.get(&canon) {
+            let expected_core = match split_suffixed_placeholder(&entry.token) {
+                Some((core, _)) => core,
+                None => entry.token.as_str(),
+            };
+            let expected_lb_rb = if expected_core.starts_with('〔') {
                 ("〔", "〕")
             } else {
                 ("【", "】")
             };
+            let is_exact_core = raw == expected_core;
             let brackets_changed = lb != expected_lb_rb.0 || rb != expected_lb_rb.1;
             let zero_stripped = index < 10 && num_str.len() < 2;
             let md_wrapped = md_open || md_close;
             let suffix_changed = !suffix_raw.is_empty()
                 && suffix_raw.chars().any(|c| c.is_ascii_uppercase());
 
-            let reason = if md_wrapped {
-                "Markdown 样式包裹".to_string()
-            } else if brackets_changed && zero_stripped {
-                "括号变化 + 去前导零".to_string()
-            } else if zero_stripped {
-                "去掉前导零".to_string()
-            } else if suffix_changed {
-                "别名后缀格式变化".to_string()
-            } else if brackets_changed {
-                "括号变化".to_string()
-            } else {
-                "空格或格式变化".to_string()
+            let base_fuzzy_reason = || {
+                if md_wrapped {
+                    "Markdown 样式包裹".to_string()
+                } else if brackets_changed && zero_stripped {
+                    "括号变化 + 去前导零".to_string()
+                } else if zero_stripped {
+                    "去掉前导零".to_string()
+                } else if suffix_changed {
+                    "别名后缀格式变化".to_string()
+                } else if brackets_changed {
+                    "括号变化".to_string()
+                } else {
+                    "空格或格式变化".to_string()
+                }
             };
 
-            candidates.push(CandidateMatch {
-                start: full.start(),
-                end: full.end(),
-                priority: 3,
-                kind: MatchKindTag::FuzzyPlaceholder(entry, reason),
-            });
+            if let Some(kept_suf) = kept_suffix_opt {
+                let after = &ai_text[full.end()..];
+                if after.starts_with(kept_suf) {
+                    let span_end = full.end() + kept_suf.len();
+                    if is_exact_core {
+                        candidates.push(CandidateMatch {
+                            start: full.start(),
+                            end: span_end,
+                            priority: 4,
+                            kind: MatchKindTag::ExactPlaceholder(entry),
+                        });
+                    } else {
+                        candidates.push(CandidateMatch {
+                            start: full.start(),
+                            end: span_end,
+                            priority: 3,
+                            kind: MatchKindTag::FuzzyPlaceholder(entry, base_fuzzy_reason()),
+                        });
+                    }
+                } else {
+                    // Check for outer Markdown wrapper right between core placeholder and kept suffix
+                    // (e.g. `**〔企01〕**公司`).
+                    let outer_md = ["**", "__", "~~", "*", "_", "`"]
+                        .iter()
+                        .copied()
+                        .find(|w| {
+                            after.starts_with(w)
+                                && after[w.len()..].starts_with(kept_suf)
+                                && ai_text[..full.start()].ends_with(w)
+                        });
+                    if let Some(w) = outer_md {
+                        candidates.push(CandidateMatch {
+                            start: full.start() - w.len(),
+                            end: full.end() + w.len() + kept_suf.len(),
+                            priority: 3,
+                            kind: MatchKindTag::FuzzyPlaceholder(
+                                entry,
+                                "Markdown 样式包裹".to_string(),
+                            ),
+                        });
+                    } else {
+                        candidates.push(CandidateMatch {
+                            start: full.start(),
+                            end: full.end(),
+                            priority: 2,
+                            kind: MatchKindTag::FuzzyPlaceholder(
+                                entry,
+                                "AI 省略类型后缀".to_string(),
+                            ),
+                        });
+                    }
+                }
+            } else if is_exact_core {
+                candidates.push(CandidateMatch {
+                    start: full.start(),
+                    end: full.end(),
+                    priority: 4,
+                    kind: MatchKindTag::ExactPlaceholder(entry),
+                });
+            } else {
+                candidates.push(CandidateMatch {
+                    start: full.start(),
+                    end: full.end(),
+                    priority: 3,
+                    kind: MatchKindTag::FuzzyPlaceholder(entry, base_fuzzy_reason()),
+                });
+            }
         } else if (lb == "〔" && rb == "〕") || (lb == "【" && rb == "】") {
             // Only flag standard bracketed placeholders with >= 2 digits or known alias format as unmatched
             if num_str.len() >= 2 {
@@ -328,10 +397,16 @@ pub fn restore_document(
                 index,
                 alias_suffix: suffix_raw.to_ascii_lowercase(),
             };
-            if let Some(&entry) = canonical_map.get(&canon) {
+            if let Some(&(entry, kept_suffix_opt)) = canonical_map.get(&canon) {
+                let mut end = full.end();
+                if let Some(kept_suf) = kept_suffix_opt {
+                    if ai_text[end..].starts_with(kept_suf) {
+                        end += kept_suf.len();
+                    }
+                }
                 candidates.push(CandidateMatch {
                     start: full.start(),
-                    end: full.end(),
+                    end,
                     priority: 3,
                     kind: MatchKindTag::FuzzyPlaceholder(entry, "AI 翻译为英文".to_string()),
                 });
@@ -347,13 +422,19 @@ pub fn restore_document(
         {
             for m in ac.find_iter(ai_text) {
                 let needle = &bare_needles[m.pattern().as_usize()];
-                let entry = bare_entries[m.pattern().as_usize()];
+                let (entry, kept_suffix_opt) = bare_entries[m.pattern().as_usize()];
                 if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
                     continue;
                 }
+                let mut end = m.end();
+                if let Some(kept_suf) = kept_suffix_opt {
+                    if ai_text[end..].starts_with(kept_suf) {
+                        end += kept_suf.len();
+                    }
+                }
                 candidates.push(CandidateMatch {
                     start: m.start(),
-                    end: m.end(),
+                    end,
                     priority: 1,
                     kind: MatchKindTag::FuzzyPlaceholder(entry, "括号被剥离".to_string()),
                 });
@@ -588,6 +669,36 @@ mod tests {
         assert_eq!(
             confirmed.restored_text,
             "金额10000元，小组临时专班，简化10000，永久永久术语，英文10000。"
+        );
+    }
+
+    #[test]
+    fn restores_suffixed_placeholders_across_exact_fuzzy_and_dropped_suffix_layers() {
+        let mappings = vec![
+            entry("〔企01〕公司", "华东能源集团有限公司"),
+            entry("〔年01〕年", "2026年"),
+            entry("〔文01〕号", "楚办字〔2019〕28号"),
+            entry("〔企02〕卫生院", "永定镇卫生院"),
+        ];
+        // Layer 1: exact match
+        let exact_ai = "关于〔企01〕公司在〔年01〕年落实〔文01〕号并通知〔企02〕卫生院的纪要。";
+        let exact_res = restore_document("d6", exact_ai, &mappings, false);
+        assert!(!exact_res.synthetic_mode);
+        assert_eq!(exact_res.exact_count, 4);
+        assert_eq!(exact_res.fuzzy_count, 0);
+        assert_eq!(
+            exact_res.restored_text,
+            "关于华东能源集团有限公司在2026年落实楚办字〔2019〕28号并通知永定镇卫生院的纪要。"
+        );
+        // Layer 2 & 3: bracket/bold rewrite + dropped suffix fallback
+        let fuzzy_ai = "关于[企1]公司在**〔年01〕**年落实〔文01〕并通知〔企02〕的纪要。";
+        let fuzzy_preview = restore_document("d6b", fuzzy_ai, &mappings, false);
+        assert_eq!(fuzzy_preview.exact_count, 0);
+        assert_eq!(fuzzy_preview.fuzzy_count, 4);
+        let fuzzy_confirmed = restore_document("d6b", fuzzy_ai, &mappings, true);
+        assert_eq!(
+            fuzzy_confirmed.restored_text,
+            "关于华东能源集团有限公司在2026年落实楚办字〔2019〕28号并通知永定镇卫生院的纪要。"
         );
     }
 }

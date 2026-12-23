@@ -13,6 +13,7 @@ pub mod public_org;
 pub mod regions;
 pub mod rules;
 pub mod session_registry;
+pub mod suffix;
 pub mod surnames;
 pub mod suspects;
 pub mod synthetic;

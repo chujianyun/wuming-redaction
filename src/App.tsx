@@ -3760,6 +3760,18 @@ export const App: React.FC = () => {
                 : "已关闭金额保比例缩放"
             );
           }}
+          onToggleKeepEntitySuffix={(enabled) => {
+            setRules((prev) => {
+              const next = { ...prev, keepEntitySuffix: enabled };
+              void persistSettings({ rules: next });
+              return next;
+            });
+            showToast(
+              enabled
+                ? "已开启保留类型后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
+                : "已关闭保留类型后缀（恢复全脱模式）"
+            );
+          }}
           onOpenModelSettings={() => {
             setSettingsTab("models");
             setSettingsOpen(true);
@@ -4120,6 +4132,7 @@ export const App: React.FC = () => {
         placeholderStyle={rules.placeholderStyle}
         redactionMode={rules.redactionMode}
         amountProportionalScale={rules.amountProportionalScale}
+        keepEntitySuffix={rules.keepEntitySuffix}
         linkAliasTokens={rules.linkAliasTokens}
         regionMergeAdjacent={rules.regionMergeAdjacent}
         regionMergeOrgSuffix={rules.regionMergeOrgSuffix}
@@ -4351,6 +4364,18 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
+        }}
+        onToggleKeepEntitySuffix={(enabled) => {
+          setRules((prev) => {
+            const next = { ...prev, keepEntitySuffix: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            enabled
+              ? "已开启保留类型后缀（公司/医院/镇/年/号等后缀不脱，仍支持完整还原）"
+              : "已关闭保留类型后缀（恢复全脱模式）"
+          );
         }}
         onToggleLinkAliasTokens={(enabled) => {
           setRules((prev) => {

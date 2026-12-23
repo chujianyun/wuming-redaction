@@ -15,6 +15,7 @@ use crate::redactor::rules::{
     detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
 };
 use crate::redactor::session_registry::ModelSessionRegistry;
+use crate::redactor::suffix::extract_kept_entity_suffix;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use crate::redactor::synthetic::{
     choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
@@ -395,24 +396,35 @@ impl TokenAllocator {
                         *counter += 1;
                         config.placeholder_style.format_token_with_code(code, *counter)
                     }
-                } else if let Some(info) = alias_info {
-                    let group_key = (code.to_string(), info.group_id);
-                    let base_idx = if let Some(&idx) = self.group_base_index.get(&group_key) {
-                        idx
+                } else {
+                    let core_tok = if let Some(info) = alias_info {
+                        let group_key = (code.to_string(), info.group_id);
+                        let base_idx = if let Some(&idx) = self.group_base_index.get(&group_key) {
+                            idx
+                        } else {
+                            let counter = self.counters.entry(code.to_string()).or_insert(0);
+                            *counter += 1;
+                            let idx = *counter;
+                            self.group_base_index.insert(group_key, idx);
+                            idx
+                        };
+                        config
+                            .placeholder_style
+                            .format_alias_token_with_code(code, base_idx, info.alias_slot)
                     } else {
                         let counter = self.counters.entry(code.to_string()).or_insert(0);
                         *counter += 1;
-                        let idx = *counter;
-                        self.group_base_index.insert(group_key, idx);
-                        idx
+                        config.placeholder_style.format_token_with_code(code, *counter)
                     };
-                    config
-                        .placeholder_style
-                        .format_alias_token_with_code(code, base_idx, info.alias_slot)
-                } else {
-                    let counter = self.counters.entry(code.to_string()).or_insert(0);
-                    *counter += 1;
-                    config.placeholder_style.format_token_with_code(code, *counter)
+                    if config.keep_entity_suffix {
+                        if let Some(suf) = extract_kept_entity_suffix(&span.text, span.category) {
+                            format!("{core_tok}{suf}")
+                        } else {
+                            core_tok
+                        }
+                    } else {
+                        core_tok
+                    }
                 }
             }
         };
@@ -1168,5 +1180,48 @@ mod tests {
             "amounts and dates must never appear in discovered_terms: {:?}",
             out.discovered_terms
         );
+    }
+
+    #[test]
+    fn keep_entity_suffix_preserves_full_orig_and_safe_office_export() {
+        let docs = vec![DocInput {
+            id: "d1".into(),
+            name: "memo.txt".into(),
+            content: "华东能源集团有限公司2026年依据楚办字〔2019〕28号，会同永定镇卫生院及楚雄州人民医院办理，编号2026，联系人13800138000。".into(),
+        }];
+        let dict_groups = vec![DictGroup {
+            primary: "华东能源集团有限公司".into(),
+            aliases: vec![],
+            category: EntityCategory::Org,
+            custom_code: None,
+            auto_added: false,
+        }];
+        let mut config = RuleConfig::default();
+        config.keep_entity_suffix = true;
+        let out = redact_batch_internal(
+            &docs,
+            &[],
+            &dict_groups,
+            &config,
+            false,
+            false,
+            &[],
+            Vec::new(),
+            &[],
+        );
+        let redacted = &out.results[0].redacted_text;
+        assert!(redacted.contains("〔企01〕公司"), "got {redacted}");
+        assert!(redacted.contains("〔年01〕年"), "got {redacted}");
+        assert!(redacted.contains("〔文01〕号"), "got {redacted}");
+        assert!(redacted.contains("〔企02〕卫生院"), "got {redacted}");
+        assert!(redacted.contains("〔企03〕医院"), "got {redacted}");
+        assert!(redacted.contains("编号2026"), "must not pollute standalone 2026: {redacted}");
+        assert!(redacted.contains("〔号01〕"), "phone must stay fully redacted: {redacted}");
+        let org_entry = out.global_mappings.iter().find(|m| m.token == "〔企01〕公司").unwrap();
+        assert_eq!(org_entry.orig, "华东能源集团有限公司");
+        // Verify apply_mappings_safely performs zero-collision replacement.
+        let exported = apply_mappings_safely(&docs[0].content, &out.global_mappings, &config, &HashSet::new());
+        assert!(exported.contains("编号2026"), "export polluted standalone 2026: {exported}");
+        assert!(exported.contains("〔企01〕公司"), "export missing suffixed token: {exported}");
     }
 }

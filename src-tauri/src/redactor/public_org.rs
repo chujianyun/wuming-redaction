@@ -364,6 +364,63 @@ const TIER1_DIRECT_ORG_SUFFIXES_RAW: &[&str] = &[
     "机关事务中心",
     "社会保险事业中心",
     "就业服务中心",
+    // ④ 乡镇/街道派驻与直属站所、基层医疗及公立医疗卫生机构（反馈 #60 / #61-A）
+    "财政所",
+    "市场监督管理所",
+    "市场监管所",
+    "自然资源所",
+    "林业站",
+    "水利站",
+    "农业农村综合服务中心",
+    "农业综合服务中心",
+    "社会保障服务中心",
+    "社保所",
+    "党群服务中心",
+    "综合行政执法队",
+    "综合治理办公室",
+    "综治中心",
+    "乡村振兴办",
+    "退役军人服务站",
+    "供电所",
+    "税务分局",
+    "税务所",
+    "中心卫生院",
+    "卫生院",
+    "社区卫生服务中心",
+    "社区卫生服务站",
+    "医疗保障服务中心",
+    "人民医院",
+    "中心医院",
+    "总医院",
+    "附属医院",
+    "附院",
+    "中西医结合医院",
+    "中医医院",
+    "中医院",
+    "藏医院",
+    "蒙医院",
+    "彝医院",
+    "民族医院",
+    "妇幼保健计划生育服务中心",
+    "妇幼保健院",
+    "儿童医院",
+    "肿瘤医院",
+    "精神病医院",
+    "精神卫生中心",
+    "传染病医院",
+    "眼科医院",
+    "口腔医院",
+    "康复医院",
+    "骨科医院",
+    "胸科医院",
+    "皮肤病医院",
+    "职业病防治院",
+    "结核病防治所",
+    "皮防所",
+    "中心血站",
+    "血站",
+    "120急救中心",
+    "急救中心",
 ];
 
 /// Slot 4A Tier-2: Department suffixes valid ONLY immediately after a public `Body`
@@ -440,6 +497,173 @@ const VERTICAL_SYSTEM_TAILS: &[&str] = &[
 
 /// Slot 5: Optional administrative tail extension when the matched organ doesn't already end with one.
 const ORG_TAIL_EXTENSIONS: &[&str] = &["办公厅", "办公室"];
+
+const MEDICAL_CAMPUS_TAILS: &[&str] = &[
+    "东院区", "西院区", "南院区", "北院区", "新院区", "老院区", "分院", "总院",
+];
+
+fn is_medical_base(base: &str) -> bool {
+    base.ends_with("医院")
+        || base.ends_with("附院")
+        || base.ends_with("卫生院")
+        || base.ends_with("保健院")
+        || base.ends_with("精神卫生中心")
+        || base.ends_with("妇幼保健计划生育服务中心")
+}
+
+/// Grassroots village/resident committee & clinic suffixes that can anchor independently without
+/// requiring a preceding L1-L4 region (Feedback #60).
+const GRASSROOTS_HARD_DELIMS: &[char] = &[
+    '的', '在', '到', '赴', '从', '自', '于', '往', '经', '由', '及', '与', '和', '或',
+    '对', '向', '至', '为', '是', '被', '让', '给', '着', '了', '过', '请',
+];
+
+const GRASSROOTS_LEAD_CUES: &[&str] = &[
+    "前往", "走访", "深入", "位于", "来到", "调研", "考察", "慰问", "帮扶", "联系",
+    "通知", "通报", "关于", "联合", "协调", "指导", "督导", "检查", "推进", "落实",
+    "召开", "举办", "报告", "报送", "抄送", "印发", "下发", "发布", "包括", "涉及",
+    "涵盖", "来自", "回到", "走进", "组织", "开展", "支持", "服务", "覆盖",
+];
+
+const GRASSROOTS_STOP_STEMS: &[&str] = &[
+    "本", "各", "该", "某", "其", "此", "这", "那", "农村", "城市", "乡镇", "社区",
+    "标准化", "示范", "重点", "先进", "优秀", "文明", "星级", "规范化", "基层",
+    "有关", "相关", "所属", "下属", "辖区", "所有", "全部", "多个", "部分", "建设",
+];
+
+fn grassroots_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        regex::Regex::new(
+            r"([\u{4e00}-\u{9fa5}]{2,14})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?",
+        )
+        .expect("valid grassroots org regex")
+    })
+}
+
+fn ordinal_hospital_re() -> &'static regex::Regex {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        regex::Regex::new(
+            r"^第[一二三四五六七八九十\d]{1,3}(?:人民|中心|中医|中西医结合|附属)?医院(?:东院区|西院区|南院区|北院区|新院区|老院区|分院|总院)?(?:办公室|办公厅)?",
+        )
+        .expect("valid ordinal hospital regex")
+    })
+}
+
+/// Trims leading verbs/prepositions before a grassroots village/resident org stem.
+/// Deliberately omits isolated `'把'` so names like `大把关村委会` stay intact.
+fn trim_grassroots_lead(text: &str, raw_start: usize, body_end: usize) -> usize {
+    let mut start = raw_start;
+    loop {
+        let body = &text[start..body_end];
+        let mut best_cut: Option<usize> = None;
+        for (idx, ch) in body.char_indices() {
+            if GRASSROOTS_HARD_DELIMS.contains(&ch) {
+                let after = idx + ch.len_utf8();
+                if body[after..].chars().count() >= 2 {
+                    best_cut = Some(after);
+                }
+            }
+        }
+        if let Some(cut) = best_cut {
+            start += cut;
+        } else {
+            break;
+        }
+    }
+    loop {
+        let body = &text[start..body_end];
+        let mut stripped = false;
+        for cue in GRASSROOTS_LEAD_CUES {
+            if let Some(rest) = body.strip_prefix(cue) {
+                if rest.chars().count() >= 2 {
+                    start += cue.len();
+                    stripped = true;
+                    break;
+                }
+            }
+        }
+        if !stripped {
+            break;
+        }
+    }
+    for cue in GRASSROOTS_LEAD_CUES {
+        let body = &text[start..body_end];
+        if let Some(pos) = body.rfind(cue) {
+            let after = pos + cue.len();
+            if body[after..].chars().count() >= 2 {
+                start += after;
+            }
+        }
+    }
+    start
+}
+
+fn collect_grassroots_proposals(
+    text: &str,
+    anchors: &[(usize, usize, (u8, u8))],
+    whitelist: &HashSet<String>,
+    wl_ranges: &[(usize, usize)],
+) -> Vec<OrgProposal> {
+    let mut props = Vec::new();
+    for caps in grassroots_re().captures_iter(text) {
+        let full = caps.get(0).unwrap();
+        let lead_m = caps.get(1).unwrap();
+        let raw_start = lead_m.start();
+        let body_end = lead_m.end();
+        let end = full.end();
+        let mut start = trim_grassroots_lead(text, raw_start, body_end);
+        // Check if an adjacent superior region ends right inside/at the trimmed start.
+        let mut anchor_region: Option<(usize, usize)> = None;
+        for &(a_start, a_end, _) in anchors {
+            if a_end <= body_end && a_start <= start && a_end >= raw_start && a_end <= start + 1 {
+                if a_start < start {
+                    start = a_start;
+                }
+                anchor_region = Some((a_start, a_end));
+                break;
+            }
+        }
+        let stem = &text[start..body_end];
+        let check_stem = if let Some((_, a_end)) = anchor_region {
+            if a_end < body_end {
+                &text[a_end..body_end]
+            } else {
+                stem
+            }
+        } else {
+            stem
+        };
+        let norm_stem = check_stem
+            .strip_suffix("村")
+            .or_else(|| check_stem.strip_suffix("社区"))
+            .unwrap_or(check_stem);
+        // Allow `<Region(L1-L5)> + 村民委员会/居民委员会` directly when anchored by a superior region.
+        let valid_stem = if anchor_region.is_some() && text[start..body_end] == text[anchor_region.unwrap().0..anchor_region.unwrap().1] {
+            true
+        } else {
+            norm_stem.chars().count() >= 2
+                && !GRASSROOTS_STOP_STEMS
+                    .iter()
+                    .any(|stop| check_stem == *stop || norm_stem == *stop || norm_stem.ends_with(stop))
+        };
+        if !valid_stem {
+            continue;
+        }
+        let (region_start, region_end) = anchor_region.unwrap_or((start, start));
+        let prop = OrgProposal {
+            start,
+            end,
+            region_start,
+            region_end,
+        };
+        if !blocked_by_whitelist_symmetric(text, prop, whitelist, wl_ranges) {
+            props.push(prop);
+        }
+    }
+    props
+}
 
 /// Direct CCP organ working-committee suffixes that may attach directly after `<CCP Prefix?> + <Region>`
 /// without an intervening `委员会`/`委` body (longest-first).
@@ -573,23 +797,33 @@ fn append_optional_tail(rest: &str, base_len: usize) -> usize {
     if ends_with_tail_ext(base) {
         return base_len;
     }
-    let tail = &rest[base_len..];
+    let mut len = base_len;
+    let tail = &rest[len..];
     // Complete abbreviated `*办` suffixes when immediately followed by `公室`/`公厅`
     // (e.g. `金融办` + `公室` -> `金融办公室`), preventing half-word splits.
     if base.ends_with('办') {
         for rem in ["公室", "公厅"] {
             if tail.starts_with(rem) {
-                return base_len + rem.len();
+                return len + rem.len();
             }
         }
-        return base_len;
+        return len;
     }
-    for ext in ORG_TAIL_EXTENSIONS {
-        if tail.starts_with(ext) {
-            return base_len + ext.len();
+    if is_medical_base(base) {
+        for campus in MEDICAL_CAMPUS_TAILS {
+            if tail.starts_with(campus) {
+                len += campus.len();
+                break;
+            }
         }
     }
-    base_len
+    let tail_after_campus = &rest[len..];
+    for ext in ORG_TAIL_EXTENSIONS {
+        if tail_after_campus.starts_with(ext) {
+            return len + ext.len();
+        }
+    }
+    len
 }
 
 fn is_valid_compositional_theme(theme: &str, min_chars: usize, max_chars: usize) -> bool {
@@ -1133,6 +1367,19 @@ fn propose_public_org(
         }
     }
 
+    // Ordinal public hospital (`楚雄州第二人民医院`, `云南省第一医院`, `东院区`)
+    if let Some(m) = ordinal_hospital_re().find(rest) {
+        consider(
+            &mut best,
+            OrgProposal {
+                start: region_start,
+                end: region_end + m.end(),
+                region_start,
+                region_end,
+            },
+        );
+    }
+
     // Direct Tier-1 functional department / public institution suffix
     if let Some(ext_len) = match_tier1_direct_len(rest) {
         consider(
@@ -1249,19 +1496,16 @@ pub fn resolve_public_org_spans(
         allow_internal_region_lookup,
         merge_adjacent_regions,
     );
-    if anchors.is_empty() {
-        return spans;
-    }
-
     let wl_ranges = find_whitelist_ranges(text, whitelist);
     let mut raw_proposals: Vec<OrgProposal> = Vec::new();
-    for (r_start, r_end, bounds) in anchors {
-        if let Some(prop) = propose_public_org(text, r_start, r_end, bounds) {
+    for (r_start, r_end, bounds) in &anchors {
+        if let Some(prop) = propose_public_org(text, *r_start, *r_end, *bounds) {
             if !blocked_by_whitelist_symmetric(text, prop, whitelist, &wl_ranges) {
                 raw_proposals.push(prop);
             }
         }
     }
+    raw_proposals.extend(collect_grassroots_proposals(text, &anchors, whitelist, &wl_ranges));
     if raw_proposals.is_empty() {
         return spans;
     }
@@ -1671,6 +1915,54 @@ mod tests {
         assert_eq!(
             detect_public_orgs_only("永仁县委外事办公室"),
             vec!["永仁县委外事办公室".to_string()]
+        );
+    }
+
+    #[test]
+    fn covers_feedback_60_and_61_township_stations_grassroots_and_public_hospitals() {
+        let cases = [
+            "永定镇人民政府办公室",
+            "维的乡财政所",
+            "维的乡市场监管所",
+            "维的乡自然资源所",
+            "维的乡党群服务中心",
+            "维的乡综治中心",
+            "永定镇卫生院",
+            "永定镇中心卫生院",
+            "彝海街道社区卫生服务中心",
+            "大把关村委会",
+            "大把关村民委员会",
+            "大把关村村委会办公室",
+            "永仁县永定镇大把关村民委员会",
+            "小河口社区居委会",
+            "彝海街道小河口社区居民委员会",
+            "大把关村党支部",
+            "大把关村卫生室",
+            "湾碧傣族傈僳族乡党群服务中心",
+            "楚雄州人民医院",
+            "楚雄州第二人民医院",
+            "楚雄州中医医院",
+            "楚雄州妇幼保健院",
+            "大姚县人民医院",
+            "楚雄州精神病医院",
+            "楚雄州中（彝）医医院东院区",
+        ];
+        for case in cases {
+            assert_eq!(
+                detect_public_orgs_only(case),
+                vec![case.to_string()],
+                "feedback #60/#61 case failed: {case}"
+            );
+        }
+        assert_eq!(
+            detect_public_orgs_only("前往大把关村委会调研。"),
+            vec!["大把关村委会".to_string()]
+        );
+        let fp = "本村委会、各村委会、农村村委会、社区居委会、标准化村卫生室、乡镇卫生院、基层财政所、中关村、度假村。";
+        assert!(
+            detect_public_orgs_only(fp).is_empty(),
+            "unexpected false positive in grassroots/medical prose: {:?}",
+            detect_public_orgs_only(fp)
         );
     }
 }
