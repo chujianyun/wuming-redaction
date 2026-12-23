@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.54</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.55</span>
         </a>
 
         <button
@@ -162,12 +162,74 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.55 -->
+        <article class="release-entry is-latest" id="v0.3.55">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.55">v0.3.55</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-23">2026-12-23</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.55"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">分层中文地址与小区识别引擎，全端界面示例全面去实名化</h2>
+            <p class="release-summary">
+              根据用户实测反馈新增分层中文详细地址与小区/花园/大厦自动脱敏引擎，支持与上级省市街道合并脱敏、保留小区等类型后缀及安全掩码；同时将客户端与官网所有可见示例统一替换为虚构名称，守护合规演示体验。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增功能与合规优化</span>
+              <ul class="change-list">
+                <li><strong>全端可见示例系统性虚构化（#63）</strong>：将设置页白盒示例、自定义必脱词库全分类占位提示、顶部规则下拉实时预览以及官网文档与更新日志中的真实地名、机关名称、域名、电话区号与公文代字全部替换为零碰撞虚构示例（如「清澜省明湖市青松县晨曦镇」「明湖市审计局」「oa.example.cn」），同时完整保留内置行政区划库与识别能力。</li>
+                <li><strong>分层详细地址与小区/楼宇精准识别（#64）</strong>：新增双端对称分层地址识别引擎，覆盖道路门牌及紧邻小区/楼宇、带楼栋室号地址与独立命名住宅/楼宇（小区、花园、家园、公寓、大厦、大楼、新村、山庄、公馆、华府、名邸、广场等），并严格过滤「老旧小区」「住宅小区」「空中花园」「精神家园」「人才公寓」「数据中心」等通用泛称，避免误伤。</li>
+                <li><strong>复合地址合并、后缀保留与不可逆掩码保护（#64）</strong>：开启「合并连续多级地域名」时，紧邻的上级行政区划与道路门牌小区自动合并为单个完整地址（<code>〔址01〕</code>）；开启「保留类型后缀」时自动保留「小区 / 花园 / 大厦」等语义后缀（如 <code>〔址01〕小区</code>），并支持三层无损还原；不可逆掩码模式输出 <code>****小区</code>，不泄露小区首字。</li>
+                <li><strong>顶部「地域 3/3」新增独立地址开关与降级提醒（#64）</strong>：顶部「地域」下拉新增「详细地址与小区」独立开关，关闭后道路门牌与紧邻小区自动降级为黄色波浪线疑似提醒，方便按需核对；同步保护「小区居委会 / 村委会」整词归属单位引擎，不被地址规则撕裂。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.dmg"
+                download="wuming-redaction_0.3.55_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.54 -->
-        <article class="release-entry is-latest" id="v0.3.54">
+        <article class="release-entry" id="v0.3.54">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.54">v0.3.54</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-23">2026-12-23</time>
             <a
@@ -196,10 +258,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
                 download="wuming-redaction_0.3.54_macos-arm64.dmg"
               >
@@ -207,7 +268,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.54_windows-x64-setup.exe"
               >
@@ -215,7 +275,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
               >
@@ -262,24 +321,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
-                download="wuming-redaction_0.3.54_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.dmg"
+                download="wuming-redaction_0.3.55_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.54_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>
@@ -385,24 +444,24 @@
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg"
-                download="wuming-redaction_0.3.54_macos-arm64.dmg"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.dmg"
+                download="wuming-redaction_0.3.55_macos-arm64.dmg"
               >
                 macOS (Apple Silicon) <span>DMG</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-x64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
-                download="wuming-redaction_0.3.54_windows-x64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-x64-setup.exe"
               >
                 Windows x64 <span>EXE</span>
               </a>
               <a
                 class="release-dl-chip"
                 data-release-link="windows-arm64"
-                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
-                download="wuming-redaction_0.3.54_windows-arm64-setup.exe"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.55_windows-arm64-setup.exe"
               >
                 Windows ARM64 <span>EXE</span>
               </a>

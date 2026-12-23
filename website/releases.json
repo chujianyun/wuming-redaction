@@ -1,5 +1,5 @@
 {
-  "version": "0.3.54",
+  "version": "0.3.55",
   "releasedAt": "2026-12-23",
   "artifacts": [
     {
@@ -7,18 +7,18 @@
       "label": "macOS (Apple Silicon)",
       "subtitle": "适用于 M1 / M2 / M3 / M4 芯片 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.3.54_macos-arm64.dmg",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.dmg",
-      "sizeBytes": 20824545,
-      "sizeText": "19.86 MB",
-      "sha256": "256089aea76017056106881cc0e5295ca498ba13e53733a4cfa5dc0ba8ecdc84"
+      "filename": "wuming-redaction_0.3.55_macos-arm64.dmg",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.dmg",
+      "sizeBytes": 20843981,
+      "sizeText": "19.88 MB",
+      "sha256": "5b9b0bedd26a18c4472b72ed995c8f95568982a20a2a2967520242b0a395fffc"
     },
     {
       "id": "macos-intel",
       "label": "macOS (Intel 芯片)",
       "subtitle": "适用于 Intel 处理器 Mac",
       "format": "DMG",
-      "filename": "wuming-redaction_0.3.54_macos-x64.dmg",
+      "filename": "wuming-redaction_0.3.55_macos-x64.dmg",
       "url": null,
       "sizeBytes": 0,
       "sizeText": "--",
@@ -29,22 +29,22 @@
       "label": "Windows 64 位 (x64)",
       "subtitle": "适用于主流 Intel / AMD 处理器 PC",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.3.54_windows-x64-setup.exe",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe",
-      "sizeBytes": 21829541,
-      "sizeText": "20.82 MB",
-      "sha256": "11239f3025b461b97d510f5f61bee57047f06525419b052d7214d51666a54331"
+      "filename": "wuming-redaction_0.3.55_windows-x64-setup.exe",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe",
+      "sizeBytes": 21837461,
+      "sizeText": "20.83 MB",
+      "sha256": "8f8a3b77c41d9494246b3af92280518594533a1d0c5f2dd3115c0b0ac82a7051"
     },
     {
       "id": "windows-arm64",
       "label": "Windows ARM64",
       "subtitle": "适用于高通 Snapdragon X / ARM 设备",
       "format": "EXE 安装包",
-      "filename": "wuming-redaction_0.3.54_windows-arm64-setup.exe",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe",
-      "sizeBytes": 20594364,
-      "sizeText": "19.64 MB",
-      "sha256": "23d9cedfac8435c8fc49df2ac4d235f7f38d81ad9e51964dae9339adf0154e12"
+      "filename": "wuming-redaction_0.3.55_windows-arm64-setup.exe",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe",
+      "sizeBytes": 20602628,
+      "sizeText": "19.65 MB",
+      "sha256": "29cad209d4ad5b7c09f317fca8fa404e6dcb67ef4297a34b3df9187cf3276d30"
     }
   ]
 }

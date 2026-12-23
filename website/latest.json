@@ -1,19 +1,19 @@
 {
-  "version": "0.3.54",
-  "notes": "v0.3.54：仿真脱敏模式全面升级语义保真——补全医疗/政务/教育/基层/企业全量机构后缀并严格最长优先匹配，公共机构与商业企业分池去串味，行政区划按原级别对齐后缀，带称谓人名保留职务，显著提升脱敏稿供 AI 分析的语义准确度。",
-  "pub_date": "2026-12-23T13:51:52Z",
+  "version": "0.3.55",
+  "notes": "v0.3.55：新增分层中文详细地址与小区/楼宇自动脱敏引擎（支持复合地址合并、保留小区等类型后缀、不可逆掩码保护与顶部「地域 3/3」独立开关）；客户端与官网所有可见示例全面去实名化，同时完整保留 v0.3.54 仿真语义保真升级。",
+  "pub_date": "2026-12-23T15:21:41Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGxmT3hMZ3N3NXQ2NWs4L3lJeUdlMS9Kd2dBREpZclREUFh6djRPTU9FZDQyMmsxbUdqQW5xMFFjcGZOMkVBcnhMSjdWV2RUd0Q0VU9DL2pmVUlQcVFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDMzOTkyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTQKSk5nYUo5L2JRTVBaYTgyb2xxSWQ5Y01FN1JYR1Jsdm1UaDBLMFZvd2hZbTZieUJQdWNTVUk3ODhHK3l0VS9KWS8raEZkQklvUkRQNitUd3V6MytCQkE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpwbWNFMEwzKzhKQ1ZiS3Rkay9sb1d4aUJzR3Yvd3RLUm5UOTQrU2g5TTlDMFdieEtoUlVTZHIrMEJjaFRGOVljeCtqNE14K0s0bHpuUmk5MzBrZ2c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5MzUyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTUKUXdhUE1yUmxQV2piUWtRVlphV3BYTUlHeHdsQkZEMG94QnU1UitKNzRDOURFN0g0ZVBad1k2MEVKM3BkMDRNYWd3b1BHdWJnRzJCR2JWSEttS0NyRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHEzNlVaL0NuTjdHN2o3Z0xybXRvMU5aVVFmKzNFTEJWZkd4TWhwWHdVUjd6cHJCQU9ncS9CVERqWmk1eE1vK09COWtrTndZaWYxdjBhcGVBeG5mbWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM0MDg4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU0CkhHOWxZMDlmcUhIZklqbUoyR1M2OHdiMm9ZVHRrQmNXWitEa0NDb0pTa2d0SmZxNFVHdC9jNGpnNFZoTkp5TG5LS2pMV1RGZ3hVbTNKMWxrZjFsK0NBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmaEhlZFplOE1FTDdhUytQdVU1WlU3WWZtN050VEFhT1NOb1hXdndvZWJuckxpb1V0c2ZsRVUyZnM0YTlTWXA3K29tdjZMeVNoamYxMVcxanpSTFFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5NDEwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU1CnM0dU9OSzliVXFzdXpobkp0YzZ4NWo1YkFmU2czRTdhQmNwVEJVV2dlN0xmYVNzbXB1YlMvNjFOcjFwVElJVzZzYUtuNmxzZlU1b1l1dVVMVjAxY0NBPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGhDSDRWSUN1ZkF3SWxqOVZlcEJxbFJqKzNHM0VWYWI2bkFHaFhRRWIyMlZZT1FHU1o4NjdiZDVlRGlMa3RQckJmS1RvRC9GVmgyLzdxMy9ybm9ON3cwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM0MTcxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTQKanMvM29FZ3ZvWXNibXAyOE1sYlFNdU1sY25nOXltMmJtNHhyQnBxMC8vQXJTdWhVbWo3amxCL0FMQWthTzVqdHdPWjF1VC94Smx1cmhmeXVaWTBaQlE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.54_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHQwS3ZEbmdscDVIYlFTeitlUkdzZHg0TC9uRW4xOGhmYUZOM2dRdWNKb3hHbWVMYlNzSy9FNEwrekh1dVZWNEd6dUxXNTFyblNwWGxBSU5NSFc2YndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDM5NDY0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41NV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTUKUndEZzMzNGVldGFqWm9jcXhMa0plZ1ZoaGNBczNabS9hZmtaKzJjbmlQbGtBRVhndVBpYlQrTzdCVmZJekNKNDh5UkFUZFlXNnhhaHZneTZ2Tkh5RFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.55_windows-arm64-setup.exe"
     }
   }
 }
