@@ -106,7 +106,8 @@ try {
   }
   assert.ok(settingsContent.includes("清澜省明湖市青松县晨曦镇"), "missing fictional 4-level region sample");
   assert.ok(settingsContent.includes("中共明湖市委宣传部、明湖市人民政府"), "missing fictional public org sample");
-  assert.ok(settingsContent.includes("明办字〔2026〕18号"), "missing fictional doc_no sample");
+  assert.ok(settingsContent.includes("清河市妇幼保健院"), "missing fictional hospital sample");
+  assert.ok(settingsContent.includes("团山路198号龙和小区"), "missing fictional address sample");
 
   await page.getByTestId("region-merge-adjacent-setting").scrollIntoViewIfNeeded();
   await page.waitForTimeout(150);
@@ -193,10 +194,12 @@ try {
   await sourceTextarea.fill(sample64);
   await page.waitForTimeout(300);
 
-  // 开启「保留类型后缀」
+  // 确认「保留类型后缀」处于开启状态（v0.3.57 起默认开启）
   const keepToggle = page.getByTestId("keep-suffix-toggle");
-  await keepToggle.click();
-  await page.waitForTimeout(300);
+  if (!(await keepToggle.isChecked())) {
+    await keepToggle.click();
+    await page.waitForTimeout(300);
+  }
 
   const previewText = await page.locator(".preview-surface").innerText();
   const lines = previewText.split("\n").map((l) => l.trim());

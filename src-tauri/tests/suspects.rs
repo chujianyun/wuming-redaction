@@ -180,7 +180,8 @@ fn rule_detected_amounts_still_do_not_leak_into_other_numbers() {
 
 #[test]
 fn job_titles_are_hints_and_ambiguous_surnames_stay_redacted_for_review() {
-    let res = run("由高级经理审批，于经理复核，张经理归档", &[], &RuleConfig::default(), true);
+    let cfg = RuleConfig { keep_entity_suffix: false, ..RuleConfig::default() };
+    let res = run("由高级经理审批，于经理复核，张经理归档", &[], &cfg, true);
     assert_eq!(suspects(&res), vec![("高级经理".to_string(), "person".to_string())]);
     assert_eq!(res.redacted_text, "由高级经理审批，〔人01〕复核，〔人02〕归档");
     assert_eq!(res.layer_stats.low_confidence_count, 1);

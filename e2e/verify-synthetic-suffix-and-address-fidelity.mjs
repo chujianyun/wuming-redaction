@@ -268,12 +268,9 @@ try {
   await page.getByTestId("mode-btn-placeholder").click();
   await page.waitForTimeout(200);
   const keepSuffixBtn = page.getByTestId("keep-suffix-toggle");
-  if ((await keepSuffixBtn.count()) > 0) {
-    const pressed = await keepSuffixBtn.getAttribute("aria-pressed");
-    if (pressed !== "true") {
-      await keepSuffixBtn.click();
-      await page.waitForTimeout(200);
-    }
+  if ((await keepSuffixBtn.count()) > 0 && !(await keepSuffixBtn.isChecked())) {
+    await keepSuffixBtn.click();
+    await page.waitForTimeout(200);
   }
   const phPreview = await page.locator(".preview-surface").innerText();
   assert.ok(phPreview.includes("〕小区"), `placeholder keep-suffix missing 〕小区:\n${phPreview}`);

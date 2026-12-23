@@ -343,35 +343,39 @@ impl TokenAllocator {
                                 self.synthetic.mark_used(&scaled);
                                 scaled
                             } else {
-                                self.synthetic.generate(
+                                self.synthetic.generate_with_suffix(
                                     &span.text,
                                     span.category,
                                     alias_info.map(|a| a.group_id),
                                     alias_info.map_or(0, |a| a.alias_slot),
+                                    config.keep_entity_suffix,
                                 )
                             }
                         } else {
-                            self.synthetic.generate(
+                            self.synthetic.generate_with_suffix(
                                 &span.text,
                                 span.category,
                                 alias_info.map(|a| a.group_id),
                                 alias_info.map_or(0, |a| a.alias_slot),
+                                config.keep_entity_suffix,
                             )
                         }
                     } else {
-                        self.synthetic.generate(
+                        self.synthetic.generate_with_suffix(
                             &span.text,
                             span.category,
                             alias_info.map(|a| a.group_id),
                             alias_info.map_or(0, |a| a.alias_slot),
+                            config.keep_entity_suffix,
                         )
                     }
                 } else {
-                    self.synthetic.generate(
+                    self.synthetic.generate_with_suffix(
                         &span.text,
                         span.category,
                         alias_info.map(|a| a.group_id),
                         alias_info.map_or(0, |a| a.alias_slot),
+                        config.keep_entity_suffix,
                     )
                 }
             }
@@ -1227,7 +1231,7 @@ mod tests {
         assert!(redacted.contains("〔年01〕年"), "got {redacted}");
         assert!(redacted.contains("〔文01〕号"), "got {redacted}");
         assert!(redacted.contains("〔企02〕卫生院"), "got {redacted}");
-        assert!(redacted.contains("〔企03〕医院"), "got {redacted}");
+        assert!(redacted.contains("〔企03〕人民医院"), "got {redacted}");
         assert!(redacted.contains("编号2026"), "must not pollute standalone 2026: {redacted}");
         assert!(redacted.contains("〔号01〕"), "phone must stay fully redacted: {redacted}");
         let org_entry = out.global_mappings.iter().find(|m| m.token == "〔企01〕公司").unwrap();

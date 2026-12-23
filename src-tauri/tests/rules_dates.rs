@@ -24,9 +24,16 @@ fn doc(content: &str) -> Vec<DocInput> {
     }]
 }
 
+fn pure_cfg() -> RuleConfig {
+    RuleConfig {
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    }
+}
+
 #[test]
 fn redacts_supported_date_formats_and_restores_losslessly() {
-    let cfg = RuleConfig::default();
+    let cfg = pure_cfg();
     for (input, expected) in cases().redacted {
         let out = redact_batch(&doc(&input), &[], &[], &cfg, false);
         assert_eq!(out.results[0].redacted_text, expected, "input: {input}");
@@ -66,7 +73,7 @@ fn date_switch_and_whitelist_are_respected() {
     assert_eq!(out.results[0].redacted_text, "成立于1月1日，交付于2026年12月14日，金额〔金01〕万元");
 
     let wl = vec!["2026年12月14日".to_string()];
-    let out = redact_batch(&doc(text), &wl, &[], &RuleConfig::default(), false);
+    let out = redact_batch(&doc(text), &wl, &[], &pure_cfg(), false);
     assert_eq!(out.results[0].redacted_text, "成立于〔日01〕，交付于2026年12月14日，金额〔金01〕万元");
 }
 
@@ -79,7 +86,7 @@ fn id_numbers_and_amounts_win_over_embedded_dates() {
 
 #[test]
 fn office_export_never_rewrites_the_tail_of_a_longer_date() {
-    let cfg = RuleConfig::default();
+    let cfg = pure_cfg();
     let whitelist: HashSet<String> = ["11月1日".to_string()].into();
     let wl: Vec<String> = whitelist.iter().cloned().collect();
     let text = "1月1日启动，11月1日验收";
@@ -91,7 +98,7 @@ fn office_export_never_rewrites_the_tail_of_a_longer_date() {
 
 #[test]
 fn dictionary_dates_are_exported_literally() {
-    let cfg = RuleConfig::default();
+    let cfg = pure_cfg();
     let dict = vec![DictGroup {
         primary: "厂庆日".into(),
         aliases: vec![],
@@ -124,7 +131,7 @@ fn settings_saved_before_date_support_load_with_dates_enabled() {
 
 #[test]
 fn standalone_year_and_year_month_coexist_without_interference() {
-    let cfg = RuleConfig::default();
+    let cfg = pure_cfg();
     let text = "以民生为重\n—— 2021年困难群众救助补助资金审计\n2021年11月部署，覆盖2020年至2021年9月。";
     let out = redact_batch(&doc(text), &[], &[], &cfg, false);
     let expected = "以民生为重\n—— 〔年01〕困难群众救助补助资金审计\n〔日01〕部署，覆盖〔年02〕至〔日02〕。";
@@ -158,6 +165,7 @@ fn date_granularity_combinations_work_as_designed() {
             date_year: year,
             date_year_month: year_month,
             date_full: full,
+            keep_entity_suffix: false,
             ..RuleConfig::default()
         };
         let out = redact_batch(&doc(text), &[], &[], &cfg, false);

@@ -34,7 +34,10 @@ fn doc_no_matches_all_supported_official_document_number_formats() {
         "人社部规(2025)2号",
     ];
 
-    let cfg = RuleConfig::default();
+    let cfg = RuleConfig {
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
     for doc_no in cases {
         let input = format!("依据：{doc_no}，请遵照执行。");
         let (redacted, mappings) = redact_single(&input, &[], &cfg);
@@ -89,7 +92,10 @@ fn doc_no_rejects_invalid_and_non_official_numbers() {
 #[test]
 fn doc_no_respects_whitelist_and_amount_rule_switch() {
     let text = "请参照：国办函[2025]第102号、财建【2024】45号。";
-    let cfg = RuleConfig::default();
+    let cfg = RuleConfig {
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
     let (redacted, mappings) = redact_single(text, &["国办函[2025]第102号"], &cfg);
     assert_eq!(redacted, "请参照：国办函[2025]第102号、〔文01〕。");
     assert_eq!(mappings.len(), 1);

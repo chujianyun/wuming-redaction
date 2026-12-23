@@ -694,20 +694,33 @@ export class SyntheticGenerator {
     return chosen;
   }
 
-  generate(orig: string, category: EntityCategory, aliasGroupId?: number, aliasSlot = 0): string {
+  generate(
+    orig: string,
+    category: EntityCategory,
+    aliasGroupId?: number,
+    aliasSlot = 0,
+    keepSuffix = true
+  ): string {
     let candidate = "";
     switch (category) {
       case "person": {
         const base = this.pickPersonBase(orig, aliasGroupId);
         if (!/^[\x00-\x7f]+$/.test(orig)) {
-          const titled = extractPersonTitle(orig);
-          if (titled) {
-            const [stem, title] = titled;
-            if (Array.from(stem).length <= 2) {
-              const surname = Array.from(base).slice(0, 1).join("");
-              candidate = `${surname}${title}`;
+          if (keepSuffix) {
+            const titled = extractPersonTitle(orig);
+            if (titled) {
+              const [stem, title] = titled;
+              if (Array.from(stem).length <= 2) {
+                const surname = Array.from(base).slice(0, 1).join("");
+                candidate = `${surname}${title}`;
+              } else {
+                candidate = `${base}${title}`;
+              }
+            } else if (aliasSlot > 0) {
+              const given = Array.from(base).slice(1).join("");
+              candidate = given || `${base}(${aliasSlot})`;
             } else {
-              candidate = `${base}${title}`;
+              candidate = base;
             }
           } else if (aliasSlot > 0) {
             const given = Array.from(base).slice(1).join("");
@@ -721,18 +734,24 @@ export class SyntheticGenerator {
         break;
       }
       case "org": {
-        const detected = detectOrgSuffix(orig);
-        const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-        const base = this.pickOrgBase(aliasGroupId, kind);
-        if (aliasSlot > 0) {
-          if (detected) candidate = `${base}${detected[0]}`;
-          else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
-          else candidate = base;
-        } else if (detected) {
-          candidate = `${base}${detected[0]}`;
+        if (!keepSuffix) {
+          // Strong privacy mode: neutral public pool without revealing industry/type suffix.
+          const base = this.pickOrgBase(aliasGroupId, "public");
+          candidate = aliasSlot > 0 ? base : `${base}单位`;
         } else {
-          // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
-          candidate = base;
+          const detected = detectOrgSuffix(orig);
+          const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+          const base = this.pickOrgBase(aliasGroupId, kind);
+          if (aliasSlot > 0) {
+            if (detected) candidate = `${base}${detected[0]}`;
+            else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
+            else candidate = base;
+          } else if (detected) {
+            candidate = `${base}${detected[0]}`;
+          } else {
+            // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
+            candidate = base;
+          }
         }
         break;
       }
@@ -785,20 +804,29 @@ export class SyntheticGenerator {
       }
       case "region": {
         const base = this.pickRegionBase();
-        const suf = detectRegionSuffix(orig);
-        candidate = suf ? `${base}${suf}` : base;
+        if (keepSuffix) {
+          const suf = detectRegionSuffix(orig);
+          candidate = suf ? `${base}${suf}` : base;
+        } else {
+          candidate = `${base}地区`;
+        }
         break;
       }
       case "address": {
-        const suf = detectAddressSuffix(orig);
-        if (suf) {
-          const base = this.pickAddressCompoundBase();
-          if (hasRoadHousePrefix(orig)) {
-            const n = this.nextCounter(category);
-            const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
-            candidate = `${road}${base}${suf}`;
+        if (keepSuffix) {
+          const suf = detectAddressSuffix(orig);
+          if (suf) {
+            const base = this.pickAddressCompoundBase();
+            if (hasRoadHousePrefix(orig)) {
+              const n = this.nextCounter(category);
+              const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+              candidate = `${road}${base}${suf}`;
+            } else {
+              candidate = `${base}${suf}`;
+            }
           } else {
-            candidate = `${base}${suf}`;
+            const n = this.nextCounter(category);
+            candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
           }
         } else {
           const n = this.nextCounter(category);

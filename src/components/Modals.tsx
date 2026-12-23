@@ -1238,25 +1238,48 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="keep-entity-suffix-setting">
                   <div>
-                    <div className="setting-title">占位符保留类型后缀（后缀不脱）</div>
+                    <div className="setting-title">保留类型后缀（后缀不脱）</div>
                     <div className="setting-desc">
-                      默认关闭（全脱）。开启后仅在「标准占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、小区、花园、大厦、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                      默认开启，同时作用于「标准占位符」与「拟真假数据」两种可逆模式（「不可逆掩码」下禁用）。开启后保留机构、行政级别、小区/楼宇、日期量词、文号「号」及职务称谓等通用类型尾词，便于外部 AI 准确理解语境；关闭后进入强隐匿模式（标准模式为纯编号，拟真模式为无行业特征中性替身）。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
                       data-testid="keep-entity-suffix-whitebox"
                     >
-                      <span>示例：华东能源集团有限公司 · 2026年 · 明办字〔2026〕18号 →</span>
-                      {keepEntitySuffix && redactionMode === "placeholder" ? (
+                      <span>示例：清河市妇幼保健院 · 团山路198号龙和小区 · 陈局长 →</span>
+                      {redactionMode === "mask" ? (
+                        <>
+                          <span className="setting-whitebox-tok">清河****健院</span>
+                          <span className="setting-whitebox-tok">团山****小区</span>
+                          <span className="setting-whitebox-tok">陈*长</span>
+                          <span>（不可逆掩码模式下自动禁用）</span>
+                        </>
+                      ) : redactionMode === "synthetic" ? (
+                        keepEntitySuffix ? (
+                          <>
+                            <span className="setting-whitebox-tok">雪松妇幼保健院</span>
+                            <span className="setting-whitebox-tok">青松路101号云溪小区</span>
+                            <span className="setting-whitebox-tok">陶局长</span>
+                            <span>（拟真保语义且 100% 可逆）</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="setting-whitebox-tok">雪松单位</span>
+                            <span className="setting-whitebox-tok">青松路101号</span>
+                            <span className="setting-whitebox-tok">陶安澜</span>
+                            <span>（拟真强隐匿，不暴露机构/小区/职务类型）</span>
+                          </>
+                        )
+                      ) : keepEntitySuffix ? (
                         <>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}公司
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}妇幼保健院
                           </span>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【年01】" : "〔年01〕"}年
+                            {placeholderStyle === "lenticular" ? "【址01】" : "〔址01〕"}小区
                           </span>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【文01】" : "〔文01〕"}号
+                            {placeholderStyle === "lenticular" ? "【人01】" : "〔人01〕"}局长
                           </span>
                           <span>（语义完整且 100% 可逆）</span>
                         </>
@@ -1266,16 +1289,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                             {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
                           </span>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【年01】" : "〔年01〕"}
+                            {placeholderStyle === "lenticular" ? "【址01】" : "〔址01〕"}
                           </span>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【文01】" : "〔文01〕"}
+                            {placeholderStyle === "lenticular" ? "【人01】" : "〔人01〕"}
                           </span>
-                          <span>
-                            {redactionMode !== "placeholder"
-                              ? "（仅标准占位符模式可用）"
-                              : "（默认全脱）"}
-                          </span>
+                          <span>（强隐匿全脱）</span>
                         </>
                       )}
                     </div>
@@ -1283,8 +1302,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <input
                     type="checkbox"
                     data-testid="settings-keep-suffix-toggle"
-                    disabled={redactionMode !== "placeholder"}
-                    checked={keepEntitySuffix && redactionMode === "placeholder"}
+                    disabled={redactionMode === "mask"}
+                    checked={keepEntitySuffix && redactionMode !== "mask"}
                     onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
                   />
                 </div>

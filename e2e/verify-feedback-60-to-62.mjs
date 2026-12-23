@@ -93,6 +93,11 @@ try {
   await sourceTextarea.waitFor({ state: "visible" });
 
   // ---------- 1. 反馈 #60：乡镇站所、命名社区、村/居委会、多民族乡与防误杀 ----------
+  // v0.3.57 起「保留类型后缀」默认开启；验证纯编号整词识别时先临时关闭
+  const keepToggle = page.getByTestId("keep-suffix-toggle");
+  assert.equal(await keepToggle.isChecked(), true, "keep-suffix toggle must default to ON");
+  await keepToggle.click();
+  await page.waitForTimeout(200);
   const sample60 = [
     "永定镇人民政府办公室",
     "维的乡财政所",
@@ -150,7 +155,7 @@ try {
   await page.screenshot({ path: path.join(OUT_DIR, "02-feedback-61-medical.png") });
   console.log("PASS #61-A medical double-layer recognition");
 
-  // ---------- 3. 反馈 #62：保留类型后缀默认关闭 -> 勾选开启 -> 切换拟真/掩码置灰 ----------
+  // ---------- 3. 反馈 #62：保留类型后缀默认开启 -> 切回验证全脱与开启 -> 切换拟真可用/掩码置灰 ----------
   const sample62 = [
     "华东能源集团有限公司2026年一季度重点工程调度会纪要",
     "会议由陈经理主持，通报了2026年3月项目进度及楚办字〔2019〕28号文件落实情况。",
@@ -159,11 +164,11 @@ try {
   await sourceTextarea.fill(sample62);
   await page.waitForTimeout(350);
 
-  const keepToggle = page.getByTestId("keep-suffix-toggle");
-  assert.equal(await keepToggle.isChecked(), false, "keep-suffix toggle must default to OFF");
+  // 当前处于关闭态，先验证强隐匿全脱模式
+  assert.equal(await keepToggle.isChecked(), false);
   const offText = await page.locator(".preview-surface").innerText();
-  assert.ok(!offText.includes("〕公司"), `default OFF must fully redact org: ${offText}`);
-  assert.ok(!offText.includes("〕年"), `default OFF must fully redact year: ${offText}`);
+  assert.ok(!offText.includes("〕公司"), `OFF must fully redact org: ${offText}`);
+  assert.ok(!offText.includes("〕年"), `OFF must fully redact year: ${offText}`);
   await page.screenshot({ path: path.join(OUT_DIR, "03-feedback-62-suffix-off.png") });
 
   // 勾选开启保留类型后缀
@@ -175,7 +180,7 @@ try {
   assert.match(onText, /〔日\d{2}〕月/, `expected 〔日XX〕月, got: ${onText}`);
   assert.match(onText, /〔文\d{2}〕号/, `expected 〔文XX〕号, got: ${onText}`);
   assert.match(onText, /〔企\d{2}〕卫生院/, `expected 〔企XX〕卫生院, got: ${onText}`);
-  assert.match(onText, /〔企\d{2}〕医院/, `expected 〔企XX〕医院, got: ${onText}`);
+  assert.match(onText, /〔企\d{2}〕人民医院/, `expected 〔企XX〕人民医院, got: ${onText}`);
   assert.ok(onText.includes("〔号01〕"), `phone must stay fully redacted: ${onText}`);
   assert.ok(!onText.includes("王志强"), `bare person name must stay fully redacted: ${onText}`);
   assert.ok(!onText.includes("〕强"), `bare person name must never keep char: ${onText}`);
@@ -187,10 +192,10 @@ try {
   assert.equal(stripOverflow, false, "preview-mode-strip must not overflow horizontally");
   await page.screenshot({ path: path.join(OUT_DIR, "04-feedback-62-suffix-on.png") });
 
-  // 切换拟真假数据 / 不可逆掩码 -> 开关自动置灰禁用
+  // 切换拟真假数据 -> 开关仍可用；不可逆掩码 -> 自动置灰禁用
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(150);
-  assert.equal(await keepToggle.isDisabled(), true, "keep-suffix must be disabled in synthetic mode");
+  assert.equal(await keepToggle.isDisabled(), false, "keep-suffix must stay enabled in synthetic mode");
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(150);
   assert.equal(await keepToggle.isDisabled(), true, "keep-suffix must be disabled in mask mode");
@@ -229,7 +234,7 @@ try {
   const settingRow = page.getByTestId("keep-entity-suffix-setting");
   await settingRow.scrollIntoViewIfNeeded();
   const wbText = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
-  assert.ok(wbText.includes("〔企01〕公司") && wbText.includes("〔年01〕年"), `settings whitebox mismatch: ${wbText}`);
+  assert.ok(wbText.includes("〔企01〕妇幼保健院") && wbText.includes("〔址01〕小区"), `settings whitebox mismatch: ${wbText}`);
   await page.screenshot({ path: path.join(OUT_DIR, "06-settings-suffix-whitebox.png") });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
