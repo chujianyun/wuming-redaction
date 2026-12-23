@@ -1240,13 +1240,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">占位符保留类型后缀（后缀不脱）</div>
                     <div className="setting-desc">
-                      默认关闭（全脱）。开启后仅在「标准占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                      默认关闭（全脱）。开启后仅在「标准占位符」模式下保留通用类型尾词（如公司、医院、卫生院、镇、社区、小区、花园、大厦、年、月、日、号、称谓），让 AI 更好理解句子语境；完整实体仍保留在映射表与 .wmap 中，导出与还原均零碰撞。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
                       data-testid="keep-entity-suffix-whitebox"
                     >
-                      <span>示例：华东能源集团有限公司 · 2026年 · 楚办字〔2019〕28号 →</span>
+                      <span>示例：华东能源集团有限公司 · 2026年 · 明办字〔2026〕18号 →</span>
                       {keepEntitySuffix && redactionMode === "placeholder" ? (
                         <>
                           <span className="setting-whitebox-tok">
@@ -1399,7 +1399,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       将紧邻且行政层级严格递降的地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
                     </div>
                     <div className="setting-whitebox-example" data-testid="region-merge-whitebox-example">
-                      <span>示例：云南省楚雄彝族自治州永仁县莲池乡 →</span>
+                      <span>示例：清澜省明湖市青松县晨曦镇 →</span>
                       {regionMergeAdjacent ? (
                         <>
                           <span className="setting-whitebox-tok">
@@ -1444,7 +1444,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       className="setting-whitebox-example"
                       data-testid="region-merge-org-whitebox-example"
                     >
-                      <span>示例：中共云南省委宣传部、云南省人民政府 →</span>
+                      <span>示例：中共明湖市委宣传部、明湖市人民政府 →</span>
                       {regionMergeOrgSuffix ? (
                         <>
                           <span className="setting-whitebox-tok setting-whitebox-tok-org">

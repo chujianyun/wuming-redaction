@@ -116,7 +116,7 @@ async function run() {
     const firstEntity = page.locator("#demo-doc .entity").first();
     assert.equal((await firstEntity.textContent()).trim(), "〔企01〕");
     await page.click("#btn-mode-original");
-    assert.equal((await firstEntity.textContent()).trim(), "杭州星河智能科技有限公司");
+    assert.equal((await firstEntity.textContent()).trim(), "星河智能科技有限公司");
     await page.click("#btn-mode-redacted");
     assert.equal((await firstEntity.textContent()).trim(), "〔企01〕");
 

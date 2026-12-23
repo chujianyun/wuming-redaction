@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
+import { findAddressRanges } from "../utils/addressRules";
 import { findContactExtraRanges } from "../utils/contactRules";
 import { findDateRanges } from "../utils/dateRules";
 import { findRegionRanges, mergeAdjacentRegionSpans, type MergeableSpan } from "../utils/regionRules";
@@ -117,7 +118,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
   );
 };
 
-const ORG_PREVIEW_SAMPLE = "中共云南省委宣传部 ｜ 云南省人民政府";
+const ORG_PREVIEW_SAMPLE = "中共明湖市委宣传部 ｜ 明湖市人民政府";
 
 const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {
@@ -215,7 +216,7 @@ const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
 };
 
 const CONTACT_PREVIEW_SAMPLE =
-  "浙A12345 ｜ 粤DD12345 ｜ 微信昵称：山川湖海 ｜ 抖音号：dy_88201";
+  "京A12345 ｜ 沪AD12345 ｜ 微信昵称：山川湖海 ｜ 抖音号：dy_88201";
 
 const ContactMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {
@@ -340,11 +341,12 @@ const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   );
 };
 
-const REGION_PREVIEW_SAMPLE = "攀枝花市 ｜ 禄丰市 ｜ 栋川镇 ｜ 彝海街道";
+const REGION_PREVIEW_SAMPLE = "明湖市 ｜ 青松县 ｜ 晨曦镇 ｜ 翠竹街道 ｜ 星海小区";
 
 const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {
-    const ranges = findRegionRanges(
+    const hits: Array<{ start: number; end: number; code: string }> = [];
+    for (const r of findRegionRanges(
       REGION_PREVIEW_SAMPLE,
       {
         admin: rules.regionAdmin,
@@ -352,11 +354,20 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
         mergeAdjacent: rules.regionMergeAdjacent,
       },
       EMPTY_WHITELIST
-    ).sort((a, b) => a.start - b.start);
+    )) {
+      hits.push({ start: r.start, end: r.end, code: "区" });
+    }
+    if (rules.regionAddress) {
+      for (const a of findAddressRanges(REGION_PREVIEW_SAMPLE, EMPTY_WHITELIST)) {
+        hits.push({ start: a.start, end: a.end, code: "址" });
+      }
+    }
+    hits.sort((a, b) => a.start - b.start);
     const out: Array<{ key: string; text: string; isToken: boolean }> = [];
+    const counters = new Map<string, number>();
     let cursor = 0;
-    let count = 0;
-    for (const r of ranges) {
+    for (const r of hits) {
+      if (r.start < cursor) continue;
       if (r.start > cursor) {
         out.push({
           key: `p-${cursor}`,
@@ -364,11 +375,12 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
           isToken: false,
         });
       }
-      count += 1;
+      const next = (counters.get(r.code) ?? 0) + 1;
+      counters.set(r.code, next);
       const token =
         rules.placeholderStyle === "lenticular"
-          ? `【区${String(count).padStart(2, "0")}】`
-          : `〔区${String(count).padStart(2, "0")}〕`;
+          ? `【${r.code}${String(next).padStart(2, "0")}】`
+          : `〔${r.code}${String(next).padStart(2, "0")}〕`;
       out.push({ key: `t-${r.start}`, text: token, isToken: true });
       cursor = r.end;
     }
@@ -380,13 +392,19 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
       });
     }
     return out;
-  }, [rules.regionAdmin, rules.regionTown, rules.regionMergeAdjacent, rules.placeholderStyle]);
+  }, [
+    rules.regionAdmin,
+    rules.regionTown,
+    rules.regionAddress,
+    rules.regionMergeAdjacent,
+    rules.placeholderStyle,
+  ]);
 
   return (
     <>
       <div className="rule-menu-divider" />
       <div className="rule-menu-preview" data-testid="region-menu-preview">
-        <div className="rule-menu-preview-label">当前效果（行政区划 / 乡镇街道）</div>
+        <div className="rule-menu-preview-label">当前效果（行政区划 / 乡镇街道 / 小区地址）</div>
         <div className="rule-menu-preview-text">
           {parts.map((p) =>
             p.isToken ? (
@@ -406,7 +424,7 @@ const RegionMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   );
 };
 
-const TECH_PREVIEW_SAMPLE = "https://oa.cxz.gov.cn/a ｜ oa.cxz.gov.cn ｜ 192.168.1.5 ｜ sk-abc1234567890";
+const TECH_PREVIEW_SAMPLE = "https://oa.example.cn/a ｜ oa.example.cn ｜ 192.168.1.5 ｜ sk-abc1234567890";
 
 const TechMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {

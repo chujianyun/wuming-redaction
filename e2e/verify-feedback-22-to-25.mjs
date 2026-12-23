@@ -177,10 +177,10 @@ try {
     await page.getByRole("button", { name: /批量脱敏/ }).click();
     await page.waitForSelector(".rule-switches");
 
-    // 确认规则栏有「地域 2/2 ▾」
+    // 确认规则栏有「地域 3/3 ▾」
     const regionGroup = page.locator('[data-testid="rule-group-region"]');
     await regionGroup.waitFor({ state: "visible" });
-    assert.ok((await regionGroup.innerText()).includes("2/2"));
+    assert.ok((await regionGroup.innerText()).includes("3/3"));
 
     // 加载示例文档并切换到文本编辑区（或新建空白文本），输入用户 #24 截图原文
     const loadSampleBtn = page.locator('[data-testid="load-sample-docs-btn"]');

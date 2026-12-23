@@ -1,4 +1,5 @@
 use crate::domain::{EntityCategory, MatchSource, RuleConfig, Span};
+use crate::redactor::addresses::find_address_spans;
 use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
 use crate::redactor::doc_no::find_doc_no_spans;
@@ -657,6 +658,9 @@ pub fn find_regex_spans_with_region_merge(
             },
             whitelist,
         ));
+    }
+    if config.region_address {
+        spans.extend(find_address_spans(text, whitelist));
     }
 
     if config.secret {

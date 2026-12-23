@@ -2,6 +2,7 @@
 // Mirrors `src-tauri/src/redactor/synthetic.rs`.
 
 import type { EntityCategory } from "../types";
+import { extractKeptEntitySuffix } from "./entitySuffix";
 
 const PERSON_POOL = [
   "林致远", "沈知微", "顾明川", "周砚清", "许景行", "陆承泽", "苏念安", "程书瑶",
@@ -430,6 +431,10 @@ export function maskEntity(orig: string, category: EntityCategory): string {
       return len >= 8 ? `${chars.slice(0, 4).join("")}********` : "********";
     case "license_plate":
       return len >= 6 ? `${chars.slice(0, 2).join("")}****${chars[len - 1]}` : "******";
+    case "address": {
+      const kept = extractKeptEntitySuffix(orig, "address");
+      return kept ? `****${kept}` : "******";
+    }
     default:
       return len >= 4 ? `${chars[0]}****${chars[len - 1]}` : "****";
   }

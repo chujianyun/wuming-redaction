@@ -99,6 +99,33 @@ const KEPT_REGION_SUFFIXES: &[&str] = &[
     "乡",
 ];
 
+const KEPT_ADDRESS_SUFFIXES: &[&str] = &[
+    // Longest-first semantic residential / building type suffixes.
+    // Deliberately excludes bare "号"/"室"/"栋"/"单元" so street numbers & apartment digits stay fully hidden.
+    "住宅小区",
+    "写字楼",
+    "小区",
+    "花园",
+    "家园",
+    "公寓",
+    "大厦",
+    "大楼",
+    "广场",
+    "新村",
+    "山庄",
+    "公馆",
+    "华府",
+    "名邸",
+    "佳苑",
+    "嘉苑",
+    "雅苑",
+    "丽苑",
+    "锦苑",
+    "园区",
+    "中心",
+    "苑",
+];
+
 const KEPT_PERSON_TITLES: &[&str] = &[
     "经理",
     "主任",
@@ -163,6 +190,16 @@ pub fn extract_kept_entity_suffix(orig: &str, category: EntityCategory) -> Optio
         }
         EntityCategory::Region => {
             for &suf in KEPT_REGION_SUFFIXES {
+                if let Some(stem) = trimmed.strip_suffix(suf) {
+                    if stem.chars().count() >= 2 {
+                        return Some(suf);
+                    }
+                }
+            }
+            None
+        }
+        EntityCategory::Address => {
+            for &suf in KEPT_ADDRESS_SUFFIXES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
                         return Some(suf);
@@ -262,6 +299,30 @@ mod tests {
         assert_eq!(
             extract_kept_entity_suffix("彝海街道小河口社区", EntityCategory::Region),
             Some("社区")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("大洋市彝海街道团山路198号龙和小区", EntityCategory::Address),
+            Some("小区")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("龙和小区", EntityCategory::Address),
+            Some("小区")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("翠湖花园", EntityCategory::Address),
+            Some("花园")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("星光大厦", EntityCategory::Address),
+            Some("大厦")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("文三路388号", EntityCategory::Address),
+            None
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("翠湖花园3栋2单元501室", EntityCategory::Address),
+            None
         );
         assert_eq!(
             extract_kept_entity_suffix("陈经理", EntityCategory::Person),

@@ -94,6 +94,31 @@ const KEPT_REGION_SUFFIXES: readonly string[] = [
   "乡",
 ];
 
+const KEPT_ADDRESS_SUFFIXES: readonly string[] = [
+  "住宅小区",
+  "写字楼",
+  "小区",
+  "花园",
+  "家园",
+  "公寓",
+  "大厦",
+  "大楼",
+  "广场",
+  "新村",
+  "山庄",
+  "公馆",
+  "华府",
+  "名邸",
+  "佳苑",
+  "嘉苑",
+  "雅苑",
+  "丽苑",
+  "锦苑",
+  "园区",
+  "中心",
+  "苑",
+];
+
 const KEPT_PERSON_TITLES: readonly string[] = [
   "经理",
   "主任",
@@ -144,6 +169,14 @@ export function extractKeptEntitySuffix(orig: string, category: EntityCategory):
     }
     case "region": {
       for (const suf of KEPT_REGION_SUFFIXES) {
+        if (trimmed.endsWith(suf) && trimmed.length - suf.length >= 2) {
+          return suf;
+        }
+      }
+      return null;
+    }
+    case "address": {
+      for (const suf of KEPT_ADDRESS_SUFFIXES) {
         if (trimmed.endsWith(suf) && trimmed.length - suf.length >= 2) {
           return suf;
         }

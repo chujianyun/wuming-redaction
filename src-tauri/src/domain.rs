@@ -177,6 +177,7 @@ pub struct RuleConfig {
     pub date_full: bool,
     pub region_admin: bool,
     pub region_town: bool,
+    pub region_address: bool,
     pub region_merge_adjacent: bool,
     pub region_merge_org_suffix: bool,
     pub secret: bool,
@@ -279,6 +280,7 @@ struct StoredRuleConfig {
     region: Option<bool>,
     region_admin: Option<bool>,
     region_town: Option<bool>,
+    region_address: Option<bool>,
     region_merge_adjacent: Option<bool>,
     region_merge_org_suffix: Option<bool>,
     secret: Option<bool>,
@@ -299,6 +301,15 @@ impl From<StoredRuleConfig> for RuleConfig {
     fn from(s: StoredRuleConfig) -> Self {
         let pick = |own: Option<bool>, group: Option<bool>| own.or(group).unwrap_or(true);
         let org = pick(s.org, s.org_person);
+        let region_admin = pick(s.region_admin, s.region);
+        let region_town = pick(s.region_town, s.region);
+        let region_address = s.region_address.unwrap_or_else(|| {
+            if s.region_admin.is_some() || s.region_town.is_some() {
+                region_admin || region_town
+            } else {
+                s.region.unwrap_or(true)
+            }
+        });
         Self {
             person: pick(s.person, s.org_person),
             org,
@@ -315,8 +326,9 @@ impl From<StoredRuleConfig> for RuleConfig {
             date_year: pick(s.date_year, s.date),
             date_year_month: pick(s.date_year_month, s.date),
             date_full: pick(s.date_full, s.date),
-            region_admin: pick(s.region_admin, s.region),
-            region_town: pick(s.region_town, s.region),
+            region_admin,
+            region_town,
+            region_address,
             region_merge_adjacent: pick(s.region_merge_adjacent, None),
             region_merge_org_suffix: s.region_merge_org_suffix.unwrap_or(org),
             secret: pick(s.secret, s.tech),
@@ -355,6 +367,7 @@ impl Default for RuleConfig {
             date_full: true,
             region_admin: true,
             region_town: true,
+            region_address: true,
             region_merge_adjacent: true,
             region_merge_org_suffix: true,
             secret: true,

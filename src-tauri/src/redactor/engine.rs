@@ -3,6 +3,7 @@ use crate::domain::{
     DocRedactionResult, EntityCategory, LayerHitStats, MappingEntry, MatchSource,
     OfflineModelInfo, RedactedSegment, RedactionMode, RuleConfig, Span,
 };
+use crate::redactor::addresses::merge_adjacent_region_address_spans;
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
@@ -131,7 +132,7 @@ fn detect_with_review_cached(
 }
 
 fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
-    // Keep full organization names intact when a regex-matched region falls strictly inside an Org span.
+    // Keep full organization names intact when a regex-matched region or address falls strictly inside an Org span.
     let org_ranges: Vec<(usize, usize)> = candidates
         .iter()
         .filter(|s| s.category == EntityCategory::Org)
@@ -139,7 +140,9 @@ fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
         .collect();
     if !org_ranges.is_empty() {
         candidates.retain(|s| {
-            if s.category == EntityCategory::Region && s.source == MatchSource::Regex {
+            if matches!(s.category, EntityCategory::Region | EntityCategory::Address)
+                && s.source == MatchSource::Regex
+            {
                 !org_ranges
                     .iter()
                     .any(|&(os, oe)| os <= s.start && s.end <= oe && (oe - os) > (s.end - s.start))
@@ -693,6 +696,11 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let accepted = if config.region_merge_adjacent {
+            merge_adjacent_region_address_spans(&doc.content, accepted)
+        } else {
+            accepted
+        };
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
@@ -831,6 +839,11 @@ fn redact_batch_internal(
                     !config.region_admin || !config.region_town,
                     config.region_merge_adjacent,
                 )
+            } else {
+                stem_accepted
+            };
+            let stem_accepted = if config.region_merge_adjacent {
+                merge_adjacent_region_address_spans(orig_stem, stem_accepted)
             } else {
                 stem_accepted
             };
@@ -1050,16 +1063,16 @@ pub fn apply_mappings_safely(
 
     // Inside `apply_mappings_safely`, every candidate corresponds to an already-allocated mapping.
     // Never let a strictly shorter inner Region candidate (e.g. standalone Dict `云南省` matched via
-    // `find_regex_spans`) tear apart a longer allocated Org mapping (`中国共产党云南省委员会宣传部`).
-    let org_ranges: Vec<(usize, usize)> = candidates
+    // `find_regex_spans`) tear apart a longer allocated Org or Address mapping.
+    let container_ranges: Vec<(usize, usize)> = candidates
         .iter()
-        .filter(|s| s.category == EntityCategory::Org)
+        .filter(|s| matches!(s.category, EntityCategory::Org | EntityCategory::Address))
         .map(|s| (s.start, s.end))
         .collect();
-    if !org_ranges.is_empty() {
+    if !container_ranges.is_empty() {
         candidates.retain(|s| {
             if s.category == EntityCategory::Region {
-                !org_ranges
+                !container_ranges
                     .iter()
                     .any(|&(os, oe)| os <= s.start && s.end <= oe && (oe - os) > (s.end - s.start))
             } else {
@@ -1223,5 +1236,96 @@ mod tests {
         let exported = apply_mappings_safely(&docs[0].content, &out.global_mappings, &config, &HashSet::new());
         assert!(exported.contains("编号2026"), "export polluted standalone 2026: {exported}");
         assert!(exported.contains("〔企01〕公司"), "export missing suffixed token: {exported}");
+    }
+
+    #[test]
+    fn covers_feedback_64_compound_addresses_residential_suffix_and_lossless_restore() {
+        let content = concat!(
+            "永仁县永定镇电子村委会\n",
+            "大洋市彝海街道团山路198号龙和小区\n",
+            "另据大洋市通报，居住在龙和小区，步行可达翠湖花园和星光大厦，龙和小区居委会协助登记。\n",
+            "推进老旧小区改造，完善住宅小区、周边小区与本小区物业，打造空中花园、精神家园、人才公寓与数据中心。"
+        );
+        let docs = vec![DocInput {
+            id: "d64".into(),
+            name: "大洋市彝海街道团山路198号龙和小区台账.docx".into(),
+            content: content.into(),
+        }];
+        let mut config = RuleConfig::default();
+        config.keep_entity_suffix = true;
+
+        let out = redact_batch(&docs, &[], &[], &config, false);
+        let res = &out.results[0];
+        let lines: Vec<&str> = res.redacted_text.lines().collect();
+        assert_eq!(lines[0], "〔企01〕村委会", "baseline village committee must stay intact");
+        assert_eq!(lines[1], "〔址01〕小区", "full compound address must merge and keep 小区 suffix");
+        assert!(
+            lines[2].contains("居住在〔址02〕小区，步行可达〔址03〕花园和〔址04〕大厦"),
+            "standalone compounds failed: {}",
+            lines[2]
+        );
+        assert!(
+            lines[2].contains("〔企02〕居委会"),
+            "grassroots org after compound must not be torn apart: {}",
+            lines[2]
+        );
+        assert_eq!(
+            lines[3],
+            "推进老旧小区改造，完善住宅小区、周边小区与本小区物业，打造空中花园、精神家园、人才公寓与数据中心。",
+            "generic phrases must not false-positive"
+        );
+        assert!(
+            !res.segments
+                .iter()
+                .any(|s| matches!(s, RedactedSegment::Suspect { .. })),
+            "expected zero residual suspects on deterministic addresses"
+        );
+        assert_eq!(res.redacted_name_stem, "〔址01〕小区台账");
+
+        // Office XML export must not let standalone `大洋市` tear apart full compound address.
+        let exported = apply_mappings_safely(content, &out.global_mappings, &config, &HashSet::new());
+        assert_eq!(exported, res.redacted_text, "export must match preview exactly");
+
+        // Single-pass restoration (exact + AI dropped suffix) must restore full original text.
+        let exact_restored =
+            crate::restore::restore_document("r1", &res.redacted_text, &out.global_mappings, false);
+        assert_eq!(exact_restored.fuzzy_count, 0);
+        assert_eq!(exact_restored.unmatched_count, 0);
+        assert_eq!(exact_restored.restored_text, content);
+
+        let dropped_ai = "核查〔址01〕与**〔址02〕**小区情况。";
+        let fuzzy_confirmed =
+            crate::restore::restore_document("r2", dropped_ai, &out.global_mappings, true);
+        assert_eq!(
+            fuzzy_confirmed.restored_text,
+            "核查大洋市彝海街道团山路198号龙和小区与龙和小区情况。"
+        );
+
+        // Turning off region_merge_adjacent splits region & road-compound cleanly.
+        let mut split_cfg = config.clone();
+        split_cfg.region_merge_adjacent = false;
+        let split_out = redact_batch(
+            &[DocInput {
+                id: "d64s".into(),
+                name: "s.txt".into(),
+                content: "大洋市彝海街道团山路198号龙和小区".into(),
+            }],
+            &[],
+            &[],
+            &split_cfg,
+            false,
+        );
+        assert_eq!(
+            split_out.results[0].redacted_text,
+            "〔区01〕市〔区02〕街道〔址01〕小区"
+        );
+
+        // Mask mode must hide specific name prefix and retain semantic suffix.
+        assert_eq!(mask_entity("龙和小区", EntityCategory::Address), "****小区");
+        assert_eq!(
+            mask_entity("大洋市彝海街道团山路198号龙和小区", EntityCategory::Address),
+            "****小区"
+        );
+        assert_eq!(mask_entity("团山路198号", EntityCategory::Address), "******");
     }
 }

@@ -551,8 +551,19 @@ fn ordinal_hospital_re() -> &'static regex::Regex {
     })
 }
 
+/// Bare residential/community nouns after `'和'` that indicate `'和'` belongs to the preceding
+/// compound name (e.g. `龙和小区居委会`, `永和社区居委会`) rather than a coordinating conjunction.
+const GRASSROOTS_BARE_AFTER_HE: &[&str] = &[
+    "小区", "社区", "花园", "家园", "公寓", "新村", "广场", "大厦", "大楼", "片区", "村",
+];
+
+const GRASSROOTS_HE_NAME_SECOND: &[char] = &[
+    '平', '谐', '顺', '睦', '美', '兴', '丰', '润', '安', '泰',
+];
+
 /// Trims leading verbs/prepositions before a grassroots village/resident org stem.
-/// Deliberately omits isolated `'把'` so names like `大把关村委会` stay intact.
+/// Deliberately omits isolated `'把'` so names like `大把关村委会` stay intact,
+/// and protects `'和'` inside compound names like `龙和小区居委会` / `和平社区居委会`.
 fn trim_grassroots_lead(text: &str, raw_start: usize, body_end: usize) -> usize {
     let mut start = raw_start;
     loop {
@@ -561,9 +572,24 @@ fn trim_grassroots_lead(text: &str, raw_start: usize, body_end: usize) -> usize 
         for (idx, ch) in body.char_indices() {
             if GRASSROOTS_HARD_DELIMS.contains(&ch) {
                 let after = idx + ch.len_utf8();
-                if body[after..].chars().count() >= 2 {
-                    best_cut = Some(after);
+                let rest = &body[after..];
+                if rest.chars().count() < 2 {
+                    continue;
                 }
+                if ch == '和' {
+                    if GRASSROOTS_BARE_AFTER_HE.contains(&rest) {
+                        continue;
+                    }
+                    if idx == 0
+                        && rest
+                            .chars()
+                            .next()
+                            .is_some_and(|c| GRASSROOTS_HE_NAME_SECOND.contains(&c))
+                    {
+                        continue;
+                    }
+                }
+                best_cut = Some(after);
             }
         }
         if let Some(cut) = best_cut {

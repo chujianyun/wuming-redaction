@@ -45,7 +45,7 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     ],
   },
   { key: "amount", label: "金额", hint: "合同价、预算、大写金额" },
-  { key: "docNo", label: "文号", hint: "公文发文字号，如 浙政发〔2024〕12号" },
+  { key: "docNo", label: "文号", hint: "公文发文字号，如 明政发〔2026〕12号" },
   {
     id: "date",
     label: "日期",
@@ -61,6 +61,7 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     items: [
       { key: "regionAdmin", label: "省市县区", hint: "全国标准区划 + 新设市县/新区" },
       { key: "regionTown", label: "乡镇街道", hint: "镇/乡/民族乡/街道/苏木" },
+      { key: "regionAddress", label: "详细地址与小区", hint: "道路门牌 + 小区/花园/大厦" },
     ],
   },
   {
@@ -148,6 +149,7 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   dateFull: true,
   regionAdmin: true,
   regionTown: true,
+  regionAddress: true,
   secret: true,
   ip: true,
   publicIp: false,
@@ -179,6 +181,13 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
       ? raw.redactionMode
       : "placeholder";
   const org = raw.org ?? raw.orgPerson ?? true;
+  const regionAdmin = raw.regionAdmin ?? raw.region ?? true;
+  const regionTown = raw.regionTown ?? raw.region ?? true;
+  const regionAddress =
+    raw.regionAddress ??
+    (raw.regionAdmin !== undefined || raw.regionTown !== undefined
+      ? regionAdmin || regionTown
+      : (raw.region ?? true));
   return {
     person: raw.person ?? raw.orgPerson ?? true,
     org,
@@ -195,8 +204,9 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     dateYear: raw.dateYear ?? raw.date ?? true,
     dateYearMonth: raw.dateYearMonth ?? raw.date ?? true,
     dateFull: raw.dateFull ?? raw.date ?? true,
-    regionAdmin: raw.regionAdmin ?? raw.region ?? true,
-    regionTown: raw.regionTown ?? raw.region ?? true,
+    regionAdmin,
+    regionTown,
+    regionAddress,
     secret: raw.secret ?? raw.tech ?? true,
     ip: raw.ip ?? raw.tech ?? true,
     publicIp: raw.publicIp ?? false,

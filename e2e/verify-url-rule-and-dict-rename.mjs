@@ -126,7 +126,7 @@ try {
     assert.match(await group(page, "tech").locator(".rule-group-trigger").innerText(), /3\/4/);
 
     const menuPreview = await page.locator('[data-testid="tech-menu-preview"]').innerText();
-    assert.ok(menuPreview.includes("https://oa.cxz.gov.cn/a"), menuPreview);
+    assert.ok(menuPreview.includes("https://oa.example.cn/a"), menuPreview);
     assert.ok(menuPreview.includes("〔域01〕"), menuPreview);
     await page.screenshot({ path: path.join(OUT_DIR, "02-url-off-domain-on.png") });
 

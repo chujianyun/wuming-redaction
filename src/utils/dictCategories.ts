@@ -54,8 +54,8 @@ export const DICT_RESIDENT_FILTER_CODES = new Set<string>(
 
 const DICT_PLACEHOLDER_MAP: Record<string, { primary: string; batch: string }> = {
   企: {
-    primary: "输入单位全称（如：华东能源集团有限公司）",
-    batch: "示例：\n华南电网建设公司\t华南电网\n大理州审计局",
+    primary: "输入单位全称（如：星河智造科技有限公司）",
+    batch: "示例：\n青岚电力建设公司\t青岚电力\n明湖市审计局",
   },
   人: {
     primary: "输入姓名（如：张明远）",
@@ -66,12 +66,12 @@ const DICT_PLACEHOLDER_MAP: Record<string, { primary: string; batch: string }> =
     batch: "示例：\n智慧医疗二期\t医联二期\n数字财政升级项目",
   },
   区: {
-    primary: "输入地域或行政区划（如：永仁县莲池乡）",
-    batch: "示例：\n景哈哈尼族乡\n永仁县莲池乡",
+    primary: "输入地域或行政区划（如：青松县晨曦镇）",
+    batch: "示例：\n青松县晨曦镇\n明湖市翠竹街道",
   },
   址: {
-    primary: "输入详细地址（如：建设路 88 号）",
-    batch: "示例：\n春城路 120 号\n人民中路 88 号附 2 号",
+    primary: "输入详细地址（如：青松路 88 号星海小区）",
+    batch: "示例：\n明湖路 120 号翠竹花园\n青松南路 88 号附 2 号",
   },
   敏: {
     primary: "输入自定义敏感词或内部代号",
@@ -86,28 +86,28 @@ const DICT_PLACEHOLDER_MAP: Record<string, { primary: string; batch: string }> =
     batch: "示例：\nhttps://internal.example.cn/report\nhttp://10.0.0.1:8080/login",
   },
   车: {
-    primary: "输入车牌号（如：云A·12345）",
-    batch: "示例：\n云A·12345\n京A88888",
+    primary: "输入车牌号（如：京A·00001）",
+    batch: "示例：\n京A·00001\n沪AD12345",
   },
   账: {
     primary: "输入账号或昵称（如：wxid_example）",
     batch: "示例：\nwxid_example\n内部管理员账号",
   },
   文: {
-    primary: "输入公文文号（如：云财预〔2026〕12号）",
-    batch: "示例：\n云财预〔2026〕12号\n国办发〔2025〕8号",
+    primary: "输入公文文号（如：明政发〔2026〕12号）",
+    batch: "示例：\n明政发〔2026〕12号\n明办字〔2026〕18号",
   },
   密: {
     primary: "输入密钥前缀或密级词",
     batch: "示例：\nsk-example-key\n内部评审材料",
   },
   号: {
-    primary: "输入电话号码（如：08883152688、010-88886666）",
-    batch: "示例：\n08883152688\n0878-3012345\n13800138000",
+    primary: "输入电话号码（如：010-55501234、13800138000）",
+    batch: "示例：\n010-55501234\n020-55506789\n13800138000",
   },
   证: {
     primary: "输入身份证号或护照号",
-    batch: "示例：\n530102199001011234\nE12345678",
+    batch: "示例：\n11010119900101001X\nE12345678",
   },
   卡: {
     primary: "输入银行卡号或对公账号",
@@ -135,7 +135,7 @@ export function getDictCategoryPlaceholder(code: string): { primary: string; bat
   return (
     DICT_PLACEHOLDER_MAP[code] ?? {
       primary: "输入全称或词条内容",
-      batch: "示例：\n华南电网建设公司\t华南电网\n李四\t李总",
+      batch: "示例：\n青岚电力建设公司\t青岚电力\n李四\t李总",
     }
   );
 }

@@ -1,3 +1,4 @@
+pub mod addresses;
 pub mod contacts;
 pub mod dates;
 pub mod dictionary;

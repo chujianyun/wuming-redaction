@@ -666,6 +666,15 @@ pub fn mask_entity(orig: &str, category: EntityCategory) -> String {
                 "******".to_string()
             }
         }
+        EntityCategory::Address => {
+            if let Some(suf) =
+                crate::redactor::suffix::extract_kept_entity_suffix(orig, EntityCategory::Address)
+            {
+                format!("****{suf}")
+            } else {
+                "******".to_string()
+            }
+        }
         _ => {
             if len >= 4 {
                 format!("{}****{}", chars[0], chars[len - 1])

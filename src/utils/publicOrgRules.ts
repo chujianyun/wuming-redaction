@@ -1017,6 +1017,13 @@ const GRASSROOTS_STOP_STEMS = new Set([
 const GRASSROOTS_RE =
   /([\u4e00-\u9fa5]{2,14})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?/g;
 
+const GRASSROOTS_BARE_AFTER_HE = new Set([
+  "小区", "社区", "花园", "家园", "公寓", "新村", "广场", "大厦", "大楼", "片区", "村",
+]);
+const GRASSROOTS_HE_NAME_SECOND = new Set([
+  "平", "谐", "顺", "睦", "美", "兴", "丰", "润", "安", "泰",
+]);
+
 function trimGrassrootsLead(text: string, rawStart: number, bodyEnd: number): number {
   let start = rawStart;
   while (true) {
@@ -1024,6 +1031,11 @@ function trimGrassrootsLead(text: string, rawStart: number, bodyEnd: number): nu
     let bestCut = -1;
     for (let i = 0; i < body.length; i++) {
       if (GRASSROOTS_HARD_DELIMS.has(body[i]) && body.length - (i + 1) >= 2) {
+        if (body[i] === "和") {
+          const rest = body.slice(i + 1);
+          if (GRASSROOTS_BARE_AFTER_HE.has(rest)) continue;
+          if (i === 0 && rest.length > 0 && GRASSROOTS_HE_NAME_SECOND.has(rest[0])) continue;
+        }
         bestCut = i + 1;
       }
     }

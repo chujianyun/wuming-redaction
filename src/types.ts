@@ -126,6 +126,7 @@ export type RuleKey =
   | "dateFull"
   | "regionAdmin"
   | "regionTown"
+  | "regionAddress"
   | "secret"
   | "ip"
   | "publicIp"

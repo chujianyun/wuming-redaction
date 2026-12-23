@@ -1323,7 +1323,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 rules.keepEntitySuffix && rules.redactionMode === "placeholder" ? "active" : ""
               }`}
               data-testid="keep-suffix-label"
-              title="仅在标准占位符模式下生效：保留公司/医院/卫生院/镇/社区/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
+              title="仅在标准占位符模式下生效：保留公司/医院/卫生院/镇/社区/小区/花园/大厦/年/月/日/号/称谓等通用类型后缀，完整实体仍保留在映射表与 .wmap 中"
             >
               <input
                 type="checkbox"

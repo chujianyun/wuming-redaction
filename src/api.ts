@@ -5,6 +5,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
+import { findAddressRanges, mergeAdjacentRegionAddressSpans } from "./utils/addressRules";
 import { findContactExtraRanges } from "./utils/contactRules";
 import { findDateRanges } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
@@ -603,6 +604,11 @@ function browserFallbackRedactBatch(
         cands.push({ ...r, source: "regex" });
       }
     }
+    if (rules.regionAddress) {
+      for (const r of findAddressRanges(doc.content, wl)) {
+        cands.push({ ...r, source: "regex" });
+      }
+    }
     if (rules.secret) {
       addRegex(
         /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g,
@@ -689,7 +695,7 @@ function browserFallbackRedactBatch(
         : cands.filter(
             (c) =>
               !(
-                c.category === "region" &&
+                (c.category === "region" || c.category === "address") &&
                 c.source === "regex" &&
                 orgRanges.some(
                   ([os, oe]) => os <= c.start && c.end <= oe && oe - os > c.end - c.start
@@ -711,7 +717,7 @@ function browserFallbackRedactBatch(
     const mergedRegionAccepted = rules.regionMergeAdjacent
       ? mergeAdjacentRegionSpans(doc.content, accepted)
       : accepted;
-    const finalAccepted = rules.regionMergeOrgSuffix
+    const orgResolvedAccepted = rules.regionMergeOrgSuffix
       ? resolvePublicOrgSpans(
           doc.content,
           mergedRegionAccepted,
@@ -720,6 +726,9 @@ function browserFallbackRedactBatch(
           rules.regionMergeAdjacent
         )
       : mergedRegionAccepted;
+    const finalAccepted = rules.regionMergeAdjacent
+      ? mergeAdjacentRegionAddressSpans(doc.content, orgResolvedAccepted)
+      : orgResolvedAccepted;
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const repeats: SuspectRange[] = [];
@@ -909,6 +918,11 @@ function browserFallbackRedactBatch(
           stemCands.push({ start: r.start, end: r.end, text: r.text, category: "region", source: "regex" });
         }
       }
+      if (rules.regionAddress) {
+        for (const r of findAddressRanges(origStem, wl)) {
+          stemCands.push({ start: r.start, end: r.end, text: r.text, category: "address", source: "regex" });
+        }
+      }
       if (rules.person && offlineModelEnabled) {
         const reTitle =
           /((?:(?:欧阳|司马|诸葛|上官|皇甫|慕容|端木|东方|独孤|南宫|夏侯|公孙|宇文|长孙|司徒|司空|令狐|轩辕)|[王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤])[\u4e00-\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))/g;
@@ -949,7 +963,7 @@ function browserFallbackRedactBatch(
       const mergedStemAccepted = rules.regionMergeAdjacent
         ? mergeAdjacentRegionSpans(origStem, stemAccepted)
         : stemAccepted;
-      const finalStemAccepted = rules.regionMergeOrgSuffix
+      const orgResolvedStemAccepted = rules.regionMergeOrgSuffix
         ? resolvePublicOrgSpans(
             origStem,
             mergedStemAccepted,
@@ -958,6 +972,9 @@ function browserFallbackRedactBatch(
             rules.regionMergeAdjacent
           )
         : mergedStemAccepted;
+      const finalStemAccepted = rules.regionMergeAdjacent
+        ? mergeAdjacentRegionAddressSpans(origStem, orgResolvedStemAccepted)
+        : orgResolvedStemAccepted;
       if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;

@@ -84,11 +84,36 @@ fn shared_fixture_cases() {
             }
         }
     }
+    if let Some(fallback_addr) = cases["flaggedWhenAddressRuleOff"].as_array() {
+        let mut addr_off = RuleConfig::default();
+        addr_off.region_address = false;
+        for case in fallback_addr {
+            let (text, want, cat) =
+                (case[0].as_str().unwrap(), case[1].as_str().unwrap(), case[2].as_str().unwrap());
+            let res = run(text, &[], &addr_off, false);
+            let got = suspects(&res);
+            let non_region_redacted = res
+                .mappings
+                .iter()
+                .any(|m| m.category != EntityCategory::Region);
+            if got != vec![(want.to_string(), cat.to_string())] || non_region_redacted {
+                failures.push(format!("address-off fallback {text} -> {got:?} / {}", res.redacted_text));
+            }
+        }
+    }
     for case in cases["untouched"].as_array().unwrap() {
         let text = case.as_str().unwrap();
-        let got = suspects(&run(text, &[], &RuleConfig::default(), false));
-        if !got.is_empty() {
-            failures.push(format!("{text} should have no hint -> {got:?}"));
+        let res = run(text, &[], &RuleConfig::default(), false);
+        let got = suspects(&res);
+        let addr_mappings: Vec<_> = res
+            .mappings
+            .iter()
+            .filter(|m| m.category == EntityCategory::Address)
+            .collect();
+        if !got.is_empty() || !addr_mappings.is_empty() {
+            failures.push(format!(
+                "{text} should stay untouched -> suspects={got:?}, addr_mappings={addr_mappings:?}"
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

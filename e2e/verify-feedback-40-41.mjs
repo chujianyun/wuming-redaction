@@ -246,7 +246,7 @@ try {
   await batchSelect.selectOption("号");
   const batchTa = page.locator('[data-testid="dict-batch-paste-textarea"]');
   const phonePlaceholder = await batchTa.getAttribute("placeholder");
-  assert.ok(phonePlaceholder && phonePlaceholder.includes("08883152688"), "placeholder 应随电话号码分类联动");
+  assert.ok(phonePlaceholder && phonePlaceholder.includes("010-55501234"), "placeholder 应随电话号码分类联动");
   await batchTa.fill("08883152688\n0878-3012345\n0871 63123456\n13800138000");
   await page.screenshot({ path: path.join(OUT_DIR, "04-dict-batch-paste-19-cats.png") });
 
