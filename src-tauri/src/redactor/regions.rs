@@ -849,6 +849,188 @@ pub(crate) fn region_admin_level_bounds(val: &str) -> Option<(u8, u8)> {
     single_region_admin_level(val).map(|lv| (lv, lv))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionAtom<'a> {
+    pub full: &'a str,
+    pub stem: &'a str,
+    pub suffix: &'a str,
+    pub level: u8,
+}
+
+/// Administrative region suffixes ordered strictly longest-first for atomic decomposition.
+const REGION_ATOM_SUFFIXES: &[&str] = &[
+    "高新技术产业开发区",
+    "经济技术开发区",
+    "特别行政区",
+    "深度合作区",
+    "街道办事处",
+    "村民委员会",
+    "居民委员会",
+    "自治区",
+    "自治州",
+    "自治县",
+    "自治旗",
+    "高新区",
+    "经开区",
+    "示范区",
+    "保税区",
+    "自贸区",
+    "新片区",
+    "开发区",
+    "民族乡",
+    "民族镇",
+    "村委会",
+    "居委会",
+    "新区",
+    "特区",
+    "林区",
+    "地区",
+    "街道",
+    "社区",
+    "苏木",
+    "嘎查",
+    "省",
+    "市",
+    "州",
+    "县",
+    "区",
+    "盟",
+    "旗",
+    "镇",
+    "乡",
+    "村",
+];
+
+fn make_region_atom(val: &str, level: u8) -> Option<RegionAtom<'_>> {
+    let trimmed = val.trim();
+    if trimmed.chars().count() < 2 {
+        return None;
+    }
+    if province_short_names().contains(trimmed) {
+        return Some(RegionAtom {
+            full: trimmed,
+            stem: trimmed,
+            suffix: "",
+            level: 1,
+        });
+    }
+    for &suf in REGION_ATOM_SUFFIXES {
+        if let Some(stem) = trimmed.strip_suffix(suf) {
+            let stem_len = stem.chars().count();
+            if stem_len == 0 {
+                return None;
+            }
+            if matches!(suf, "市" | "县" | "盟")
+                && ADMIN_SUFFIX_STOP.iter().any(|stop| trimmed == *stop)
+            {
+                return None;
+            }
+            if matches!(suf, "镇" | "乡" | "街道")
+                && TOWN_SUFFIX_STOP.iter().any(|stop| trimmed == *stop)
+            {
+                return None;
+            }
+            if suf == "社区"
+                && COMMUNITY_SUFFIX_STOP
+                    .iter()
+                    .any(|stop| stem == *stop || stem.ends_with(stop))
+            {
+                return None;
+            }
+            if matches!(
+                suf,
+                "高新技术产业开发区"
+                    | "经济技术开发区"
+                    | "深度合作区"
+                    | "高新区"
+                    | "经开区"
+                    | "示范区"
+                    | "保税区"
+                    | "自贸区"
+                    | "新片区"
+                    | "开发区"
+                    | "新区"
+            ) && DEV_ZONE_GENERIC_PREFIXES.iter().any(|p| stem == *p)
+            {
+                return None;
+            }
+            return Some(RegionAtom {
+                full: trimmed,
+                stem,
+                suffix: suf,
+                level,
+            });
+        }
+    }
+    None
+}
+
+fn split_descending_region_atoms<'a>(val: &'a str, min_level: u8) -> Option<Vec<RegionAtom<'a>>> {
+    let char_offsets: Vec<usize> = val.char_indices().map(|(i, _)| i).collect();
+    let char_len = char_offsets.len();
+    if char_len < 4 {
+        return None;
+    }
+    for split_char_idx in 2..=(char_len - 2) {
+        let cut = char_offsets[split_char_idx];
+        let head = &val[..cut];
+        let tail = &val[cut..];
+        if province_short_names().contains(head)
+            && (tail.starts_with('省')
+                || tail.starts_with('市')
+                || tail.starts_with("自治区")
+                || tail.starts_with("特别行政区"))
+        {
+            continue;
+        }
+        let Some(hl) = single_region_admin_level(head) else {
+            continue;
+        };
+        if hl < min_level || hl >= 5 {
+            continue;
+        }
+        let Some(head_atom) = make_region_atom(head, hl) else {
+            continue;
+        };
+        if let Some(mut deep_atoms) = split_descending_region_atoms(tail, hl + 1) {
+            let mut res = Vec::with_capacity(1 + deep_atoms.len());
+            res.push(head_atom);
+            res.append(&mut deep_atoms);
+            return Some(res);
+        }
+        if let Some(tl) = single_region_admin_level(tail) {
+            if hl < tl {
+                if let Some(tail_atom) = make_region_atom(tail, tl) {
+                    return Some(vec![head_atom, tail_atom]);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Decomposes a single or compound administrative region into strictly descending atomic divisions
+/// (`L1省 -> L2市/州 -> L3县/区 -> L4镇/乡/街道 -> L5社区/村`), mirrored 1:1 in `src/utils/regionRules.ts`.
+pub fn split_region_atoms(raw: &str) -> Option<Vec<RegionAtom<'_>>> {
+    let val = raw.trim();
+    if val.chars().count() < 2 {
+        return None;
+    }
+    if matches!(val, "北京市" | "天津市" | "上海市" | "重庆市")
+        || province_short_names().contains(val)
+    {
+        return make_region_atom(val, 1).map(|a| vec![a]);
+    }
+    if prefecture_level_cities().contains(val) {
+        return make_region_atom(val, 2).map(|a| vec![a]);
+    }
+    if let Some(atoms) = split_descending_region_atoms(val, 1) {
+        return Some(atoms);
+    }
+    let lv = single_region_admin_level(val)?;
+    make_region_atom(val, lv).map(|a| vec![a])
+}
+
 /// Merges strictly adjacent, strictly descending `EntityCategory::Region` spans across all sources
 /// (Dict, Regex, Model) after overlap resolution. Preserves non-region spans, distinct custom codes,
 /// whitespace/punctuation/whitelist gaps, parallel same-level regions, and reverse orders.

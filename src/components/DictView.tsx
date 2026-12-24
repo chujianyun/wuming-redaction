@@ -1794,14 +1794,21 @@ export const DictView: React.FC<DictViewProps> = ({
 
         <section className="pane">
           <div className="pane-header">
-            <span className="pane-title">永不脱敏白名单（防止误杀公共机构）</span>
+            <span
+              className="pane-title"
+              data-testid="whitelist-pane-title"
+              title="放入这里的词句、短语或公开机构名将始终保留原文，防止被规则或模型误识别（如「定期存款银行」「财政部」「集团党组」）。"
+            >
+              永不脱敏白名单（保留公开词与易误识别词句）
+            </span>
             <span className="pane-meta">{whitelist.length} 条</span>
           </div>
           <div className="dict-add-row dict-wl-add-row" data-testid="dict-wl-add-row">
             <input
               className="input"
+              data-testid="whitelist-add-input"
               style={{ flex: 1 }}
-              placeholder="输入机构或专有名词，回车添加..."
+              placeholder="输入无需脱敏的词句、公共机构或固定短语，回车添加..."
               value={wlInput}
               onChange={(e) => setWlInput(e.target.value)}
               onKeyDown={(e) => {

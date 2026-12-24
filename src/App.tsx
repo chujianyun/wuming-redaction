@@ -3760,6 +3760,29 @@ export const App: React.FC = () => {
                 : "已关闭金额保比例缩放"
             );
           }}
+          onChangeAmountScaleCustomFactor={(fixed) => {
+            setRules((prev) => {
+              const next = { ...prev, amountScaleCustomFactor: fixed };
+              void persistSettings({ rules: next });
+              return next;
+            });
+            showToast(
+              fixed !== null
+                ? `已设置自定义金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
+                : "已恢复自动安全缩放系数"
+            );
+          }}
+          onRerollAmountScaleFactor={() => {
+            setRules((prev) => {
+              const next = {
+                ...prev,
+                amountScaleCustomFactor: null,
+                amountScaleSeedOffset: ((prev.amountScaleSeedOffset ?? 0) + 1) % 16,
+              };
+              void persistSettings({ rules: next });
+              return next;
+            });
+          }}
           onToggleKeepEntitySuffix={(enabled) => {
             setRules((prev) => {
               const next = { ...prev, keepEntitySuffix: enabled };
@@ -4132,6 +4155,8 @@ export const App: React.FC = () => {
         placeholderStyle={rules.placeholderStyle}
         redactionMode={rules.redactionMode}
         amountProportionalScale={rules.amountProportionalScale}
+        amountScaleFactor={amountScaleFactor}
+        amountScaleCustomFactor={rules.amountScaleCustomFactor}
         keepEntitySuffix={rules.keepEntitySuffix}
         linkAliasTokens={rules.linkAliasTokens}
         regionMergeAdjacent={rules.regionMergeAdjacent}
@@ -4361,6 +4386,29 @@ export const App: React.FC = () => {
         onToggleAmountProportionalScale={(enabled) => {
           setRules((prev) => {
             const next = { ...prev, amountProportionalScale: enabled };
+            void persistSettings({ rules: next });
+            return next;
+          });
+        }}
+        onChangeAmountScaleCustomFactor={(fixed) => {
+          setRules((prev) => {
+            const next = { ...prev, amountScaleCustomFactor: fixed };
+            void persistSettings({ rules: next });
+            return next;
+          });
+          showToast(
+            fixed !== null
+              ? `已设置自定义金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
+              : "已恢复自动安全缩放系数"
+          );
+        }}
+        onRerollAmountScaleFactor={() => {
+          setRules((prev) => {
+            const next = {
+              ...prev,
+              amountScaleCustomFactor: null,
+              amountScaleSeedOffset: ((prev.amountScaleSeedOffset ?? 0) + 1) % 16,
+            };
             void persistSettings({ rules: next });
             return next;
           });

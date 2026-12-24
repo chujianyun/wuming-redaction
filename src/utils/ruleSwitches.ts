@@ -163,6 +163,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   regionMergeOrgSuffix: true,
   redactionMode: "placeholder",
   amountProportionalScale: false,
+  amountScaleCustomFactor: null,
+  amountScaleSeedOffset: 0,
   linkAliasTokens: true,
 };
 
@@ -220,6 +222,20 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     regionMergeOrgSuffix: raw.regionMergeOrgSuffix ?? org,
     redactionMode,
     amountProportionalScale: raw.amountProportionalScale ?? false,
+    amountScaleCustomFactor:
+      typeof raw.amountScaleCustomFactor === "number" &&
+      Number.isInteger(raw.amountScaleCustomFactor) &&
+      raw.amountScaleCustomFactor >= 100 &&
+      raw.amountScaleCustomFactor <= 10_000_000 &&
+      raw.amountScaleCustomFactor !== 10_000
+        ? raw.amountScaleCustomFactor
+        : null,
+    amountScaleSeedOffset:
+      typeof raw.amountScaleSeedOffset === "number" &&
+      Number.isInteger(raw.amountScaleSeedOffset) &&
+      raw.amountScaleSeedOffset >= 0
+        ? raw.amountScaleSeedOffset >>> 0
+        : 0,
     linkAliasTokens: raw.linkAliasTokens ?? true,
   };
 }

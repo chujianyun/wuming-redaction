@@ -35,6 +35,12 @@ import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinke
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
+import {
+  fixedToScaleFactor,
+  formatScaleFactor,
+  scaleAmountText,
+  validateCustomScaleInput,
+} from "../utils/synthetic";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -76,6 +82,8 @@ interface RedactViewProps {
   onToggleSharedMapping: () => void;
   onChangeRedactionMode: (mode: RedactionMode) => void;
   onToggleAmountProportionalScale: (enabled: boolean) => void;
+  onChangeAmountScaleCustomFactor: (fixed: number | null) => void;
+  onRerollAmountScaleFactor: () => void;
   onToggleKeepEntitySuffix: (enabled: boolean) => void;
   amountScaleFactor?: number | null;
   onOpenModelSettings: () => void;
@@ -168,6 +176,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onToggleSharedMapping,
   onChangeRedactionMode,
   onToggleAmountProportionalScale,
+  onChangeAmountScaleCustomFactor,
+  onRerollAmountScaleFactor,
   onToggleKeepEntitySuffix,
   amountScaleFactor = null,
   onOpenModelSettings,
@@ -251,6 +261,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const inspectorRafRef = useRef<number | null>(null);
   const decidedKeyRef = useRef<string | null>(null);
   const handledSignalRef = useRef(reviewSignal);
+  const [scalePopOpen, setScalePopOpen] = useState(false);
+  const [scalePopPos, setScalePopPos] = useState<{ left: number; top: number } | null>(null);
+  const [scalePopTab, setScalePopTab] = useState<"auto" | "custom">(
+    rules.amountScaleCustomFactor !== null ? "custom" : "auto"
+  );
+  const [scaleDraft, setScaleDraft] = useState<string>(() => {
+    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
+    return custom !== null ? formatScaleFactor(custom) : "1.5";
+  });
+  const scaleBadgeRef = useRef<HTMLButtonElement>(null);
+  const scalePopRef = useRef<HTMLDivElement>(null);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
@@ -263,6 +284,99 @@ export const RedactView: React.FC<RedactViewProps> = ({
     () => (activeRes ? redactionPieces(activeRes.segments) : null),
     [activeRes]
   );
+
+  const scaleValidation = useMemo(() => validateCustomScaleInput(scaleDraft), [scaleDraft]);
+
+  const scaleWhiteboxSamples = useMemo(() => {
+    const fallback = [
+      { orig: "4850.5万元", num: 4850.5 },
+      { orig: "2910.3万元", num: 2910.3 },
+    ];
+    if (!activeRes) return { items: fallback, fromDoc: false };
+    const found: Array<{ orig: string; num: number }> = [];
+    for (const m of activeRes.mappings) {
+      if (m.category !== "amount") continue;
+      const numMatch = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(m.orig);
+      if (!numMatch) continue;
+      const num = Number(numMatch[0].replace(/,/g, ""));
+      if (!Number.isFinite(num) || num <= 0) continue;
+      if (found.some((x) => x.orig === m.orig)) continue;
+      found.push({ orig: m.orig, num });
+      if (found.length >= 2) break;
+    }
+    return found.length > 0 ? { items: found, fromDoc: true } : { items: fallback, fromDoc: false };
+  }, [activeRes]);
+
+  const updateScalePopPosition = useCallback(() => {
+    const anchor = scaleBadgeRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const popWidth = 316;
+    const left = Math.max(8, Math.min(rect.right - popWidth, window.innerWidth - popWidth - 8));
+    const top = Math.min(rect.bottom + 6, window.innerHeight - 260);
+    setScalePopPos({ left, top });
+  }, []);
+
+  useEffect(() => {
+    if (!rules.amountProportionalScale || rules.redactionMode === "mask") {
+      setScalePopOpen(false);
+    }
+  }, [rules.amountProportionalScale, rules.redactionMode]);
+
+  useEffect(() => {
+    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
+    if (custom !== null) {
+      setScaleDraft(formatScaleFactor(custom));
+    }
+  }, [rules.amountScaleCustomFactor]);
+
+  useEffect(() => {
+    if (!scalePopOpen) return;
+    updateScalePopPosition();
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (scalePopRef.current?.contains(target) || scaleBadgeRef.current?.contains(target)) {
+        return;
+      }
+      setScalePopOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setScalePopOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", updateScalePopPosition);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", updateScalePopPosition);
+    };
+  }, [scalePopOpen, updateScalePopPosition]);
+
+  const openScalePopover = () => {
+    if (!rules.amountProportionalScale || rules.redactionMode === "mask") return;
+    setScalePopTab(rules.amountScaleCustomFactor !== null ? "custom" : "auto");
+    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
+    if (custom !== null) {
+      setScaleDraft(formatScaleFactor(custom));
+    }
+    setScalePopOpen((prev) => !prev);
+  };
+
+  const handleApplyCustomScale = () => {
+    if (!scaleValidation.ok) return;
+    onChangeAmountScaleCustomFactor(scaleValidation.fixed);
+  };
+
+  const handlePickScalePreset = (factor: number) => {
+    const raw = formatScaleFactor(factor);
+    setScalePopTab("custom");
+    setScaleDraft(raw);
+    const v = validateCustomScaleInput(raw);
+    if (v.ok) {
+      onChangeAmountScaleCustomFactor(v.fixed);
+    }
+  };
   useLinkedScroll({
     textareaRef: sourceTextareaRef,
     scrollerRef: previewScrollerRef,
@@ -1335,29 +1449,228 @@ export const RedactView: React.FC<RedactViewProps> = ({
               <span>保留后缀</span>
             </label>
 
-            <label
+            <div
               className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
                 rules.amountProportionalScale && rules.redactionMode !== "mask" ? "active" : ""
               }`}
               data-testid="amount-scale-label"
-              title="所有金额数字乘以同会话安全系数，保留毛利率与同比增速供 AI 验算，还原时精确回填原值"
+              title="所有金额数字乘以同会话安全系数，保留毛利率与同比增速供 AI 验算，还原时精确回填原值；点击右侧倍率胶囊可自定义倍率"
             >
-              <input
-                type="checkbox"
-                data-testid="amount-scale-toggle"
-                disabled={rules.redactionMode === "mask"}
-                checked={rules.amountProportionalScale && rules.redactionMode !== "mask"}
-                onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
-              />
-              <span>金额缩放</span>
+              <label className="mode-scale-chip-check">
+                <input
+                  type="checkbox"
+                  data-testid="amount-scale-toggle"
+                  disabled={rules.redactionMode === "mask"}
+                  checked={rules.amountProportionalScale && rules.redactionMode !== "mask"}
+                  onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
+                />
+                <span>金额缩放</span>
+              </label>
               {rules.amountProportionalScale &&
                 rules.redactionMode !== "mask" &&
                 typeof amountScaleFactor === "number" && (
-                  <span className="mode-scale-factor" data-testid="amount-scale-badge">
-                    ×{amountScaleFactor}
-                  </span>
+                  <button
+                    ref={scaleBadgeRef}
+                    type="button"
+                    className={`mode-scale-factor editable ${scalePopOpen ? "open" : ""}`}
+                    data-testid="amount-scale-badge"
+                    aria-expanded={scalePopOpen}
+                    title={
+                      rules.amountScaleCustomFactor !== null
+                        ? `当前使用自定义缩放倍率 ×${formatScaleFactor(amountScaleFactor)}，点击修改或恢复自动系数`
+                        : `当前使用自动安全系数 ×${formatScaleFactor(amountScaleFactor)}，点击可自定义倍率或换一个`
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openScalePopover();
+                    }}
+                  >
+                    {rules.amountScaleCustomFactor !== null && (
+                      <span
+                        className="mode-scale-custom-dot"
+                        data-testid="amount-scale-custom-dot"
+                        aria-hidden="true"
+                      />
+                    )}
+                    ×{formatScaleFactor(amountScaleFactor)}
+                  </button>
                 )}
-            </label>
+            </div>
+
+            {scalePopOpen &&
+              scalePopPos &&
+              rules.amountProportionalScale &&
+              rules.redactionMode !== "mask" &&
+              typeof amountScaleFactor === "number" && (
+                <div
+                  ref={scalePopRef}
+                  className="scale-popover"
+                  data-testid="amount-scale-popover"
+                  role="dialog"
+                  aria-label="自定义金额缩放倍率"
+                  style={{ left: scalePopPos.left, top: scalePopPos.top }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="scale-popover-head">
+                    <span className="scale-popover-title">金额缩放倍率</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setScalePopOpen(false)}
+                    >
+                      完成
+                    </button>
+                  </div>
+                  <div className="scale-popover-seg" role="tablist" aria-label="倍率模式">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={scalePopTab === "auto"}
+                      className={scalePopTab === "auto" ? "active" : ""}
+                      data-testid="amount-scale-mode-auto"
+                      onClick={() => {
+                        setScalePopTab("auto");
+                        if (rules.amountScaleCustomFactor !== null) {
+                          onChangeAmountScaleCustomFactor(null);
+                        }
+                      }}
+                    >
+                      自动安全系数
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={scalePopTab === "custom"}
+                      className={scalePopTab === "custom" ? "active" : ""}
+                      data-testid="amount-scale-mode-custom"
+                      onClick={() => setScalePopTab("custom")}
+                    >
+                      自定义倍率
+                    </button>
+                  </div>
+
+                  {scalePopTab === "auto" ? (
+                    <div className="scale-popover-auto-row">
+                      <span className="scale-popover-auto-text">
+                        当前安全系数：
+                        <strong className="tabular-nums">
+                          ×{formatScaleFactor(amountScaleFactor)}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        data-testid="amount-scale-reroll-btn"
+                        onClick={onRerollAmountScaleFactor}
+                      >
+                        换一个
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="scale-popover-custom-body">
+                      <div className="scale-popover-input-row">
+                        <div
+                          className={`scale-popover-input-wrap ${
+                            !scaleValidation.ok ? "invalid" : ""
+                          }`}
+                        >
+                          <span className="scale-popover-prefix">×</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="scale-popover-input tabular-nums"
+                            data-testid="amount-scale-custom-input"
+                            value={scaleDraft}
+                            placeholder="0.01 ~ 1000"
+                            onChange={(e) => setScaleDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleApplyCustomScale();
+                              }
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          data-testid="amount-scale-apply-btn"
+                          disabled={!scaleValidation.ok}
+                          onClick={handleApplyCustomScale}
+                        >
+                          应用
+                        </button>
+                      </div>
+                      <div className="scale-popover-presets">
+                        <span className="scale-popover-preset-label">常用：</span>
+                        {[0.43, 0.67, 1.37, 1.87].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`scale-popover-preset-chip ${
+                              rules.amountScaleCustomFactor === Math.round(preset * 10000)
+                                ? "active"
+                                : ""
+                            }`}
+                            onClick={() => handlePickScalePreset(preset)}
+                          >
+                            ×{preset}
+                          </button>
+                        ))}
+                      </div>
+                      {!scaleValidation.ok && (
+                        <div
+                          className="scale-popover-msg err"
+                          data-testid="amount-scale-error"
+                          role="alert"
+                        >
+                          {scaleValidation.error}
+                        </div>
+                      )}
+                      {scaleValidation.ok && scaleValidation.warning && (
+                        <div
+                          className="scale-popover-msg warn"
+                          data-testid="amount-scale-warning"
+                        >
+                          {scaleValidation.warning}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {(() => {
+                    const previewFactor =
+                      scalePopTab === "custom" && scaleValidation.ok
+                        ? scaleValidation.factor
+                        : amountScaleFactor;
+                    const s1 = scaleWhiteboxSamples.items[0];
+                    const s2 = scaleWhiteboxSamples.items[1];
+                    const r1 = scaleAmountText(s1.orig, previewFactor) ?? "〔金01〕";
+                    const r2 = s2 ? scaleAmountText(s2.orig, previewFactor) ?? "〔金02〕" : null;
+                    return (
+                      <div className="scale-popover-whitebox" data-testid="amount-scale-whitebox">
+                        <span>{scaleWhiteboxSamples.fromDoc ? "本文算例：" : "示例算例："}</span>
+                        <code>{s1.orig}</code>
+                        {s2 && (
+                          <>
+                            <span> / </span>
+                            <code>{s2.orig}</code>
+                          </>
+                        )}
+                        <span> → </span>
+                        <code className="scaled">{r1}</code>
+                        {r2 && (
+                          <>
+                            <span> / </span>
+                            <code className="scaled">{r2}</code>
+                          </>
+                        )}
+                        <span>（比例 100% 守恒 · 精确查表无损还原）</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
             {rules.redactionMode === "mask" && (
               <span

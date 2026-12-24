@@ -4,6 +4,7 @@
 //! Mirrored by `src/utils/synthetic.ts` for browser preview; keep pools and formatting aligned.
 
 use crate::domain::EntityCategory;
+use crate::redactor::regions::{split_region_atoms, RegionAtom};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -361,13 +362,52 @@ const PROJECT_POOL: &[&str] = &[
 const REGION_BASE_POOL: &[&str] = &[
     "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
     "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+    "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
+    "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
+    "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
+    "松坡", "杉谷", "樟溪", "桑渚", "菊坞", "兰汀", "鹤汀", "鹭洲",
+    "雁渚", "鸥汀", "凤栖", "鹿鸣", "云岫", "风汀", "露华", "星汀",
+    "月潭", "曦谷", "晚晴", "初霁", "微澜", "远岫", "浅湾", "深涧",
 ];
 
 const REGION_SUFFIXES: &[&str] = &[
-    "特别行政区", "自治州", "自治县", "自治旗",
-    "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "新区",
-    "街道", "社区", "苏木",
-    "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡",
+    "高新技术产业开发区", "经济技术开发区", "特别行政区", "深度合作区", "街道办事处",
+    "自治区", "自治州", "自治县", "自治旗",
+    "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "民族乡", "民族镇",
+    "新区", "特区", "林区", "地区", "街道", "社区", "苏木", "嘎查",
+    "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡", "村",
+];
+
+/// Statutory public institution prefixes preserved before a regional division chain (longest-first).
+const SYNTHETIC_ORG_PREFIXES: &[&str] = &[
+    "中国证券监督管理委员会",
+    "国家金融监督管理总局",
+    "中国人民政治协商会议",
+    "中国共产主义青年团",
+    "中国国民党革命委员会",
+    "中华人民共和国",
+    "台湾民主自治同盟",
+    "中国农工民主党",
+    "中国民主建国会",
+    "中国民主促进会",
+    "国家税务总局",
+    "中国人民银行",
+    "中国民主同盟",
+    "中国致公党",
+    "中国共产党",
+    "中国证监会",
+    "国家统计局",
+    "九三学社",
+    "共青团",
+    "农工党",
+    "致公党",
+    "中共",
+    "政协",
+    "民革",
+    "民盟",
+    "民建",
+    "民进",
+    "台盟",
 ];
 
 const PERSON_TITLES: &[&str] = &[
@@ -468,8 +508,12 @@ fn format_scaled_number(val: f64, orig_decimals: usize, had_commas: bool) -> Str
 }
 
 /// Scales the Arabic numeric portion of an amount string by `factor`, preserving currency symbols,
-/// comma grouping, and units. Returns `None` for non-Arabic uppercase Chinese numerals.
+/// comma grouping, and units. Returns `None` for non-Arabic uppercase Chinese numerals, invalid
+/// factors, or values that would collapse to zero / non-finite numbers.
 pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
+    if !factor.is_finite() || factor <= 0.0 {
+        return None;
+    }
     let m = amount_number_regex().find(orig)?;
     let num_str = m.as_str();
     let had_commas = num_str.contains(',');
@@ -483,7 +527,17 @@ pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
         return None;
     }
     let scaled = val * factor;
-    if !scaled.is_finite() {
+    if !scaled.is_finite() || scaled <= 0.0 {
+        return None;
+    }
+    let precision = if orig_decimals > 0 {
+        orig_decimals.min(4)
+    } else {
+        2
+    };
+    let pow = 10f64.powi(precision as i32);
+    let rounded = (scaled * pow).round() / pow;
+    if !rounded.is_finite() || rounded <= 0.0 {
         return None;
     }
     let formatted = format_scaled_number(scaled, orig_decimals, had_commas);
@@ -678,6 +732,62 @@ fn extract_person_title(orig: &str) -> Option<(&str, &'static str)> {
     None
 }
 
+fn trailing_ordinal_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"第[一二三四五六七八九十\d]{1,3}$").unwrap())
+}
+
+struct DecomposedPublicOrg<'a> {
+    prefix: &'static str,
+    atoms: Vec<RegionAtom<'a>>,
+    suffix: &'static str,
+}
+
+/// Decomposes a public institution name into `[statutory_prefix] + <descending region atoms> + <org_suffix>`,
+/// stripping optional trailing hospital/branch ordinals (e.g. `楚雄州第二人民医院` -> `楚雄州` + `人民医院`)
+/// so ordinals are never leaked while preserving regional consistency.
+fn decompose_public_org(orig: &str) -> Option<DecomposedPublicOrg<'_>> {
+    let trimmed = orig.trim();
+    let mut prefix: &'static str = "";
+    let mut body = trimmed;
+    for &p in SYNTHETIC_ORG_PREFIXES {
+        if let Some(rest) = trimmed.strip_prefix(p) {
+            if !rest.is_empty() {
+                prefix = p;
+                body = rest;
+                break;
+            }
+        }
+    }
+    let (suffix, kind) = detect_org_suffix(body)?;
+    if kind != OrgSuffixKind::Public {
+        return None;
+    }
+    let raw_stem = body.strip_suffix(suffix)?;
+    if raw_stem.is_empty() {
+        return None;
+    }
+    if let Some(atoms) = split_region_atoms(raw_stem) {
+        return Some(DecomposedPublicOrg {
+            prefix,
+            atoms,
+            suffix,
+        });
+    }
+    // Strip trailing ordinal (e.g. `楚雄州第二` before `人民医院`) without ever leaking it.
+    if let Some(m) = trailing_ordinal_re().find(raw_stem) {
+        let before_ord = &raw_stem[..m.start()];
+        if let Some(atoms) = split_region_atoms(before_ord) {
+            return Some(DecomposedPublicOrg {
+                prefix,
+                atoms,
+                suffix,
+            });
+        }
+    }
+    None
+}
+
 pub struct SyntheticGenerator {
     seed: u64,
     date_offset_days: i32,
@@ -686,6 +796,7 @@ pub struct SyntheticGenerator {
     address_compound_counter: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
+    region_atom_bases: HashMap<String, String>,
     used_org_bases: HashSet<String>,
     used_public_org_bases: HashSet<String>,
     used_region_bases: HashSet<String>,
@@ -705,6 +816,7 @@ impl SyntheticGenerator {
             address_compound_counter: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
+            region_atom_bases: HashMap::new(),
             used_org_bases: HashSet::new(),
             used_public_org_bases: HashSet::new(),
             used_region_bases: HashSet::new(),
@@ -795,6 +907,26 @@ impl SyntheticGenerator {
         }
         self.used_region_bases.insert(chosen.clone());
         chosen
+    }
+
+    fn get_or_pick_region_atom_base(&mut self, atom_full: &str) -> String {
+        if let Some(existing) = self.region_atom_bases.get(atom_full) {
+            return existing.clone();
+        }
+        let base = self.pick_region_base();
+        self.region_atom_bases
+            .insert(atom_full.to_string(), base.clone());
+        base
+    }
+
+    fn render_region_atoms(&mut self, atoms: &[RegionAtom<'_>]) -> String {
+        let mut out = String::new();
+        for atom in atoms {
+            let base = self.get_or_pick_region_atom_base(atom.full);
+            out.push_str(&base);
+            out.push_str(atom.suffix);
+        }
+        out
     }
 
     fn pick_address_compound_base(&mut self) -> String {
@@ -896,12 +1028,41 @@ impl SyntheticGenerator {
             }
             EntityCategory::Org => {
                 if !keep_suffix {
-                    // Strong privacy mode: use neutral public pool without revealing industry/type suffix.
+                    // Strong privacy mode: use neutral public pool without revealing industry/type/admin hierarchy.
                     let base = self.pick_org_base(alias_group_id, OrgSuffixKind::Public);
                     if alias_slot > 0 {
                         base
                     } else {
                         format!("{base}单位")
+                    }
+                } else if alias_group_id.is_none() {
+                    if let Some(decomposed) = decompose_public_org(orig) {
+                        let region_part = self.render_region_atoms(&decomposed.atoms);
+                        let direct = format!(
+                            "{}{}{}",
+                            decomposed.prefix, region_part, decomposed.suffix
+                        );
+                        if self.is_safe_candidate(&direct) {
+                            direct
+                        } else {
+                            // Disambiguate collisions (e.g. `楚雄州人民医院` vs `楚雄州第二人民医院`)
+                            // using a neutral public epithet without leaking ordinals or `-2`.
+                            let disambig = self.pick_org_base(None, OrgSuffixKind::Public);
+                            format!(
+                                "{}{}{}{}",
+                                decomposed.prefix, region_part, disambig, decomposed.suffix
+                            )
+                        }
+                    } else {
+                        let detected = detect_org_suffix(orig);
+                        let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
+                        let base = self.pick_org_base(None, kind);
+                        if let Some((suf, _)) = detected {
+                            format!("{base}{suf}")
+                        } else {
+                            // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
+                            base
+                        }
                     }
                 } else {
                     let detected = detect_org_suffix(orig);
@@ -918,7 +1079,6 @@ impl SyntheticGenerator {
                     } else if let Some((suf, _)) = detected {
                         format!("{base}{suf}")
                     } else {
-                        // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
                         base
                     }
                 }
@@ -979,14 +1139,19 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Region => {
-                let base = self.pick_region_base();
                 if keep_suffix {
-                    if let Some(suf) = detect_region_suffix(orig) {
-                        format!("{base}{suf}")
+                    if let Some(atoms) = split_region_atoms(orig) {
+                        self.render_region_atoms(&atoms)
                     } else {
-                        base
+                        let base = self.pick_region_base();
+                        if let Some(suf) = detect_region_suffix(orig) {
+                            format!("{base}{suf}")
+                        } else {
+                            base
+                        }
                     }
                 } else {
+                    let base = self.pick_region_base();
                     format!("{base}地区")
                 }
             }
@@ -1389,6 +1554,10 @@ mod tests {
             .join("\n");
         let mut gen = SyntheticGenerator::new(19, haystack);
         let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+        let reg_set: HashSet<&str> = REGION_BASE_POOL.iter().copied().collect();
+        let mut minghu_fake_city: Option<String> = None;
+        let mut chenxi_town_fake: Option<String> = None;
+        let mut chenxi_乡_fake: Option<String> = None;
         for &(orig, expected_suf) in &public_cases {
             let tok = gen.generate(orig, EntityCategory::Org, None, 0);
             assert!(
@@ -1396,10 +1565,39 @@ mod tests {
                 "{orig} -> {tok}, expected suffix {expected_suf}"
             );
             let base = tok.strip_suffix(expected_suf).unwrap();
-            assert!(
-                pub_set.contains(base) || base.starts_with("示例机构"),
-                "{orig} -> {tok}, expected public base, got {base}"
-            );
+            if orig.starts_with("明湖市") {
+                assert!(base.ends_with('市'), "{orig} -> {tok} should keep 市");
+                let rbase = base.strip_suffix('市').unwrap();
+                assert!(reg_set.contains(rbase), "{orig} -> {tok} base {rbase} not in REGION_BASE_POOL");
+                if let Some(ref prev) = minghu_fake_city {
+                    assert_eq!(prev, base, "明湖市 prefix must stay consistent across orgs: {orig} -> {tok}");
+                } else {
+                    minghu_fake_city = Some(base.to_string());
+                }
+            } else if orig.starts_with("晨曦镇") {
+                assert!(base.ends_with('镇'), "{orig} -> {tok} should keep 镇");
+                let rbase = base.strip_suffix('镇').unwrap();
+                assert!(reg_set.contains(rbase), "{orig} -> {tok} base {rbase} not in REGION_BASE_POOL");
+                if let Some(ref prev) = chenxi_town_fake {
+                    assert_eq!(prev, base, "晨曦镇 prefix must stay consistent across orgs: {orig} -> {tok}");
+                } else {
+                    chenxi_town_fake = Some(base.to_string());
+                }
+            } else if orig.starts_with("晨曦乡") {
+                assert!(base.ends_with('乡'), "{orig} -> {tok} should keep 乡");
+                let rbase = base.strip_suffix('乡').unwrap();
+                assert!(reg_set.contains(rbase), "{orig} -> {tok} base {rbase} not in REGION_BASE_POOL");
+                if let Some(ref prev) = chenxi_乡_fake {
+                    assert_eq!(prev, base, "晨曦乡 prefix must stay consistent across orgs: {orig} -> {tok}");
+                } else {
+                    chenxi_乡_fake = Some(base.to_string());
+                }
+            } else {
+                assert!(
+                    pub_set.contains(base) || base.starts_with("示例机构"),
+                    "{orig} -> {tok}, expected public base, got {base}"
+                );
+            }
             for corp_stem in ["物联", "资管", "软件", "环保", "新材", "数智"] {
                 assert!(!tok.contains(corp_stem), "{orig} leaked corporate stem: {tok}");
             }
@@ -1519,8 +1717,13 @@ mod tests {
         let haystack = cases.iter().map(|(o, _)| *o).collect::<Vec<_>>().join("\n");
         let mut gen = SyntheticGenerator::new(42, haystack);
         let pub_set: HashSet<&str> = PUBLIC_ORG_BASE_POOL.iter().copied().collect();
+        let reg_set: HashSet<&str> = REGION_BASE_POOL.iter().copied().collect();
+        let mut chuxiong_fake: Option<String> = None;
+        let mut yongding_fake: Option<String> = None;
+        let mut seen_tokens = HashSet::new();
         for &(orig, expected_suf) in &cases {
             let tok = gen.generate(orig, EntityCategory::Org, None, 0);
+            assert!(seen_tokens.insert(tok.clone()), "duplicate synthetic token {tok} for {orig}");
             assert!(
                 tok.ends_with(expected_suf),
                 "{orig} -> {tok}, expected suffix {expected_suf}"
@@ -1528,14 +1731,36 @@ mod tests {
             assert!(!tok.ends_with("公司"), "{orig} must not become 公司: {tok}");
             assert!(!tok.contains("第二"), "{orig} leaked ordinal: {tok}");
             assert!(!tok.contains("楚雄"), "{orig} leaked region: {tok}");
+            assert!(!tok.contains("-2"), "{orig} should disambiguate neutrally without -2: {tok}");
             for bad in ["物联", "资管", "软件", "环保", "新材", "数智"] {
                 assert!(!tok.contains(bad), "{orig} leaked industry stem {bad}: {tok}");
             }
             let base = tok.strip_suffix(expected_suf).unwrap();
-            assert!(
-                pub_set.contains(base),
-                "{orig} -> {tok} base {base} not in PUBLIC_ORG_BASE_POOL"
-            );
+            if orig.starts_with("楚雄州") && !orig.contains("（彝）") {
+                let state_prefix = base.split_inclusive('州').next().unwrap();
+                let rbase = state_prefix.strip_suffix('州').unwrap();
+                assert!(reg_set.contains(rbase), "{orig} -> {tok} base {rbase} not in REGION_BASE_POOL");
+                if let Some(ref prev) = chuxiong_fake {
+                    assert_eq!(prev, state_prefix, "楚雄州 orgs must share fake region: {orig} -> {tok}");
+                } else {
+                    chuxiong_fake = Some(state_prefix.to_string());
+                }
+            } else if orig.starts_with("永定镇") {
+                assert!(base.ends_with('镇'), "{orig} -> {tok}");
+                if let Some(ref prev) = yongding_fake {
+                    assert_eq!(prev, base, "永定镇 orgs must share fake town: {orig} -> {tok}");
+                } else {
+                    yongding_fake = Some(base.to_string());
+                }
+            } else if orig.starts_with("大姚县") || orig.starts_with("维的乡") {
+                let rbase = base.strip_suffix('县').or_else(|| base.strip_suffix('乡')).unwrap();
+                assert!(reg_set.contains(rbase), "{orig} -> {tok} base {rbase} not in REGION_BASE_POOL");
+            } else {
+                assert!(
+                    pub_set.contains(base),
+                    "{orig} -> {tok} base {base} not in PUBLIC_ORG_BASE_POOL"
+                );
+            }
         }
     }
 
@@ -1573,13 +1798,18 @@ mod tests {
             ("楚雄州", "州"),
             ("大姚县", "县"),
             ("永定镇", "镇"),
-            ("彝海街道小河口社区", "社区"),
         ] {
             let tok = gen.generate(orig, EntityCategory::Region, None, 0);
             assert!(tok.ends_with(suf), "{orig} -> {tok}, expected suffix {suf}");
             let base = tok.strip_suffix(suf).unwrap();
             assert!(REGION_BASE_POOL.contains(&base), "unexpected region base: {base}");
         }
+        // Compound L4+L5 region preserves both atomic levels.
+        let compound_comm = gen.generate("彝海街道小河口社区", EntityCategory::Region, None, 0);
+        assert!(compound_comm.contains("街道") && compound_comm.ends_with("社区"), "compound={compound_comm}");
+        let (st, comm) = compound_comm.split_once("街道").unwrap();
+        assert!(REGION_BASE_POOL.contains(&st), "unexpected street base: {st}");
+        assert!(REGION_BASE_POOL.contains(&comm.strip_suffix("社区").unwrap()), "unexpected community base: {comm}");
 
         let full = gen.generate("陈志强", EntityCategory::Person, Some(1), 0);
         let chief = gen.generate("陈局长", EntityCategory::Person, Some(1), 1);
@@ -1638,5 +1868,73 @@ mod tests {
 
         let bare = gen.generate_with_suffix("王志强", EntityCategory::Person, None, 0, false);
         assert!(PERSON_POOL.contains(&bare.as_str()), "bare={bare}");
+    }
+
+    #[test]
+    fn region_pool_has_64_unique_entries_and_hierarchical_org_consistency() {
+        assert_eq!(REGION_BASE_POOL.len(), 64);
+
+        let haystack = concat!(
+            "昆明市\n大理州人民政府\n大理州审计局\n",
+            "云南省楚雄彝族自治州永仁县莲池乡\n",
+            "云南省楚雄彝族自治州永仁县莲池乡人民政府\n",
+            "丽江市宁蒗彝族自治县宁利乡人民政府\n",
+            "丽江市宁蒗彝族自治县审计局\n",
+            "丽江市宁蒗彝族自治县财政局\n",
+            "宁蒗彝族自治县审计局\n",
+            "中共丽江市宁蒗彝族自治县委\n",
+            "国家税务总局丽江市宁蒗彝族自治县税务局"
+        )
+        .to_string();
+        let mut gen = SyntheticGenerator::new(29, haystack);
+
+        let dl_gov = gen.generate("大理州人民政府", EntityCategory::Org, None, 0);
+        let dl_aud = gen.generate("大理州审计局", EntityCategory::Org, None, 0);
+        assert_eq!(
+            dl_gov.strip_suffix("人民政府"),
+            dl_aud.strip_suffix("审计局"),
+            "大理州 orgs must share exact region prefix: {dl_gov} vs {dl_aud}"
+        );
+
+        let lc_reg = gen.generate("云南省楚雄彝族自治州永仁县莲池乡", EntityCategory::Region, None, 0);
+        let lc_gov = gen.generate("云南省楚雄彝族自治州永仁县莲池乡人民政府", EntityCategory::Org, None, 0);
+        assert_eq!(
+            lc_gov,
+            format!("{lc_reg}人民政府"),
+            "standalone region and org with same 4-level hierarchy must align: {lc_reg} vs {lc_gov}"
+        );
+
+        let nl_town_gov = gen.generate("丽江市宁蒗彝族自治县宁利乡人民政府", EntityCategory::Org, None, 0);
+        let nl_aud = gen.generate("丽江市宁蒗彝族自治县审计局", EntityCategory::Org, None, 0);
+        let nl_fin = gen.generate("丽江市宁蒗彝族自治县财政局", EntityCategory::Org, None, 0);
+        let nl_bare_aud = gen.generate("宁蒗彝族自治县审计局", EntityCategory::Org, None, 0);
+        let nl_ccp = gen.generate("中共丽江市宁蒗彝族自治县委", EntityCategory::Org, None, 0);
+        let nl_tax = gen.generate("国家税务总局丽江市宁蒗彝族自治县税务局", EntityCategory::Org, None, 0);
+
+        let lj_nl_prefix = nl_aud.strip_suffix("审计局").unwrap();
+        assert_eq!(nl_fin, format!("{lj_nl_prefix}财政局"), "same county orgs must share prefix");
+        assert!(
+            nl_town_gov.starts_with(lj_nl_prefix) && nl_town_gov.ends_with("乡人民政府"),
+            "subordinate township must share parent city+county prefix: {nl_town_gov} vs {lj_nl_prefix}"
+        );
+        let nl_county_only = lj_nl_prefix.split_once('市').unwrap().1;
+        assert_eq!(
+            nl_bare_aud,
+            format!("{nl_county_only}审计局"),
+            "bare county org shares county atom while staying distinct from city+county: {nl_bare_aud} vs {nl_aud}"
+        );
+        assert_ne!(nl_bare_aud, nl_aud);
+        assert_eq!(nl_ccp, format!("中共{lj_nl_prefix}委"));
+        assert_eq!(nl_tax, format!("国家税务总局{lj_nl_prefix}税务局"));
+    }
+
+    #[test]
+    fn scale_amount_text_guards_invalid_and_zero_collapse() {
+        assert_eq!(scale_amount_text("10000元", 1.5), Some("15000元".to_string()));
+        assert_eq!(scale_amount_text("4,850.5万元", 0.5), Some("2,425.3万元".to_string()));
+        assert_eq!(scale_amount_text("10000元", 0.0), None);
+        assert_eq!(scale_amount_text("10000元", -1.5), None);
+        assert_eq!(scale_amount_text("10000元", f64::NAN), None);
+        assert_eq!(scale_amount_text("0.01元", 0.01), None);
     }
 }

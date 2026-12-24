@@ -1,19 +1,19 @@
 {
-  "version": "0.3.58",
-  "notes": "v0.3.58：「保留后缀」升级为占位符与仿真替换双模式统一开关并默认开启，支持一键切换 AI 语义保真与强隐匿无后缀替身；补齐占位符模式细粒度医疗与党政机构后缀。",
-  "pub_date": "2026-12-23T19:56:58Z",
+  "version": "0.3.59",
+  "notes": "悟鸣文档脱敏专家 v0.3.59：金额缩放支持自定义倍率（含实时白盒算例与设置页同步，#68）；仿真替换实现通用行政区划层级原子联动与 64 词中性地名池，同地异部门与上下级机构一致且 100% 无损还原（#69）；词库页白名单文案优化为「保留公开词与易误识别词句」（#70）。",
+  "pub_date": "2026-12-24T12:43:12Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlmaENuZTQ5SnZhNktsakRUNEYxb2Q5emNPd2hQT3FRdG9FS0FUU1gvMVBzeDJ1OFA2cXcyUGhsRHZTeVpFUWczLzBIZllFOENNK0I0TVBQMzFJUVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU1ODY1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTgKT3IwSlA1UzdoRFpCR004dWJtQlhaL0xGOTVMTW1GWC90dGowNlVNUVhpeXJxaENNRHpkb3FLWFZ5d0RYMjBjb1JBL2t0N1VnQTVwMlVzakVMQmdkQ2c9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.58_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGxOU2N3YlAzR3FrT1hKd0JNK1NTa3lObFREcFZSQ1JEZUk2c2pLRUFnNXlJWGtienBQZllYaFc5TlJBN3lkUzFnQW93K2ZpN1VlY0wzeW55T2gyN3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE2MzIxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNTkKb05PRGpXQXNoS3U2b1VkSU8zU3EzcDNGUzFzNTVMVjc2Z2FCYzVVYUJlaFh6MnRiREFsakpOZklzY2VNU3Q4dFJ2YTFHeGlwMmlJS2U5RXp6cXZGRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.59_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGhTN1I5UkV6V2xUUXh5R2h3VzlSSC82R2tpTm15MmgyUkJwZG9ocmhhTnVaQWVRa3FhcW5CN21WSHoySnNRaGdpU0g0bVlLMDRha0I0VHBXRUhkMFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU1OTA3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41OF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU4CkgwNGh4VXBBeEdpczE0bkxjQjN0SmQ3OGFDSGhuOE1uTmt0Mi9MMGorZnJDV3o0VVU1ZWp4eENmdmIwQ0pWbVN1YWxDb2dxd05CeXZaUjV1aUE3c0RRPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.58_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG42NVhuUjhpcVFyVXhQNWtla2V1NUdIaTBNUmQ4OE1kYjZOZnFwaEFibG5nQ1VONDJKOWRyOUo2TEoyNzgvUmZNdlVYQzA5dGhCdG9YUHVHUGVRV0FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE2NDcxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41OV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjU5ClQ5RUU2TTc1L0JTeWMxVE5QUis4Q0xxK1ZsditNZ3dzWWluRnFMdktuUStkOGRjUUo1VVBvZ1VsK1JhREhkYVRIRXYwR09GWXg4TmRLN1I0WlpTL0JRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.59_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHVaNlUrTEpnRnBMbnVqWkZqRHNPWjZVb0RWMzB3dEl1aVQ0RFJBS1cwQVp3RENvajRTQXFpL0Q0YU92bzZlZWF4TWJsT1BLL0xxZXRHR1N4V2RjRVFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU1OTQ0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41OF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTgKWmVQODZhNFE1U0NCdjhBQjVYbStndmVYZzJCS01wUDlhWFJpTkx6Ry81VVUwRGpKdXZpcW9LVm11VWpzTDJyREdoV3pyS0VmaktYaEkwOGx6elJRQ2c9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.58_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGdUZVErNkx0UEQxY25Wa1B0UXBDbmxESGhsWlZJbGN5RnM3d2IvWUZ6aU85aUZFSXBHQ2JINXhFa2hUcis2SjY2Z2VvK01lUmFrc2t5UTNjTVk4cEFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE2NTgzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy41OV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNTkKV1dFMVRGMEpBeVNSUzR0NlVtUENZQmRKRWV1RXhEL25pM21zZVI2cXFrRzdLaUtZbGhqOFRDV1YvOUFpVE9mN0tMK2g3MUVMYXlnU3hkY3pRc1JjRGc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.59_windows-arm64-setup.exe"
     }
   }
 }
