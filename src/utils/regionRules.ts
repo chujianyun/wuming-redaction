@@ -786,6 +786,53 @@ function splitDescendingRegionAtoms(val: string, minLevel: number): RegionAtom[]
  * Decomposes a single or compound administrative region into strictly descending atomic divisions,
  * mirrored 1:1 with `src-tauri/src/redactor/regions.rs::split_region_atoms`.
  */
+// Canonical mapping of all 30 Chinese ethnic autonomous prefectures (full <-> short form)
+// so same-prefecture mentions always share one synthetic region base without leaking ethnic names.
+const AUTONOMOUS_PREFECTURE_ALIASES: ReadonlyArray<readonly [string, string]> = [
+  ["临夏回族自治州", "临夏州"],
+  ["伊犁哈萨克自治州", "伊犁州"],
+  ["克孜勒苏柯尔克孜自治州", "克孜勒苏州"],
+  ["凉山彝族自治州", "凉山州"],
+  ["博尔塔拉蒙古自治州", "博尔塔拉州"],
+  ["大理白族自治州", "大理州"],
+  ["巴音郭楞蒙古自治州", "巴音郭楞州"],
+  ["延边朝鲜族自治州", "延边州"],
+  ["德宏傣族景颇族自治州", "德宏州"],
+  ["怒江傈僳族自治州", "怒江州"],
+  ["恩施土家族苗族自治州", "恩施州"],
+  ["文山壮族苗族自治州", "文山州"],
+  ["昌吉回族自治州", "昌吉州"],
+  ["果洛藏族自治州", "果洛州"],
+  ["楚雄彝族自治州", "楚雄州"],
+  ["海北藏族自治州", "海北州"],
+  ["海南藏族自治州", "海南州"],
+  ["海西蒙古族藏族自治州", "海西州"],
+  ["湘西土家族苗族自治州", "湘西州"],
+  ["玉树藏族自治州", "玉树州"],
+  ["甘南藏族自治州", "甘南州"],
+  ["甘孜藏族自治州", "甘孜州"],
+  ["红河哈尼族彝族自治州", "红河州"],
+  ["西双版纳傣族自治州", "西双版纳州"],
+  ["迪庆藏族自治州", "迪庆州"],
+  ["阿坝藏族羌族自治州", "阿坝州"],
+  ["黄南藏族自治州", "黄南州"],
+  ["黔东南苗族侗族自治州", "黔东南州"],
+  ["黔南布依族苗族自治州", "黔南州"],
+  ["黔西南布依族苗族自治州", "黔西南州"],
+];
+
+const AUTONOMOUS_PREFECTURE_CANONICAL_MAP: ReadonlyMap<string, string> = new Map(
+  AUTONOMOUS_PREFECTURE_ALIASES.flatMap(([full, short]) => [
+    [full, short],
+    [short, short],
+  ])
+);
+
+export function canonicalRegionAtomKey(atomFull: string): string {
+  const trimmed = atomFull.trim();
+  return AUTONOMOUS_PREFECTURE_CANONICAL_MAP.get(trimmed) ?? trimmed;
+}
+
 export function splitRegionAtoms(raw: string): RegionAtom[] | null {
   const val = raw.trim();
   if (Array.from(val).length < 2) return null;

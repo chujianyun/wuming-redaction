@@ -1009,6 +1009,54 @@ fn split_descending_region_atoms<'a>(val: &'a str, min_level: u8) -> Option<Vec<
     None
 }
 
+/// Canonical mapping of all 30 Chinese ethnic autonomous prefectures (full <-> short form)
+/// so same-prefecture mentions (e.g. `楚雄彝族自治州` and `楚雄州`) always share one fake base
+/// without ever leaking the ethnic modifier.
+const AUTONOMOUS_PREFECTURE_ALIASES: &[(&str, &str)] = &[
+    ("临夏回族自治州", "临夏州"),
+    ("伊犁哈萨克自治州", "伊犁州"),
+    ("克孜勒苏柯尔克孜自治州", "克孜勒苏州"),
+    ("凉山彝族自治州", "凉山州"),
+    ("博尔塔拉蒙古自治州", "博尔塔拉州"),
+    ("大理白族自治州", "大理州"),
+    ("巴音郭楞蒙古自治州", "巴音郭楞州"),
+    ("延边朝鲜族自治州", "延边州"),
+    ("德宏傣族景颇族自治州", "德宏州"),
+    ("怒江傈僳族自治州", "怒江州"),
+    ("恩施土家族苗族自治州", "恩施州"),
+    ("文山壮族苗族自治州", "文山州"),
+    ("昌吉回族自治州", "昌吉州"),
+    ("果洛藏族自治州", "果洛州"),
+    ("楚雄彝族自治州", "楚雄州"),
+    ("海北藏族自治州", "海北州"),
+    ("海南藏族自治州", "海南州"),
+    ("海西蒙古族藏族自治州", "海西州"),
+    ("湘西土家族苗族自治州", "湘西州"),
+    ("玉树藏族自治州", "玉树州"),
+    ("甘南藏族自治州", "甘南州"),
+    ("甘孜藏族自治州", "甘孜州"),
+    ("红河哈尼族彝族自治州", "红河州"),
+    ("西双版纳傣族自治州", "西双版纳州"),
+    ("迪庆藏族自治州", "迪庆州"),
+    ("阿坝藏族羌族自治州", "阿坝州"),
+    ("黄南藏族自治州", "黄南州"),
+    ("黔东南苗族侗族自治州", "黔东南州"),
+    ("黔南布依族苗族自治州", "黔南州"),
+    ("黔西南布依族苗族自治州", "黔西南州"),
+];
+
+/// Returns the canonical lookup key for a region atom (normalizing all 30 autonomous prefecture
+/// full names to their corresponding short form so both share a single synthetic region base).
+pub fn canonical_region_atom_key(atom_full: &str) -> &str {
+    let trimmed = atom_full.trim();
+    for &(full, short) in AUTONOMOUS_PREFECTURE_ALIASES {
+        if trimmed == full || trimmed == short {
+            return short;
+        }
+    }
+    trimmed
+}
+
 /// Decomposes a single or compound administrative region into strictly descending atomic divisions
 /// (`L1省 -> L2市/州 -> L3县/区 -> L4镇/乡/街道 -> L5社区/村`), mirrored 1:1 in `src/utils/regionRules.ts`.
 pub fn split_region_atoms(raw: &str) -> Option<Vec<RegionAtom<'_>>> {
@@ -1437,5 +1485,27 @@ mod tests {
             hits(fp, true, true).is_empty(),
             "generic community phrases must not false-positive"
         );
+    }
+
+    #[test]
+    fn canonical_region_atom_key_covers_all_30_autonomous_prefectures() {
+        let mut fulls: Vec<&str> = CN_ADMIN_REGIONS_RAW
+            .lines()
+            .filter(|l| l.ends_with("自治州"))
+            .collect();
+        fulls.sort();
+        assert_eq!(fulls.len(), 30, "expected 30 autonomous prefectures");
+        for full in fulls {
+            let short = AUTONOMOUS_PREFECTURE_ALIASES
+                .iter()
+                .find(|&&(f, _)| f == full)
+                .map(|&(_, s)| s)
+                .unwrap_or_else(|| panic!("missing alias for {full}"));
+            assert_eq!(canonical_region_atom_key(full), short);
+            assert_eq!(canonical_region_atom_key(short), short);
+        }
+        assert_eq!(canonical_region_atom_key("楚雄彝族自治州"), "楚雄州");
+        assert_eq!(canonical_region_atom_key("楚雄州"), "楚雄州");
+        assert_eq!(canonical_region_atom_key("云南省"), "云南省");
     }
 }

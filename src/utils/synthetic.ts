@@ -3,7 +3,8 @@
 
 import type { EntityCategory } from "../types";
 import { extractKeptEntitySuffix } from "./entitySuffix";
-import { splitRegionAtoms, type RegionAtom } from "./regionRules";
+import { parsePublicOrgParts } from "./publicOrgRules";
+import { canonicalRegionAtomKey, splitRegionAtoms, type RegionAtom } from "./regionRules";
 
 const PERSON_POOL = [
   "林致远", "沈知微", "顾明川", "周砚清", "许景行", "陆承泽", "苏念安", "程书瑶",
@@ -36,17 +37,55 @@ type OrgSuffixKind = "corporate" | "public";
 // Strictly sorted by character length descending (longest-first).
 // Mirrored 1:1 with `src-tauri/src/redactor/synthetic.rs`.
 export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKind]> = [
+  // 18 chars
+  ["非公有制经济组织和社会组织工作委员会", "public"],
+  // 14 chars
+  ["网络安全和信息化委员会办公室", "public"],
+  ["精神文明建设指导委员会办公室", "public"],
+  // 13 chars
+  ["党的建设工作领导小组办公室", "public"],
   // 12 chars
   ["妇幼保健计划生育服务中心", "public"],
+  ["全面深化改革委员会办公室", "public"],
+  ["全面依法治省委员会办公室", "public"],
+  ["全面依法治市委员会办公室", "public"],
+  ["全面依法治州委员会办公室", "public"],
+  ["全面依法治县委员会办公室", "public"],
+  ["全面依法治区委员会办公室", "public"],
+  ["军民融合发展委员会办公室", "public"],
   // 11 chars
   ["人民代表大会常务委员会", "public"],
   ["国有资产监督管理委员会", "public"],
   ["教育工作领导小组秘书组", "public"],
+  ["巡察工作领导小组办公室", "public"],
+  ["巡视工作领导小组办公室", "public"],
+  ["政务服务和大数据管理局", "public"],
+  ["地方志编纂委员会办公室", "public"],
+  ["农村工作领导小组办公室", "public"],
+  ["人才工作领导小组办公室", "public"],
   // 10 chars
   ["人力资源和社会保障局", "public"],
+  ["机构编制委员会办公室", "public"],
+  ["国家安全委员会办公室", "public"],
+  ["外事工作委员会办公室", "public"],
+  ["人力资源和社会保障厅", "public"],
+  ["农业农村综合服务中心", "public"],
   // 9 chars
   ["地方金融监督管理局", "public"],
   ["民族宗教事务委员会", "public"],
+  ["省直机关工作委员会", "public"],
+  ["市直机关工作委员会", "public"],
+  ["州直机关工作委员会", "public"],
+  ["县直机关工作委员会", "public"],
+  ["区直机关工作委员会", "public"],
+  ["直属机关工作委员会", "public"],
+  ["巡视工作联络办公室", "public"],
+  ["公共资源交易管理局", "public"],
+  ["国防科技工业办公室", "public"],
+  ["中小企业发展促进局", "public"],
+  ["食品药品监督管理局", "public"],
+  ["住房公积金管理中心", "public"],
+  ["精神文明建设办公室", "public"],
   // 8 chars
   ["工程技术有限公司", "corporate"],
   ["信息科技有限公司", "corporate"],
@@ -60,6 +99,24 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["发展和改革委员会", "public"],
   ["自然资源和规划局", "public"],
   ["住房和城乡建设局", "public"],
+  ["财经委员会办公室", "public"],
+  ["审计委员会办公室", "public"],
+  ["文化广电和旅游局", "public"],
+  ["粮食和物资储备局", "public"],
+  ["互联网信息办公室", "public"],
+  ["无线电管理办公室", "public"],
+  ["住房和城乡建设厅", "public"],
+  ["行政管理干部学校", "public"],
+  ["机关事务服务中心", "public"],
+  ["社会保险事业中心", "public"],
+  ["农业综合服务中心", "public"],
+  ["社会保障服务中心", "public"],
+  ["医疗保障服务中心", "public"],
+  ["党史和文献研究室", "public"],
+  ["党史地方志研究室", "public"],
+  ["金融委员会办公室", "public"],
+  ["科技委员会办公室", "public"],
+  ["直机关工作委员会", "public"],
   // 7 chars
   ["社区卫生服务站", "public"],
   ["中西医结合医院", "public"],
@@ -78,6 +135,30 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["工业和信息化厅", "public"],
   ["工业和信息化局", "public"],
   ["120急救中心", "public"],
+  ["民族宗教事务局", "public"],
+  ["民族事务委员会", "public"],
+  ["新闻出版广电局", "public"],
+  ["文化广电旅游局", "public"],
+  ["国家密码管理局", "public"],
+  ["人民防空办公室", "public"],
+  ["国防动员办公室", "public"],
+  ["疾病预防控制局", "public"],
+  ["药品监督管理局", "public"],
+  ["搬迁安置办公室", "public"],
+  ["扶贫开发办公室", "public"],
+  ["金融工作办公室", "public"],
+  ["地方金融管理局", "public"],
+  ["台湾事务办公室", "public"],
+  ["港澳事务办公室", "public"],
+  ["地方民航发展局", "public"],
+  ["地方铁路发展局", "public"],
+  ["退役军人事务厅", "public"],
+  ["综合治理办公室", "public"],
+  ["督查专员办公室", "public"],
+  ["台湾工作办公室", "public"],
+  ["金融工作委员会", "public"],
+  ["教育工作委员会", "public"],
+  ["机关工作委员会", "public"],
   // 6 chars
   ["股份有限公司", "corporate"],
   ["有限责任公司", "corporate"],
@@ -113,6 +194,27 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["中级人民法院", "public"],
   ["职业技术学院", "public"],
   ["中等职业学校", "public"],
+  ["机要和保密局", "public"],
+  ["省直机关工委", "public"],
+  ["市直机关工委", "public"],
+  ["州直机关工委", "public"],
+  ["县直机关工委", "public"],
+  ["区直机关工委", "public"],
+  ["直属机关工委", "public"],
+  ["教育和体育局", "public"],
+  ["粮食和储备局", "public"],
+  ["大数据管理局", "public"],
+  ["无线电管理局", "public"],
+  ["林业和草原厅", "public"],
+  ["海洋和渔业局", "public"],
+  ["海洋与渔业局", "public"],
+  ["中医药管理局", "public"],
+  ["防治艾滋病局", "public"],
+  ["地方志办公室", "public"],
+  ["社会主义学院", "public"],
+  ["机关事务中心", "public"],
+  ["就业服务中心", "public"],
+  ["人民代表大会", "public"],
   // 5 chars
   ["律师事务所", "corporate"],
   ["妇幼保健院", "public"],
@@ -158,6 +260,47 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["街道办事处", "public"],
   ["融媒体中心", "public"],
   ["党政办公室", "public"],
+  ["烟草专卖局", "public"],
+  ["邮政管理局", "public"],
+  ["金融监管局", "public"],
+  ["国家保密局", "public"],
+  ["机要保密局", "public"],
+  ["政法委员会", "public"],
+  ["外事办公室", "public"],
+  ["宗教事务局", "public"],
+  ["广播电视局", "public"],
+  ["新闻出版局", "public"],
+  ["密码管理局", "public"],
+  ["数据管理局", "public"],
+  ["中小企业局", "public"],
+  ["外国专家局", "public"],
+  ["畜牧兽医局", "public"],
+  ["乡村振兴局", "public"],
+  ["知识产权局", "public"],
+  ["投资促进局", "public"],
+  ["招商引资局", "public"],
+  ["史志办公室", "public"],
+  ["侨务办公室", "public"],
+  ["新闻办公室", "public"],
+  ["金融办公室", "public"],
+  ["口岸办公室", "public"],
+  ["法制办公室", "public"],
+  ["城市管理局", "public"],
+  ["综合执法局", "public"],
+  ["国家安全厅", "public"],
+  ["广播电视台", "public"],
+  ["乡村振兴办", "public"],
+  ["皮肤病医院", "public"],
+  ["党史研究室", "public"],
+  ["依法治省办", "public"],
+  ["依法治市办", "public"],
+  ["依法治州办", "public"],
+  ["依法治县办", "public"],
+  ["依法治区办", "public"],
+  ["军民融合办", "public"],
+  ["文史研究馆", "public"],
+  ["直机关工委", "public"],
+  ["政协委员会", "public"],
   // 4 chars
   ["集团公司", "corporate"],
   ["有限公司", "corporate"],
@@ -204,6 +347,18 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["中心小学", "public"],
   ["完全中学", "public"],
   ["职业中学", "public"],
+  ["老干部局", "public"],
+  ["机关工委", "public"],
+  ["公务员局", "public"],
+  ["中医药局", "public"],
+  ["干部学院", "public"],
+  ["税务分局", "public"],
+  ["胸科医院", "public"],
+  ["金融工委", "public"],
+  ["教育工委", "public"],
+  ["卫健工委", "public"],
+  ["两新工委", "public"],
+  ["行政公署", "public"],
   // 3 chars
   ["事务所", "corporate"],
   ["制药厂", "corporate"],
@@ -298,6 +453,52 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["设计院", "public"],
   ["研究所", "public"],
   ["幼儿园", "public"],
+  ["保密局", "public"],
+  ["机要局", "public"],
+  ["政法委", "public"],
+  ["网信办", "public"],
+  ["编委办", "public"],
+  ["巡察办", "public"],
+  ["巡视办", "public"],
+  ["深改办", "public"],
+  ["国安办", "public"],
+  ["财经办", "public"],
+  ["外事办", "public"],
+  ["审计办", "public"],
+  ["党政办", "public"],
+  ["党建办", "public"],
+  ["金融办", "public"],
+  ["科技办", "public"],
+  ["体育局", "public"],
+  ["民宗委", "public"],
+  ["民宗局", "public"],
+  ["广电局", "public"],
+  ["版权局", "public"],
+  ["粮食局", "public"],
+  ["粮储局", "public"],
+  ["能源局", "public"],
+  ["档案局", "public"],
+  ["人防办", "public"],
+  ["国动办", "public"],
+  ["农业局", "public"],
+  ["林业局", "public"],
+  ["渔业局", "public"],
+  ["文物局", "public"],
+  ["疾控局", "public"],
+  ["药监局", "public"],
+  ["扶贫办", "public"],
+  ["总医院", "public"],
+  ["文明办", "public"],
+  ["改革办", "public"],
+  ["人才办", "public"],
+  ["督查室", "public"],
+  ["研究室", "public"],
+  ["秘书处", "public"],
+  ["秘书组", "public"],
+  ["组织部", "public"],
+  ["宣传部", "public"],
+  ["接待处", "public"],
+  ["参事室", "public"],
   // 2 chars
   ["集团", "corporate"],
   ["银行", "corporate"],
@@ -333,7 +534,13 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["中学", "public"],
   ["小学", "public"],
   ["学校", "public"],
-  // 1 char (only matched when stem >= 2 chars)
+  ["编办", "public"],
+  ["侨办", "public"],
+  ["附院", "public"],
+  ["台办", "public"],
+  ["外办", "public"],
+  ["农办", "public"],
+  // 1 chars
   ["局", "public"],
   ["厅", "public"],
   ["委", "public"],
@@ -684,6 +891,7 @@ function extractPersonTitle(orig: string): readonly [string, string] | null {
 }
 
 const TRAILING_ORDINAL_RE = /第[一二三四五六七八九十\d]{1,3}$/;
+const LEADING_ORDINAL_RE = /^第[一二三四五六七八九十\d]{1,3}/;
 
 interface DecomposedPublicOrg {
   prefix: string;
@@ -693,6 +901,15 @@ interface DecomposedPublicOrg {
 
 function decomposePublicOrg(orig: string): DecomposedPublicOrg | null {
   const trimmed = orig.trim();
+  const parsed = parsePublicOrgParts(trimmed);
+  if (parsed) {
+    let suffix = parsed.bodyAndDept;
+    const ordMatch = LEADING_ORDINAL_RE.exec(suffix);
+    if (ordMatch && ordMatch[0].length < suffix.length) {
+      suffix = suffix.slice(ordMatch[0].length);
+    }
+    return { prefix: parsed.prefix, atoms: parsed.atoms, suffix };
+  }
   let prefix = "";
   let body = trimmed;
   for (const p of SYNTHETIC_ORG_PREFIXES) {
@@ -822,7 +1039,9 @@ export class SyntheticGenerator {
   }
 
   private renderRegionAtoms(atoms: RegionAtom[]): string {
-    return atoms.map((a) => `${this.getOrPickRegionAtomBase(a.full)}${a.suffix}`).join("");
+    return atoms
+      .map((a) => `${this.getOrPickRegionAtomBase(canonicalRegionAtomKey(a.full))}${a.suffix}`)
+      .join("");
   }
 
   private pickAddressCompoundBase(): string {
@@ -908,7 +1127,7 @@ export class SyntheticGenerator {
           // Strong privacy mode: neutral public pool without revealing industry/type/admin hierarchy.
           const base = this.pickOrgBase(aliasGroupId, "public");
           candidate = aliasSlot > 0 ? base : `${base}单位`;
-        } else if (aliasGroupId === undefined) {
+        } else {
           const decomposed = decomposePublicOrg(orig);
           if (decomposed) {
             const regionPart = this.renderRegionAtoms(decomposed.atoms);
@@ -919,24 +1138,24 @@ export class SyntheticGenerator {
               const disambig = this.pickOrgBase(undefined, "public");
               candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
             }
-          } else {
+          } else if (aliasGroupId === undefined) {
             const detected = detectOrgSuffix(orig);
             const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
             const base = this.pickOrgBase(undefined, kind);
             candidate = detected ? `${base}${detected[0]}` : base;
-          }
-        } else {
-          const detected = detectOrgSuffix(orig);
-          const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-          const base = this.pickOrgBase(aliasGroupId, kind);
-          if (aliasSlot > 0) {
-            if (detected) candidate = `${base}${detected[0]}`;
-            else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
-            else candidate = base;
-          } else if (detected) {
-            candidate = `${base}${detected[0]}`;
           } else {
-            candidate = base;
+            const detected = detectOrgSuffix(orig);
+            const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+            const base = this.pickOrgBase(aliasGroupId, kind);
+            if (aliasSlot > 0) {
+              if (detected) candidate = `${base}${detected[0]}`;
+              else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
+              else candidate = base;
+            } else if (detected) {
+              candidate = `${base}${detected[0]}`;
+            } else {
+              candidate = base;
+            }
           }
         }
         break;
