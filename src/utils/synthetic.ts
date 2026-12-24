@@ -3,6 +3,7 @@
 
 import type { EntityCategory } from "../types";
 import { extractKeptEntitySuffix } from "./entitySuffix";
+import { splitRegionAtoms, type RegionAtom } from "./regionRules";
 
 const PERSON_POOL = [
   "林致远", "沈知微", "顾明川", "周砚清", "许景行", "陆承泽", "苏念安", "程书瑶",
@@ -350,16 +351,54 @@ const PROJECT_POOL = [
   "星海二期项目", "明湖枢纽工程", "朗月升级计划", "景行示范项目",
 ];
 
-const REGION_BASE_POOL = [
+export const REGION_BASE_POOL = [
   "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
   "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+  "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
+  "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
+  "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
+  "松坡", "杉谷", "樟溪", "桑渚", "菊坞", "兰汀", "鹤汀", "鹭洲",
+  "雁渚", "鸥汀", "凤栖", "鹿鸣", "云岫", "风汀", "露华", "星汀",
+  "月潭", "曦谷", "晚晴", "初霁", "微澜", "远岫", "浅湾", "深涧",
 ];
 
 const REGION_SUFFIXES = [
-  "特别行政区", "自治州", "自治县", "自治旗",
-  "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "新区",
-  "街道", "社区", "苏木",
-  "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡",
+  "高新技术产业开发区", "经济技术开发区", "特别行政区", "深度合作区", "街道办事处",
+  "自治区", "自治州", "自治县", "自治旗",
+  "高新区", "经开区", "示范区", "保税区", "自贸区", "新片区", "开发区", "民族乡", "民族镇",
+  "新区", "特区", "林区", "地区", "街道", "社区", "苏木", "嘎查",
+  "省", "市", "州", "县", "区", "盟", "旗", "镇", "乡", "村",
+];
+
+const SYNTHETIC_ORG_PREFIXES = [
+  "中国证券监督管理委员会",
+  "国家金融监督管理总局",
+  "中国人民政治协商会议",
+  "中国共产主义青年团",
+  "中国国民党革命委员会",
+  "中华人民共和国",
+  "台湾民主自治同盟",
+  "中国农工民主党",
+  "中国民主建国会",
+  "中国民主促进会",
+  "国家税务总局",
+  "中国人民银行",
+  "中国民主同盟",
+  "中国致公党",
+  "中国共产党",
+  "中国证监会",
+  "国家统计局",
+  "九三学社",
+  "共青团",
+  "农工党",
+  "致公党",
+  "中共",
+  "政协",
+  "民革",
+  "民盟",
+  "民建",
+  "民进",
+  "台盟",
 ];
 
 const PERSON_TITLES = [
@@ -397,10 +436,85 @@ export const SYNTHETIC_ADDRESS_SUFFIXES: readonly string[] = [
   "苑", "庭", "府", "城",
 ];
 
-const SAFE_SCALE_FACTORS = [
+export const SAFE_SCALE_FACTORS = [
   0.37, 0.43, 0.57, 0.63, 0.67, 0.73, 0.77,
   1.27, 1.33, 1.37, 1.43, 1.63, 1.73, 1.87, 2.13, 2.37,
 ];
+
+export const AMOUNT_SCALE_UNIT = 10_000;
+export const AMOUNT_SCALE_MIN_FIXED = 100;
+export const AMOUNT_SCALE_MAX_FIXED = 10_000_000;
+
+const EASY_GUESS_SCALE_FIXED = new Set<number>([
+  1_000, // 0.1
+  2_000, // 0.2
+  2_500, // 0.25
+  5_000, // 0.5
+  20_000, // 2
+  25_000, // 2.5
+  30_000, // 3
+  40_000, // 4
+  50_000, // 5
+  100_000, // 10
+  200_000, // 20
+  500_000, // 50
+  1_000_000, // 100
+  10_000_000, // 1000
+]);
+
+export function normalizeCustomScaleFixed(raw: number | null | undefined): number | null {
+  if (typeof raw !== "number" || !Number.isInteger(raw)) return null;
+  if (raw < AMOUNT_SCALE_MIN_FIXED || raw > AMOUNT_SCALE_MAX_FIXED || raw === AMOUNT_SCALE_UNIT) {
+    return null;
+  }
+  return raw;
+}
+
+export function fixedToScaleFactor(fixed: number | null | undefined): number | null {
+  const norm = normalizeCustomScaleFixed(fixed);
+  return norm === null ? null : norm / AMOUNT_SCALE_UNIT;
+}
+
+export function formatScaleFactor(factor: number): string {
+  if (!Number.isFinite(factor)) return "";
+  return factor.toFixed(4).replace(/\.?0+$/, "");
+}
+
+export type CustomScaleValidation =
+  | { ok: true; fixed: number; factor: number; warning: string | null }
+  | { ok: false; error: string };
+
+export function validateCustomScaleInput(raw: string): CustomScaleValidation {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "请输入缩放倍率（例如 0.67 或 1.5）" };
+  }
+  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) {
+    return { ok: false, error: "仅支持正数，最多保留 4 位小数" };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num <= 0) {
+    return { ok: false, error: "倍率必须大于 0" };
+  }
+  const fixed = Math.round(num * AMOUNT_SCALE_UNIT);
+  if (fixed === AMOUNT_SCALE_UNIT) {
+    return {
+      ok: false,
+      error: "倍率为 1 时金额与原文完全一致，无法起到脱敏作用，请改用其他数值",
+    };
+  }
+  if (fixed < AMOUNT_SCALE_MIN_FIXED || fixed > AMOUNT_SCALE_MAX_FIXED) {
+    return {
+      ok: false,
+      error: "为防止金额归零或溢出，自定义倍率限制在 0.01 ~ 1000 之间",
+    };
+  }
+  const factor = fixed / AMOUNT_SCALE_UNIT;
+  const warning = EASY_GUESS_SCALE_FIXED.has(fixed)
+    ? `提示：×${formatScaleFactor(factor)} 属于较易被人工反推的整倍数；若文件涉密较高，建议改用 0.67、1.37 等非整倍系数。`
+    : null;
+  return { ok: true, fixed, factor, warning };
+}
 
 export function hashStringsToSeed(items: string[]): number {
   let h = 2166136261 >>> 0;
@@ -436,6 +550,7 @@ function formatWithCommas(intStr: string): string {
 }
 
 export function scaleAmountText(orig: string, factor: number): string | null {
+  if (!Number.isFinite(factor) || factor <= 0) return null;
   const m = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(orig);
   if (!m) return null;
   const numStr = m[0];
@@ -444,10 +559,13 @@ export function scaleAmountText(orig: string, factor: number): string | null {
   const dotIdx = clean.indexOf(".");
   const origDecimals = dotIdx >= 0 ? clean.length - dotIdx - 1 : 0;
   const val = Number(clean);
-  if (!Number.isFinite(val)) return null;
+  if (!Number.isFinite(val) || val === 0) return null;
+  const scaled = val * factor;
+  if (!Number.isFinite(scaled) || scaled <= 0) return null;
   const precision = origDecimals > 0 ? Math.min(origDecimals, 4) : 2;
   const pow = 10 ** precision;
-  const rounded = Math.round(val * factor * pow) / pow;
+  const rounded = Math.round(scaled * pow) / pow;
+  if (!Number.isFinite(rounded) || rounded <= 0) return null;
   let formatted = rounded.toFixed(precision);
   if (origDecimals === 0 && formatted.includes(".")) {
     formatted = formatted.replace(/\.?0+$/, "");
@@ -565,6 +683,45 @@ function extractPersonTitle(orig: string): readonly [string, string] | null {
   return null;
 }
 
+const TRAILING_ORDINAL_RE = /第[一二三四五六七八九十\d]{1,3}$/;
+
+interface DecomposedPublicOrg {
+  prefix: string;
+  atoms: RegionAtom[];
+  suffix: string;
+}
+
+function decomposePublicOrg(orig: string): DecomposedPublicOrg | null {
+  const trimmed = orig.trim();
+  let prefix = "";
+  let body = trimmed;
+  for (const p of SYNTHETIC_ORG_PREFIXES) {
+    if (trimmed.startsWith(p) && trimmed.length > p.length) {
+      prefix = p;
+      body = trimmed.slice(p.length);
+      break;
+    }
+  }
+  const detected = detectOrgSuffix(body);
+  if (!detected || detected[1] !== "public") return null;
+  const suffix = detected[0];
+  const rawStem = body.slice(0, -suffix.length);
+  if (!rawStem) return null;
+  const directAtoms = splitRegionAtoms(rawStem);
+  if (directAtoms) {
+    return { prefix, atoms: directAtoms, suffix };
+  }
+  const ordMatch = TRAILING_ORDINAL_RE.exec(rawStem);
+  if (ordMatch) {
+    const beforeOrd = rawStem.slice(0, ordMatch.index);
+    const ordAtoms = splitRegionAtoms(beforeOrd);
+    if (ordAtoms) {
+      return { prefix, atoms: ordAtoms, suffix };
+    }
+  }
+  return null;
+}
+
 export class SyntheticGenerator {
   private seed: number;
   private dateOffsetDays: number;
@@ -573,6 +730,7 @@ export class SyntheticGenerator {
   private addressCompoundCounter = 0;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
+  private regionAtomBases = new Map<string, string>();
   private usedOrgBases = new Set<string>();
   private usedPublicOrgBases = new Set<string>();
   private usedRegionBases = new Set<string>();
@@ -655,6 +813,18 @@ export class SyntheticGenerator {
     return chosen;
   }
 
+  private getOrPickRegionAtomBase(atomFull: string): string {
+    const existing = this.regionAtomBases.get(atomFull);
+    if (existing !== undefined) return existing;
+    const base = this.pickRegionBase();
+    this.regionAtomBases.set(atomFull, base);
+    return base;
+  }
+
+  private renderRegionAtoms(atoms: RegionAtom[]): string {
+    return atoms.map((a) => `${this.getOrPickRegionAtomBase(a.full)}${a.suffix}`).join("");
+  }
+
   private pickAddressCompoundBase(): string {
     this.addressCompoundCounter += 1;
     const n = this.addressCompoundCounter;
@@ -735,9 +905,26 @@ export class SyntheticGenerator {
       }
       case "org": {
         if (!keepSuffix) {
-          // Strong privacy mode: neutral public pool without revealing industry/type suffix.
+          // Strong privacy mode: neutral public pool without revealing industry/type/admin hierarchy.
           const base = this.pickOrgBase(aliasGroupId, "public");
           candidate = aliasSlot > 0 ? base : `${base}单位`;
+        } else if (aliasGroupId === undefined) {
+          const decomposed = decomposePublicOrg(orig);
+          if (decomposed) {
+            const regionPart = this.renderRegionAtoms(decomposed.atoms);
+            const direct = `${decomposed.prefix}${regionPart}${decomposed.suffix}`;
+            if (this.isSafeCandidate(direct)) {
+              candidate = direct;
+            } else {
+              const disambig = this.pickOrgBase(undefined, "public");
+              candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
+            }
+          } else {
+            const detected = detectOrgSuffix(orig);
+            const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+            const base = this.pickOrgBase(undefined, kind);
+            candidate = detected ? `${base}${detected[0]}` : base;
+          }
         } else {
           const detected = detectOrgSuffix(orig);
           const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
@@ -749,7 +936,6 @@ export class SyntheticGenerator {
           } else if (detected) {
             candidate = `${base}${detected[0]}`;
           } else {
-            // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
             candidate = base;
           }
         }
@@ -803,11 +989,17 @@ export class SyntheticGenerator {
         break;
       }
       case "region": {
-        const base = this.pickRegionBase();
         if (keepSuffix) {
-          const suf = detectRegionSuffix(orig);
-          candidate = suf ? `${base}${suf}` : base;
+          const atoms = splitRegionAtoms(orig);
+          if (atoms) {
+            candidate = this.renderRegionAtoms(atoms);
+          } else {
+            const base = this.pickRegionBase();
+            const suf = detectRegionSuffix(orig);
+            candidate = suf ? `${base}${suf}` : base;
+          }
         } else {
+          const base = this.pickRegionBase();
           candidate = `${base}地区`;
         }
         break;

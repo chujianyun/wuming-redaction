@@ -198,6 +198,9 @@ mod tests {
         custom_rules.id_card = false;
         custom_rules.doc_no = false;
         custom_rules.placeholder_style = crate::domain::PlaceholderStyle::Lenticular;
+        custom_rules.amount_proportional_scale = true;
+        custom_rules.amount_scale_custom_factor = Some(15_000);
+        custom_rules.amount_scale_seed_offset = 3;
         let expected = AppSettings {
             strict_offline_mode: true,
             accepted_disclaimer_version: 2,

@@ -43,6 +43,12 @@ import {
 import { countSuspects } from "../utils/review";
 import { computeEffectiveExportStem, splitFilenameStem } from "../utils/exportFilename";
 import {
+  fixedToScaleFactor,
+  formatScaleFactor,
+  scaleAmountText,
+  validateCustomScaleInput,
+} from "../utils/synthetic";
+import {
   MIN_SYSTEM_HEADROOM_MB,
   evaluateModelFit,
   formatDeviceProfileSummary,
@@ -277,6 +283,8 @@ interface SettingsSheetProps {
   placeholderStyle: PlaceholderStyle;
   redactionMode: RedactionMode;
   amountProportionalScale: boolean;
+  amountScaleFactor: number | null;
+  amountScaleCustomFactor: number | null;
   keepEntitySuffix: boolean;
   linkAliasTokens: boolean;
   regionMergeAdjacent: boolean;
@@ -317,6 +325,8 @@ interface SettingsSheetProps {
   onChangePlaceholderStyle: (style: PlaceholderStyle) => void;
   onChangeRedactionMode: (mode: RedactionMode) => void;
   onToggleAmountProportionalScale: (enabled: boolean) => void;
+  onChangeAmountScaleCustomFactor: (fixed: number | null) => void;
+  onRerollAmountScaleFactor: () => void;
   onToggleKeepEntitySuffix: (enabled: boolean) => void;
   onToggleLinkAliasTokens: (enabled: boolean) => void;
   onToggleRegionMergeAdjacent: (enabled: boolean) => void;
@@ -363,6 +373,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   placeholderStyle,
   redactionMode,
   amountProportionalScale,
+  amountScaleFactor,
+  amountScaleCustomFactor,
   keepEntitySuffix,
   linkAliasTokens,
   regionMergeAdjacent,
@@ -403,6 +415,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangePlaceholderStyle,
   onChangeRedactionMode,
   onToggleAmountProportionalScale,
+  onChangeAmountScaleCustomFactor,
+  onRerollAmountScaleFactor,
   onToggleKeepEntitySuffix,
   onToggleLinkAliasTokens,
   onToggleRegionMergeAdjacent,
@@ -442,6 +456,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [newTagCode, setNewTagCode] = useState("");
   const [newTagLabel, setNewTagLabel] = useState("");
   const [customTagError, setCustomTagError] = useState<string | null>(null);
+  const [settingsScaleDraft, setSettingsScaleDraft] = useState<string>(() => {
+    const custom = fixedToScaleFactor(amountScaleCustomFactor);
+    return custom !== null ? formatScaleFactor(custom) : "1.5";
+  });
+
+  useEffect(() => {
+    const custom = fixedToScaleFactor(amountScaleCustomFactor);
+    if (custom !== null) {
+      setSettingsScaleDraft(formatScaleFactor(custom));
+    }
+  }, [amountScaleCustomFactor]);
 
   const handleAddCustomTag = () => {
     const code = newTagCode.trim();
@@ -1167,26 +1192,111 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">金额保比例缩放（供 AI 财务验算）</div>
                     <div className="setting-desc">
-                      同会话金额乘以统一安全系数（避开 0.5/1/2），毛利率、占比与同比增速完全守恒；还原时按精确映射恢复原始金额，零浮点误差。
+                      同会话金额乘以统一安全系数或用户自定义倍率，毛利率、占比与同比增速完全守恒；还原时按精确映射恢复原始金额，修改倍率不影响历史 .wmap 还原。
                     </div>
-                    <div className="setting-whitebox-example">
-                      <span>示例：营收 4850万元 / 成本 2910万元 →</span>
-                      {amountProportionalScale && redactionMode !== "mask" ? (
+                    {(() => {
+                      const activeFactor =
+                        fixedToScaleFactor(amountScaleCustomFactor) ?? amountScaleFactor ?? 0.63;
+                      const ex1 = scaleAmountText("4850万元", activeFactor) ?? "3055.5万元";
+                      const ex2 = scaleAmountText("2910万元", activeFactor) ?? "1833.3万元";
+                      const settingsScaleVal = validateCustomScaleInput(settingsScaleDraft);
+                      return (
                         <>
-                          <span className="setting-whitebox-tok">3055.5万元</span>
-                          <span>/</span>
-                          <span className="setting-whitebox-tok">1833.3万元</span>
-                          <span>（毛利率仍为 40.0%）</span>
+                          <div className="setting-whitebox-example">
+                            <span>示例：营收 4850万元 / 成本 2910万元 →</span>
+                            {amountProportionalScale && redactionMode !== "mask" ? (
+                              <>
+                                <span className="setting-whitebox-tok">{ex1}</span>
+                                <span>/</span>
+                                <span className="setting-whitebox-tok">{ex2}</span>
+                                <span>（×{formatScaleFactor(activeFactor)}，毛利率仍为 40.0%）</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="setting-whitebox-tok">
+                                  {placeholderStyle === "lenticular" ? "【金01】" : "〔金01〕"}万元
+                                </span>
+                                <span>（常规金额占位）</span>
+                              </>
+                            )}
+                          </div>
+                          {amountProportionalScale && redactionMode !== "mask" && (
+                            <div
+                              className="settings-scale-controls"
+                              data-testid="settings-amount-scale-controls"
+                            >
+                              <div className="settings-scale-row">
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${
+                                    amountScaleCustomFactor === null ? "btn-primary" : ""
+                                  }`}
+                                  data-testid="settings-scale-auto-btn"
+                                  onClick={() => onChangeAmountScaleCustomFactor(null)}
+                                >
+                                  自动安全系数
+                                </button>
+                                {amountScaleCustomFactor === null && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    data-testid="settings-scale-reroll-btn"
+                                    onClick={onRerollAmountScaleFactor}
+                                  >
+                                    换一个
+                                  </button>
+                                )}
+                                <div
+                                  className={`scale-popover-input-wrap settings-scale-input-wrap ${
+                                    !settingsScaleVal.ok ? "invalid" : ""
+                                  }`}
+                                >
+                                  <span className="scale-popover-prefix">×</span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    className="scale-popover-input tabular-nums"
+                                    data-testid="settings-scale-custom-input"
+                                    value={settingsScaleDraft}
+                                    placeholder="0.01~1000"
+                                    onChange={(e) => setSettingsScaleDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && settingsScaleVal.ok) {
+                                        e.preventDefault();
+                                        onChangeAmountScaleCustomFactor(settingsScaleVal.fixed);
+                                      }
+                                    }}
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  data-testid="settings-scale-apply-btn"
+                                  disabled={!settingsScaleVal.ok}
+                                  onClick={() => {
+                                    if (settingsScaleVal.ok) {
+                                      onChangeAmountScaleCustomFactor(settingsScaleVal.fixed);
+                                    }
+                                  }}
+                                >
+                                  设为自定义
+                                </button>
+                              </div>
+                              {!settingsScaleVal.ok && (
+                                <div className="scale-popover-msg err">
+                                  {settingsScaleVal.error}
+                                </div>
+                              )}
+                              {settingsScaleVal.ok && settingsScaleVal.warning && (
+                                <div className="scale-popover-msg warn">
+                                  {settingsScaleVal.warning}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </>
-                      ) : (
-                        <>
-                          <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【金01】" : "〔金01〕"}万元
-                          </span>
-                          <span>（常规金额占位）</span>
-                        </>
-                      )}
-                    </div>
+                      );
+                    })()}
                   </div>
                   <input
                     type="checkbox"

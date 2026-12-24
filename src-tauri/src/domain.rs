@@ -156,6 +156,22 @@ impl PlaceholderStyle {
     }
 }
 
+/// Fixed-point scaling unit for user-defined proportional amount scaling (`10_000 == 1.0`).
+/// Keeps `RuleConfig` / `AppSettings` `Eq`-compatible with zero floating-point drift.
+pub const AMOUNT_SCALE_UNIT: u32 = 10_000;
+/// Minimum allowed custom scale factor (`0.01`).
+pub const AMOUNT_SCALE_MIN_FIXED: u32 = 100;
+/// Maximum allowed custom scale factor (`1000.0`).
+pub const AMOUNT_SCALE_MAX_FIXED: u32 = 10_000_000;
+
+/// Normalizes a user-configured fixed-point scale factor (ten-thousandths).
+/// Rejects values outside `[0.01, 1000.0]` and exact `1.0` (`10_000`, which would not redact).
+pub fn normalize_custom_scale_fixed(raw: Option<u32>) -> Option<u32> {
+    raw.filter(|&v| {
+        (AMOUNT_SCALE_MIN_FIXED..=AMOUNT_SCALE_MAX_FIXED).contains(&v) && v != AMOUNT_SCALE_UNIT
+    })
+}
+
 /// One switch per kind of sensitive content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", from = "StoredRuleConfig")]
@@ -191,6 +207,10 @@ pub struct RuleConfig {
     pub keep_entity_suffix: bool,
     pub redaction_mode: RedactionMode,
     pub amount_proportional_scale: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_scale_custom_factor: Option<u32>,
+    #[serde(default)]
+    pub amount_scale_seed_offset: u32,
     pub link_alias_tokens: bool,
 }
 
@@ -251,6 +271,12 @@ impl RuleConfig {
     pub fn uses_model(&self) -> bool {
         self.person || self.org
     }
+
+    /// Returns the validated user-specified proportional amount scale factor (`f64`), if set.
+    pub fn custom_scale_factor_f64(&self) -> Option<f64> {
+        normalize_custom_scale_fixed(self.amount_scale_custom_factor)
+            .map(|v| (v as f64) / (AMOUNT_SCALE_UNIT as f64))
+    }
 }
 
 /// Reads settings from any version. Up to v0.3.4 one switch covered several kinds (`orgPerson`,
@@ -294,6 +320,8 @@ struct StoredRuleConfig {
     keep_entity_suffix: Option<bool>,
     redaction_mode: Option<RedactionMode>,
     amount_proportional_scale: Option<bool>,
+    amount_scale_custom_factor: Option<u32>,
+    amount_scale_seed_offset: Option<u32>,
     link_alias_tokens: Option<bool>,
 }
 
@@ -342,6 +370,8 @@ impl From<StoredRuleConfig> for RuleConfig {
             keep_entity_suffix: s.keep_entity_suffix.unwrap_or(true),
             redaction_mode: s.redaction_mode.unwrap_or(RedactionMode::Placeholder),
             amount_proportional_scale: s.amount_proportional_scale.unwrap_or(false),
+            amount_scale_custom_factor: normalize_custom_scale_fixed(s.amount_scale_custom_factor),
+            amount_scale_seed_offset: s.amount_scale_seed_offset.unwrap_or(0),
             link_alias_tokens: s.link_alias_tokens.unwrap_or(true),
         }
     }
@@ -381,6 +411,8 @@ impl Default for RuleConfig {
             keep_entity_suffix: true,
             redaction_mode: RedactionMode::Placeholder,
             amount_proportional_scale: false,
+            amount_scale_custom_factor: None,
+            amount_scale_seed_offset: 0,
             link_alias_tokens: true,
         }
     }

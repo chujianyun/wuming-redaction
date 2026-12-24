@@ -16,6 +16,7 @@ import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseScaleFactor,
+  fixedToScaleFactor,
   formatAliasSuffix,
   hashStringsToSeed,
   maskEntity,
@@ -198,10 +199,11 @@ function browserFallbackRedactBatch(
   const batchSeed = hashStringsToSeed(docs.map((d) => d.content));
   const activeScaleFactor =
     rules.amountProportionalScale && rules.redactionMode !== "mask"
-      ? chooseScaleFactor(batchSeed)
+      ? fixedToScaleFactor(rules.amountScaleCustomFactor) ??
+        chooseScaleFactor((batchSeed + ((rules.amountScaleSeedOffset ?? 0) >>> 0)) >>> 0)
       : null;
-  const corpusHaystack =
-    rules.redactionMode === "synthetic" ? docs.map((d) => d.content).join("\n") : "";
+  const needHaystack = rules.redactionMode === "synthetic" || activeScaleFactor !== null;
+  const corpusHaystack = needHaystack ? docs.map((d) => d.content).join("\n") : "";
 
   type AllocState = {
     counters: Map<string, number>;
@@ -210,6 +212,7 @@ function browserFallbackRedactBatch(
     usedTokens: Set<string>;
     ordered: MappingEntry[];
     synthetic: SyntheticGenerator;
+    corpusHaystack: string;
   };
   const makeAllocState = (haystack: string): AllocState => ({
     counters: new Map(),
@@ -218,6 +221,7 @@ function browserFallbackRedactBatch(
     usedTokens: new Set(),
     ordered: [],
     synthetic: new SyntheticGenerator(batchSeed, haystack),
+    corpusHaystack: haystack,
   });
   const sharedState = makeAllocState(corpusHaystack);
   const globalDiscovered: DiscoveredTerm[] = [];
@@ -248,7 +252,12 @@ function browserFallbackRedactBatch(
     } else if (rules.redactionMode === "synthetic") {
       if (category === "amount" && activeScaleFactor !== null) {
         const scaled = scaleAmountText(text, activeScaleFactor);
-        if (scaled && !state.usedTokens.has(scaled)) {
+        if (
+          scaled &&
+          scaled !== text &&
+          !state.usedTokens.has(scaled) &&
+          !state.corpusHaystack.includes(scaled)
+        ) {
           state.synthetic.markUsed(scaled);
           token = scaled;
         }
@@ -265,7 +274,12 @@ function browserFallbackRedactBatch(
     } else {
       if (category === "amount" && activeScaleFactor !== null) {
         const scaled = scaleAmountText(text, activeScaleFactor);
-        if (scaled && !state.usedTokens.has(scaled)) {
+        if (
+          scaled &&
+          scaled !== text &&
+          !state.usedTokens.has(scaled) &&
+          !state.corpusHaystack.includes(scaled)
+        ) {
           token = scaled;
         }
       }
@@ -774,7 +788,7 @@ function browserFallbackRedactBatch(
       if (at < to) segments.push({ kind: "plain", text: doc.content.slice(at, to) });
     };
 
-    const localState = makeAllocState(rules.redactionMode === "synthetic" ? doc.content : "");
+    const localState = makeAllocState(needHaystack ? doc.content : "");
     const allocState = rules.sharedMapping ? sharedState : localState;
 
     const segments: RedactedSegment[] = [];

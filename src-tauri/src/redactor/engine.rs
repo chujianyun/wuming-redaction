@@ -604,11 +604,14 @@ fn redact_batch_internal(
         doc.content.hash(&mut seed_hasher);
     }
     let batch_seed = seed_hasher.finish();
-    let active_scale_factor = if config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask {
-        Some(choose_scale_factor(batch_seed))
-    } else {
-        None
-    };
+    let active_scale_factor =
+        if config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask {
+            Some(config.custom_scale_factor_f64().unwrap_or_else(|| {
+                choose_scale_factor(batch_seed.wrapping_add(config.amount_scale_seed_offset as u64))
+            }))
+        } else {
+            None
+        };
     let need_haystack =
         config.redaction_mode == RedactionMode::Synthetic || active_scale_factor.is_some();
     let corpus_haystack: String = if need_haystack {
@@ -1331,5 +1334,122 @@ mod tests {
             "****小区"
         );
         assert_eq!(mask_entity("团山路198号", EntityCategory::Address), "******");
+    }
+
+    #[test]
+    fn feedback_68_custom_amount_scale_reroll_and_historical_wmap_restore() {
+        let content = "预算收入 4850.5万元，支出 2910.3万元，补助 10000元，配套 20000元。";
+        let docs = vec![DocInput {
+            id: "d68".into(),
+            name: "budget.docx".into(),
+            content: content.into(),
+        }];
+
+        // 1. Custom factor 1.5 (fixed 15000) works in both placeholder & synthetic modes.
+        for mode in [RedactionMode::Placeholder, RedactionMode::Synthetic] {
+            let mut cfg = RuleConfig::default();
+            cfg.redaction_mode = mode;
+            cfg.amount_proportional_scale = true;
+            cfg.amount_scale_custom_factor = Some(15_000);
+            let out = redact_batch(&docs, &[], &[], &cfg, false);
+            assert_eq!(out.amount_scale_factor, Some(1.5));
+            let text = &out.results[0].redacted_text;
+            assert!(text.contains("7275.8"), "mode={mode:?} text={text}");
+            assert!(text.contains("4365.5"), "mode={mode:?} text={text}");
+            assert!(text.contains("15000"), "mode={mode:?} text={text}");
+            assert!(text.contains("30000"), "mode={mode:?} text={text}");
+
+            // Encrypt into .wmap and verify plaintext header never leaks scaled numbers or factor.
+            let wmap = crate::crypto::encrypt_wmap(&out.global_mappings, "pass123").unwrap();
+            let meta = crate::crypto::inspect_wmap_meta(&wmap).unwrap().meta.unwrap();
+            assert!(!meta.tokens.iter().any(|t| t.contains("7275") || t.contains("15000")));
+
+            // Historical .wmap restores 100% losslessly even after user later switches factor.
+            let decrypted = crate::crypto::decrypt_wmap(&wmap, "pass123").unwrap();
+            let restored = crate::restore::restore_document("r68", text, &decrypted, false);
+            assert_eq!(restored.fuzzy_count, 0);
+            assert_eq!(restored.unmatched_count, 0);
+            assert_eq!(restored.restored_text, content);
+        }
+
+        // 2. Seed offset reroll produces a distinct auto factor; factor == 1.0 (10_000) is ignored.
+        let mut auto0 = RuleConfig::default();
+        auto0.amount_proportional_scale = true;
+        auto0.amount_scale_custom_factor = Some(10_000); // invalid 1.0 falls back to auto
+        let out0 = redact_batch(&docs, &[], &[], &auto0, false);
+        let mut auto1 = auto0.clone();
+        auto1.amount_scale_seed_offset = 1;
+        let out1 = redact_batch(&docs, &[], &[], &auto1, false);
+        assert!(out0.amount_scale_factor.is_some());
+        assert_ne!(out0.amount_scale_factor, Some(1.0));
+        assert_ne!(out0.amount_scale_factor, out1.amount_scale_factor);
+    }
+
+    #[test]
+    fn feedback_69_synthetic_regional_consistency_cross_doc_and_lossless_restore() {
+        let doc1 = concat!(
+            "昆明市\n",
+            "大理州人民政府\n",
+            "云南省楚雄彝族自治州永仁县莲池乡\n",
+            "云南省楚雄彝族自治州永仁县莲池乡人民政府\n",
+            "丽江市宁蒗彝族自治县宁利乡人民政府\n",
+            "丽江市宁蒗彝族自治县审计局\n",
+            "宁蒗彝族自治县审计局\n",
+            "楚雄州人民医院与楚雄州第二人民医院\n"
+        );
+        let doc2 = "丽江市宁蒗彝族自治县财政局与大理州审计局联合印发通知。";
+        let docs = vec![
+            DocInput { id: "d1".into(), name: "a.docx".into(), content: doc1.into() },
+            DocInput { id: "d2".into(), name: "b.docx".into(), content: doc2.into() },
+        ];
+
+        // Shared mapping ON: cross-document regional consistency + 100% lossless restore.
+        let mut cfg = RuleConfig::default();
+        cfg.redaction_mode = RedactionMode::Synthetic;
+        cfg.keep_entity_suffix = true;
+        cfg.shared_mapping = true;
+        let out = redact_batch(&docs, &[], &[], &cfg, false);
+        let map_by_orig: HashMap<&str, &str> = out
+            .global_mappings
+            .iter()
+            .map(|m| (m.orig.as_str(), m.token.as_str()))
+            .collect();
+
+        let aud = map_by_orig["丽江市宁蒗彝族自治县审计局"];
+        let fin = map_by_orig["丽江市宁蒗彝族自治县财政局"];
+        let town_gov = map_by_orig["丽江市宁蒗彝族自治县宁利乡人民政府"];
+        let bare_aud = map_by_orig["宁蒗彝族自治县审计局"];
+        let dl_gov = map_by_orig["大理州人民政府"];
+        let dl_aud = map_by_orig["大理州审计局"];
+        let lc_reg = map_by_orig["云南省楚雄彝族自治州永仁县莲池乡"];
+        let lc_gov = map_by_orig["云南省楚雄彝族自治州永仁县莲池乡人民政府"];
+        let hosp1 = map_by_orig["楚雄州人民医院"];
+        let hosp2 = map_by_orig["楚雄州第二人民医院"];
+
+        let lj_nl = aud.strip_suffix("审计局").unwrap();
+        assert_eq!(fin, format!("{lj_nl}财政局"), "cross-doc same county orgs must share prefix");
+        assert!(town_gov.starts_with(lj_nl) && town_gov.ends_with("乡人民政府"));
+        assert_ne!(bare_aud, aud);
+        assert_eq!(bare_aud, format!("{}审计局", lj_nl.split_once('市').unwrap().1));
+        assert_eq!(dl_gov.strip_suffix("人民政府"), dl_aud.strip_suffix("审计局"));
+        assert_eq!(lc_gov, format!("{lc_reg}人民政府"));
+        assert_ne!(hosp1, hosp2);
+        assert!(!hosp2.contains("第二") && !hosp2.contains("-2"));
+
+        // Verify 100% lossless round-trip restoration on both documents.
+        let r1 = crate::restore::restore_document("r1", &out.results[0].redacted_text, &out.global_mappings, false);
+        let r2 = crate::restore::restore_document("r2", &out.results[1].redacted_text, &out.global_mappings, false);
+        assert_eq!(r1.restored_text, doc1);
+        assert_eq!(r2.restored_text, doc2);
+        assert_eq!(r1.fuzzy_count + r1.unmatched_count + r2.fuzzy_count + r2.unmatched_count, 0);
+
+        // Strong privacy mode (keep_entity_suffix = false): no admin suffixes leaked.
+        let mut strict = cfg.clone();
+        strict.keep_entity_suffix = false;
+        let out_strict = redact_batch(&docs, &[], &[], &strict, false);
+        assert!(!out_strict.results[0].redacted_text.contains("自治县"));
+        assert!(!out_strict.results[0].redacted_text.contains("审计局"));
+        let rs1 = crate::restore::restore_document("rs1", &out_strict.results[0].redacted_text, &out_strict.global_mappings, false);
+        assert_eq!(rs1.restored_text, doc1);
     }
 }

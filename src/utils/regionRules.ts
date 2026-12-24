@@ -659,6 +659,152 @@ export function regionAdminLevelBounds(raw: string): [number, number] | null {
   return lv === null ? null : [lv, lv];
 }
 
+export interface RegionAtom {
+  full: string;
+  stem: string;
+  suffix: string;
+  level: number;
+}
+
+const REGION_ATOM_SUFFIXES: readonly string[] = [
+  "高新技术产业开发区",
+  "经济技术开发区",
+  "特别行政区",
+  "深度合作区",
+  "街道办事处",
+  "村民委员会",
+  "居民委员会",
+  "自治区",
+  "自治州",
+  "自治县",
+  "自治旗",
+  "高新区",
+  "经开区",
+  "示范区",
+  "保税区",
+  "自贸区",
+  "新片区",
+  "开发区",
+  "民族乡",
+  "民族镇",
+  "村委会",
+  "居委会",
+  "新区",
+  "特区",
+  "林区",
+  "地区",
+  "街道",
+  "社区",
+  "苏木",
+  "嘎查",
+  "省",
+  "市",
+  "州",
+  "县",
+  "区",
+  "盟",
+  "旗",
+  "镇",
+  "乡",
+  "村",
+];
+
+function makeRegionAtom(raw: string, level: number): RegionAtom | null {
+  const trimmed = raw.trim();
+  if (Array.from(trimmed).length < 2) return null;
+  if (PROVINCE_SHORT_NAMES.has(trimmed)) {
+    return { full: trimmed, stem: trimmed, suffix: "", level: 1 };
+  }
+  for (const suf of REGION_ATOM_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      const stem = trimmed.slice(0, -suf.length);
+      if (Array.from(stem).length === 0) return null;
+      if ((suf === "市" || suf === "县" || suf === "盟") && ADMIN_SUFFIX_STOP.includes(trimmed)) {
+        return null;
+      }
+      if ((suf === "镇" || suf === "乡" || suf === "街道") && TOWN_SUFFIX_STOP.includes(trimmed)) {
+        return null;
+      }
+      if (
+        suf === "社区" &&
+        COMMUNITY_SUFFIX_STOP.some((stop) => stem === stop || stem.endsWith(stop))
+      ) {
+        return null;
+      }
+      if (
+        (suf === "高新技术产业开发区" ||
+          suf === "经济技术开发区" ||
+          suf === "深度合作区" ||
+          suf === "高新区" ||
+          suf === "经开区" ||
+          suf === "示范区" ||
+          suf === "保税区" ||
+          suf === "自贸区" ||
+          suf === "新片区" ||
+          suf === "开发区" ||
+          suf === "新区") &&
+        DEV_ZONE_GENERIC_PREFIXES.includes(stem)
+      ) {
+        return null;
+      }
+      return { full: trimmed, stem, suffix: suf, level };
+    }
+  }
+  return null;
+}
+
+function splitDescendingRegionAtoms(val: string, minLevel: number): RegionAtom[] | null {
+  if (val.length < 4) return null;
+  for (let cut = 2; cut <= val.length - 2; cut += 1) {
+    const head = val.slice(0, cut);
+    const tail = val.slice(cut);
+    if (
+      PROVINCE_SHORT_NAMES.has(head) &&
+      (tail.startsWith("省") ||
+        tail.startsWith("市") ||
+        tail.startsWith("自治区") ||
+        tail.startsWith("特别行政区"))
+    ) {
+      continue;
+    }
+    const hl = singleRegionAdminLevel(head);
+    if (hl === null || hl < minLevel || hl >= 5) continue;
+    const headAtom = makeRegionAtom(head, hl);
+    if (!headAtom) continue;
+    const deep = splitDescendingRegionAtoms(tail, hl + 1);
+    if (deep) return [headAtom, ...deep];
+    const tl = singleRegionAdminLevel(tail);
+    if (tl !== null && hl < tl) {
+      const tailAtom = makeRegionAtom(tail, tl);
+      if (tailAtom) return [headAtom, tailAtom];
+    }
+  }
+  return null;
+}
+
+/**
+ * Decomposes a single or compound administrative region into strictly descending atomic divisions,
+ * mirrored 1:1 with `src-tauri/src/redactor/regions.rs::split_region_atoms`.
+ */
+export function splitRegionAtoms(raw: string): RegionAtom[] | null {
+  const val = raw.trim();
+  if (Array.from(val).length < 2) return null;
+  if (MUNICIPALITY_CITIES.has(val) || PROVINCE_SHORT_NAMES.has(val)) {
+    const atom = makeRegionAtom(val, 1);
+    return atom ? [atom] : null;
+  }
+  if (PREFECTURE_LEVEL_CITIES.has(val)) {
+    const atom = makeRegionAtom(val, 2);
+    return atom ? [atom] : null;
+  }
+  const split = splitDescendingRegionAtoms(val, 1);
+  if (split) return split;
+  const lv = singleRegionAdminLevel(val);
+  if (lv === null) return null;
+  const atom = makeRegionAtom(val, lv);
+  return atom ? [atom] : null;
+}
+
 function mergeAdjacentRegions(text: string, ranges: RegionRange[]): RegionRange[] {
   if (ranges.length < 2) return ranges;
   const merged: RegionRange[] = [];

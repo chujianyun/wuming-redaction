@@ -141,6 +141,8 @@ export interface RuleConfig extends Record<RuleKey, boolean> {
   regionMergeAdjacent: boolean;
   redactionMode: RedactionMode;
   amountProportionalScale: boolean;
+  amountScaleCustomFactor: number | null;
+  amountScaleSeedOffset: number;
   linkAliasTokens: boolean;
 }
 
