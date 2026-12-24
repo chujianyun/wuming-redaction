@@ -1161,3 +1161,97 @@ fn gov_org_suffixes_half_word_fix_brackets_and_guards_end_to_end() {
     let restored = restore_document("gov", redacted, &out.global_mappings, false);
     assert_eq!(restored.restored_text, text);
 }
+
+#[test]
+fn feedback_71_synthetic_party_committee_pipeline_and_lossless_restore() {
+    let cfg = RuleConfig {
+        redaction_mode: wuming_redaction_lib::domain::RedactionMode::Synthetic,
+        keep_entity_suffix: true,
+        region_admin: true,
+        region_town: true,
+        region_merge_org_suffix: true,
+        ..RuleConfig::default()
+    };
+    let text = concat!(
+        "楚雄州党政机构和直属事业单位设置及机构简称\n",
+        "一、州委机关\n",
+        "中国共产党楚雄彝族自治州纪律检查委员会 楚雄彝族自治州监察委员会机关\n",
+        "中国共产党楚雄彝族自治州委员会办公室\n",
+        "中国共产党楚雄彝族自治州委员会组织部\n",
+        "中国共产党楚雄彝族自治州委员会宣传部\n",
+        "中国共产党楚雄彝族自治州委员会统一战线工作部\n",
+        "中国共产党楚雄彝族自治州委员会政法委员会\n",
+        "中国共产党楚雄彝族自治州委员会政策研究室\n",
+        "中国共产党楚雄彝族自治州委员会网络安全和信息化委员会办公室\n",
+        "中国共产党楚雄彝族自治州委员会机构编制委员会办公室\n",
+        "中共楚雄州委办公室\n",
+        "中共楚雄州委组织部\n",
+        "中共楚雄州委宣传部\n",
+        "楚雄州委政法委\n",
+        "楚雄州委网信办\n",
+        "楚雄州委编办\n",
+    );
+    let out = redact_batch(
+        &[DocInput {
+            id: "fb71".into(),
+            name: "fb71.txt".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        false,
+    );
+    let redacted = &out.results[0].redacted_text;
+    assert!(!redacted.contains("楚雄"), "leaked 楚雄 in: {redacted}");
+    assert!(!redacted.contains("彝族"), "leaked 彝族 in: {redacted}");
+
+    let cx_reg_tok = out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "楚雄州")
+        .expect("missing 楚雄州 mapping")
+        .token
+        .clone();
+    let cx_base = cx_reg_tok.strip_suffix('州').unwrap();
+
+    for expected_orig in [
+        "中国共产党楚雄彝族自治州纪律检查委员会",
+        "楚雄彝族自治州监察委员会",
+        "中国共产党楚雄彝族自治州委员会办公室",
+        "中国共产党楚雄彝族自治州委员会组织部",
+        "中国共产党楚雄彝族自治州委员会宣传部",
+        "中国共产党楚雄彝族自治州委员会统一战线工作部",
+        "中国共产党楚雄彝族自治州委员会政法委员会",
+        "中国共产党楚雄彝族自治州委员会政策研究室",
+        "中国共产党楚雄彝族自治州委员会网络安全和信息化委员会办公室",
+        "中国共产党楚雄彝族自治州委员会机构编制委员会办公室",
+    ] {
+        let m = out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == expected_orig)
+            .unwrap_or_else(|| panic!("missing mapping for {expected_orig}"));
+        assert!(
+            m.token.contains(&format!("{cx_base}自治州")),
+            "{expected_orig} -> {} must share region `{cx_base}自治州`",
+            m.token
+        );
+        if expected_orig.starts_with("中国共产党") {
+            assert!(
+                m.token.starts_with("中国共产党"),
+                "{expected_orig} -> {} lost prefix",
+                m.token
+            );
+        }
+        let suffix_after_region = expected_orig.split_once("自治州").unwrap().1;
+        assert!(
+            m.token.ends_with(suffix_after_region),
+            "{expected_orig} -> {} lost body/dept `{suffix_after_region}`",
+            m.token
+        );
+    }
+
+    let restored = restore_document("fb71", redacted, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text, "restore mismatch");
+}

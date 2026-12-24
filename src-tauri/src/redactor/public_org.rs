@@ -16,7 +16,7 @@
 use crate::domain::{EntityCategory, MatchSource, Span};
 use crate::redactor::regions::{
     find_region_spans, find_whitelist_ranges, merge_adjacent_region_spans,
-    region_admin_level_bounds, RegionRuleOptions,
+    region_admin_level_bounds, split_region_atoms, RegionAtom, RegionRuleOptions,
 };
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -439,6 +439,26 @@ pub(crate) fn grassroots_org_suffixes() -> &'static [&'static str] {
         "村党总支",
         "村卫生室",
     ]
+}
+
+#[cfg(test)]
+pub(crate) fn tier2_body_only_depts() -> &'static [&'static str] {
+    TIER2_BODY_ONLY_DEPTS_RAW
+}
+
+#[cfg(test)]
+pub(crate) fn ccp_direct_organ_suffixes() -> &'static [&'static str] {
+    CCP_DIRECT_ORGAN_SUFFIXES
+}
+
+#[cfg(test)]
+pub(crate) fn elided_level_direct_organ_suffixes() -> &'static [&'static str] {
+    ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES
+}
+
+#[cfg(test)]
+pub(crate) fn strong_gov_bodies() -> &'static [(&'static str, bool)] {
+    STRONG_GOV_BODIES
 }
 
 /// Slot 4A Tier-2: Department suffixes valid ONLY immediately after a public `Body`
@@ -1628,6 +1648,81 @@ pub fn resolve_public_org_spans(
     }
 
     out
+}
+
+/// Structured decomposition of a recognized public institution name sharing the exact
+/// 5-slot grammar of `resolve_public_org_spans` (Single Source of Truth).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicOrgParts<'a> {
+    pub prefix: &'a str,
+    pub atoms: Vec<RegionAtom<'a>>,
+    pub body_and_dept: &'a str,
+}
+
+/// Decomposes a single public institution entity string into
+/// `prefix + <descending region atoms> + body_and_dept` using the exact same grammar
+/// as `propose_public_org`, returning `None` for non-public orgs, unanchored grassroots orgs,
+/// or names containing parenthetical modifiers (e.g. `中（彝）医医院`) to prevent leaking
+/// bracketed ethnic stems.
+pub fn parse_public_org_parts(orig: &str) -> Option<PublicOrgParts<'_>> {
+    let trimmed = orig.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    static EMPTY_WL: OnceLock<HashSet<String>> = OnceLock::new();
+    let empty_wl = EMPTY_WL.get_or_init(HashSet::new);
+
+    let mut candidate_prefix_len = 0usize;
+    for &(prefix, _) in PUBLIC_ORG_PREFIXES {
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            if !rest.is_empty() {
+                candidate_prefix_len = prefix.len();
+                break;
+            }
+        }
+    }
+
+    let search_slice = &trimmed[candidate_prefix_len..];
+    let mut region_spans = find_region_spans(
+        search_slice,
+        RegionRuleOptions {
+            admin: true,
+            town: true,
+            merge_adjacent: true,
+        },
+        empty_wl,
+    );
+    region_spans.retain(|s| s.start == 0);
+    // Prefer longest anchored region first.
+    region_spans.sort_by(|a, b| b.end.cmp(&a.end));
+
+    for reg in region_spans {
+        let r_start = candidate_prefix_len;
+        let r_end = candidate_prefix_len + reg.end;
+        let Some(bounds) = region_admin_level_bounds(&trimmed[r_start..r_end]) else {
+            continue;
+        };
+        if let Some(prop) = propose_public_org(trimmed, r_start, r_end, bounds) {
+            if prop.start == 0 && prop.end == trimmed.len() {
+                let prefix = &trimmed[..prop.region_start];
+                let region = &trimmed[prop.region_start..prop.region_end];
+                let body_and_dept = &trimmed[prop.region_end..];
+                if body_and_dept.is_empty()
+                    || body_and_dept.contains('（')
+                    || body_and_dept.contains('(')
+                {
+                    return None;
+                }
+                let atoms = split_region_atoms(region)?;
+                return Some(PublicOrgParts {
+                    prefix,
+                    atoms,
+                    body_and_dept,
+                });
+            }
+        }
+    }
+    None
 }
 
 /// Backward-compatible entry point operating only on already-present `Region` spans.

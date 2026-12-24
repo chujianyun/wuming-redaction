@@ -4,7 +4,8 @@
 //! Mirrored by `src/utils/synthetic.ts` for browser preview; keep pools and formatting aligned.
 
 use crate::domain::EntityCategory;
-use crate::redactor::regions::{split_region_atoms, RegionAtom};
+use crate::redactor::public_org::parse_public_org_parts;
+use crate::redactor::regions::{canonical_region_atom_key, split_region_atoms, RegionAtom};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -44,17 +45,55 @@ enum OrgSuffixKind {
 /// Strictly sorted by character length descending (longest-first).
 /// Mirrored 1:1 in `src/utils/synthetic.ts`.
 const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
+    // 18 chars
+    ("非公有制经济组织和社会组织工作委员会", OrgSuffixKind::Public),
+    // 14 chars
+    ("网络安全和信息化委员会办公室", OrgSuffixKind::Public),
+    ("精神文明建设指导委员会办公室", OrgSuffixKind::Public),
+    // 13 chars
+    ("党的建设工作领导小组办公室", OrgSuffixKind::Public),
     // 12 chars
     ("妇幼保健计划生育服务中心", OrgSuffixKind::Public),
+    ("全面深化改革委员会办公室", OrgSuffixKind::Public),
+    ("全面依法治省委员会办公室", OrgSuffixKind::Public),
+    ("全面依法治市委员会办公室", OrgSuffixKind::Public),
+    ("全面依法治州委员会办公室", OrgSuffixKind::Public),
+    ("全面依法治县委员会办公室", OrgSuffixKind::Public),
+    ("全面依法治区委员会办公室", OrgSuffixKind::Public),
+    ("军民融合发展委员会办公室", OrgSuffixKind::Public),
     // 11 chars
     ("人民代表大会常务委员会", OrgSuffixKind::Public),
     ("国有资产监督管理委员会", OrgSuffixKind::Public),
     ("教育工作领导小组秘书组", OrgSuffixKind::Public),
+    ("巡察工作领导小组办公室", OrgSuffixKind::Public),
+    ("巡视工作领导小组办公室", OrgSuffixKind::Public),
+    ("政务服务和大数据管理局", OrgSuffixKind::Public),
+    ("地方志编纂委员会办公室", OrgSuffixKind::Public),
+    ("农村工作领导小组办公室", OrgSuffixKind::Public),
+    ("人才工作领导小组办公室", OrgSuffixKind::Public),
     // 10 chars
     ("人力资源和社会保障局", OrgSuffixKind::Public),
+    ("机构编制委员会办公室", OrgSuffixKind::Public),
+    ("国家安全委员会办公室", OrgSuffixKind::Public),
+    ("外事工作委员会办公室", OrgSuffixKind::Public),
+    ("人力资源和社会保障厅", OrgSuffixKind::Public),
+    ("农业农村综合服务中心", OrgSuffixKind::Public),
     // 9 chars
     ("地方金融监督管理局", OrgSuffixKind::Public),
     ("民族宗教事务委员会", OrgSuffixKind::Public),
+    ("省直机关工作委员会", OrgSuffixKind::Public),
+    ("市直机关工作委员会", OrgSuffixKind::Public),
+    ("州直机关工作委员会", OrgSuffixKind::Public),
+    ("县直机关工作委员会", OrgSuffixKind::Public),
+    ("区直机关工作委员会", OrgSuffixKind::Public),
+    ("直属机关工作委员会", OrgSuffixKind::Public),
+    ("巡视工作联络办公室", OrgSuffixKind::Public),
+    ("公共资源交易管理局", OrgSuffixKind::Public),
+    ("国防科技工业办公室", OrgSuffixKind::Public),
+    ("中小企业发展促进局", OrgSuffixKind::Public),
+    ("食品药品监督管理局", OrgSuffixKind::Public),
+    ("住房公积金管理中心", OrgSuffixKind::Public),
+    ("精神文明建设办公室", OrgSuffixKind::Public),
     // 8 chars
     ("工程技术有限公司", OrgSuffixKind::Corporate),
     ("信息科技有限公司", OrgSuffixKind::Corporate),
@@ -68,6 +107,24 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("发展和改革委员会", OrgSuffixKind::Public),
     ("自然资源和规划局", OrgSuffixKind::Public),
     ("住房和城乡建设局", OrgSuffixKind::Public),
+    ("财经委员会办公室", OrgSuffixKind::Public),
+    ("审计委员会办公室", OrgSuffixKind::Public),
+    ("文化广电和旅游局", OrgSuffixKind::Public),
+    ("粮食和物资储备局", OrgSuffixKind::Public),
+    ("互联网信息办公室", OrgSuffixKind::Public),
+    ("无线电管理办公室", OrgSuffixKind::Public),
+    ("住房和城乡建设厅", OrgSuffixKind::Public),
+    ("行政管理干部学校", OrgSuffixKind::Public),
+    ("机关事务服务中心", OrgSuffixKind::Public),
+    ("社会保险事业中心", OrgSuffixKind::Public),
+    ("农业综合服务中心", OrgSuffixKind::Public),
+    ("社会保障服务中心", OrgSuffixKind::Public),
+    ("医疗保障服务中心", OrgSuffixKind::Public),
+    ("党史和文献研究室", OrgSuffixKind::Public),
+    ("党史地方志研究室", OrgSuffixKind::Public),
+    ("金融委员会办公室", OrgSuffixKind::Public),
+    ("科技委员会办公室", OrgSuffixKind::Public),
+    ("直机关工作委员会", OrgSuffixKind::Public),
     // 7 chars
     ("社区卫生服务站", OrgSuffixKind::Public),
     ("中西医结合医院", OrgSuffixKind::Public),
@@ -86,6 +143,30 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("工业和信息化厅", OrgSuffixKind::Public),
     ("工业和信息化局", OrgSuffixKind::Public),
     ("120急救中心", OrgSuffixKind::Public),
+    ("民族宗教事务局", OrgSuffixKind::Public),
+    ("民族事务委员会", OrgSuffixKind::Public),
+    ("新闻出版广电局", OrgSuffixKind::Public),
+    ("文化广电旅游局", OrgSuffixKind::Public),
+    ("国家密码管理局", OrgSuffixKind::Public),
+    ("人民防空办公室", OrgSuffixKind::Public),
+    ("国防动员办公室", OrgSuffixKind::Public),
+    ("疾病预防控制局", OrgSuffixKind::Public),
+    ("药品监督管理局", OrgSuffixKind::Public),
+    ("搬迁安置办公室", OrgSuffixKind::Public),
+    ("扶贫开发办公室", OrgSuffixKind::Public),
+    ("金融工作办公室", OrgSuffixKind::Public),
+    ("地方金融管理局", OrgSuffixKind::Public),
+    ("台湾事务办公室", OrgSuffixKind::Public),
+    ("港澳事务办公室", OrgSuffixKind::Public),
+    ("地方民航发展局", OrgSuffixKind::Public),
+    ("地方铁路发展局", OrgSuffixKind::Public),
+    ("退役军人事务厅", OrgSuffixKind::Public),
+    ("综合治理办公室", OrgSuffixKind::Public),
+    ("督查专员办公室", OrgSuffixKind::Public),
+    ("台湾工作办公室", OrgSuffixKind::Public),
+    ("金融工作委员会", OrgSuffixKind::Public),
+    ("教育工作委员会", OrgSuffixKind::Public),
+    ("机关工作委员会", OrgSuffixKind::Public),
     // 6 chars
     ("股份有限公司", OrgSuffixKind::Corporate),
     ("有限责任公司", OrgSuffixKind::Corporate),
@@ -121,6 +202,27 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("中级人民法院", OrgSuffixKind::Public),
     ("职业技术学院", OrgSuffixKind::Public),
     ("中等职业学校", OrgSuffixKind::Public),
+    ("机要和保密局", OrgSuffixKind::Public),
+    ("省直机关工委", OrgSuffixKind::Public),
+    ("市直机关工委", OrgSuffixKind::Public),
+    ("州直机关工委", OrgSuffixKind::Public),
+    ("县直机关工委", OrgSuffixKind::Public),
+    ("区直机关工委", OrgSuffixKind::Public),
+    ("直属机关工委", OrgSuffixKind::Public),
+    ("教育和体育局", OrgSuffixKind::Public),
+    ("粮食和储备局", OrgSuffixKind::Public),
+    ("大数据管理局", OrgSuffixKind::Public),
+    ("无线电管理局", OrgSuffixKind::Public),
+    ("林业和草原厅", OrgSuffixKind::Public),
+    ("海洋和渔业局", OrgSuffixKind::Public),
+    ("海洋与渔业局", OrgSuffixKind::Public),
+    ("中医药管理局", OrgSuffixKind::Public),
+    ("防治艾滋病局", OrgSuffixKind::Public),
+    ("地方志办公室", OrgSuffixKind::Public),
+    ("社会主义学院", OrgSuffixKind::Public),
+    ("机关事务中心", OrgSuffixKind::Public),
+    ("就业服务中心", OrgSuffixKind::Public),
+    ("人民代表大会", OrgSuffixKind::Public),
     // 5 chars
     ("律师事务所", OrgSuffixKind::Corporate),
     ("妇幼保健院", OrgSuffixKind::Public),
@@ -166,6 +268,47 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("街道办事处", OrgSuffixKind::Public),
     ("融媒体中心", OrgSuffixKind::Public),
     ("党政办公室", OrgSuffixKind::Public),
+    ("烟草专卖局", OrgSuffixKind::Public),
+    ("邮政管理局", OrgSuffixKind::Public),
+    ("金融监管局", OrgSuffixKind::Public),
+    ("国家保密局", OrgSuffixKind::Public),
+    ("机要保密局", OrgSuffixKind::Public),
+    ("政法委员会", OrgSuffixKind::Public),
+    ("外事办公室", OrgSuffixKind::Public),
+    ("宗教事务局", OrgSuffixKind::Public),
+    ("广播电视局", OrgSuffixKind::Public),
+    ("新闻出版局", OrgSuffixKind::Public),
+    ("密码管理局", OrgSuffixKind::Public),
+    ("数据管理局", OrgSuffixKind::Public),
+    ("中小企业局", OrgSuffixKind::Public),
+    ("外国专家局", OrgSuffixKind::Public),
+    ("畜牧兽医局", OrgSuffixKind::Public),
+    ("乡村振兴局", OrgSuffixKind::Public),
+    ("知识产权局", OrgSuffixKind::Public),
+    ("投资促进局", OrgSuffixKind::Public),
+    ("招商引资局", OrgSuffixKind::Public),
+    ("史志办公室", OrgSuffixKind::Public),
+    ("侨务办公室", OrgSuffixKind::Public),
+    ("新闻办公室", OrgSuffixKind::Public),
+    ("金融办公室", OrgSuffixKind::Public),
+    ("口岸办公室", OrgSuffixKind::Public),
+    ("法制办公室", OrgSuffixKind::Public),
+    ("城市管理局", OrgSuffixKind::Public),
+    ("综合执法局", OrgSuffixKind::Public),
+    ("国家安全厅", OrgSuffixKind::Public),
+    ("广播电视台", OrgSuffixKind::Public),
+    ("乡村振兴办", OrgSuffixKind::Public),
+    ("皮肤病医院", OrgSuffixKind::Public),
+    ("党史研究室", OrgSuffixKind::Public),
+    ("依法治省办", OrgSuffixKind::Public),
+    ("依法治市办", OrgSuffixKind::Public),
+    ("依法治州办", OrgSuffixKind::Public),
+    ("依法治县办", OrgSuffixKind::Public),
+    ("依法治区办", OrgSuffixKind::Public),
+    ("军民融合办", OrgSuffixKind::Public),
+    ("文史研究馆", OrgSuffixKind::Public),
+    ("直机关工委", OrgSuffixKind::Public),
+    ("政协委员会", OrgSuffixKind::Public),
     // 4 chars
     ("集团公司", OrgSuffixKind::Corporate),
     ("有限公司", OrgSuffixKind::Corporate),
@@ -212,6 +355,18 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("中心小学", OrgSuffixKind::Public),
     ("完全中学", OrgSuffixKind::Public),
     ("职业中学", OrgSuffixKind::Public),
+    ("老干部局", OrgSuffixKind::Public),
+    ("机关工委", OrgSuffixKind::Public),
+    ("公务员局", OrgSuffixKind::Public),
+    ("中医药局", OrgSuffixKind::Public),
+    ("干部学院", OrgSuffixKind::Public),
+    ("税务分局", OrgSuffixKind::Public),
+    ("胸科医院", OrgSuffixKind::Public),
+    ("金融工委", OrgSuffixKind::Public),
+    ("教育工委", OrgSuffixKind::Public),
+    ("卫健工委", OrgSuffixKind::Public),
+    ("两新工委", OrgSuffixKind::Public),
+    ("行政公署", OrgSuffixKind::Public),
     // 3 chars
     ("事务所", OrgSuffixKind::Corporate),
     ("制药厂", OrgSuffixKind::Corporate),
@@ -306,6 +461,52 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("设计院", OrgSuffixKind::Public),
     ("研究所", OrgSuffixKind::Public),
     ("幼儿园", OrgSuffixKind::Public),
+    ("保密局", OrgSuffixKind::Public),
+    ("机要局", OrgSuffixKind::Public),
+    ("政法委", OrgSuffixKind::Public),
+    ("网信办", OrgSuffixKind::Public),
+    ("编委办", OrgSuffixKind::Public),
+    ("巡察办", OrgSuffixKind::Public),
+    ("巡视办", OrgSuffixKind::Public),
+    ("深改办", OrgSuffixKind::Public),
+    ("国安办", OrgSuffixKind::Public),
+    ("财经办", OrgSuffixKind::Public),
+    ("外事办", OrgSuffixKind::Public),
+    ("审计办", OrgSuffixKind::Public),
+    ("党政办", OrgSuffixKind::Public),
+    ("党建办", OrgSuffixKind::Public),
+    ("金融办", OrgSuffixKind::Public),
+    ("科技办", OrgSuffixKind::Public),
+    ("体育局", OrgSuffixKind::Public),
+    ("民宗委", OrgSuffixKind::Public),
+    ("民宗局", OrgSuffixKind::Public),
+    ("广电局", OrgSuffixKind::Public),
+    ("版权局", OrgSuffixKind::Public),
+    ("粮食局", OrgSuffixKind::Public),
+    ("粮储局", OrgSuffixKind::Public),
+    ("能源局", OrgSuffixKind::Public),
+    ("档案局", OrgSuffixKind::Public),
+    ("人防办", OrgSuffixKind::Public),
+    ("国动办", OrgSuffixKind::Public),
+    ("农业局", OrgSuffixKind::Public),
+    ("林业局", OrgSuffixKind::Public),
+    ("渔业局", OrgSuffixKind::Public),
+    ("文物局", OrgSuffixKind::Public),
+    ("疾控局", OrgSuffixKind::Public),
+    ("药监局", OrgSuffixKind::Public),
+    ("扶贫办", OrgSuffixKind::Public),
+    ("总医院", OrgSuffixKind::Public),
+    ("文明办", OrgSuffixKind::Public),
+    ("改革办", OrgSuffixKind::Public),
+    ("人才办", OrgSuffixKind::Public),
+    ("督查室", OrgSuffixKind::Public),
+    ("研究室", OrgSuffixKind::Public),
+    ("秘书处", OrgSuffixKind::Public),
+    ("秘书组", OrgSuffixKind::Public),
+    ("组织部", OrgSuffixKind::Public),
+    ("宣传部", OrgSuffixKind::Public),
+    ("接待处", OrgSuffixKind::Public),
+    ("参事室", OrgSuffixKind::Public),
     // 2 chars
     ("集团", OrgSuffixKind::Corporate),
     ("银行", OrgSuffixKind::Corporate),
@@ -341,7 +542,13 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("中学", OrgSuffixKind::Public),
     ("小学", OrgSuffixKind::Public),
     ("学校", OrgSuffixKind::Public),
-    // 1 char (only matched when stem >= 2 chars)
+    ("编办", OrgSuffixKind::Public),
+    ("侨办", OrgSuffixKind::Public),
+    ("附院", OrgSuffixKind::Public),
+    ("台办", OrgSuffixKind::Public),
+    ("外办", OrgSuffixKind::Public),
+    ("农办", OrgSuffixKind::Public),
+    // 1 chars
     ("局", OrgSuffixKind::Public),
     ("厅", OrgSuffixKind::Public),
     ("委", OrgSuffixKind::Public),
@@ -737,17 +944,37 @@ fn trailing_ordinal_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"第[一二三四五六七八九十\d]{1,3}$").unwrap())
 }
 
-struct DecomposedPublicOrg<'a> {
-    prefix: &'static str,
-    atoms: Vec<RegionAtom<'a>>,
-    suffix: &'static str,
+fn leading_ordinal_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^第[一二三四五六七八九十\d]{1,3}").unwrap())
 }
 
-/// Decomposes a public institution name into `[statutory_prefix] + <descending region atoms> + <org_suffix>`,
-/// stripping optional trailing hospital/branch ordinals (e.g. `楚雄州第二人民医院` -> `楚雄州` + `人民医院`)
+struct DecomposedPublicOrg<'a> {
+    prefix: &'a str,
+    atoms: Vec<RegionAtom<'a>>,
+    suffix: &'a str,
+}
+
+/// Decomposes a public institution name into `[statutory_prefix] + <descending region atoms> + <body_and_dept>`.
+/// Primarily delegates to `public_org::parse_public_org_parts` (Single Source of Truth with recognition),
+/// stripping optional hospital/branch ordinals (e.g. `楚雄州第二人民医院` -> `楚雄州` + `人民医院`)
 /// so ordinals are never leaked while preserving regional consistency.
 fn decompose_public_org(orig: &str) -> Option<DecomposedPublicOrg<'_>> {
     let trimmed = orig.trim();
+    if let Some(parts) = parse_public_org_parts(trimmed) {
+        let mut suffix = parts.body_and_dept;
+        if let Some(m) = leading_ordinal_re().find(suffix) {
+            let after_ord = &suffix[m.end()..];
+            if !after_ord.is_empty() {
+                suffix = after_ord;
+            }
+        }
+        return Some(DecomposedPublicOrg {
+            prefix: parts.prefix,
+            atoms: parts.atoms,
+            suffix,
+        });
+    }
     let mut prefix: &'static str = "";
     let mut body = trimmed;
     for &p in SYNTHETIC_ORG_PREFIXES {
@@ -922,7 +1149,8 @@ impl SyntheticGenerator {
     fn render_region_atoms(&mut self, atoms: &[RegionAtom<'_>]) -> String {
         let mut out = String::new();
         for atom in atoms {
-            let base = self.get_or_pick_region_atom_base(atom.full);
+            let key = canonical_region_atom_key(atom.full);
+            let base = self.get_or_pick_region_atom_base(key);
             out.push_str(&base);
             out.push_str(atom.suffix);
         }
@@ -1035,34 +1263,32 @@ impl SyntheticGenerator {
                     } else {
                         format!("{base}单位")
                     }
-                } else if alias_group_id.is_none() {
-                    if let Some(decomposed) = decompose_public_org(orig) {
-                        let region_part = self.render_region_atoms(&decomposed.atoms);
-                        let direct = format!(
-                            "{}{}{}",
-                            decomposed.prefix, region_part, decomposed.suffix
-                        );
-                        if self.is_safe_candidate(&direct) {
-                            direct
-                        } else {
-                            // Disambiguate collisions (e.g. `楚雄州人民医院` vs `楚雄州第二人民医院`)
-                            // using a neutral public epithet without leaking ordinals or `-2`.
-                            let disambig = self.pick_org_base(None, OrgSuffixKind::Public);
-                            format!(
-                                "{}{}{}{}",
-                                decomposed.prefix, region_part, disambig, decomposed.suffix
-                            )
-                        }
+                } else if let Some(decomposed) = decompose_public_org(orig) {
+                    let region_part = self.render_region_atoms(&decomposed.atoms);
+                    let direct = format!(
+                        "{}{}{}",
+                        decomposed.prefix, region_part, decomposed.suffix
+                    );
+                    if self.is_safe_candidate(&direct) {
+                        direct
                     } else {
-                        let detected = detect_org_suffix(orig);
-                        let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
-                        let base = self.pick_org_base(None, kind);
-                        if let Some((suf, _)) = detected {
-                            format!("{base}{suf}")
-                        } else {
-                            // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
-                            base
-                        }
+                        // Disambiguate collisions (e.g. `楚雄州人民医院` vs `楚雄州第二人民医院`)
+                        // using a neutral public epithet without leaking ordinals or `-2`.
+                        let disambig = self.pick_org_base(None, OrgSuffixKind::Public);
+                        format!(
+                            "{}{}{}{}",
+                            decomposed.prefix, region_part, disambig, decomposed.suffix
+                        )
+                    }
+                } else if alias_group_id.is_none() {
+                    let detected = detect_org_suffix(orig);
+                    let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
+                    let base = self.pick_org_base(None, kind);
+                    if let Some((suf, _)) = detected {
+                        format!("{base}{suf}")
+                    } else {
+                        // No known suffix: do NOT fabricate "公司" (avoids mislabeling non-corporate orgs)
+                        base
                     }
                 } else {
                     let detected = detect_org_suffix(orig);
@@ -1936,5 +2162,199 @@ mod tests {
         assert_eq!(scale_amount_text("10000元", -1.5), None);
         assert_eq!(scale_amount_text("10000元", f64::NAN), None);
         assert_eq!(scale_amount_text("0.01元", 0.01), None);
+    }
+
+    #[test]
+    fn feedback_71_party_committee_depts_cross_sector_and_autonomous_consistency() {
+        let feedback_orgs = [
+            ("中国共产党楚雄彝族自治州纪律检查委员会", "中国共产党", "自治州", "纪律检查委员会"),
+            ("楚雄彝族自治州监察委员会", "", "自治州", "监察委员会"),
+            ("中国共产党楚雄彝族自治州委员会办公室", "中国共产党", "自治州", "委员会办公室"),
+            ("中国共产党楚雄彝族自治州委员会组织部", "中国共产党", "自治州", "委员会组织部"),
+            ("中国共产党楚雄彝族自治州委员会宣传部", "中国共产党", "自治州", "委员会宣传部"),
+            ("中国共产党楚雄彝族自治州委员会统一战线工作部", "中国共产党", "自治州", "委员会统一战线工作部"),
+            ("中国共产党楚雄彝族自治州委员会政法委员会", "中国共产党", "自治州", "委员会政法委员会"),
+            ("中国共产党楚雄彝族自治州委员会政策研究室", "中国共产党", "自治州", "委员会政策研究室"),
+            ("中国共产党楚雄彝族自治州委员会网络安全和信息化委员会办公室", "中国共产党", "自治州", "委员会网络安全和信息化委员会办公室"),
+            ("中国共产党楚雄彝族自治州委员会机构编制委员会办公室", "中国共产党", "自治州", "委员会机构编制委员会办公室"),
+            ("中共楚雄州委办公室", "中共", "州", "委办公室"),
+            ("中共楚雄州委组织部", "中共", "州", "委组织部"),
+            ("中共楚雄州委宣传部", "中共", "州", "委宣传部"),
+            ("楚雄州委办公室", "", "州", "委办公室"),
+            ("楚雄州委网信办", "", "州", "委网信办"),
+            ("楚雄州委编办", "", "州", "委编办"),
+            ("中国共产党云南省委员会办公厅", "中国共产党", "省", "委员会办公厅"),
+            ("中国共产党云南省委员会组织部", "中国共产党", "省", "委员会组织部"),
+            ("中国共产党昆明市委员会办公室", "中国共产党", "市", "委员会办公室"),
+            ("中国共产党永仁县委员会办公室", "中国共产党", "县", "委员会办公室"),
+            ("中国共产党五华区委员会办公室", "中国共产党", "区", "委员会办公室"),
+            ("中国共产党楚雄市鹿城街道工作委员会办公室", "中国共产党", "街道", "工作委员会办公室"),
+            ("中共楚雄市鹿城街道党工委组织部", "中共", "街道", "党工委组织部"),
+            ("中国共产党楚雄彝族自治州纪律检查委员会办公室", "中国共产党", "自治州", "纪律检查委员会办公室"),
+            ("楚雄彝族自治州监察委员会办公室", "", "自治州", "监察委员会办公室"),
+            ("云南省人大常委会办公厅", "", "省", "人大常委会办公厅"),
+            ("云南省人大常委会法制工作委员会", "", "省", "人大常委会法制工作委员会"),
+            ("云南省人民代表大会常务委员会办公厅", "", "省", "人民代表大会常务委员会办公厅"),
+            ("云南省政协提案委员会", "", "省", "政协提案委员会"),
+            ("中国人民政治协商会议云南省委员会办公厅", "中国人民政治协商会议", "省", "委员会办公厅"),
+            ("云南省人民政府办公厅", "", "省", "人民政府办公厅"),
+            ("共青团楚雄彝族自治州委员会办公室", "共青团", "自治州", "委员会办公室"),
+            ("民盟云南省委员会办公室", "民盟", "省", "委员会办公室"),
+            ("中国共产党大理白族自治州委员会办公室", "中国共产党", "自治州", "委员会办公室"),
+        ];
+        let haystack = feedback_orgs
+            .iter()
+            .map(|(o, _, _, _)| *o)
+            .chain(["楚雄州", "楚雄彝族自治州", "大理州", "大理白族自治州"])
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut gen = SyntheticGenerator::new(42, haystack);
+
+        let cx_short = gen.generate("楚雄州", EntityCategory::Region, None, 0);
+        let cx_full = gen.generate("楚雄彝族自治州", EntityCategory::Region, None, 0);
+        let dl_short = gen.generate("大理州", EntityCategory::Region, None, 0);
+        let dl_full = gen.generate("大理白族自治州", EntityCategory::Region, None, 0);
+        let cx_base = cx_short.strip_suffix('州').expect("楚雄州 must end with 州");
+        assert_eq!(
+            cx_full,
+            format!("{cx_base}自治州"),
+            "楚雄州({cx_short}) and 楚雄彝族自治州({cx_full}) must share base"
+        );
+        assert!(!cx_full.contains("彝族"), "must not leak ethnic name: {cx_full}");
+        let dl_base = dl_short.strip_suffix('州').expect("大理州 must end with 州");
+        assert_eq!(
+            dl_full,
+            format!("{dl_base}自治州"),
+            "大理州({dl_short}) and 大理白族自治州({dl_full}) must share base"
+        );
+        assert!(!dl_full.contains("白族"), "must not leak ethnic name: {dl_full}");
+
+        for &(orig, expected_prefix, expected_region_suf, expected_tail) in &feedback_orgs {
+            let tok = gen.generate(orig, EntityCategory::Org, None, 0);
+            assert!(
+                tok.starts_with(expected_prefix),
+                "{orig} -> {tok}, expected prefix `{expected_prefix}`"
+            );
+            assert!(
+                tok.ends_with(expected_tail),
+                "{orig} -> {tok}, expected tail `{expected_tail}`"
+            );
+            let mid = tok
+                .strip_prefix(expected_prefix)
+                .unwrap()
+                .strip_suffix(expected_tail)
+                .unwrap();
+            assert!(
+                mid.ends_with(expected_region_suf),
+                "{orig} -> {tok}, middle `{mid}` should end with `{expected_region_suf}`"
+            );
+            for leak in ["楚雄", "彝族", "大理", "白族", "云南", "昆明", "永仁", "五华", "鹿城"] {
+                assert!(!tok.contains(leak), "{orig} leaked `{leak}`: {tok}");
+            }
+            for corp in ORG_BASE_POOL {
+                assert!(!tok.contains(corp), "{orig} leaked into corporate pool `{corp}`: {tok}");
+            }
+            if orig.contains("楚雄") && !orig.contains("楚雄市") {
+                assert!(
+                    mid.starts_with(cx_base),
+                    "{orig} -> {tok} must share 楚雄 base `{cx_base}`, got `{mid}`"
+                );
+            }
+            if orig.contains("大理") {
+                assert!(
+                    mid.starts_with(dl_base),
+                    "{orig} -> {tok} must share 大理 base `{dl_base}`, got `{mid}`"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn feedback_71_all_public_org_suffix_families_never_leak_to_corporate_pool() {
+        let mut gen = SyntheticGenerator::new(17, String::new());
+        let corp_set: HashSet<&str> = ORG_BASE_POOL.iter().copied().collect();
+
+        for &suf in crate::redactor::public_org::tier2_body_only_depts() {
+            let detected = detect_org_suffix(&format!("中共永仁县委{suf}"));
+            assert!(
+                matches!(detected, Some((_, OrgSuffixKind::Public))),
+                "TIER2 suffix `{suf}` must map to Public in SYNTHETIC_ORG_SUFFIXES, got {detected:?}"
+            );
+            let tok = gen.generate(&format!("中国共产党云南省委员会{suf}"), EntityCategory::Org, None, 0);
+            assert!(tok.starts_with("中国共产党") && tok.ends_with(suf), "bad structured gen for TIER2 `{suf}`: {tok}");
+            assert!(!corp_set.iter().any(|c| tok.contains(c)), "corp leak for TIER2 `{suf}`: {tok}");
+        }
+        for &suf in crate::redactor::public_org::ccp_direct_organ_suffixes() {
+            let detected = detect_org_suffix(&format!("云南省{suf}"));
+            assert!(
+                matches!(detected, Some((_, OrgSuffixKind::Public))),
+                "CCP_DIRECT suffix `{suf}` must map to Public, got {detected:?}"
+            );
+        }
+        for &suf in crate::redactor::public_org::elided_level_direct_organ_suffixes() {
+            let detected = detect_org_suffix(&format!("云南省{suf}"));
+            assert!(
+                matches!(detected, Some((_, OrgSuffixKind::Public))),
+                "ELIDED_LEVEL suffix `{suf}` must map to Public, got {detected:?}"
+            );
+        }
+        for &(body, _) in crate::redactor::public_org::strong_gov_bodies() {
+            let detected = detect_org_suffix(&format!("云南省{body}"));
+            assert!(
+                matches!(detected, Some((_, OrgSuffixKind::Public))),
+                "STRONG_GOV_BODIES `{body}` must map to Public, got {detected:?}"
+            );
+        }
+        // Dynamic Slot 4B compositional department must still decompose cleanly without suffix table entry.
+        let comp = "中国共产党云南省委员会科技创新工作领导小组办公室";
+        let comp_tok = gen.generate(comp, EntityCategory::Org, None, 0);
+        assert!(
+            comp_tok.starts_with("中国共产党")
+                && comp_tok.ends_with("委员会科技创新工作领导小组办公室")
+                && !comp_tok.contains("云南"),
+            "dynamic Slot 4B failed: {comp_tok}"
+        );
+    }
+
+    #[test]
+    fn feedback_71_alias_group_and_keep_suffix_false_behavior() {
+        let mut gen = SyntheticGenerator::new(
+            31,
+            "中国共产党楚雄彝族自治州委员会办公室\n中共楚雄州委办公室".to_string(),
+        );
+        let full = gen.generate("中国共产党楚雄彝族自治州委员会办公室", EntityCategory::Org, Some(9), 0);
+        let short = gen.generate("中共楚雄州委办公室", EntityCategory::Org, Some(9), 1);
+        assert!(
+            full.starts_with("中国共产党") && full.ends_with("自治州委员会办公室"),
+            "alias_group full lost structure: {full}"
+        );
+        assert!(
+            short.starts_with("中共") && short.ends_with("州委办公室"),
+            "alias_group short lost structure: {short}"
+        );
+        let full_base = full
+            .strip_prefix("中国共产党")
+            .unwrap()
+            .strip_suffix("自治州委员会办公室")
+            .unwrap();
+        let short_base = short
+            .strip_prefix("中共")
+            .unwrap()
+            .strip_suffix("州委办公室")
+            .unwrap();
+        assert_eq!(full_base, short_base, "alias group must align region base: {full} vs {short}");
+
+        // keep_suffix = false must still completely hide prefix, region, body, and department.
+        let hidden = gen.generate_with_suffix(
+            "中国共产党楚雄彝族自治州委员会组织部",
+            EntityCategory::Org,
+            None,
+            0,
+            false,
+        );
+        assert!(hidden.ends_with("单位"), "expected strong privacy 单位 suffix: {hidden}");
+        for leak in ["中国共产党", "中共", "楚雄", "彝族", "自治州", "委员会", "组织部"] {
+            assert!(!hidden.contains(leak), "keep_suffix=false leaked `{leak}`: {hidden}");
+        }
     }
 }

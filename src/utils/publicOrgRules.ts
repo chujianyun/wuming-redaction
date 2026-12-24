@@ -7,7 +7,9 @@ import {
   findWhitelistRanges,
   mergeAdjacentRegionSpans,
   regionAdminLevelBounds,
+  splitRegionAtoms,
   type MergeableSpan,
+  type RegionAtom,
 } from "./regionRules";
 
 type PrefixKind = "ccp" | "cppcc" | "youth_league" | "democratic_party" | "vertical_system";
@@ -1251,4 +1253,59 @@ export function resolvePublicOrgSpans<T extends MergeableSpan>(
     si += 1;
   }
   return out;
+}
+
+export interface PublicOrgParts {
+  prefix: string;
+  atoms: RegionAtom[];
+  bodyAndDept: string;
+}
+
+const EMPTY_WHITELIST: ReadonlySet<string> = new Set();
+
+/**
+ * Mirror of Rust's `parse_public_org_parts`.
+ * Decomposes a single public institution string into `prefix + region atoms + bodyAndDept`
+ * using the exact same 5-slot grammar as `proposePublicOrg` (Single Source of Truth).
+ */
+export function parsePublicOrgParts(orig: string): PublicOrgParts | null {
+  const trimmed = orig.trim();
+  if (!trimmed) return null;
+
+  let candidatePrefixLen = 0;
+  for (const [prefix] of PUBLIC_ORG_PREFIXES) {
+    if (trimmed.startsWith(prefix) && trimmed.length > prefix.length) {
+      candidatePrefixLen = prefix.length;
+      break;
+    }
+  }
+
+  const searchSlice = trimmed.slice(candidatePrefixLen);
+  const regionSpans = findRegionRanges(
+    searchSlice,
+    { admin: true, town: true, mergeAdjacent: true },
+    EMPTY_WHITELIST
+  )
+    .filter((s) => s.start === 0)
+    .sort((a, b) => b.end - a.end);
+
+  for (const reg of regionSpans) {
+    const rStart = candidatePrefixLen;
+    const rEnd = candidatePrefixLen + reg.end;
+    const bounds = regionAdminLevelBounds(trimmed.slice(rStart, rEnd));
+    if (!bounds) continue;
+    const prop = proposePublicOrg(trimmed, rStart, rEnd, bounds);
+    if (prop && prop.start === 0 && prop.end === trimmed.length) {
+      const prefix = trimmed.slice(0, prop.regionStart);
+      const region = trimmed.slice(prop.regionStart, prop.regionEnd);
+      const bodyAndDept = trimmed.slice(prop.regionEnd);
+      if (!bodyAndDept || bodyAndDept.includes("（") || bodyAndDept.includes("(")) {
+        return null;
+      }
+      const atoms = splitRegionAtoms(region);
+      if (!atoms) return null;
+      return { prefix, atoms, bodyAndDept };
+    }
+  }
+  return null;
 }
