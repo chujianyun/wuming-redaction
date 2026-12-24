@@ -1,9 +1,15 @@
 use crate::domain::{AppSettings, DictionaryProfile, LoadedDictionaryProfile};
-use crate::redactor::model_adapter::default_app_data_dir;
+use crate::redactor::model_adapter::{default_app_data_dir, default_mirror_data_dir};
+use serde::Serialize;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+const ATOMIC_RENAME_MAX_ATTEMPTS: usize = 6;
+const ATOMIC_RENAME_INITIAL_DELAY_MS: u64 = 15;
 
 pub fn default_settings_path() -> PathBuf {
     default_app_data_dir().join("settings.json")
@@ -13,29 +19,40 @@ pub fn default_dictionary_path() -> PathBuf {
     default_app_data_dir().join("dictionary.json")
 }
 
-pub fn load_settings_from_path(path: &Path) -> Result<AppSettings, String> {
-    if !path.exists() {
-        return Ok(AppSettings::default());
+fn is_retryable_rename_error(err: &io::Error) -> bool {
+    if matches!(
+        err.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+    ) {
+        return true;
     }
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取偏好设置失败: {e}"))?;
-    serde_json::from_str::<AppSettings>(&raw).map_err(|e| format!("解析偏好设置失败: {e}"))
+    // Windows ERROR_ACCESS_DENIED (5) & ERROR_SHARING_VIOLATION (32)
+    matches!(err.raw_os_error(), Some(5) | Some(32))
 }
 
-pub fn save_settings_to_path(path: &Path, settings: &AppSettings) -> Result<(), String> {
+/// Atomically writes `payload` to `path` via a same-directory temp file, fsync, handle drop,
+/// and exponential-backoff retry on Windows transient AV / file-sharing locks.
+pub fn atomic_write_bytes_with_retry<F>(
+    path: &Path,
+    payload: &[u8],
+    tmp_prefix: &str,
+    mut rename_fn: F,
+) -> Result<(), String>
+where
+    F: FnMut(&Path, &Path) -> io::Result<()>,
+{
     let parent = path
         .parent()
-        .ok_or_else(|| "偏好设置路径缺少父目录".to_string())?;
+        .ok_or_else(|| "配置路径缺少父目录".to_string())?;
     fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
 
-    let payload = serde_json::to_string_pretty(settings)
-        .map_err(|e| format!("序列化偏好设置失败: {e}"))?;
-
-    let tmp_name = format!(".settings.{}.tmp", Uuid::new_v4());
+    let tmp_name = format!("{tmp_prefix}.{}.tmp", Uuid::new_v4());
     let tmp_path = parent.join(tmp_name);
 
     let write_result = (|| -> Result<(), String> {
-        let mut file = File::create(&tmp_path).map_err(|e| format!("创建临时配置文件失败: {e}"))?;
-        file.write_all(payload.as_bytes())
+        let mut file =
+            File::create(&tmp_path).map_err(|e| format!("创建临时配置文件失败: {e}"))?;
+        file.write_all(payload)
             .map_err(|e| format!("写入临时配置文件失败: {e}"))?;
         file.sync_all()
             .map_err(|e| format!("落盘临时配置文件失败: {e}"))?;
@@ -47,20 +64,151 @@ pub fn save_settings_to_path(path: &Path, settings: &AppSettings) -> Result<(), 
         return Err(err);
     }
 
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("原子替换偏好设置文件失败: {e}"));
+    let mut delay_ms = ATOMIC_RENAME_INITIAL_DELAY_MS;
+    for attempt in 1..=ATOMIC_RENAME_MAX_ATTEMPTS {
+        match rename_fn(&tmp_path, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                if is_retryable_rename_error(&e) && attempt < ATOMIC_RENAME_MAX_ATTEMPTS {
+                    thread::sleep(Duration::from_millis(delay_ms));
+                    delay_ms = delay_ms.saturating_mul(2);
+                    continue;
+                }
+                let _ = fs::remove_file(&tmp_path);
+                return Err(format!("原子替换文件失败 ({}): {e}", path.display()));
+            }
+        }
     }
 
+    let _ = fs::remove_file(&tmp_path);
+    Err(format!("原子替换文件失败 ({})", path.display()))
+}
+
+pub fn atomic_write_json<T: Serialize>(
+    path: &Path,
+    value: &T,
+    tmp_prefix: &str,
+) -> Result<(), String> {
+    let payload = serde_json::to_string_pretty(value)
+        .map_err(|e| format!("序列化配置文件失败: {e}"))?;
+    atomic_write_bytes_with_retry(path, payload.as_bytes(), tmp_prefix, |src, dst| {
+        fs::rename(src, dst)
+    })
+}
+
+/// Quarantines a corrupt or unreadable file by renaming (or copying) it to
+/// `<filename>.corrupt.<epoch_ms>.bak` so original user data is never silently destroyed.
+pub fn quarantine_corrupt_file(path: &Path) -> Option<PathBuf> {
+    if !path.exists() || !path.is_file() {
+        return None;
+    }
+    let file_name = path.file_name()?.to_string_lossy();
+    let ts_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let bak_name = format!("{file_name}.corrupt.{ts_ms}.bak");
+    let bak_path = path.parent()?.join(bak_name);
+    if fs::rename(path, &bak_path).is_ok() {
+        return Some(bak_path);
+    }
+    if fs::copy(path, &bak_path).is_ok() {
+        return Some(bak_path);
+    }
+    None
+}
+
+pub fn load_settings_from_path(path: &Path) -> Result<AppSettings, String> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("读取偏好设置失败: {e}"))?;
+    serde_json::from_str::<AppSettings>(&raw).map_err(|e| format!("解析偏好设置失败: {e}"))
+}
+
+pub fn save_settings_to_path(path: &Path, settings: &AppSettings) -> Result<(), String> {
+    atomic_write_json(path, settings, ".settings")
+}
+
+pub fn save_settings_in_dirs(
+    base_dir: &Path,
+    mirror_dir: Option<&Path>,
+    settings: &AppSettings,
+) -> Result<(), String> {
+    let primary = base_dir.join("settings.json");
+    save_settings_to_path(&primary, settings)?;
+    if let Some(mirror) = mirror_dir {
+        let _ = save_settings_to_path(&mirror.join("settings.json"), settings);
+    }
     Ok(())
 }
 
+/// Loads `settings.json` with quarantine + mirror self-healing so a corrupt primary file
+/// never silently resets `active_profile_id` back to `"default"`.
+pub fn load_settings_resilient(
+    base_dir: &Path,
+    mirror_dir: Option<&Path>,
+) -> Result<(AppSettings, Option<String>), String> {
+    let primary = base_dir.join("settings.json");
+    if primary.exists() {
+        match load_settings_from_path(&primary) {
+            Ok(settings) => return Ok((settings, None)),
+            Err(primary_err) => {
+                let quarantined = quarantine_corrupt_file(&primary);
+                if let Some(mirror) = mirror_dir {
+                    let mirror_path = mirror.join("settings.json");
+                    if mirror_path.exists() {
+                        if let Ok(recovered) = load_settings_from_path(&mirror_path) {
+                            let _ = save_settings_to_path(&primary, &recovered);
+                            let notice = match quarantined {
+                                Some(bak) => format!(
+                                    "检测到偏好设置异常（已备份至 {}），已自动从本机镜像恢复",
+                                    bak.file_name().unwrap_or_default().to_string_lossy()
+                                ),
+                                None => "检测到偏好设置异常，已自动从本机镜像恢复".to_string(),
+                            };
+                            return Ok((recovered, Some(notice)));
+                        }
+                    }
+                }
+                return Err(match quarantined {
+                    Some(bak) => format!(
+                        "{primary_err}（已将异常文件隔离备份至 {}）",
+                        bak.display()
+                    ),
+                    None => primary_err,
+                });
+            }
+        }
+    }
+
+    if let Some(mirror) = mirror_dir {
+        let mirror_path = mirror.join("settings.json");
+        if mirror_path.exists() {
+            if let Ok(recovered) = load_settings_from_path(&mirror_path) {
+                let _ = save_settings_to_path(&primary, &recovered);
+                return Ok((
+                    recovered,
+                    Some("已从本机备份镜像自动恢复偏好设置与当前词库包选择".to_string()),
+                ));
+            }
+        }
+    }
+
+    Ok((AppSettings::default(), None))
+}
+
 pub fn load_settings() -> Result<AppSettings, String> {
-    load_settings_from_path(&default_settings_path())
+    let base = default_app_data_dir();
+    let mirror = default_mirror_data_dir();
+    let (settings, _) = load_settings_resilient(&base, mirror.as_deref())?;
+    Ok(settings)
 }
 
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
-    save_settings_to_path(&default_settings_path(), settings)
+    let base = default_app_data_dir();
+    let mirror = default_mirror_data_dir();
+    save_settings_in_dirs(&base, mirror.as_deref(), settings)
 }
 
 pub fn load_dictionary_profile_from_path(path: &Path) -> Result<LoadedDictionaryProfile, String> {
@@ -69,7 +217,16 @@ pub fn load_dictionary_profile_from_path(path: &Path) -> Result<LoadedDictionary
     }
     let raw = match fs::read_to_string(path) {
         Ok(content) => content,
-        Err(_) => return Ok(LoadedDictionaryProfile::missing()),
+        Err(e) => {
+            let bak = quarantine_corrupt_file(path);
+            return Err(match bak {
+                Some(b) => format!(
+                    "读取本机词库文件失败（已自动隔离备份至 {}）: {e}",
+                    b.display()
+                ),
+                None => format!("读取本机词库文件失败: {e}"),
+            });
+        }
     };
     match serde_json::from_str::<DictionaryProfile>(&raw) {
         Ok(profile) => Ok(LoadedDictionaryProfile {
@@ -78,7 +235,16 @@ pub fn load_dictionary_profile_from_path(path: &Path) -> Result<LoadedDictionary
             dict_raw: profile.dict_raw,
             whitelist: profile.whitelist,
         }),
-        Err(_) => Ok(LoadedDictionaryProfile::missing()),
+        Err(e) => {
+            let bak = quarantine_corrupt_file(path);
+            Err(match bak {
+                Some(b) => format!(
+                    "本机词库文件损坏，已自动隔离备份至 {}（未覆盖原数据）: {e}",
+                    b.display()
+                ),
+                None => format!("本机词库文件损坏: {e}"),
+            })
+        }
     }
 }
 
@@ -86,38 +252,7 @@ pub fn save_dictionary_profile_to_path(
     path: &Path,
     profile: &DictionaryProfile,
 ) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| "词库配置路径缺少父目录".to_string())?;
-    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
-
-    let payload = serde_json::to_string_pretty(profile)
-        .map_err(|e| format!("序列化词库配置失败: {e}"))?;
-
-    let tmp_name = format!(".dictionary.{}.tmp", Uuid::new_v4());
-    let tmp_path = parent.join(tmp_name);
-
-    let write_result = (|| -> Result<(), String> {
-        let mut file =
-            File::create(&tmp_path).map_err(|e| format!("创建临时词库配置文件失败: {e}"))?;
-        file.write_all(payload.as_bytes())
-            .map_err(|e| format!("写入临时词库配置文件失败: {e}"))?;
-        file.sync_all()
-            .map_err(|e| format!("落盘临时词库配置文件失败: {e}"))?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_result {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("原子替换词库配置文件失败: {e}"));
-    }
-
-    Ok(())
+    atomic_write_json(path, profile, ".dictionary")
 }
 
 pub fn load_dictionary_profile() -> Result<LoadedDictionaryProfile, String> {

@@ -506,6 +506,30 @@ export interface RedactionProfileSummary {
   updatedAt: string;
 }
 
+export interface DictBackupSummary {
+  id: string;
+  fileName: string;
+  reason: string;
+  appVersion: string;
+  createdAt: string;
+  profileCount: number;
+  totalDictEntries: number;
+  totalWhitelistEntries: number;
+}
+
+export interface ProfilesBootstrapResult {
+  profiles: RedactionProfileSummary[];
+  defaultProfile: RedactionProfile;
+  defaultExistsOnDisk: boolean;
+  recoveredFrom: string | null;
+  recoveryNotice: string | null;
+  storageError: string | null;
+  dataDir: string;
+  mirrorDir: string | null;
+}
+
+export type DictSaveStatus = "idle" | "saving" | "saved" | "error";
+
 export interface ExportDirInfo {
   defaultDir: string;
   effectiveDir: string;

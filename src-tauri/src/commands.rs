@@ -1,9 +1,10 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap_with_meta};
 use crate::domain::{
-    AppSettings, BatchRedactionOutput, BurnSessionReport, ComputePreference, DictGroup,
-    DictionaryProfile, DocInput, DocRestoreResult, DocumentMetadataSummary, ExportAuditSummary,
-    HardwareAccelerationInfo, LayerHitStats, LoadedDictionaryProfile, MappingEntry,
-    MappingHistoryStorage, OfflineModelInfo, RedactionProfile, RedactionProfileSummary, RuleConfig,
+    AppSettings, BatchRedactionOutput, BurnSessionReport, ComputePreference, DictBackupSummary,
+    DictGroup, DictionaryProfile, DocInput, DocRestoreResult, DocumentMetadataSummary,
+    ExportAuditSummary, HardwareAccelerationInfo, LayerHitStats, LoadedDictionaryProfile,
+    MappingEntry, MappingHistoryStorage, OfflineModelInfo, ProfilesBootstrapResult,
+    RedactionProfile, RedactionProfileSummary, RuleConfig,
 };
 use crate::feedback::{submit_feedback, FeedbackSubmission, FEEDBACK_ENDPOINT};
 use crate::formats::audit::{
@@ -20,8 +21,10 @@ use crate::mapping_history::{
     MatchedMappingHistory,
 };
 use crate::profiles::{
-    create_profile, delete_profile, get_profile, import_profile_from_file, list_profiles,
-    rename_profile, save_profile, serialize_profile_for_export, DEFAULT_PROFILE_ID,
+    bootstrap_profiles, create_pre_upgrade_backup, create_profile, default_profiles_dir,
+    delete_profile, get_profile, import_profile_from_file, list_dict_backups, list_profiles,
+    rename_profile, restore_dict_backup, save_profile, serialize_profile_for_export,
+    DEFAULT_PROFILE_ID,
 };
 use crate::redactor::dictionary::{
     load_department_toml_from_path, parse_dict_dsl, parse_dict_dsl_cached, DepartmentConfig,
@@ -1570,6 +1573,9 @@ pub async fn cmd_check_for_update(
 #[tauri::command]
 pub async fn cmd_install_ready_update(app: tauri::AppHandle) -> Result<(), String> {
     let settings = load_settings()?;
+    // Always capture an explicit pre-upgrade dictionary snapshot before launching the installer/exiting.
+    let current_ver = app.package_info().version.to_string();
+    let _ = create_pre_upgrade_backup(&current_ver);
     install_ready_update_tauri(&app, &settings).await
 }
 
@@ -1685,6 +1691,42 @@ pub fn cmd_export_profile_json(
 #[tauri::command]
 pub fn cmd_import_profile_json(path: String) -> Result<RedactionProfile, String> {
     import_profile_from_file(Path::new(&path))
+}
+
+#[tauri::command]
+pub fn cmd_bootstrap_profiles(app: tauri::AppHandle) -> Result<ProfilesBootstrapResult, String> {
+    let current_ver = app.package_info().version.to_string();
+    bootstrap_profiles(&current_ver)
+}
+
+#[tauri::command]
+pub fn cmd_list_dict_backups() -> Result<Vec<DictBackupSummary>, String> {
+    list_dict_backups()
+}
+
+#[tauri::command]
+pub fn cmd_restore_dict_backup(
+    app: tauri::AppHandle,
+    backup_id: String,
+) -> Result<ProfilesBootstrapResult, String> {
+    let current_ver = app.package_info().version.to_string();
+    restore_dict_backup(&backup_id, &current_ver)
+}
+
+#[tauri::command]
+pub fn cmd_open_dict_dir() -> Result<String, String> {
+    let dir = default_profiles_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("创建词库目录失败: {e}"))?;
+    open_directory_in_file_manager(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn cmd_create_pre_upgrade_backup(
+    app: tauri::AppHandle,
+) -> Result<Option<DictBackupSummary>, String> {
+    let current_ver = app.package_info().version.to_string();
+    create_pre_upgrade_backup(&current_ver)
 }
 
 #[cfg(test)]

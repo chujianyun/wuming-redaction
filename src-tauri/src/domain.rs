@@ -1003,3 +1003,29 @@ impl LoadedDictionaryProfile {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictBackupSummary {
+    pub id: String,
+    pub file_name: String,
+    pub reason: String,
+    pub app_version: String,
+    pub created_at: String,
+    pub profile_count: usize,
+    pub total_dict_entries: usize,
+    pub total_whitelist_entries: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilesBootstrapResult {
+    pub profiles: Vec<RedactionProfileSummary>,
+    pub default_profile: RedactionProfile,
+    pub default_exists_on_disk: bool,
+    pub recovered_from: Option<String>,
+    pub recovery_notice: Option<String>,
+    pub storage_error: Option<String>,
+    pub data_dir: String,
+    pub mirror_dir: Option<String>,
+}

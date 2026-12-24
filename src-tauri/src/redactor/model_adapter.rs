@@ -18,10 +18,55 @@ pub const BUILTIN_MODEL_ID: &str = "astrlink";
 pub const INSTALLED_METADATA_FILENAME: &str = ".installed.json";
 pub const DOWNLOADS_SUBDIR: &str = ".downloads";
 
+pub const APP_IDENTIFIER_DIR: &str = "com.wuming.redaction";
+pub const MIRROR_SUBDIR: &str = "dict-mirror";
+
+/// Resolves the primary app data directory without ever falling back to relative `.`.
+/// Keeps `~/.wredaction` as primary for 100% backward compatibility with all prior versions.
+pub fn resolve_app_data_dir_with(
+    home_dir: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    data_local_dir: Option<PathBuf>,
+    env_override: Option<PathBuf>,
+) -> PathBuf {
+    if let Some(custom) = env_override.filter(|p| !p.as_os_str().is_empty()) {
+        return custom;
+    }
+    if let Some(home) = home_dir.filter(|p| !p.as_os_str().is_empty()) {
+        return home.join(".wredaction");
+    }
+    if let Some(data) = data_dir.filter(|p| !p.as_os_str().is_empty()) {
+        return data.join("wuming-redaction");
+    }
+    if let Some(local) = data_local_dir.filter(|p| !p.as_os_str().is_empty()) {
+        return local.join("wuming-redaction");
+    }
+    std::env::temp_dir().join("wuming-redaction")
+}
+
 pub fn default_app_data_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".wredaction")
+    let env_override = std::env::var_os("WUMING_REDACTION_DATA_DIR").map(PathBuf::from);
+    resolve_app_data_dir_with(
+        dirs::home_dir(),
+        dirs::data_dir(),
+        dirs::data_local_dir(),
+        env_override,
+    )
+}
+
+/// Secondary OS-standard mirror directory (`%APPDATA%\com.wuming.redaction\dict-mirror` on Windows,
+/// `~/Library/Application Support/com.wuming.redaction/dict-mirror` on macOS) used for automatic
+/// dual-write backup & self-healing if `~/.wredaction` is ever cleared or damaged during upgrades.
+pub fn default_mirror_data_dir() -> Option<PathBuf> {
+    if let Some(custom) = std::env::var_os("WUMING_REDACTION_MIRROR_DIR").map(PathBuf::from) {
+        if !custom.as_os_str().is_empty() {
+            return Some(custom);
+        }
+    }
+    dirs::data_dir()
+        .or_else(dirs::data_local_dir)
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|base| base.join(APP_IDENTIFIER_DIR).join(MIRROR_SUBDIR))
 }
 
 pub fn default_models_dir() -> PathBuf {

@@ -1190,9 +1190,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="amount-scale-setting">
                   <div>
-                    <div className="setting-title">金额保比例缩放（供 AI 财务验算）</div>
+                    <div className="setting-title">金额等比缩放（方便 AI 算比例）</div>
                     <div className="setting-desc">
-                      同会话金额乘以统一安全系数或用户自定义倍率，毛利率、占比与同比增速完全守恒；还原时按精确映射恢复原始金额，修改倍率不影响历史 .wmap 还原。
+                      将文中所有金额同乘一个倍率放大或缩小，相对大小与占比不变；还原时按本地记录直接换回原金额（非做除法，无小数误差），修改倍率不影响旧 .wmap 还原。
                     </div>
                     {(() => {
                       const activeFactor =
@@ -1203,13 +1203,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       return (
                         <>
                           <div className="setting-whitebox-example">
-                            <span>示例：营收 4850万元 / 成本 2910万元 →</span>
+                            <span>示例：4850万元 / 2910万元 →</span>
                             {amountProportionalScale && redactionMode !== "mask" ? (
                               <>
                                 <span className="setting-whitebox-tok">{ex1}</span>
                                 <span>/</span>
                                 <span className="setting-whitebox-tok">{ex2}</span>
-                                <span>（×{formatScaleFactor(activeFactor)}，毛利率仍为 40.0%）</span>
+                                <span>（×{formatScaleFactor(activeFactor)}，比例不变，还原直回原数）</span>
                               </>
                             ) : (
                               <>
@@ -1234,7 +1234,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                                   data-testid="settings-scale-auto-btn"
                                   onClick={() => onChangeAmountScaleCustomFactor(null)}
                                 >
-                                  自动安全系数
+                                  自动倍率
                                 </button>
                                 {amountScaleCustomFactor === null && (
                                   <button

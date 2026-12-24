@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   APP_FALLBACK_VERSION,
+  bootstrapProfilesApi,
   bracketsForStyle,
   burnSessionApi,
   cancelModelDownloadApi,
@@ -46,12 +47,13 @@ import {
   listenOpenedFiles,
   listenQuickClipboardAction,
   listenTauriFileDrop,
+  listDictBackupsApi,
   listModelsApi,
   listProfilesApi,
-  loadDictionaryProfileApi,
   loadFilesByPathsApi,
   mergeImportedDepartmentConfig,
   OFFLINE_MODELS_PAGE_URL,
+  openDictDirApi,
   openExportDirApi,
   recordMappingHistoryApi,
   matchMappingHistoryApi,
@@ -71,6 +73,7 @@ import {
   renameProfileApi,
   rescanModelsApi,
   restoreBatchApi,
+  restoreDictBackupApi,
   saveProfileApi,
   saveSettingsApi,
   switchProfileApi,
@@ -125,6 +128,7 @@ import {
   ComputePreference,
   CustomTag,
   DictGroup,
+  DictSaveStatus,
   DiscoveredTerm,
   DocRedactionResult,
   DocRestoreResult,
@@ -339,6 +343,11 @@ export const App: React.FC = () => {
     },
   ]);
   const [activeProfileId, setActiveProfileId] = useState<string>(DEFAULT_PROFILE_ID);
+  const [dictSaveStatus, setDictSaveStatus] = useState<DictSaveStatus>("idle");
+  const [dictSaveError, setDictSaveError] = useState<string | null>(null);
+  const [dictRecoveryNotice, setDictRecoveryNotice] = useState<string | null>(null);
+  const [dictStorageError, setDictStorageError] = useState<string | null>(null);
+  const [dictDataDir, setDictDataDir] = useState<string>("~/.wredaction");
   const [profileModalMode, setProfileModalMode] = useState<"create" | "manage" | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState<boolean>(false);
   const [walkthroughOpen, setWalkthroughOpen] = useState<boolean>(false);
@@ -484,6 +493,16 @@ export const App: React.FC = () => {
   profilesRef.current = profiles;
   const dictSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const dictDebounceTimerRef = useRef<number | null>(null);
+  const dictHydratedRef = useRef<boolean>(false);
+  const dictStorageErrorRef = useRef<string | null>(null);
+  dictStorageErrorRef.current = dictStorageError;
+  const dictSaveFlashTimerRef = useRef<number | null>(null);
+  const pendingFailedDictSaveRef = useRef<{
+    profileId: string;
+    name: string;
+    dictRaw: string;
+    whitelist: string[];
+  } | null>(null);
   const profileSwitchSeqRef = useRef<number>(0);
   const downloadProgressMapRef = useRef<Record<string, ModelDownloadProgress>>({});
   const tabRef = useRef<AppTab>(tab);
@@ -713,6 +732,14 @@ export const App: React.FC = () => {
 
   const persistDictionaryImmediate = useCallback(
     (nextDictRaw: string, nextWhitelist: string[], explicitProfileId?: string): Promise<void> => {
+      // Write gate: never overwrite disk before initial profile hydration finishes, or while in corrupt-file protection lock.
+      if (!dictHydratedRef.current) {
+        return Promise.resolve();
+      }
+      if (dictStorageErrorRef.current) {
+        showToast("当前词库文件处于异常保护锁定状态，请先恢复历史备份后再保存");
+        return Promise.resolve();
+      }
       const targetId = explicitProfileId ?? activeProfileIdRef.current;
       const isCurrentActive = targetId === activeProfileIdRef.current;
       if (isCurrentActive) {
@@ -734,6 +761,12 @@ export const App: React.FC = () => {
         targetId === DEFAULT_PROFILE_ID
           ? DEFAULT_PROFILE_NAME
           : targetMeta?.name ?? targetId;
+      if (dictSaveFlashTimerRef.current !== null) {
+        window.clearTimeout(dictSaveFlashTimerRef.current);
+        dictSaveFlashTimerRef.current = null;
+      }
+      setDictSaveStatus("saving");
+      setDictSaveError(null);
       const queued = dictSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
@@ -746,9 +779,25 @@ export const App: React.FC = () => {
               whitelist: nextWhitelist,
               updatedAt: "",
             });
+            pendingFailedDictSaveRef.current = null;
+            setDictSaveError(null);
+            setDictSaveStatus("saved");
+            dictSaveFlashTimerRef.current = window.setTimeout(() => {
+              setDictSaveStatus((cur) => (cur === "saved" ? "idle" : cur));
+              dictSaveFlashTimerRef.current = null;
+            }, 2600);
             await refreshProfilesList();
           } catch (e) {
-            showToast(`保存本机词库配置失败：${String(e)}`);
+            const msg = e instanceof Error ? e.message : String(e);
+            pendingFailedDictSaveRef.current = {
+              profileId: targetId,
+              name: targetName,
+              dictRaw: nextDictRaw,
+              whitelist: nextWhitelist,
+            };
+            setDictSaveStatus("error");
+            setDictSaveError(msg);
+            showToast(`保存本机词库配置失败：${msg}`, { durationMs: 5000 });
           }
         });
       dictSaveQueueRef.current = queued;
@@ -757,7 +806,23 @@ export const App: React.FC = () => {
     [refreshProfilesList, showToast]
   );
 
+  const retryPendingDictSave = useCallback(() => {
+    const failed = pendingFailedDictSaveRef.current;
+    if (failed) {
+      void persistDictionaryImmediate(failed.dictRaw, failed.whitelist, failed.profileId);
+    } else {
+      void persistDictionaryImmediate(
+        dictRawRef.current,
+        whitelistRef.current,
+        activeProfileIdRef.current
+      );
+    }
+  }, [persistDictionaryImmediate]);
+
   const flushPendingDictionarySave = useCallback((): Promise<void> => {
+    if (!dictHydratedRef.current || dictStorageErrorRef.current) {
+      return dictSaveQueueRef.current;
+    }
     if (dictDebounceTimerRef.current !== null) {
       window.clearTimeout(dictDebounceTimerRef.current);
       dictDebounceTimerRef.current = null;
@@ -772,6 +837,13 @@ export const App: React.FC = () => {
 
   const persistDefaultProfileImmediate = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]): Promise<void> => {
+      if (!dictHydratedRef.current) {
+        return Promise.resolve();
+      }
+      if (dictStorageErrorRef.current) {
+        showToast("当前词库文件处于异常保护锁定状态，请先恢复历史备份后再保存");
+        return Promise.resolve();
+      }
       defaultDictRawRef.current = nextDictRaw;
       defaultWhitelistRef.current = nextWhitelist;
       setDefaultDictRaw(nextDictRaw);
@@ -782,6 +854,12 @@ export const App: React.FC = () => {
         setDictRaw(nextDictRaw);
         setWhitelist(nextWhitelist);
       }
+      if (dictSaveFlashTimerRef.current !== null) {
+        window.clearTimeout(dictSaveFlashTimerRef.current);
+        dictSaveFlashTimerRef.current = null;
+      }
+      setDictSaveStatus("saving");
+      setDictSaveError(null);
       const queued = dictSaveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
@@ -794,9 +872,25 @@ export const App: React.FC = () => {
               whitelist: nextWhitelist,
               updatedAt: "",
             });
+            pendingFailedDictSaveRef.current = null;
+            setDictSaveError(null);
+            setDictSaveStatus("saved");
+            dictSaveFlashTimerRef.current = window.setTimeout(() => {
+              setDictSaveStatus((cur) => (cur === "saved" ? "idle" : cur));
+              dictSaveFlashTimerRef.current = null;
+            }, 2600);
             await refreshProfilesList();
           } catch (e) {
-            showToast(`保存通用词库配置失败：${String(e)}`);
+            const msg = e instanceof Error ? e.message : String(e);
+            pendingFailedDictSaveRef.current = {
+              profileId: DEFAULT_PROFILE_ID,
+              name: DEFAULT_PROFILE_NAME,
+              dictRaw: nextDictRaw,
+              whitelist: nextWhitelist,
+            };
+            setDictSaveStatus("error");
+            setDictSaveError(msg);
+            showToast(`保存通用词库配置失败：${msg}`, { durationMs: 5000 });
           }
         });
       dictSaveQueueRef.current = queued;
@@ -1334,13 +1428,46 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    const onBeforeUnload = () => {
+      void flushPendingDictionarySave();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+
+    let unlistenClose: (() => void) | null = null;
+    let disposed = false;
+    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+      void (async () => {
+        try {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          const win = getCurrentWindow();
+          const unlisten = await win.onCloseRequested(async () => {
+            await flushPendingDictionarySave().catch(() => undefined);
+            await settingsSaveQueueRef.current.catch(() => undefined);
+          });
+          if (disposed) {
+            unlisten();
+          } else {
+            unlistenClose = unlisten;
+          }
+        } catch {
+          // Ignore outside Tauri runtime.
+        }
+      })();
+    }
+
     return () => {
+      disposed = true;
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      unlistenClose?.();
+      if (dictSaveFlashTimerRef.current !== null) {
+        window.clearTimeout(dictSaveFlashTimerRef.current);
+        dictSaveFlashTimerRef.current = null;
+      }
       if (dictDebounceTimerRef.current !== null) {
-        window.clearTimeout(dictDebounceTimerRef.current);
-        dictDebounceTimerRef.current = null;
+        void flushPendingDictionarySave();
       }
     };
-  }, []);
+  }, [flushPendingDictionarySave]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1409,7 +1536,7 @@ export const App: React.FC = () => {
     Promise.allSettled([
       getSettingsApi(),
       listModelsApi(),
-      loadDictionaryProfileApi(),
+      bootstrapProfilesApi(),
       getAppVersionApi().catch(() => APP_FALLBACK_VERSION),
       getUpdateStatusApi().catch((): UpdateStatus => ({ kind: "idle" })),
       getExportDirInfoApi().catch(
@@ -1420,10 +1547,9 @@ export const App: React.FC = () => {
           isCustom: false,
         })
       ),
-      listProfilesApi().catch((): RedactionProfileSummary[] => []),
       getSecurityStatusApi().catch(() => null),
     ])
-      .then(async ([settingsRes, modelsRes, dictRes, versionRes, updateRes, exportDirRes, profilesRes, secRes]) => {
+      .then(async ([settingsRes, modelsRes, bootstrapRes, versionRes, updateRes, exportDirRes, secRes]) => {
         if (cancelled) return;
         const loadedSettings =
           settingsRes.status === "fulfilled" ? settingsRes.value : DEFAULT_APP_SETTINGS;
@@ -1504,38 +1630,42 @@ export const App: React.FC = () => {
 
         let baseDict = DEFAULT_DICT_RAW;
         let baseWl = DEFAULT_WHITELIST;
-        if (dictRes.status === "fulfilled" && dictRes.value.exists) {
-          baseDict = dictRes.value.dictRaw;
-          baseWl = dictRes.value.whitelist;
-        }
-        try {
-          const defProfile = await getProfileApi(DEFAULT_PROFILE_ID);
-          if (!cancelled && defProfile.updatedAt) {
-            baseDict = defProfile.dictRaw;
-            baseWl = defProfile.whitelist;
+        let loadedProfiles: RedactionProfileSummary[] = [
+          {
+            id: DEFAULT_PROFILE_ID,
+            name: DEFAULT_PROFILE_NAME,
+            isDefault: true,
+            dictCount: 0,
+            whitelistCount: baseWl.length,
+            updatedAt: "",
+          },
+        ];
+
+        if (bootstrapRes.status === "fulfilled") {
+          const boot = bootstrapRes.value;
+          setDictDataDir(boot.dataDir || "~/.wredaction");
+          if (boot.recoveryNotice) {
+            setDictRecoveryNotice(boot.recoveryNotice);
           }
-        } catch {
-          // Use fallback baseDict / baseWl.
+          if (boot.storageError) {
+            setDictStorageError(boot.storageError);
+          }
+          if (boot.defaultExistsOnDisk) {
+            baseDict = boot.defaultProfile.dictRaw;
+            baseWl = boot.defaultProfile.whitelist;
+          }
+          if (boot.profiles.length > 0) {
+            loadedProfiles = boot.profiles;
+          }
+        } else {
+          setDictStorageError(
+            `读取本机词库失败（已暂停自动覆写以防丢失）：${String(bootstrapRes.reason)}`
+          );
         }
+
         if (!cancelled) {
           setDefaultDictRaw(baseDict);
           setDefaultWhitelist(baseWl);
-        }
-
-        const loadedProfiles =
-          profilesRes.status === "fulfilled" && profilesRes.value.length > 0
-            ? profilesRes.value
-            : [
-                {
-                  id: DEFAULT_PROFILE_ID,
-                  name: DEFAULT_PROFILE_NAME,
-                  isDefault: true,
-                  dictCount: 0,
-                  whitelistCount: baseWl.length,
-                  updatedAt: "",
-                },
-              ];
-        if (!cancelled) {
           setProfiles(loadedProfiles);
         }
 
@@ -1571,6 +1701,9 @@ export const App: React.FC = () => {
           whitelistRef.current = baseWl;
           setDictRaw(baseDict);
           setWhitelist(baseWl);
+        }
+        if (!cancelled) {
+          dictHydratedRef.current = true;
         }
 
         silentCheckTimer = window.setTimeout(() => {
@@ -3096,6 +3229,9 @@ export const App: React.FC = () => {
     if (installingUpdate) return;
     setInstallingUpdate(true);
     try {
+      // Flush any pending debounced dictionary edits & settings before the Windows updater exits the process.
+      await flushPendingDictionarySave().catch(() => undefined);
+      await settingsSaveQueueRef.current.catch(() => undefined);
       await installReadyUpdateApi();
       showToast("正在准备重启并安装更新…");
     } catch (e) {
@@ -3103,7 +3239,7 @@ export const App: React.FC = () => {
     } finally {
       setInstallingUpdate(false);
     }
-  }, [installingUpdate, showToast]);
+  }, [flushPendingDictionarySave, installingUpdate, showToast]);
 
   const handleOpenReleaseNotes = useCallback(
     async (version?: string) => {
@@ -3756,8 +3892,8 @@ export const App: React.FC = () => {
             });
             showToast(
               enabled
-                ? "已开启金额保比例缩放（毛利率与同比增速守恒，支持精确还原）"
-                : "已关闭金额保比例缩放"
+                ? "已开启金额缩放（还原时自动换回原值）"
+                : "已关闭金额缩放"
             );
           }}
           onChangeAmountScaleCustomFactor={(fixed) => {
@@ -3768,8 +3904,8 @@ export const App: React.FC = () => {
             });
             showToast(
               fixed !== null
-                ? `已设置自定义金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
-                : "已恢复自动安全缩放系数"
+                ? `已设置金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
+                : "已恢复自动倍率"
             );
           }}
           onRerollAmountScaleFactor={() => {
@@ -4062,6 +4198,35 @@ export const App: React.FC = () => {
             applyWhitelistChange(whitelistRef.current.filter((item) => !drop.has(item)));
           }}
           onNotify={showToast}
+          dictSaveStatus={dictSaveStatus}
+          dictSaveError={dictSaveError}
+          dictRecoveryNotice={dictRecoveryNotice}
+          dictStorageError={dictStorageError}
+          dictDataDir={dictDataDir}
+          onRetryDictSave={retryPendingDictSave}
+          onDismissRecoveryNotice={() => setDictRecoveryNotice(null)}
+          onListDictBackups={listDictBackupsApi}
+          onRestoreDictBackup={async (backupId) => {
+            const boot = await restoreDictBackupApi(backupId);
+            setDictStorageError(null);
+            setDictSaveError(null);
+            setDictSaveStatus("saved");
+            setProfiles(boot.profiles);
+            setDefaultDictRaw(boot.defaultProfile.dictRaw);
+            setDefaultWhitelist(boot.defaultProfile.whitelist);
+            activeProfileIdRef.current = DEFAULT_PROFILE_ID;
+            setActiveProfileId(DEFAULT_PROFILE_ID);
+            dictRawRef.current = boot.defaultProfile.dictRaw;
+            whitelistRef.current = boot.defaultProfile.whitelist;
+            setDictRaw(boot.defaultProfile.dictRaw);
+            setWhitelist(boot.defaultProfile.whitelist);
+            showToast("已从历史备份无损恢复词库");
+          }}
+          onOpenDictDir={() => {
+            void openDictDirApi()
+              .then((dir) => showToast(`已打开词库目录：${dir}`))
+              .catch((e) => showToast(`打开词库目录失败：${String(e)}`));
+          }}
         />
       )}
 
@@ -4398,8 +4563,8 @@ export const App: React.FC = () => {
           });
           showToast(
             fixed !== null
-              ? `已设置自定义金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
-              : "已恢复自动安全缩放系数"
+              ? `已设置金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
+              : "已恢复自动倍率"
           );
         }}
         onRerollAmountScaleFactor={() => {
