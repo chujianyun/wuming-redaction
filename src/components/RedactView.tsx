@@ -1454,7 +1454,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 rules.amountProportionalScale && rules.redactionMode !== "mask" ? "active" : ""
               }`}
               data-testid="amount-scale-label"
-              title="所有金额数字乘以同会话安全系数，保留毛利率与同比增速供 AI 验算，还原时精确回填原值；点击右侧倍率胶囊可自定义倍率"
+              title="将原文中的金额按设定比例统一放大或缩小（还原时自动换回原值，点右侧倍率可修改）"
             >
               <label className="mode-scale-chip-check">
                 <input
@@ -1477,8 +1477,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     aria-expanded={scalePopOpen}
                     title={
                       rules.amountScaleCustomFactor !== null
-                        ? `当前使用自定义缩放倍率 ×${formatScaleFactor(amountScaleFactor)}，点击修改或恢复自动系数`
-                        : `当前使用自动安全系数 ×${formatScaleFactor(amountScaleFactor)}，点击可自定义倍率或换一个`
+                        ? `当前自定义倍率 ×${formatScaleFactor(amountScaleFactor)}（点击修改或切回自动倍率）`
+                        : `当前自动倍率 ×${formatScaleFactor(amountScaleFactor)}（点击自定义倍率或换一个）`
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1535,7 +1535,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         }
                       }}
                     >
-                      自动安全系数
+                      自动倍率
                     </button>
                     <button
                       type="button"
@@ -1552,7 +1552,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {scalePopTab === "auto" ? (
                     <div className="scale-popover-auto-row">
                       <span className="scale-popover-auto-text">
-                        当前安全系数：
+                        当前自动倍率：
                         <strong className="tabular-nums">
                           ×{formatScaleFactor(amountScaleFactor)}
                         </strong>
@@ -1643,29 +1643,35 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       scalePopTab === "custom" && scaleValidation.ok
                         ? scaleValidation.factor
                         : amountScaleFactor;
+                    const factorText = formatScaleFactor(previewFactor);
                     const s1 = scaleWhiteboxSamples.items[0];
                     const s2 = scaleWhiteboxSamples.items[1];
                     const r1 = scaleAmountText(s1.orig, previewFactor) ?? "〔金01〕";
                     const r2 = s2 ? scaleAmountText(s2.orig, previewFactor) ?? "〔金02〕" : null;
                     return (
                       <div className="scale-popover-whitebox" data-testid="amount-scale-whitebox">
-                        <span>{scaleWhiteboxSamples.fromDoc ? "本文算例：" : "示例算例："}</span>
-                        <code>{s1.orig}</code>
-                        {s2 && (
-                          <>
-                            <span> / </span>
+                        <div className="scale-popover-whitebox-flow">
+                          <span>{scaleWhiteboxSamples.fromDoc ? "本文示例：" : "脱敏示例："}</span>
+                          <code>{s1.orig}</code>
+                          <span className="scale-popover-whitebox-op">×{factorText}</span>
+                          <span>→</span>
+                          <code className="scaled">{r1}</code>
+                          <span>→ 还原回</span>
+                          <code className="restored">{s1.orig}</code>
+                        </div>
+                        {s2 && r2 && (
+                          <div className="scale-popover-whitebox-flow secondary">
                             <code>{s2.orig}</code>
-                          </>
-                        )}
-                        <span> → </span>
-                        <code className="scaled">{r1}</code>
-                        {r2 && (
-                          <>
-                            <span> / </span>
+                            <span className="scale-popover-whitebox-op">×{factorText}</span>
+                            <span>→</span>
                             <code className="scaled">{r2}</code>
-                          </>
+                            <span>→ 还原回</span>
+                            <code className="restored">{s2.orig}</code>
+                          </div>
                         )}
-                        <span>（比例 100% 守恒 · 精确查表无损还原）</span>
+                        <div className="scale-popover-whitebox-note">
+                          文中金额同乘该倍率，大小比例不变；还原时按记录直接换回原数（非做除法，无小数误差）。
+                        </div>
                       </div>
                     );
                   })()}
@@ -1803,7 +1809,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           : isAliasTok
                           ? `同组别名关联编号（原文：${seg.orig}）`
                           : isScaledAmt && typeof amountScaleFactor === "number"
-                          ? `保比例缩放金额（×${amountScaleFactor}，原文：${seg.orig}）`
+                          ? `金额已按 ×${amountScaleFactor} 缩放（原文：${seg.orig}，还原时直接换回）`
                           : isSessionOnly
                           ? "仅本次会话临时脱敏，关闭软件后不写入词库（点击可加入词库）"
                           : undefined

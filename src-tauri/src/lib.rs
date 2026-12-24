@@ -164,6 +164,11 @@ pub fn run() {
             commands::cmd_switch_profile,
             commands::cmd_export_profile_json,
             commands::cmd_import_profile_json,
+            commands::cmd_bootstrap_profiles,
+            commands::cmd_list_dict_backups,
+            commands::cmd_restore_dict_backup,
+            commands::cmd_open_dict_dir,
+            commands::cmd_create_pre_upgrade_backup,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

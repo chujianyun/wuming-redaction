@@ -52,6 +52,7 @@ import {
   MatchedMappingHistory,
   ComputePreference,
   CustomTag,
+  DictBackupSummary,
   DictGroup,
   DictionaryProfile,
   DiscoveredTerm,
@@ -78,6 +79,7 @@ import {
   OfflineModelInfo,
   OutboundRequestRecord,
   PlaceholderStyle,
+  ProfilesBootstrapResult,
   RedactedSegment,
   ResidualFinding,
   RedactionProfile,
@@ -2338,7 +2340,6 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
       finish(() => resolve(null));
     });
 
-    input.addEventListener("cancel", () => resolve(null), { once: true });
     input.click();
   });
 }
@@ -3648,6 +3649,84 @@ export async function submitFeedbackApi(submission: FeedbackSubmission): Promise
 export const DEFAULT_PROFILE_ID = "default";
 export const DEFAULT_PROFILE_NAME = "通用";
 const PROFILES_STORAGE_KEY = "wuming_redaction_profiles_v1";
+const PROFILES_BACKUPS_STORAGE_KEY = "wuming_redaction_profile_backups_v1";
+
+interface BrowserDictBackupSnapshot {
+  id: string;
+  fileName: string;
+  reason: string;
+  appVersion: string;
+  createdAt: string;
+  profiles: RedactionProfile[];
+}
+
+interface WumingTestHooks {
+  failNextProfileSave?: string | null;
+  bootstrapDelayMs?: number;
+}
+
+function getWumingTestHooks(): WumingTestHooks | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (window as unknown as { __WUMING_TEST_HOOKS__?: WumingTestHooks }).__WUMING_TEST_HOOKS__;
+}
+
+function loadBrowserDictBackups(): BrowserDictBackupSnapshot[] {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_BACKUPS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BrowserDictBackupSnapshot[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBrowserDictBackups(snaps: BrowserDictBackupSnapshot[]): void {
+  try {
+    window.localStorage.setItem(PROFILES_BACKUPS_STORAGE_KEY, JSON.stringify(snaps.slice(0, 10)));
+  } catch {
+    // Ignore storage quota errors in browser mode.
+  }
+}
+
+function recordBrowserBackupSnapshot(map: Record<string, RedactionProfile>, reason: string): void {
+  const profiles = Object.values(map).map((p) => ({
+    ...p,
+    whitelist: [...p.whitelist],
+  }));
+  if (profiles.length === 0) return;
+  const now = new Date().toISOString();
+  const id = `snapshot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const snap: BrowserDictBackupSnapshot = {
+    id,
+    fileName: `${id}.json`,
+    reason,
+    appVersion: APP_FALLBACK_VERSION,
+    createdAt: now,
+    profiles,
+  };
+  const prev = loadBrowserDictBackups();
+  saveBrowserDictBackups([snap, ...prev]);
+}
+
+function summarizeBrowserBackup(s: BrowserDictBackupSnapshot): DictBackupSummary {
+  return {
+    id: s.id,
+    fileName: s.fileName,
+    reason: s.reason,
+    appVersion: s.appVersion,
+    createdAt: s.createdAt,
+    profileCount: s.profiles.length,
+    totalDictEntries: s.profiles.reduce(
+      (sum, p) => sum + parseDictDsl(p.dictRaw, new Set()).length,
+      0
+    ),
+    totalWhitelistEntries: s.profiles.reduce(
+      (sum, p) => sum + p.whitelist.filter((w) => w.trim().length > 0).length,
+      0
+    ),
+  };
+}
 
 function loadBrowserProfilesMap(): Record<string, RedactionProfile> {
   try {
@@ -3796,6 +3875,12 @@ export async function createProfileApi(
 }
 
 export async function saveProfileApi(profile: RedactionProfile): Promise<RedactionProfile> {
+  const hooks = getWumingTestHooks();
+  if (hooks?.failNextProfileSave) {
+    const errMsg = hooks.failNextProfileSave;
+    hooks.failNextProfileSave = null;
+    throw new Error(errMsg);
+  }
   if (isTauriRuntime()) {
     return invoke<RedactionProfile>("cmd_save_profile", { profile });
   }
@@ -3808,6 +3893,9 @@ export async function saveProfileApi(profile: RedactionProfile): Promise<Redacti
     whitelist: Array.from(new Set(profile.whitelist.map((w) => w.trim()).filter(Boolean))),
     updatedAt: new Date().toISOString(),
   };
+  if (map[normalized.id]?.updatedAt) {
+    recordBrowserBackupSnapshot(map, "auto-save");
+  }
   map[normalized.id] = normalized;
   saveBrowserProfilesMap(map);
   if (normalized.id === DEFAULT_PROFILE_ID) {
@@ -3983,4 +4071,77 @@ export async function importProfileJsonApi(): Promise<RedactionProfile | null> {
     input.addEventListener("cancel", () => resolve(null), { once: true });
     input.click();
   });
+}
+
+export async function bootstrapProfilesApi(): Promise<ProfilesBootstrapResult> {
+  const hooks = getWumingTestHooks();
+  if (hooks?.bootstrapDelayMs && hooks.bootstrapDelayMs > 0) {
+    await new Promise((r) => window.setTimeout(r, hooks.bootstrapDelayMs));
+  }
+  if (isTauriRuntime()) {
+    return invoke<ProfilesBootstrapResult>("cmd_bootstrap_profiles");
+  }
+  const map = loadBrowserProfilesMap();
+  const def = map[DEFAULT_PROFILE_ID];
+  const others = Object.values(map)
+    .filter((p) => p.id !== DEFAULT_PROFILE_ID)
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN") || a.id.localeCompare(b.id));
+  const hasStored = Boolean(def.updatedAt);
+  return {
+    profiles: [summarizeBrowserProfile(def), ...others.map(summarizeBrowserProfile)],
+    defaultProfile: { ...def, whitelist: [...def.whitelist] },
+    defaultExistsOnDisk: hasStored,
+    recoveredFrom: null,
+    recoveryNotice: null,
+    storageError: null,
+    dataDir: "~/.wredaction",
+    mirrorDir: null,
+  };
+}
+
+export async function listDictBackupsApi(): Promise<DictBackupSummary[]> {
+  if (isTauriRuntime()) {
+    return invoke<DictBackupSummary[]>("cmd_list_dict_backups");
+  }
+  return loadBrowserDictBackups().map(summarizeBrowserBackup);
+}
+
+export async function restoreDictBackupApi(backupId: string): Promise<ProfilesBootstrapResult> {
+  if (isTauriRuntime()) {
+    return invoke<ProfilesBootstrapResult>("cmd_restore_dict_backup", { backupId });
+  }
+  const snaps = loadBrowserDictBackups();
+  const target = snaps.find((s) => s.id === backupId || s.fileName === backupId);
+  if (!target) {
+    throw new Error(`未找到指定的词库备份：${backupId}`);
+  }
+  const currentMap = loadBrowserProfilesMap();
+  recordBrowserBackupSnapshot(currentMap, "pre-restore");
+  const nextMap: Record<string, RedactionProfile> = {};
+  for (const prof of target.profiles) {
+    nextMap[prof.id] = {
+      ...prof,
+      whitelist: [...prof.whitelist],
+      updatedAt: prof.updatedAt || new Date().toISOString(),
+    };
+  }
+  if (!nextMap[DEFAULT_PROFILE_ID]) {
+    nextMap[DEFAULT_PROFILE_ID] = {
+      version: 1,
+      id: DEFAULT_PROFILE_ID,
+      name: DEFAULT_PROFILE_NAME,
+      dictRaw: "",
+      whitelist: [],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  saveBrowserProfilesMap(nextMap);
+  return bootstrapProfilesApi();
+}
+
+export async function openDictDirApi(): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("cmd_open_dict_dir");
+  }
+  return "~/.wredaction/profiles";
 }

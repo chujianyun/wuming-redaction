@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.60</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.61</span>
         </a>
 
         <button
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.61 -->
+        <article class="release-entry is-latest" id="v0.3.61">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.61">v0.3.61</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-24">2026-12-24</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.61"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">根治升级词库丢失与自动快照自愈，金额缩放提示改写为直白白盒算例</h2>
+            <p class="release-summary">
+              响应 2026-12-24 用户实测反馈（#72 / #73 / #74 / #75）：全链路加固自定义词库持久化，引入 Windows 文件锁退避重试、系统标准应用目录双写镜像、升级前自动快照自愈与真实落盘状态；同时将金额缩放悬停提示与倍率浮层算例改写为通俗易懂的直白表达，避免“做除法还原”误解。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">核心修复与体验优化</span>
+              <ul class="change-list">
+                <li><strong>根治升级后词库丢失（#73）</strong>：后端原子写入新增 Windows NTFS 文件锁冲突（<code>os error 5 / 32</code>）6 次指数退避重试；主库 <code>~/.wredaction/</code> 与系统标准目录（Windows <code>%APPDATA%\com.wuming.redaction\dict-mirror\</code>、macOS <code>Application Support</code>）自动双写镜像，版本变更及内置更新安装前自动生成 <code>pre-upgrade-v&lt;旧版本&gt;</code> 快照并滚动保留最近 10 份历史备份；主库缺失或损坏时自动隔离备份为 <code>.corrupt.&lt;ts&gt;.bak</code> 并按「主库 → 旧版词库 → 镜像目录 → 历史快照」优先无损自愈，绝不静默用默认词库覆写。</li>
+                <li><strong>真实落盘状态与一键恢复入口（#73）</strong>：前端新增启动水合写门禁，并在安装更新、关闭窗口与刷新前自动 <code>flush</code> 未落盘词库；词库页移除乐观假「已保存」，仅在落盘成功后显示「已保存至本机」，写入失败时给出红色错误横幅与「立即重试」按钮；「更多 ▾」新增「恢复历史备份」与「打开词库存储目录」入口。</li>
+                <li><strong>金额缩放提示与白盒闭环算例直白化（#72 / #74 / #75）</strong>：工具栏悬停提示精简为「将原文中的金额按设定比例统一放大或缩小（还原时自动换回原值，点右侧倍率可修改）」；倍率浮层改为「自动倍率 / 自定义倍率」，底部实时展示闭环示例 <code>4850.5 ×1.87 → 9070.4 → 还原回 4850.5</code> 并明确说明「文中金额同乘该倍率，大小比例不变；还原时按记录直接换回原数（非做除法，无小数误差）」，同步统一设置页与提示文案。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.61_macos-arm64.dmg"
+                download="wuming-redaction_0.3.61_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.61_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.61_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.61_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.61_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.60 -->
-        <article class="release-entry is-latest" id="v0.3.60">
+        <article class="release-entry" id="v0.3.60">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.60">v0.3.60</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-24">2026-12-24</time>
             <a
@@ -195,7 +256,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"

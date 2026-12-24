@@ -206,7 +206,10 @@ try {
   assert.equal((await scaleBadge.innerText()).trim(), "×1.5");
   await page.getByTestId("amount-scale-custom-dot").waitFor({ state: "visible" });
   const wbText = await page.getByTestId("amount-scale-whitebox").innerText();
-  assert.ok(wbText.includes("比例 100% 守恒"), `whitebox missing conservation text: ${wbText}`);
+  assert.ok(
+    wbText.includes("大小比例不变") && wbText.includes("非做除法"),
+    `whitebox missing plain-language conservation text: ${wbText}`
+  );
   await shot(page, "02-id68-custom-1.5-applied.png");
 
   // 关闭浮层，核对 40px 单行对齐及正文实时缩放结果
