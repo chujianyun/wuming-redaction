@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.63</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.64</span>
         </a>
 
         <button
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.64 -->
+        <article class="release-entry is-latest" id="v0.3.64">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.64">v0.3.64</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-26">2026-12-26</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.64"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">统一金额缩放设置体验，多级复合地址与基层村社仿真逐级保真</h2>
+            <p class="release-summary">
+              重构金额缩放浮层与设置页为统一交互组件，消除示例冗余折行及自动/自定义倍率展示冲突；新增通用 4 段式多级复合地址与基层村社仿真分解器，在保留完整层级与道路后缀的同时保持同文档共指一致与 100% 无损还原。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增与优化</span>
+              <ul class="change-list">
+                <li><strong>金额缩放浮层与设置页统一（#79/#80/#81）</strong>：浮层与设置页「脱敏与还原 → 金额缩放」共用同一分段切换组件（「自动倍率」与「自定义倍率」互斥展示），自动模式下仅显示当前倍率与「换一个」，彻底消除自动倍率与自定义输入框同时出现的数值矛盾；示例区精简为单条单行不折行实时展示，设置页与主界面角标双向即时同步。</li>
+                <li><strong>多级复合地址与基层村社仿真逐级保真（#82）</strong>：在「仿真替换 + 保留后缀」模式下，基层村社保留完整行政区划与后缀层级（如 <code>XX县XX镇XX村委会</code>、<code>XX省XX自治州XX县XX乡XX村民委员会</code>），多级复合地址按「行政区划链 + 道路/门牌号 + 住宅/楼宇 + 栋/单元/室」逐段脱敏并保留道路与住宅后缀，同文档内区划、小区与村居共指一致；关闭「保留后缀」切入强隐匿模式，仿真还原 100% 无损。</li>
+                <li><strong>基层机构与多级地名边界加固</strong>：加固基层村社前缀裁切与区划切分边界保护，避免地名尾字误切与越界异常，确保高频公文场景稳定运行。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.64_macos-arm64.dmg"
+                download="wuming-redaction_0.3.64_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.64_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.64_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.64_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.64_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.63 -->
-        <article class="release-entry is-latest" id="v0.3.63">
+        <article class="release-entry" id="v0.3.63">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.63">v0.3.63</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-25">2026-12-25</time>
             <a
@@ -195,10 +256,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_macos-arm64.dmg"
                 download="wuming-redaction_0.3.63_macos-arm64.dmg"
               >
@@ -206,7 +266,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.63_windows-x64-setup.exe"
               >
@@ -214,7 +273,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.63_windows-arm64-setup.exe"
               >

@@ -35,12 +35,8 @@ import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinke
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
-import {
-  fixedToScaleFactor,
-  formatScaleFactor,
-  scaleAmountText,
-  validateCustomScaleInput,
-} from "../utils/synthetic";
+import { AmountScaleControl } from "./AmountScaleControl";
+import { formatScaleFactor } from "../utils/synthetic";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -265,13 +261,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const handledSignalRef = useRef(reviewSignal);
   const [scalePopOpen, setScalePopOpen] = useState(false);
   const [scalePopPos, setScalePopPos] = useState<{ left: number; top: number } | null>(null);
-  const [scalePopTab, setScalePopTab] = useState<"auto" | "custom">(
-    rules.amountScaleCustomFactor !== null ? "custom" : "auto"
-  );
-  const [scaleDraft, setScaleDraft] = useState<string>(() => {
-    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
-    return custom !== null ? formatScaleFactor(custom) : "1.5";
-  });
   const scaleBadgeRef = useRef<HTMLButtonElement>(null);
   const scalePopRef = useRef<HTMLDivElement>(null);
 
@@ -287,26 +276,18 @@ export const RedactView: React.FC<RedactViewProps> = ({
     [activeRes]
   );
 
-  const scaleValidation = useMemo(() => validateCustomScaleInput(scaleDraft), [scaleDraft]);
-
-  const scaleWhiteboxSamples = useMemo(() => {
-    const fallback = [
-      { orig: "4850.5万元", num: 4850.5 },
-      { orig: "2910.3万元", num: 2910.3 },
-    ];
-    if (!activeRes) return { items: fallback, fromDoc: false };
-    const found: Array<{ orig: string; num: number }> = [];
+  const scaleWhiteboxSample = useMemo(() => {
+    const fallbackOrig = "4850.5万元";
+    if (!activeRes) return { orig: fallbackOrig, fromDoc: false };
     for (const m of activeRes.mappings) {
       if (m.category !== "amount") continue;
       const numMatch = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(m.orig);
       if (!numMatch) continue;
       const num = Number(numMatch[0].replace(/,/g, ""));
       if (!Number.isFinite(num) || num <= 0) continue;
-      if (found.some((x) => x.orig === m.orig)) continue;
-      found.push({ orig: m.orig, num });
-      if (found.length >= 2) break;
+      return { orig: m.orig, fromDoc: true };
     }
-    return found.length > 0 ? { items: found, fromDoc: true } : { items: fallback, fromDoc: false };
+    return { orig: fallbackOrig, fromDoc: false };
   }, [activeRes]);
 
   const updateScalePopPosition = useCallback(() => {
@@ -324,13 +305,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
       setScalePopOpen(false);
     }
   }, [rules.amountProportionalScale, rules.redactionMode]);
-
-  useEffect(() => {
-    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
-    if (custom !== null) {
-      setScaleDraft(formatScaleFactor(custom));
-    }
-  }, [rules.amountScaleCustomFactor]);
 
   useEffect(() => {
     if (!scalePopOpen) return;
@@ -357,27 +331,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   const openScalePopover = () => {
     if (!rules.amountProportionalScale || rules.redactionMode === "mask") return;
-    setScalePopTab(rules.amountScaleCustomFactor !== null ? "custom" : "auto");
-    const custom = fixedToScaleFactor(rules.amountScaleCustomFactor);
-    if (custom !== null) {
-      setScaleDraft(formatScaleFactor(custom));
-    }
     setScalePopOpen((prev) => !prev);
-  };
-
-  const handleApplyCustomScale = () => {
-    if (!scaleValidation.ok) return;
-    onChangeAmountScaleCustomFactor(scaleValidation.fixed);
-  };
-
-  const handlePickScalePreset = (factor: number) => {
-    const raw = formatScaleFactor(factor);
-    setScalePopTab("custom");
-    setScaleDraft(raw);
-    const v = validateCustomScaleInput(raw);
-    if (v.ok) {
-      onChangeAmountScaleCustomFactor(v.fixed);
-    }
   };
   useLinkedScroll({
     textareaRef: sourceTextareaRef,
@@ -1532,160 +1486,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       完成
                     </button>
                   </div>
-                  <div className="scale-popover-seg" role="tablist" aria-label="倍率模式">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={scalePopTab === "auto"}
-                      className={scalePopTab === "auto" ? "active" : ""}
-                      data-testid="amount-scale-mode-auto"
-                      onClick={() => {
-                        setScalePopTab("auto");
-                        if (rules.amountScaleCustomFactor !== null) {
-                          onChangeAmountScaleCustomFactor(null);
-                        }
-                      }}
-                    >
-                      自动倍率
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={scalePopTab === "custom"}
-                      className={scalePopTab === "custom" ? "active" : ""}
-                      data-testid="amount-scale-mode-custom"
-                      onClick={() => setScalePopTab("custom")}
-                    >
-                      自定义倍率
-                    </button>
-                  </div>
-
-                  {scalePopTab === "auto" ? (
-                    <div className="scale-popover-auto-row">
-                      <span className="scale-popover-auto-text">
-                        当前自动倍率：
-                        <strong className="tabular-nums">
-                          ×{formatScaleFactor(amountScaleFactor)}
-                        </strong>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        data-testid="amount-scale-reroll-btn"
-                        onClick={onRerollAmountScaleFactor}
-                      >
-                        换一个
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="scale-popover-custom-body">
-                      <div className="scale-popover-input-row">
-                        <div
-                          className={`scale-popover-input-wrap ${
-                            !scaleValidation.ok ? "invalid" : ""
-                          }`}
-                        >
-                          <span className="scale-popover-prefix">×</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            className="scale-popover-input tabular-nums"
-                            data-testid="amount-scale-custom-input"
-                            value={scaleDraft}
-                            placeholder="0.01 ~ 1000"
-                            onChange={(e) => setScaleDraft(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleApplyCustomScale();
-                              }
-                            }}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          data-testid="amount-scale-apply-btn"
-                          disabled={!scaleValidation.ok}
-                          onClick={handleApplyCustomScale}
-                        >
-                          应用
-                        </button>
-                      </div>
-                      <div className="scale-popover-presets">
-                        <span className="scale-popover-preset-label">常用：</span>
-                        {[0.43, 0.67, 1.37, 1.87].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            className={`scale-popover-preset-chip ${
-                              rules.amountScaleCustomFactor === Math.round(preset * 10000)
-                                ? "active"
-                                : ""
-                            }`}
-                            onClick={() => handlePickScalePreset(preset)}
-                          >
-                            ×{preset}
-                          </button>
-                        ))}
-                      </div>
-                      {!scaleValidation.ok && (
-                        <div
-                          className="scale-popover-msg err"
-                          data-testid="amount-scale-error"
-                          role="alert"
-                        >
-                          {scaleValidation.error}
-                        </div>
-                      )}
-                      {scaleValidation.ok && scaleValidation.warning && (
-                        <div
-                          className="scale-popover-msg warn"
-                          data-testid="amount-scale-warning"
-                        >
-                          {scaleValidation.warning}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {(() => {
-                    const previewFactor =
-                      scalePopTab === "custom" && scaleValidation.ok
-                        ? scaleValidation.factor
-                        : amountScaleFactor;
-                    const factorText = formatScaleFactor(previewFactor);
-                    const s1 = scaleWhiteboxSamples.items[0];
-                    const s2 = scaleWhiteboxSamples.items[1];
-                    const r1 = scaleAmountText(s1.orig, previewFactor) ?? "〔金01〕";
-                    const r2 = s2 ? scaleAmountText(s2.orig, previewFactor) ?? "〔金02〕" : null;
-                    return (
-                      <div className="scale-popover-whitebox" data-testid="amount-scale-whitebox">
-                        <div className="scale-popover-whitebox-flow">
-                          <span>{scaleWhiteboxSamples.fromDoc ? "本文示例：" : "脱敏示例："}</span>
-                          <code>{s1.orig}</code>
-                          <span className="scale-popover-whitebox-op">×{factorText}</span>
-                          <span>→</span>
-                          <code className="scaled">{r1}</code>
-                          <span>→ 还原回</span>
-                          <code className="restored">{s1.orig}</code>
-                        </div>
-                        {s2 && r2 && (
-                          <div className="scale-popover-whitebox-flow secondary">
-                            <code>{s2.orig}</code>
-                            <span className="scale-popover-whitebox-op">×{factorText}</span>
-                            <span>→</span>
-                            <code className="scaled">{r2}</code>
-                            <span>→ 还原回</span>
-                            <code className="restored">{s2.orig}</code>
-                          </div>
-                        )}
-                        <div className="scale-popover-whitebox-note">
-                          脱敏文中的金额均显示为乘以倍率后的值，还原时自动换回原值。
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  <AmountScaleControl
+                    variant="popover"
+                    activeFactor={amountScaleFactor}
+                    customFactorFixed={rules.amountScaleCustomFactor}
+                    sampleOrig={scaleWhiteboxSample.orig}
+                    sampleLabel={scaleWhiteboxSample.fromDoc ? "本文示例：" : "脱敏示例："}
+                    showWhiteboxNote
+                    onChangeCustomFactor={onChangeAmountScaleCustomFactor}
+                    onReroll={onRerollAmountScaleFactor}
+                    testIds={{
+                      modeAuto: "amount-scale-mode-auto",
+                      modeCustom: "amount-scale-mode-custom",
+                      reroll: "amount-scale-reroll-btn",
+                      input: "amount-scale-custom-input",
+                      apply: "amount-scale-apply-btn",
+                      error: "amount-scale-error",
+                      warning: "amount-scale-warning",
+                      whitebox: "amount-scale-whitebox",
+                    }}
+                  />
                 </div>
               )}
 

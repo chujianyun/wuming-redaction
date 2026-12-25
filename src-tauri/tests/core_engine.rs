@@ -1403,3 +1403,187 @@ fn feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity() {
     let ph_restored = restore_document("fb78-ph", &ph_out.results[0].redacted_text, &ph_out.global_mappings, false);
     assert_eq!(ph_restored.restored_text, text, "placeholder restore mismatch");
 }
+
+#[test]
+fn feedback_82_multilevel_address_and_grassroots_synthetic_fidelity() {
+    let text = concat!(
+        "永仁县永定镇电子村委会\n",
+        "大洋市彝海街道团山路198号龙和小区\n",
+        "另据永仁县与大洋市通报，居住在龙和小区，龙和小区居委会协助登记。\n",
+        "云南省楚雄彝族自治州永仁县莲池乡大把关村民委员会\n",
+        "浙江省杭州市西湖区文三路388号翠湖花园3栋2单元501室\n",
+        "成都市锦江区百花巷12-3号建国大厦A座1201室\n",
+        "翠湖花园3栋2单元501室\n",
+        "中国人民健康保险股份有限公司云南分公司\n",
+        "中国共产党楚雄彝族自治州委员会办公室",
+    );
+
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(
+        &[DocInput {
+            id: "fb82".into(),
+            name: "测试文稿.docx".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        false,
+    );
+    let res = &out.results[0];
+    let map_by_orig: std::collections::HashMap<&str, &str> = out
+        .global_mappings
+        .iter()
+        .map(|m| (m.orig.as_str(), m.token.as_str()))
+        .collect();
+
+    // 1. Feedback #82 case 1: 永仁县永定镇电子村委会 -> XX县XX镇XX村委会
+    let village_tok = *map_by_orig
+        .get("永仁县永定镇电子村委会")
+        .expect("missing 永仁县永定镇电子村委会");
+    assert!(
+        village_tok.contains('县') && village_tok.contains('镇') && village_tok.ends_with("村委会"),
+        "永仁县永定镇电子村委会 lost hierarchy: {village_tok}"
+    );
+    for leak in ["永仁", "永定", "电子"] {
+        assert!(!village_tok.contains(leak), "leaked {leak}: {village_tok}");
+    }
+
+    // 2. Feedback #82 case 2: 大洋市彝海街道团山路198号龙和小区 -> XX市XX街道XX路XX号XX小区
+    let addr_tok = *map_by_orig
+        .get("大洋市彝海街道团山路198号龙和小区")
+        .expect("missing 大洋市彝海街道团山路198号龙和小区");
+    assert!(
+        addr_tok.contains('市')
+            && addr_tok.contains("街道")
+            && addr_tok.contains('路')
+            && addr_tok.contains('号')
+            && addr_tok.ends_with("小区"),
+        "大洋市彝海街道团山路198号龙和小区 lost hierarchy or road suffix: {addr_tok}"
+    );
+    assert!(
+        !addr_tok.contains("南街") && !addr_tok.contains('街') || addr_tok.contains("街道"),
+        "unexpected road type mutation in {addr_tok}"
+    );
+    for leak in ["大洋", "彝海", "团山", "198", "龙和"] {
+        assert!(!addr_tok.contains(leak), "leaked {leak}: {addr_tok}");
+    }
+
+    // 3. Same-document co-reference: 永仁县, 大洋市, 龙和小区, 龙和小区居委会
+    let county_tok = *map_by_orig.get("永仁县").expect("missing 永仁县");
+    let city_tok = *map_by_orig.get("大洋市").expect("missing 大洋市");
+    let compound_tok = *map_by_orig.get("龙和小区").expect("missing 龙和小区");
+    let committee_tok = *map_by_orig.get("龙和小区居委会").expect("missing 龙和小区居委会");
+    assert!(
+        village_tok.starts_with(county_tok),
+        "永仁县({county_tok}) must align with 永仁县永定镇电子村委会({village_tok})"
+    );
+    assert!(
+        addr_tok.starts_with(city_tok),
+        "大洋市({city_tok}) must align with 大洋市彝海街道团山路198号龙和小区({addr_tok})"
+    );
+    assert!(
+        addr_tok.ends_with(compound_tok),
+        "龙和小区({compound_tok}) must align with full address({addr_tok})"
+    );
+    assert_eq!(
+        committee_tok,
+        format!("{compound_tok}居委会"),
+        "龙和小区居委会({committee_tok}) must align with 龙和小区({compound_tok})"
+    );
+
+    // 4. Five-level province/autonomous prefecture/county/township/villagers committee
+    let five_tok = *map_by_orig
+        .get("云南省楚雄彝族自治州永仁县莲池乡大把关村民委员会")
+        .expect("missing 5-level village committee");
+    assert!(
+        five_tok.contains('省')
+            && five_tok.contains("自治州")
+            && five_tok.contains(county_tok)
+            && five_tok.contains('乡')
+            && five_tok.ends_with("村民委员会"),
+        "5-level village committee lost hierarchy: {five_tok}"
+    );
+    for leak in ["云南", "楚雄", "彝族", "永仁", "莲池", "大把关"] {
+        assert!(!five_tok.contains(leak), "leaked {leak}: {five_tok}");
+    }
+
+    // 5. Full 4-slot address with building/unit/room & alley/hutong
+    let full_unit_tok = *map_by_orig
+        .get("浙江省杭州市西湖区文三路388号翠湖花园3栋2单元501室")
+        .expect("missing 4-slot unit address");
+    for marker in ["省", "市", "区", "路", "号", "花园", "栋", "单元", "室"] {
+        assert!(
+            full_unit_tok.contains(marker),
+            "4-slot address missing `{marker}`: {full_unit_tok}"
+        );
+    }
+    for leak in ["浙江", "杭州", "西湖", "文三", "388", "翠湖", "501"] {
+        assert!(!full_unit_tok.contains(leak), "leaked {leak}: {full_unit_tok}");
+    }
+
+    let alley_tok = *map_by_orig
+        .get("成都市锦江区百花巷12-3号建国大厦A座1201室")
+        .expect("missing alley building address");
+    for marker in ["市", "区", "巷", "-", "号", "大厦", "座", "室"] {
+        assert!(
+            alley_tok.contains(marker),
+            "alley address missing `{marker}`: {alley_tok}"
+        );
+    }
+    for leak in ["成都", "锦江", "百花", "12-3", "建国", "1201"] {
+        assert!(!alley_tok.contains(leak), "leaked {leak}: {alley_tok}");
+    }
+
+    let standalone_unit_tok = *map_by_orig
+        .get("翠湖花园3栋2单元501室")
+        .expect("missing standalone unit address");
+    for marker in ["花园", "栋", "单元", "室"] {
+        assert!(
+            standalone_unit_tok.contains(marker),
+            "standalone unit address degraded: {standalone_unit_tok}"
+        );
+    }
+    assert!(
+        full_unit_tok.ends_with(standalone_unit_tok),
+        "standalone unit address({standalone_unit_tok}) should co-refer with full address({full_unit_tok})"
+    );
+
+    // 6. Strong privacy mode (keep_entity_suffix = false) hides hierarchy & suffixes
+    let strict_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
+    let strict_out = redact_batch(
+        &[DocInput {
+            id: "fb82-strict".into(),
+            name: "strict.txt".into(),
+            content: "永仁县永定镇电子村委会\n大洋市彝海街道团山路198号龙和小区".into(),
+        }],
+        &[],
+        &[],
+        &strict_cfg,
+        false,
+    );
+    let strict_lines: Vec<&str> = strict_out.results[0].redacted_text.lines().collect();
+    assert!(strict_lines[0].ends_with("单位") && !strict_lines[0].contains('县') && !strict_lines[0].contains("村委会"));
+    assert!(!strict_lines[1].contains("小区") && !strict_lines[1].contains("街道"));
+
+    // 7. Regression protection (#78 & #71)
+    let branch_tok = *map_by_orig.get("中国人民健康保险股份有限公司云南分公司").unwrap();
+    assert!(branch_tok.contains("股份有限公司") && branch_tok.ends_with("分公司"));
+    let ccp_tok = *map_by_orig.get("中国共产党楚雄彝族自治州委员会办公室").unwrap();
+    assert!(ccp_tok.starts_with("中国共产党") && ccp_tok.contains("自治州") && ccp_tok.ends_with("委员会办公室"));
+
+    // 8. Export & lossless round-trip restoration with nested prefixes
+    let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
+    assert_eq!(exported, res.redacted_text, "apply_mappings_safely mismatch");
+    let restored = restore_document("fb82-restore", &res.redacted_text, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text, "lossless synthetic restore mismatch");
+    assert_eq!(restored.unmatched_count, 0);
+}

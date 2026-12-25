@@ -573,7 +573,7 @@ fn grassroots_re() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
         regex::Regex::new(
-            r"([\u{4e00}-\u{9fa5}]{2,14})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?",
+            r"([\u{4e00}-\u{9fa5}]{2,24})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?",
         )
         .expect("valid grassroots org regex")
     })
@@ -603,6 +603,9 @@ const GRASSROOTS_HE_NAME_SECOND: &[char] = &[
 /// Deliberately omits isolated `'把'` so names like `大把关村委会` stay intact,
 /// and protects `'和'` inside compound names like `龙和小区居委会` / `和平社区居委会`.
 fn trim_grassroots_lead(text: &str, raw_start: usize, body_end: usize) -> usize {
+    if raw_start >= body_end || body_end > text.len() {
+        return raw_start.min(body_end);
+    }
     let mut start = raw_start;
     loop {
         let body = &text[start..body_end];
@@ -678,15 +681,27 @@ fn collect_grassroots_proposals(
         let body_end = lead_m.end();
         let end = full.end();
         let mut start = trim_grassroots_lead(text, raw_start, body_end);
-        // Check if an adjacent superior region ends right inside/at the trimmed start.
+        // Check if an adjacent superior region covers/anchors the trimmed start directly
+        // (without crossing any hard delimiter/cue between the region end and village stem).
         let mut anchor_region: Option<(usize, usize)> = None;
         for &(a_start, a_end, _) in anchors {
-            if a_end <= body_end && a_start <= start && a_end >= raw_start && a_end <= start + 1 {
-                if a_start < start {
-                    start = a_start;
+            if a_end <= body_end
+                && a_start <= start
+                && a_end >= start
+                && (a_end == body_end || trim_grassroots_lead(text, a_end, body_end) == a_end)
+            {
+                let replace = match anchor_region {
+                    None => true,
+                    Some((best_s, best_e)) => (a_end - a_start) > (best_e - best_s),
+                };
+                if replace {
+                    anchor_region = Some((a_start, a_end));
                 }
-                anchor_region = Some((a_start, a_end));
-                break;
+            }
+        }
+        if let Some((a_start, _)) = anchor_region {
+            if a_start < start {
+                start = a_start;
             }
         }
         let stem = &text[start..body_end];

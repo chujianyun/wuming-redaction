@@ -5977,14 +5977,21 @@ textarea {
 .scale-popover-whitebox-flow {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 3px;
+  flex-wrap: nowrap;
+  gap: 4px;
   color: var(--ink-primary);
-  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.scale-popover-whitebox-flow.secondary {
-  margin-top: -2px;
+.scale-popover-whitebox-flow::-webkit-scrollbar {
+  display: none;
+}
+
+.scale-popover-whitebox-restore {
+  font-size: 11px;
+  color: var(--ink-muted);
 }
 
 .scale-popover-whitebox-op {
@@ -5998,9 +6005,18 @@ textarea {
 }
 
 .scale-popover-whitebox-note {
+  margin-top: 5px;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--ink-secondary);
+}
+
+.amount-scale-control-settings {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-window);
+  border: 1px solid var(--border-hairline);
 }
 
 .scale-popover-whitebox code {

@@ -635,6 +635,15 @@ function splitDescendingRegionBounds(val: string, minLevel: number): [number, nu
     ) {
       continue;
     }
+    if (
+      (head.endsWith("州") ||
+        head.endsWith("乡") ||
+        head.endsWith("镇") ||
+        head.endsWith("村")) &&
+      /^[市区县镇乡]/.test(tail)
+    ) {
+      continue;
+    }
     const hl = singleRegionAdminLevel(head);
     if (hl === null || hl < minLevel || hl >= 5) continue;
     const deep = splitDescendingRegionBounds(tail, hl + 1);
@@ -764,6 +773,15 @@ function splitDescendingRegionAtoms(val: string, minLevel: number): RegionAtom[]
         tail.startsWith("市") ||
         tail.startsWith("自治区") ||
         tail.startsWith("特别行政区"))
+    ) {
+      continue;
+    }
+    if (
+      (head.endsWith("州") ||
+        head.endsWith("乡") ||
+        head.endsWith("镇") ||
+        head.endsWith("村")) &&
+      /^[市区县镇乡]/.test(tail)
     ) {
       continue;
     }
