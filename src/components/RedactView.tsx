@@ -116,6 +116,7 @@ interface RedactViewProps {
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onQuickSessionRedactTerm: (term: string, category?: EntityCategory, customCode?: string) => void;
+  onQuickSessionRedactBatch?: (items: Array<{ term: string; category: EntityCategory }>) => void;
   onAddEntryToDict: (payload: AddToDictConfirmPayload) => void;
   onEditEntryInDict: (originalTerm: string, payload: AddToDictConfirmPayload) => void;
   onRemoveEntryFromDict: (originalTerm: string, targetProfileId: string) => void;
@@ -206,6 +207,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
+  onQuickSessionRedactBatch,
   onAddEntryToDict,
   onEditEntryInDict,
   onRemoveEntryFromDict,
@@ -846,10 +848,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
     };
   })();
 
+  const isBaselineOnlyModel =
+    offlineModelEnabled &&
+    enabledModels.length === 1 &&
+    enabledModels[0].id === "astrlink";
+
   const modelPillText = !offlineModelEnabled
     ? "离线模型：已关闭"
     : enabledModels.length > 1
     ? `本地模型 · ${enabledModels.length} 个`
+    : isBaselineOnlyModel
+    ? "基础识别 · 就绪"
     : enabledModels.length === 1
     ? "本地模型 · 就绪"
     : "本地模型 · 未启用";
@@ -860,6 +869,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
     ? `已融合 ${enabledModels.length} 个本地模型：${enabledModels
         .map((m) => `${m.name} (${m.size})`)
         .join("、")}，点击管理`
+    : isBaselineOnlyModel
+    ? "当前仅启用内置人名基线（0 MB，仅辅助识别中文人名）；如需增强无后缀开放域机构识别，点击下载中文 NER 本地模型"
     : enabledModels.length === 1
     ? `当前本地模型：${enabledModels[0].name} (${enabledModels[0].size})${
         neuralBackendSummary ? ` · ${neuralBackendSummary.text}` : ""
@@ -2092,6 +2103,39 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   本次忽略
                 </button>
               </div>
+              {(() => {
+                const otherSameCat = pendingItems.filter(
+                  (item) =>
+                    item.kind === "suspect" &&
+                    item.suspect.category === activeSuspect.category &&
+                    item.suspect.text !== activeSuspect.text
+                );
+                if (otherSameCat.length < 1 || !onQuickSessionRedactBatch) return null;
+                const allSameCat = [
+                  { term: activeSuspect.text, category: activeSuspect.category },
+                  ...otherSameCat.map((item) => ({
+                    term: item.kind === "suspect" ? item.suspect.text : "",
+                    category: activeSuspect.category,
+                  })),
+                ];
+                return (
+                  <div className="suspect-batch-row">
+                    <button
+                      type="button"
+                      className="suspect-batch-btn"
+                      data-testid="suspect-batch-redact-same-cat-btn"
+                      title={`将当前项与其余 ${otherSameCat.length} 处同类待确认一并仅本次脱敏，可随时撤销`}
+                      onClick={() => {
+                        setActiveSuspect(null);
+                        setReviewing(false);
+                        onQuickSessionRedactBatch(allSameCat);
+                      }}
+                    >
+                      其余同类 {otherSameCat.length} 处全部仅本次脱敏
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

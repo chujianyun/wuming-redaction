@@ -11,6 +11,7 @@ const EXCLUDED_FILES = new Set([
   "src/utils/cnRegionsData.ts",
   "src/utils/regionRules.ts",
   "src/utils/publicOrgRules.ts",
+  "src/utils/generalOrgRules.ts",
   "src/utils/suspectRules.ts",
   "src/utils/contactRules.ts",
   "src/utils/docNoRules.ts",

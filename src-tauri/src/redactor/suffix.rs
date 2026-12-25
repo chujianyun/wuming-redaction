@@ -63,6 +63,7 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "财经委员会办公室",
     "审计委员会办公室",
     // 7 chars
+    "医疗美容门诊部",
     "社区卫生服务站",
     "中西医结合医院",
     "人民政府办公室",
@@ -82,6 +83,11 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "机关工作委员会",
     "统一战线工作部",
     // 6 chars
+    "股份有限公司",
+    "有限责任公司",
+    "会计师事务所",
+    "税务师事务所",
+    "健康体检中心",
     "党群服务中心",
     "政务服务中心",
     "文化和旅游厅",
@@ -99,11 +105,16 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "直属机关工委",
     "人民代表大会",
     // 5 chars
+    "中心支公司",
+    "律师事务所",
+    "广播电视台",
     "村民委员会",
     "居民委员会",
     "妇幼保健院",
     "精神病医院",
     "传染病医院",
+    "皮肤病医院",
+    "肾脏病医院",
     "乡镇卫生院",
     "中心卫生院",
     "医院东院区",
@@ -148,6 +159,11 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "侨务办公室",
     "金融办公室",
     // 4 chars
+    "中心支行",
+    "连锁药房",
+    "体检中心",
+    "医疗中心",
+    "中心血站",
     "服务中心",
     "口腔诊所",
     "中医诊所",
@@ -160,6 +176,8 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "口腔医院",
     "眼科医院",
     "骨科医院",
+    "胸科医院",
+    "妇产医院",
     "康复医院",
     "专科医院",
     "综合医院",
@@ -174,6 +192,19 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "机关工委",
     "行政公署",
     // 3 chars
+    "分公司",
+    "支公司",
+    "营业部",
+    "公证处",
+    "大药房",
+    "日报社",
+    "晚报社",
+    "晨报社",
+    "早报社",
+    "商报社",
+    "时报社",
+    "杂志社",
+    "通讯社",
     "村委会",
     "居委会",
     "中医院",
@@ -233,6 +264,9 @@ const KEPT_ORG_SUFFIXES: &[&str] = &[
     "国动办",
     "扶贫办",
     // 2 chars
+    "分行",
+    "支行",
+    "药房",
     "医院",
     "诊所",
     "分院",
@@ -346,9 +380,46 @@ fn is_han(c: char) -> bool {
     ('\u{4e00}'..='\u{9fa5}').contains(&c)
 }
 
+/// Matches generic specialty hospital suffixes like `*病医院` (e.g. `肾脏病医院`, `肝病医院`,
+/// `心血管病医院`) or `*科医院` (e.g. `眼科医院`, `脑科医院`) while leaving at least 2 Han chars
+/// for the institution's proper name.
+fn extract_specialty_hospital_suffix(trimmed: &str) -> Option<&str> {
+    let before_hosp = trimmed.strip_suffix("医院")?;
+    let chars: Vec<(usize, char)> = before_hosp.char_indices().collect();
+    let len = chars.len();
+    if let Some(&(last_idx, last_ch)) = chars.last() {
+        if last_ch == '病' {
+            // 1..=3 Han chars before `病` (e.g. `肝病`, `肾脏病`, `心血管病`), leaving >= 2 chars stem.
+            for mod_len in (1..=3).rev() {
+                if len >= 2 + mod_len + 1 {
+                    let start_pos = len - 1 - mod_len;
+                    let start_byte = chars[start_pos].0;
+                    let modifier = &trimmed[start_byte..last_idx];
+                    if modifier.chars().all(is_han) {
+                        return Some(&trimmed[start_byte..]);
+                    }
+                }
+            }
+        } else if last_ch == '科' {
+            // 1..=2 Han chars before `科` (e.g. `眼科`, `脑科`, `妇产科`), leaving >= 2 chars stem.
+            for mod_len in (1..=2).rev() {
+                if len >= 2 + mod_len + 1 {
+                    let start_pos = len - 1 - mod_len;
+                    let start_byte = chars[start_pos].0;
+                    let modifier = &trimmed[start_byte..last_idx];
+                    if modifier.chars().all(is_han) {
+                        return Some(&trimmed[start_byte..]);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Returns the generic type suffix to keep after a standard placeholder token, or `None` if the
 /// whole entity should stay redacted. Never retains sensitive identifiers or bare person names.
-pub fn extract_kept_entity_suffix(orig: &str, category: EntityCategory) -> Option<&'static str> {
+pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -> Option<&'a str> {
     let trimmed = orig.trim();
     if trimmed.is_empty() {
         return None;
@@ -359,6 +430,11 @@ pub fn extract_kept_entity_suffix(orig: &str, category: EntityCategory) -> Optio
             for &suf in KEPT_ORG_SUFFIXES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
+                        if suf == "医院" {
+                            if let Some(spec) = extract_specialty_hospital_suffix(trimmed) {
+                                return Some(spec);
+                            }
+                        }
                         return Some(suf);
                     }
                 }

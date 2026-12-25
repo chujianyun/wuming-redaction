@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.62</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.63</span>
         </a>
 
         <button
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.63 -->
+        <article class="release-entry is-latest" id="v0.3.63">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.63">v0.3.63</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-25">2026-12-25</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.63"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">企业、分公司、医院与报社自动脱敏，支持分公司结构保真与待确认批量处理</h2>
+            <p class="release-summary">
+              新增独立的「企业与常见机构」确定性识别引擎，法定企业及分公司、命名/专科医院、报社媒体、科研院所与银行高校不再停留在黄标待确认，开箱直接自动脱敏并保留细粒度后缀。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增与优化</span>
+              <ul class="change-list">
+                <li><strong>企业与常见机构自动脱敏（#78）</strong>：在规则栏「单位 3/3」下拉新增「企业与常见机构」开关（默认开启，附实时白盒预览）；自动识别有限公司/股份有限公司及分公司、营业部、各类医院与诊所、报社/电视台/出版社、研究院/设计院/研究所、银行/分行与高校，同时内置严格防误杀守卫，泛称词（如三甲医院、大学生、银行卡、地方日报社、商业银行）零误脱敏。关闭开关后自动回退为黄色波浪线待确认。</li>
+                <li><strong>细粒度后缀与分公司结构保真</strong>：补全股份有限公司、分公司、支公司、营业部、日报社及专科 <code>*病医院</code>/<code>*科医院</code> 后缀保留；仿真替换对分公司保留「母公司 + 地域分支」两段结构（如 <code>启明股份有限公司云溪分公司</code>）。</li>
+                <li><strong>模型状态澄清与待确认批量确认</strong>：仅启用 0 MB 内置人名基线时，顶栏文案改为「基础识别 · 就绪」并提示下载中文 NER 模型可增强无后缀机构识别；待确认浮层底部新增「其余同类 N 处全部仅本次脱敏」轻量批量操作并支持撤销。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_macos-arm64.dmg"
+                download="wuming-redaction_0.3.63_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.63_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.63_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.63_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.62 -->
-        <article class="release-entry is-latest" id="v0.3.62">
+        <article class="release-entry" id="v0.3.62">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.62">v0.3.62</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-25">2026-12-25</time>
             <a
@@ -194,10 +255,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.62_macos-arm64.dmg"
                 download="wuming-redaction_0.3.62_macos-arm64.dmg"
               >
@@ -205,7 +265,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.62_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.62_windows-x64-setup.exe"
               >
@@ -213,7 +272,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.62_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.62_windows-arm64-setup.exe"
               >

@@ -2684,6 +2684,62 @@ export const App: React.FC = () => {
     [applyWhitelistChange, showToast]
   );
 
+  const handleQuickSessionRedactBatch = useCallback(
+    (items: Array<{ term: string; category: EntityCategory }>) => {
+      const unique: Array<{ term: string; category: EntityCategory }> = [];
+      const seen = new Set<string>();
+      for (const item of items) {
+        const term = item.term.trim();
+        if (!term || seen.has(term)) continue;
+        seen.add(term);
+        unique.push({ term, category: item.category });
+      }
+      if (unique.length === 0) return;
+
+      const termSet = new Set(unique.map((u) => u.term));
+      const removedFromWhitelist = whitelistRef.current.filter((w) => termSet.has(w));
+      if (removedFromWhitelist.length > 0) {
+        applyWhitelistChange(whitelistRef.current.filter((w) => !termSet.has(w)));
+      }
+      setSessionIgnoredTerms((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const t of termSet) {
+          if (next.delete(t)) changed = true;
+        }
+        return changed ? next : prev;
+      });
+      const addedTerms: string[] = [];
+      setSessionOnlyTerms((prev) => {
+        const existing = new Set(prev.map((g) => g.primary));
+        const additions = unique
+          .filter((u) => !existing.has(u.term))
+          .map((u) => {
+            addedTerms.push(u.term);
+            return {
+              primary: u.term,
+              aliases: [],
+              category: u.category,
+              autoAdded: false,
+            };
+          });
+        return additions.length > 0 ? [...prev, ...additions] : prev;
+      });
+      setSelectedMapping(null);
+      showToast(`已将 ${unique.length} 处同类待确认仅本次脱敏`, {
+        actionLabel: "撤销",
+        onAction: () => {
+          const rollbackSet = new Set(addedTerms.length > 0 ? addedTerms : Array.from(termSet));
+          setSessionOnlyTerms((prev) => prev.filter((g) => !rollbackSet.has(g.primary)));
+          if (removedFromWhitelist.length > 0) {
+            applyWhitelistChange([...whitelistRef.current, ...removedFromWhitelist]);
+          }
+        },
+      });
+    },
+    [applyWhitelistChange, showToast]
+  );
+
   const handleMarkReviewed = useCallback(
     (term: string, message: string) => {
       setReviewedTerms((prev) => new Set(prev).add(term));
@@ -4033,6 +4089,7 @@ export const App: React.FC = () => {
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
+          onQuickSessionRedactBatch={handleQuickSessionRedactBatch}
           onAddEntryToDict={handleAddEntryToDict}
           onEditEntryInDict={handleEditEntryInDict}
           onRemoveEntryFromDict={handleRemoveEntryFromDict}

@@ -118,6 +118,7 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["科技委员会办公室", "public"],
   ["直机关工作委员会", "public"],
   // 7 chars
+  ["医疗美容门诊部", "public"],
   ["社区卫生服务站", "public"],
   ["中西医结合医院", "public"],
   ["人民政府办公室", "public"],
@@ -177,6 +178,7 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["发展有限公司", "corporate"],
   ["管理有限公司", "corporate"],
   ["会计师事务所", "corporate"],
+  ["税务师事务所", "corporate"],
   ["农村商业银行", "corporate"],
   ["卫生服务中心", "public"],
   ["健康体检中心", "public"],
@@ -216,10 +218,12 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["就业服务中心", "public"],
   ["人民代表大会", "public"],
   // 5 chars
+  ["中心支公司", "corporate"],
   ["律师事务所", "corporate"],
   ["妇幼保健院", "public"],
   ["精神病医院", "public"],
   ["传染病医院", "public"],
+  ["肾脏病医院", "public"],
   ["乡镇卫生院", "public"],
   ["中心卫生院", "public"],
   ["医院东院区", "public"],
@@ -302,6 +306,9 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["直机关工委", "public"],
   ["政协委员会", "public"],
   // 4 chars
+  ["中心支行", "corporate"],
+  ["连锁药房", "corporate"],
+  ["股份公司", "corporate"],
   ["集团公司", "corporate"],
   ["有限公司", "corporate"],
   ["合伙企业", "corporate"],
@@ -360,8 +367,21 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["两新工委", "public"],
   ["行政公署", "public"],
   // 3 chars
+  ["分公司", "corporate"],
+  ["支公司", "corporate"],
+  ["营业部", "corporate"],
+  ["大药房", "corporate"],
   ["事务所", "corporate"],
   ["制药厂", "corporate"],
+  ["公证处", "public"],
+  ["日报社", "public"],
+  ["晚报社", "public"],
+  ["晨报社", "public"],
+  ["早报社", "public"],
+  ["商报社", "public"],
+  ["时报社", "public"],
+  ["杂志社", "public"],
+  ["通讯社", "public"],
   ["中医院", "public"],
   ["藏医院", "public"],
   ["蒙医院", "public"],
@@ -500,6 +520,8 @@ export const SYNTHETIC_ORG_SUFFIXES: ReadonlyArray<readonly [string, OrgSuffixKi
   ["接待处", "public"],
   ["参事室", "public"],
   // 2 chars
+  ["分行", "corporate"],
+  ["支行", "corporate"],
   ["集团", "corporate"],
   ["银行", "corporate"],
   ["公司", "corporate"],
@@ -826,6 +848,36 @@ function shiftSyntheticDate(orig: string, deltaDays: number): string | null {
 
 const ALL_HAN_RE = /^[\u4e00-\u9fa5]+$/;
 
+function extractSpecialtyHospitalSuffix(trimmed: string): string | null {
+  if (!trimmed.endsWith("医院")) return null;
+  const beforeHosp = trimmed.slice(0, -2);
+  const len = beforeHosp.length;
+  if (len === 0) return null;
+  const lastCh = beforeHosp.charAt(len - 1);
+  if (lastCh === "病") {
+    for (let modLen = 3; modLen >= 1; modLen -= 1) {
+      if (len >= 2 + modLen + 1) {
+        const startPos = len - 1 - modLen;
+        const modifier = beforeHosp.slice(startPos, len - 1);
+        if (ALL_HAN_RE.test(modifier)) {
+          return trimmed.slice(startPos);
+        }
+      }
+    }
+  } else if (lastCh === "科") {
+    for (let modLen = 2; modLen >= 1; modLen -= 1) {
+      if (len >= 2 + modLen + 1) {
+        const startPos = len - 1 - modLen;
+        const modifier = beforeHosp.slice(startPos, len - 1);
+        if (ALL_HAN_RE.test(modifier)) {
+          return trimmed.slice(startPos);
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function detectOrgSuffix(orig: string): readonly [string, OrgSuffixKind] | null {
   const trimmed = orig.trim();
   for (const [suf, kind] of SYNTHETIC_ORG_SUFFIXES) {
@@ -834,10 +886,80 @@ function detectOrgSuffix(orig: string): readonly [string, OrgSuffixKind] | null 
       if (Array.from(suf).length === 1 && Array.from(stem).length < 2) {
         continue;
       }
+      if (suf === "医院") {
+        const spec = extractSpecialtyHospitalSuffix(trimmed);
+        if (spec) return [spec, "public"];
+      }
       return [suf, kind];
     }
   }
   return null;
+}
+
+interface BranchOrgParts {
+  parentSuffix: string;
+  branchQualifier: string;
+  branchSuffix: string;
+}
+
+const BRANCH_PARENT_SUFFIXES = [
+  "股份有限公司",
+  "有限责任公司",
+  "集团有限公司",
+  "科技有限公司",
+  "有限公司",
+  "股份公司",
+  "集团公司",
+  "银行",
+];
+
+const BRANCH_TAIL_SUFFIXES = [
+  "中心支公司",
+  "分公司",
+  "支公司",
+  "营业部",
+  "办事处",
+  "中心支行",
+  "分行",
+  "支行",
+];
+
+function decomposeBranchOrg(orig: string): BranchOrgParts | null {
+  const trimmed = orig.trim();
+  let beforeBranch: string | null = null;
+  let branchSuffix = "";
+  for (const suf of BRANCH_TAIL_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      beforeBranch = trimmed.slice(0, -suf.length);
+      branchSuffix = suf;
+      break;
+    }
+  }
+  if (beforeBranch === null) return null;
+
+  let best: { end: number; parentSuffix: string; qual: string } | null = null;
+  for (const pSuf of BRANCH_PARENT_SUFFIXES) {
+    const pos = beforeBranch.lastIndexOf(pSuf);
+    if (pos < 0) continue;
+    const parentStem = beforeBranch.slice(0, pos);
+    const qual = beforeBranch.slice(pos + pSuf.length);
+    if (Array.from(parentStem).length >= 2 && Array.from(qual).length <= 10) {
+      const candEnd = pos + pSuf.length;
+      if (
+        !best ||
+        candEnd > best.end ||
+        (candEnd === best.end && pSuf.length > best.parentSuffix.length)
+      ) {
+        best = { end: candEnd, parentSuffix: pSuf, qual };
+      }
+    }
+  }
+  if (!best) return null;
+  return {
+    parentSuffix: best.parentSuffix,
+    branchQualifier: best.qual,
+    branchSuffix,
+  };
 }
 
 function detectRegionSuffix(orig: string): string | null {
@@ -1138,23 +1260,35 @@ export class SyntheticGenerator {
               const disambig = this.pickOrgBase(undefined, "public");
               candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
             }
-          } else if (aliasGroupId === undefined) {
-            const detected = detectOrgSuffix(orig);
-            const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-            const base = this.pickOrgBase(undefined, kind);
-            candidate = detected ? `${base}${detected[0]}` : base;
           } else {
-            const detected = detectOrgSuffix(orig);
-            const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-            const base = this.pickOrgBase(aliasGroupId, kind);
-            if (aliasSlot > 0) {
-              if (detected) candidate = `${base}${detected[0]}`;
-              else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
-              else candidate = base;
-            } else if (detected) {
-              candidate = `${base}${detected[0]}`;
+            const branch = decomposeBranchOrg(orig);
+            if (branch) {
+              const parentBase = this.pickOrgBase(aliasGroupId, "corporate");
+              const qualAtoms = branch.branchQualifier ? splitRegionAtoms(branch.branchQualifier) : null;
+              const qualPart = !branch.branchQualifier
+                ? ""
+                : qualAtoms
+                ? this.renderRegionAtoms(qualAtoms)
+                : this.getOrPickRegionAtomBase(branch.branchQualifier);
+              candidate = `${parentBase}${branch.parentSuffix}${qualPart}${branch.branchSuffix}`;
+            } else if (aliasGroupId === undefined) {
+              const detected = detectOrgSuffix(orig);
+              const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+              const base = this.pickOrgBase(undefined, kind);
+              candidate = detected ? `${base}${detected[0]}` : base;
             } else {
-              candidate = base;
+              const detected = detectOrgSuffix(orig);
+              const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+              const base = this.pickOrgBase(aliasGroupId, kind);
+              if (aliasSlot > 0) {
+                if (detected) candidate = `${base}${detected[0]}`;
+                else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
+                else candidate = base;
+              } else if (detected) {
+                candidate = `${base}${detected[0]}`;
+              } else {
+                candidate = base;
+              }
             }
           }
         }

@@ -126,6 +126,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("科技委员会办公室", OrgSuffixKind::Public),
     ("直机关工作委员会", OrgSuffixKind::Public),
     // 7 chars
+    ("医疗美容门诊部", OrgSuffixKind::Public),
     ("社区卫生服务站", OrgSuffixKind::Public),
     ("中西医结合医院", OrgSuffixKind::Public),
     ("人民政府办公室", OrgSuffixKind::Public),
@@ -185,6 +186,7 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("发展有限公司", OrgSuffixKind::Corporate),
     ("管理有限公司", OrgSuffixKind::Corporate),
     ("会计师事务所", OrgSuffixKind::Corporate),
+    ("税务师事务所", OrgSuffixKind::Corporate),
     ("农村商业银行", OrgSuffixKind::Corporate),
     ("卫生服务中心", OrgSuffixKind::Public),
     ("健康体检中心", OrgSuffixKind::Public),
@@ -224,10 +226,12 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("就业服务中心", OrgSuffixKind::Public),
     ("人民代表大会", OrgSuffixKind::Public),
     // 5 chars
+    ("中心支公司", OrgSuffixKind::Corporate),
     ("律师事务所", OrgSuffixKind::Corporate),
     ("妇幼保健院", OrgSuffixKind::Public),
     ("精神病医院", OrgSuffixKind::Public),
     ("传染病医院", OrgSuffixKind::Public),
+    ("肾脏病医院", OrgSuffixKind::Public),
     ("乡镇卫生院", OrgSuffixKind::Public),
     ("中心卫生院", OrgSuffixKind::Public),
     ("医院东院区", OrgSuffixKind::Public),
@@ -310,6 +314,9 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("直机关工委", OrgSuffixKind::Public),
     ("政协委员会", OrgSuffixKind::Public),
     // 4 chars
+    ("中心支行", OrgSuffixKind::Corporate),
+    ("连锁药房", OrgSuffixKind::Corporate),
+    ("股份公司", OrgSuffixKind::Corporate),
     ("集团公司", OrgSuffixKind::Corporate),
     ("有限公司", OrgSuffixKind::Corporate),
     ("合伙企业", OrgSuffixKind::Corporate),
@@ -368,8 +375,21 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("两新工委", OrgSuffixKind::Public),
     ("行政公署", OrgSuffixKind::Public),
     // 3 chars
+    ("分公司", OrgSuffixKind::Corporate),
+    ("支公司", OrgSuffixKind::Corporate),
+    ("营业部", OrgSuffixKind::Corporate),
+    ("大药房", OrgSuffixKind::Corporate),
     ("事务所", OrgSuffixKind::Corporate),
     ("制药厂", OrgSuffixKind::Corporate),
+    ("公证处", OrgSuffixKind::Public),
+    ("日报社", OrgSuffixKind::Public),
+    ("晚报社", OrgSuffixKind::Public),
+    ("晨报社", OrgSuffixKind::Public),
+    ("早报社", OrgSuffixKind::Public),
+    ("商报社", OrgSuffixKind::Public),
+    ("时报社", OrgSuffixKind::Public),
+    ("杂志社", OrgSuffixKind::Public),
+    ("通讯社", OrgSuffixKind::Public),
     ("中医院", OrgSuffixKind::Public),
     ("藏医院", OrgSuffixKind::Public),
     ("蒙医院", OrgSuffixKind::Public),
@@ -508,6 +528,8 @@ const SYNTHETIC_ORG_SUFFIXES: &[(&str, OrgSuffixKind)] = &[
     ("接待处", OrgSuffixKind::Public),
     ("参事室", OrgSuffixKind::Public),
     // 2 chars
+    ("分行", OrgSuffixKind::Corporate),
+    ("支行", OrgSuffixKind::Corporate),
     ("集团", OrgSuffixKind::Corporate),
     ("银行", OrgSuffixKind::Corporate),
     ("公司", OrgSuffixKind::Corporate),
@@ -875,17 +897,124 @@ fn is_han(c: char) -> bool {
     ('\u{4e00}'..='\u{9fa5}').contains(&c)
 }
 
-fn detect_org_suffix(orig: &str) -> Option<(&'static str, OrgSuffixKind)> {
+fn extract_specialty_hospital_suffix(trimmed: &str) -> Option<&str> {
+    let before_hosp = trimmed.strip_suffix("医院")?;
+    let chars: Vec<(usize, char)> = before_hosp.char_indices().collect();
+    let len = chars.len();
+    if let Some(&(last_idx, last_ch)) = chars.last() {
+        if last_ch == '病' {
+            for mod_len in (1..=3).rev() {
+                if len >= 2 + mod_len + 1 {
+                    let start_pos = len - 1 - mod_len;
+                    let start_byte = chars[start_pos].0;
+                    let modifier = &trimmed[start_byte..last_idx];
+                    if modifier.chars().all(is_han) {
+                        return Some(&trimmed[start_byte..]);
+                    }
+                }
+            }
+        } else if last_ch == '科' {
+            for mod_len in (1..=2).rev() {
+                if len >= 2 + mod_len + 1 {
+                    let start_pos = len - 1 - mod_len;
+                    let start_byte = chars[start_pos].0;
+                    let modifier = &trimmed[start_byte..last_idx];
+                    if modifier.chars().all(is_han) {
+                        return Some(&trimmed[start_byte..]);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn detect_org_suffix<'a>(orig: &'a str) -> Option<(&'a str, OrgSuffixKind)> {
     let trimmed = orig.trim();
     for &(suf, kind) in SYNTHETIC_ORG_SUFFIXES {
         if let Some(stem) = trimmed.strip_suffix(suf) {
             if suf.chars().count() == 1 && stem.chars().count() < 2 {
                 continue;
             }
+            if suf == "医院" {
+                if let Some(spec) = extract_specialty_hospital_suffix(trimmed) {
+                    return Some((spec, OrgSuffixKind::Public));
+                }
+            }
             return Some((suf, kind));
         }
     }
     None
+}
+
+/// Structural decomposition for branch / sub-unit enterprises & banks, e.g.
+/// `中国人民健康保险股份有限公司云南分公司` -> parent_suffix=`股份有限公司`, branch_qualifier=`云南`, branch_suffix=`分公司`;
+/// `光大银行昆明分行` -> parent_suffix=`银行`, branch_qualifier=`昆明`, branch_suffix=`分行`.
+struct BranchOrgParts<'a> {
+    parent_suffix: &'static str,
+    branch_qualifier: &'a str,
+    branch_suffix: &'static str,
+}
+
+const BRANCH_PARENT_SUFFIXES: &[&str] = &[
+    "股份有限公司",
+    "有限责任公司",
+    "集团有限公司",
+    "科技有限公司",
+    "有限公司",
+    "股份公司",
+    "集团公司",
+    "银行",
+];
+
+const BRANCH_TAIL_SUFFIXES: &[&str] = &[
+    "中心支公司",
+    "分公司",
+    "支公司",
+    "营业部",
+    "办事处",
+    "中心支行",
+    "分行",
+    "支行",
+];
+
+fn decompose_branch_org(orig: &str) -> Option<BranchOrgParts<'_>> {
+    let trimmed = orig.trim();
+    let (before_branch, branch_suffix) = BRANCH_TAIL_SUFFIXES.iter().find_map(|&suf| {
+        trimmed
+            .strip_suffix(suf)
+            .map(|rest| (rest, suf))
+    })?;
+
+    // Find the rightmost parent suffix inside `before_branch` with >= 2 chars parent stem
+    // and 0..=10 chars branch qualifier between parent suffix and branch suffix.
+    let mut best: Option<(usize, &'static str, &str)> = None;
+    for &p_suf in BRANCH_PARENT_SUFFIXES {
+        if let Some(pos) = before_branch.rfind(p_suf) {
+            let parent_stem = &before_branch[..pos];
+            let qual = &before_branch[pos + p_suf.len()..];
+            if parent_stem.chars().count() >= 2 && qual.chars().count() <= 10 {
+                let candidate_end = pos + p_suf.len();
+                let replace = match best {
+                    None => true,
+                    Some((best_end, best_suf, _)) => {
+                        candidate_end > best_end
+                            || (candidate_end == best_end && p_suf.len() > best_suf.len())
+                    }
+                };
+                if replace {
+                    best = Some((candidate_end, p_suf, qual));
+                }
+            }
+        }
+    }
+
+    let (_, parent_suffix, branch_qualifier) = best?;
+    Some(BranchOrgParts {
+        parent_suffix,
+        branch_qualifier,
+        branch_suffix,
+    })
 }
 
 fn detect_region_suffix(orig: &str) -> Option<&'static str> {
@@ -1280,6 +1409,19 @@ impl SyntheticGenerator {
                             decomposed.prefix, region_part, disambig, decomposed.suffix
                         )
                     }
+                } else if let Some(branch) = decompose_branch_org(orig) {
+                    let parent_base = self.pick_org_base(alias_group_id, OrgSuffixKind::Corporate);
+                    let qual_part = if branch.branch_qualifier.is_empty() {
+                        String::new()
+                    } else if let Some(atoms) = split_region_atoms(branch.branch_qualifier) {
+                        self.render_region_atoms(&atoms)
+                    } else {
+                        self.get_or_pick_region_atom_base(branch.branch_qualifier)
+                    };
+                    format!(
+                        "{}{}{}{}",
+                        parent_base, branch.parent_suffix, qual_part, branch.branch_suffix
+                    )
                 } else if alias_group_id.is_none() {
                     let detected = detect_org_suffix(orig);
                     let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
@@ -2275,7 +2417,8 @@ mod tests {
         let corp_set: HashSet<&str> = ORG_BASE_POOL.iter().copied().collect();
 
         for &suf in crate::redactor::public_org::tier2_body_only_depts() {
-            let detected = detect_org_suffix(&format!("中共永仁县委{suf}"));
+            let sample = format!("中共永仁县委{suf}");
+            let detected = detect_org_suffix(&sample);
             assert!(
                 matches!(detected, Some((_, OrgSuffixKind::Public))),
                 "TIER2 suffix `{suf}` must map to Public in SYNTHETIC_ORG_SUFFIXES, got {detected:?}"
@@ -2285,21 +2428,24 @@ mod tests {
             assert!(!corp_set.iter().any(|c| tok.contains(c)), "corp leak for TIER2 `{suf}`: {tok}");
         }
         for &suf in crate::redactor::public_org::ccp_direct_organ_suffixes() {
-            let detected = detect_org_suffix(&format!("云南省{suf}"));
+            let sample = format!("云南省{suf}");
+            let detected = detect_org_suffix(&sample);
             assert!(
                 matches!(detected, Some((_, OrgSuffixKind::Public))),
                 "CCP_DIRECT suffix `{suf}` must map to Public, got {detected:?}"
             );
         }
         for &suf in crate::redactor::public_org::elided_level_direct_organ_suffixes() {
-            let detected = detect_org_suffix(&format!("云南省{suf}"));
+            let sample = format!("云南省{suf}");
+            let detected = detect_org_suffix(&sample);
             assert!(
                 matches!(detected, Some((_, OrgSuffixKind::Public))),
                 "ELIDED_LEVEL suffix `{suf}` must map to Public, got {detected:?}"
             );
         }
         for &(body, _) in crate::redactor::public_org::strong_gov_bodies() {
-            let detected = detect_org_suffix(&format!("云南省{body}"));
+            let sample = format!("云南省{body}");
+            let detected = detect_org_suffix(&sample);
             assert!(
                 matches!(detected, Some((_, OrgSuffixKind::Public))),
                 "STRONG_GOV_BODIES `{body}` must map to Public, got {detected:?}"

@@ -60,6 +60,7 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "财经委员会办公室",
   "审计委员会办公室",
   // 7 chars
+  "医疗美容门诊部",
   "社区卫生服务站",
   "中西医结合医院",
   "人民政府办公室",
@@ -79,6 +80,11 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "机关工作委员会",
   "统一战线工作部",
   // 6 chars
+  "股份有限公司",
+  "有限责任公司",
+  "会计师事务所",
+  "税务师事务所",
+  "健康体检中心",
   "党群服务中心",
   "政务服务中心",
   "文化和旅游厅",
@@ -96,11 +102,16 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "直属机关工委",
   "人民代表大会",
   // 5 chars
+  "中心支公司",
+  "律师事务所",
+  "广播电视台",
   "村民委员会",
   "居民委员会",
   "妇幼保健院",
   "精神病医院",
   "传染病医院",
+  "皮肤病医院",
+  "肾脏病医院",
   "乡镇卫生院",
   "中心卫生院",
   "医院东院区",
@@ -145,6 +156,11 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "侨务办公室",
   "金融办公室",
   // 4 chars
+  "中心支行",
+  "连锁药房",
+  "体检中心",
+  "医疗中心",
+  "中心血站",
   "服务中心",
   "口腔诊所",
   "中医诊所",
@@ -157,6 +173,8 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "口腔医院",
   "眼科医院",
   "骨科医院",
+  "胸科医院",
+  "妇产医院",
   "康复医院",
   "专科医院",
   "综合医院",
@@ -171,6 +189,19 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "机关工委",
   "行政公署",
   // 3 chars
+  "分公司",
+  "支公司",
+  "营业部",
+  "公证处",
+  "大药房",
+  "日报社",
+  "晚报社",
+  "晨报社",
+  "早报社",
+  "商报社",
+  "时报社",
+  "杂志社",
+  "通讯社",
   "村委会",
   "居委会",
   "中医院",
@@ -230,6 +261,9 @@ const KEPT_ORG_SUFFIXES: readonly string[] = [
   "国动办",
   "扶贫办",
   // 2 chars
+  "分行",
+  "支行",
+  "药房",
   "医院",
   "诊所",
   "分院",
@@ -338,6 +372,36 @@ const KEPT_PERSON_TITLES: readonly string[] = [
 
 const ALL_HAN_RE = /^[\u4e00-\u9fa5]+$/;
 
+function extractSpecialtyHospitalSuffix(trimmed: string): string | null {
+  if (!trimmed.endsWith("医院")) return null;
+  const beforeHosp = trimmed.slice(0, -2);
+  const len = beforeHosp.length;
+  if (len === 0) return null;
+  const lastCh = beforeHosp.charAt(len - 1);
+  if (lastCh === "病") {
+    for (let modLen = 3; modLen >= 1; modLen -= 1) {
+      if (len >= 2 + modLen + 1) {
+        const startPos = len - 1 - modLen;
+        const modifier = beforeHosp.slice(startPos, len - 1);
+        if (ALL_HAN_RE.test(modifier)) {
+          return trimmed.slice(startPos);
+        }
+      }
+    }
+  } else if (lastCh === "科") {
+    for (let modLen = 2; modLen >= 1; modLen -= 1) {
+      if (len >= 2 + modLen + 1) {
+        const startPos = len - 1 - modLen;
+        const modifier = beforeHosp.slice(startPos, len - 1);
+        if (ALL_HAN_RE.test(modifier)) {
+          return trimmed.slice(startPos);
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function extractKeptEntitySuffix(orig: string, category: EntityCategory): string | null {
   const trimmed = orig.trim();
   if (!trimmed) return null;
@@ -346,6 +410,10 @@ export function extractKeptEntitySuffix(orig: string, category: EntityCategory):
     case "org": {
       for (const suf of KEPT_ORG_SUFFIXES) {
         if (trimmed.endsWith(suf) && trimmed.length - suf.length >= 2) {
+          if (suf === "医院") {
+            const spec = extractSpecialtyHospitalSuffix(trimmed);
+            if (spec) return spec;
+          }
           return suf;
         }
       }

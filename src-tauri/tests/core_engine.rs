@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 use wuming_redaction_lib::crypto::{decrypt_wmap, encrypt_wmap};
 use wuming_redaction_lib::domain::{
-    DocInput, EntityCategory, MappingEntry, MatchSource, PlaceholderStyle, RuleConfig,
+    DocInput, EntityCategory, MappingEntry, MatchSource, PlaceholderStyle, RedactedSegment,
+    RedactionMode, RuleConfig,
 };
 use wuming_redaction_lib::redactor::dictionary::{
     parse_dict_dsl, serialize_dict_dsl, DepartmentConfig,
@@ -574,12 +575,13 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     let on_out = redact_batch(&docs, &[], &dict, &on_cfg, false);
     let on_res = &on_out.results[0];
     let on_lines: Vec<&str> = on_res.redacted_text.lines().collect();
+    assert_eq!(on_lines[0], "〔企01〕");
     assert_eq!(on_lines[1], "〔区01〕");
-    assert_eq!(on_lines[2], "〔企01〕");
+    assert_eq!(on_lines[2], "〔企02〕");
     assert_eq!(on_lines[3], "〔区02〕关度区");
     assert_eq!(on_lines[4], "〔区03〕");
-    assert_eq!(on_lines[5], "〔企02〕");
-    assert_eq!(on_res.redacted_name_stem, "〔企02〕汇报");
+    assert_eq!(on_lines[5], "〔企03〕");
+    assert_eq!(on_res.redacted_name_stem, "〔企03〕汇报");
 
     // Round-trip restore must be 100% lossless.
     let restored = restore_document("fb34", &on_res.redacted_text, &on_out.global_mappings, true);
@@ -588,9 +590,10 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     // Office export (`apply_mappings_safely`) must keep line 5 as region and line 6 as merged org.
     let exported = apply_mappings_safely(content, &on_out.global_mappings, &on_cfg, &HashSet::new());
     let exported_lines: Vec<&str> = exported.lines().collect();
-    assert_eq!(exported_lines[2], "〔企01〕");
+    assert_eq!(exported_lines[0], "〔企01〕");
+    assert_eq!(exported_lines[2], "〔企02〕");
     assert_eq!(exported_lines[4], "〔区03〕");
-    assert_eq!(exported_lines[5], "〔企02〕");
+    assert_eq!(exported_lines[5], "〔企03〕");
 
     // 3. Orthogonal: `region_merge_adjacent: false` + `region_merge_org_suffix: true` merges leaf region + suffix.
     let leaf_cfg = RuleConfig {
@@ -1254,4 +1257,149 @@ fn feedback_71_synthetic_party_committee_pipeline_and_lossless_restore() {
 
     let restored = restore_document("fb71", redacted, &out.global_mappings, false);
     assert_eq!(restored.restored_text, text, "restore mismatch");
+}
+
+#[test]
+fn feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity() {
+    let text = concat!(
+        "永定镇人民政府办公室\n",
+        "维的乡财政所\n",
+        "永定镇卫生院\n",
+        "大把关村委会\n",
+        "大把关村民委员会\n",
+        "彝海街道小河口社区\n",
+        "可以坐24路公交车到楚雄万和医院\n",
+        "楚雄复明眼科医院\n",
+        "楚雄长生肾脏病医院\n",
+        "楚雄民康医院\n",
+        "我在楚雄日报社上班\n",
+        "到了中国人民健康保险股份有限公司云南分公司附近\n",
+        "大姚博爱医院\n",
+        "广通传染病医院\n",
+        "南华精神病医院\n",
+        "反例：三甲医院、公立医院、大学生、银行卡、学院派、地方日报社、商业银行、普通大学。\n",
+    );
+
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(
+        &[DocInput {
+            id: "fb78".into(),
+            name: "测试文稿.docx".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        false,
+    );
+    let res = &out.results[0];
+    let suspects: Vec<_> = res
+        .segments
+        .iter()
+        .filter_map(|s| match s {
+            RedactedSegment::Suspect { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(suspects.is_empty(), "expected zero suspects, got {suspects:?}");
+
+    let expected_orgs = [
+        ("永定镇人民政府办公室", "人民政府办公室"),
+        ("维的乡财政所", "财政所"),
+        ("永定镇卫生院", "卫生院"),
+        ("大把关村委会", "村委会"),
+        ("大把关村民委员会", "村民委员会"),
+        ("楚雄万和医院", "医院"),
+        ("楚雄复明眼科医院", "眼科医院"),
+        ("楚雄长生肾脏病医院", "肾脏病医院"),
+        ("楚雄民康医院", "医院"),
+        ("楚雄日报社", "日报社"),
+        ("中国人民健康保险股份有限公司云南分公司", "分公司"),
+        ("大姚博爱医院", "医院"),
+        ("广通传染病医院", "传染病医院"),
+        ("南华精神病医院", "精神病医院"),
+    ];
+    for (orig, want_suffix) in expected_orgs {
+        let m = out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == orig)
+            .unwrap_or_else(|| panic!("missing auto-redacted mapping for {orig}"));
+        assert_eq!(m.category, EntityCategory::Org, "{orig} category");
+        assert!(
+            m.token.ends_with(want_suffix),
+            "{orig} -> {} must keep suffix `{want_suffix}`",
+            m.token
+        );
+        assert!(!res.redacted_text.contains(orig), "orig `{orig}` leaked in redacted text");
+    }
+
+    // Structural fidelity for branch company: parent `股份有限公司` + synthetic region + `分公司`
+    let branch_tok = &out
+        .global_mappings
+        .iter()
+        .find(|m| m.orig == "中国人民健康保险股份有限公司云南分公司")
+        .unwrap()
+        .token;
+    assert!(
+        branch_tok.contains("股份有限公司") && branch_tok.ends_with("分公司"),
+        "branch org synthetic token must keep parent+branch structure, got: {branch_tok}"
+    );
+    assert!(
+        !branch_tok.contains("中国") && !branch_tok.contains("健康保险") && !branch_tok.contains("云南"),
+        "branch org synthetic token leaked real segments: {branch_tok}"
+    );
+
+    // Anti-FP prose must remain untouched
+    assert!(
+        res.redacted_text
+            .contains("反例：三甲医院、公立医院、大学生、银行卡、学院派、地方日报社、商业银行、普通大学。"),
+        "generic prose was falsely redacted: {}",
+        res.redacted_text
+    );
+
+    // Placeholder + keep_entity_suffix mode
+    let ph_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Placeholder,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let ph_out = redact_batch(
+        &[DocInput {
+            id: "fb78-ph".into(),
+            name: "测试文稿.docx".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &ph_cfg,
+        false,
+    );
+    for (orig, want_suffix) in [
+        ("楚雄复明眼科医院", "眼科医院"),
+        ("楚雄长生肾脏病医院", "肾脏病医院"),
+        ("楚雄日报社", "日报社"),
+        ("中国人民健康保险股份有限公司云南分公司", "分公司"),
+    ] {
+        let m = ph_out
+            .global_mappings
+            .iter()
+            .find(|m| m.orig == orig)
+            .unwrap_or_else(|| panic!("missing placeholder mapping for {orig}"));
+        assert!(
+            m.token.ends_with(want_suffix),
+            "placeholder {orig} -> {} must end with `{want_suffix}`",
+            m.token
+        );
+    }
+
+    // Lossless restore roundtrip
+    let restored = restore_document("fb78", &res.redacted_text, &out.global_mappings, true);
+    assert_eq!(restored.restored_text, text, "synthetic restore mismatch");
+    let ph_restored = restore_document("fb78-ph", &ph_out.results[0].redacted_text, &ph_out.global_mappings, false);
+    assert_eq!(ph_restored.restored_text, text, "placeholder restore mismatch");
 }

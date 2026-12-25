@@ -28,6 +28,11 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
         label: "党政与公共机构",
         hint: "党委/政府/人大/政协/司法/群团整词识别",
       },
+      {
+        key: "orgGeneral",
+        label: "企业与常见机构",
+        hint: "公司/分公司/医院/报社/高校/银行等",
+      },
     ],
   },
   {
@@ -134,6 +139,7 @@ export function anyRegion(rules: RuleConfig): boolean {
 export const DEFAULT_RULE_CONFIG: RuleConfig = {
   person: true,
   org: true,
+  orgGeneral: true,
   phone: true,
   idCard: true,
   passport: true,
@@ -193,6 +199,7 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
   return {
     person: raw.person ?? raw.orgPerson ?? true,
     org,
+    orgGeneral: raw.orgGeneral ?? org,
     phone: raw.phone ?? raw.contact ?? true,
     idCard: raw.idCard ?? raw.contact ?? true,
     passport: raw.passport ?? raw.contact ?? true,
