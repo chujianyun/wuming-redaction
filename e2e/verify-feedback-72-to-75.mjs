@@ -1,7 +1,7 @@
 // 端到端验证 2026-12-24 用户反馈 #72 / #73 / #74 / #75：
 // 1. #72：工具栏「金额缩放」悬停 tooltip 精简为大白话，去除「同会话安全系数 / 毛利率 / 倍率胶囊」等术语；
 // 2. #74/#75：倍率 Popover Tab 改为「自动倍率 / 自定义倍率」，底部算例区实时联动展示
-//            「4850.5 ×1.87 → 9070.4 → 还原回 4850.5」闭环，并明确「按记录直接换回原数（非做除法，无小数误差）」；
+//            「4850.5 ×1.87 → 9070.4 → 还原回 4850.5」闭环，并说明「还原时自动换回原值」（文案按 #76 更新）；
 //            同步核验常用预设 ×0.43 联动、设置页同源文案与 1283×809 严格 40px 单行对齐；
 // 3. #73：前端持久化保护全链路验证：
 //         - 未加载完成前（!settingsLoaded）写门禁，绝不把默认示例词覆写回存储；
@@ -142,8 +142,8 @@ try {
   assert.ok(wbText187.includes("9070.4"), `missing scaled 9070.4: ${wbText187}`);
   assert.ok(wbText187.includes("还原回"), `missing restore loop wording: ${wbText187}`);
   assert.ok(
-    wbText187.includes("非做除法") && wbText187.includes("无小数误差"),
-    `missing non-division clarification: ${wbText187}`
+    wbText187.includes("乘以倍率后的值") && wbText187.includes("自动换回原值"),
+    `missing plain restore wording: ${wbText187}`
   );
   assert.ok(
     !wbText187.includes("比例 100% 守恒") && !wbText187.includes("查表无损还原"),
@@ -176,7 +176,7 @@ try {
   await settingsScaleBlock.scrollIntoViewIfNeeded();
   const settingsScaleText = (await settingsScaleBlock.innerText()).trim();
   assert.ok(
-    settingsScaleText.includes("非做除法") && !settingsScaleText.includes("自动安全系数"),
+    settingsScaleText.includes("自动换回原值") && !settingsScaleText.includes("自动安全系数"),
     `settings amount scale copy not updated: ${settingsScaleText}`
   );
   await shot(page, "04-fb72-75-settings-copy.png");

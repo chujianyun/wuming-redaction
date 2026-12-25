@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>反馈 #76 / #77 原型</title>
+<style>
+:root{--win:#f7f8fa;--bar:#f2f3f6;--surface:#fff;--subtle:#f3f4f7;--ink:#181a1f;--ink2:#525866;--line:#e2e5ec;--line2:#cfd4de;--accent:#1f5fd6;--soft:#ebf2ff;--ab:#c4d8ff;--green:#156f44;--amber:#fef6e4;--amberL:#f2d28b;--amberI:#8c5300;--red:#b42318;--scaled:#0369a1;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--win:#121215;--bar:#18181c;--surface:#1c1c21;--subtle:#222228;--ink:#ededf1;--ink2:#b4b5be;--line:#2b2b34;--line2:#3b3c47;--accent:#5b8ef5;--soft:rgba(91,142,245,.14);--ab:rgba(91,142,245,.36);--green:#6fd3a0;--amber:rgba(240,180,90,.13);--amberL:rgba(240,180,90,.34);--amberI:#f0b45a;--red:#ff8a80;--scaled:#7dd3fc}}
+*{box-sizing:border-box}body{margin:0;background:var(--win);color:var(--ink);font:14px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:920px;margin:auto;padding:36px 20px 64px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:44px 0 6px}p{margin:0 0 14px;color:var(--ink2);max-width:68ch}
+button{font:inherit}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;margin-top:16px}.lab{font-weight:600;margin-bottom:8px}
+.new{background:var(--amber);color:var(--amberI);border:1px solid var(--amberL);border-radius:5px;padding:0 6px;font-size:12px;margin-left:6px}
+.win{border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--surface)}.bar{display:flex;align-items:center;background:var(--bar);border-bottom:1px solid var(--line);padding-left:12px;height:38px;font-size:13px}.bar span{flex:1}
+.bar button{width:44px;height:37px;border:0;background:none;color:var(--ink);cursor:pointer}.bar button:hover{background:#c42b1c;color:#fff}.body{padding:16px;min-height:112px;color:var(--ink2)}.body .res{color:var(--ink);font-weight:600}.gone{border-style:dashed}.gone .bar{visibility:hidden}
+.pop{width:316px;max-width:100%;padding:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line2);box-shadow:0 12px 28px rgba(15,23,42,.14);font-size:12px}
+.ph{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:9px}.inp{display:flex;border:1px solid var(--line2);border-radius:6px;padding:4px 8px;font-family:var(--mono);margin-bottom:9px}.inp input{border:0;outline:0;background:none;color:var(--ink);font:inherit;width:100%;margin-left:4px}.inp:focus-within{border-color:var(--accent)}
+.wb{font-size:11px;padding:7px 8px;border-radius:6px;background:var(--subtle);border:1px solid var(--line);color:var(--ink2)}.flow{color:var(--ink);margin-bottom:4px}code{font-family:var(--mono)}.op{background:var(--soft);color:var(--accent);padding:0 4px;border-radius:4px;font-family:var(--mono)}.s{color:var(--scaled)}.r{color:var(--green)}
+.hl{outline:2px solid var(--amberL);outline-offset:2px;background:var(--amber);color:var(--ink);border-radius:3px}
+.set{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px;font-size:12.5px;color:var(--ink2)}.set b{display:block;color:var(--ink);font-size:13.5px}
+.reset{border:1px solid var(--line2);background:var(--surface);color:var(--ink);border-radius:6px;padding:4px 12px;cursor:pointer;margin-top:14px}
+</style></head><body><main>
+<h1>反馈 #76 / #77 修改原型</h1>
+<p>悟鸣文档脱敏专家，基于 v0.3.61。黄色标记处为本次变动，其余界面不变。</p>
+
+<h2>#77 无法退出软件</h2>
+<p>界面外观不变，只修复关闭行为。点击两侧窗口右上角的 ✕ 对比。</p>
+<div class="cols">
+<div><div class="lab">现在（v0.3.61）</div><div class="win"><div class="bar"><span>悟鸣文档脱敏专家</span><button id="c1" aria-label="关闭现版本窗口">✕</button></div><div class="body" id="b1" aria-live="polite">点 ✕ 试试</div></div></div>
+<div><div class="lab">修改后<span class="new">变动</span></div><div class="win" id="w2"><div class="bar"><span>悟鸣文档脱敏专家</span><button id="c2" aria-label="关闭修改后窗口">✕</button></div><div class="body" id="b2" aria-live="polite">点 ✕ 试试</div></div></div>
+</div><button class="reset" id="reset">重置演示</button>
+
+<h2>#76 金额缩放说明文案</h2>
+<p>采用用户建议的说法，去掉「非做除法」「无小数误差」这类技术解释。输入倍率可看示例变化。</p>
+<div class="cols">
+<div><div class="lab">现在（v0.3.61）</div><div class="pop"><div class="ph">金额缩放倍率</div><div class="inp">×<input value="1.87" aria-label="现版本倍率" class="f"></div><div class="wb"><div class="flow">本文示例：<code>4850.5</code> <span class="op"></span> → <code class="s"></code> → 还原回 <code class="r">4850.5</code></div>文中金额同乘该倍率，大小比例不变；还原时按记录直接换回原数（非做除法，无小数误差）。</div></div></div>
+<div><div class="lab">修改后<span class="new">变动</span></div><div class="pop"><div class="ph">金额缩放倍率</div><div class="inp">×<input value="1.87" aria-label="修改后倍率" class="f"></div><div class="wb"><div class="flow">本文示例：<code>4850.5</code> <span class="op"></span> → <code class="s"></code> → 还原回 <code class="r">4850.5</code></div><span class="hl">脱敏文中的金额均显示为乘以倍率后的值，还原时自动换回原值。</span></div></div></div>
+</div>
+<div class="cols">
+<div><div class="lab">设置页，现在</div><div class="set"><b>金额等比缩放（方便 AI 算比例）</b>将文中所有金额同乘一个倍率放大或缩小，相对大小与占比不变；还原时按本地记录直接换回原金额（非做除法，无小数误差），修改倍率不影响旧 .wmap 还原。</div></div>
+<div><div class="lab">设置页，修改后<span class="new">变动</span></div><div class="set"><b>金额等比缩放（方便 AI 算比例）</b><span class="hl">脱敏文中的金额均显示为乘以倍率后的值，还原时自动换回原值。修改倍率不影响旧 .wmap 还原。</span></div></div>
+</div>
+</main><script>
+const $=i=>document.getElementById(i);let t;
+$("c1").onclick=()=>{$("b1").innerHTML='<div class="res" style="color:var(--red)">窗口没有反应，仍停留在这里</div>词库已保存，但关闭窗口的请求被权限拦截。'};
+$("c2").onclick=()=>{$("b2").textContent="正在保存词库…";t=setTimeout(()=>{$("w2").classList.add("gone");$("b2").innerHTML='<div class="res">软件已退出</div>先保存词库再关闭；保存若卡住，最多等 3 秒也会退出。'},500)};
+$("reset").onclick=()=>{clearTimeout(t);$("w2").classList.remove("gone");$("b1").textContent=$("b2").textContent="点 ✕ 试试"};
+const fs=[...document.querySelectorAll(".f")];function up(v){fs.forEach(f=>{if(f.value!==v)f.value=v});const n=parseFloat(v),ok=n>=.01&&n<=1000;document.querySelectorAll(".op").forEach(e=>e.textContent=ok?"×"+n:"×?");document.querySelectorAll(".s").forEach(e=>e.textContent=ok?String(+(4850.5*n).toFixed(1)):"—")}
+fs.forEach(f=>f.oninput=()=>up(f.value));up("1.87");
+</script></body></html>

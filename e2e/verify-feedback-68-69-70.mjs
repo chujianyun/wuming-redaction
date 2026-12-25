@@ -207,7 +207,7 @@ try {
   await page.getByTestId("amount-scale-custom-dot").waitFor({ state: "visible" });
   const wbText = await page.getByTestId("amount-scale-whitebox").innerText();
   assert.ok(
-    wbText.includes("大小比例不变") && wbText.includes("非做除法"),
+    wbText.includes("乘以倍率后的值") && wbText.includes("自动换回原值"),
     `whitebox missing plain-language conservation text: ${wbText}`
   );
   await shot(page, "02-id68-custom-1.5-applied.png");
