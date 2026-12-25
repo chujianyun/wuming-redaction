@@ -719,7 +719,7 @@ async function run() {
       await aliasInput.fill("云澜科技");
       await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
 
-      const wlInput = page.locator('input[placeholder*="输入机构或专有名词"]');
+      const wlInput = page.locator('input[placeholder*="输入无需脱敏的词句"]');
       await wlInput.fill("国家能源局");
       await page.locator(".dict-add-row button", { hasText: "添加" }).last().click();
 
@@ -1624,7 +1624,7 @@ async function run() {
       await tourPage.keyboard.press("Escape");
       await tourPage.waitForTimeout(200);
       assert.equal(await personSwitch.isChecked(), true);
-      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("1/2"), "org group should show 1/2 after turning off dict/model org");
+      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("2/3"), "org group should show 2/3 after turning off dict/model org");
 
       // 项目名没有开关，入库后直接脱敏，不改动其他开关
       await selectPreviewPlainText(tourPage, "星辰计划");
@@ -1632,7 +1632,7 @@ async function run() {
       await tourPage.locator('[data-testid="selection-cat-项"]').click();
       await tourPage.waitForTimeout(250);
       assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("星辰计划"), "project terms are always redacted");
-      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("1/2"), "adding a project must not touch the org switch");
+      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("2/3"), "adding a project must not touch the org switch");
       await tourPage.locator(".toast .toast-action").click();
       await tourPage.waitForTimeout(250);
 
@@ -1640,14 +1640,14 @@ async function run() {
       await popover.waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-企"]').click();
       await tourPage.waitForTimeout(250);
-      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("2/2"), "org switch must re-enable to 2/2 when an org is added");
+      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("3/3"), "org switch must re-enable to 3/3 when an org is added");
       assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("星辰计划"));
       const autoEnableToast = await tourPage.locator(".toast").innerText();
       assert.ok(autoEnableToast.includes("已自动开启「单位」"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
 
       await tourPage.locator(".toast .toast-action").click();
       await tourPage.waitForTimeout(250);
-      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("1/2"), "undo must restore the org switch");
+      assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("2/3"), "undo must restore the org switch");
       await orgGroupTrigger.click();
       await tourPage.locator('[data-testid="rule-org"] input').check();
       await tourPage.keyboard.press("Escape");

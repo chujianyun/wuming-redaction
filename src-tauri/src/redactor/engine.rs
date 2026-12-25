@@ -5,6 +5,7 @@ use crate::domain::{
 };
 use crate::redactor::addresses::merge_adjacent_region_address_spans;
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
+use crate::redactor::general_org::resolve_general_org_spans;
 use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
@@ -703,6 +704,11 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let accepted = if config.org_general {
+            resolve_general_org_spans(&doc.content, accepted, &whitelist_set)
+        } else {
+            accepted
+        };
         let accepted = if config.region_merge_adjacent {
             merge_adjacent_region_address_spans(&doc.content, accepted)
         } else {
@@ -846,6 +852,11 @@ fn redact_batch_internal(
                     !config.region_admin || !config.region_town,
                     config.region_merge_adjacent,
                 )
+            } else {
+                stem_accepted
+            };
+            let stem_accepted = if config.org_general {
+                resolve_general_org_spans(orig_stem, stem_accepted, &whitelist_set)
             } else {
                 stem_accepted
             };

@@ -101,18 +101,35 @@ fn shared_fixture_cases() {
             }
         }
     }
+    if let Some(fallback_org) = cases["flaggedWhenGeneralOrgOff"].as_array() {
+        let mut org_off = RuleConfig::default();
+        org_off.org_general = false;
+        for case in fallback_org {
+            let (text, want, cat) =
+                (case[0].as_str().unwrap(), case[1].as_str().unwrap(), case[2].as_str().unwrap());
+            let res = run(text, &[], &org_off, false);
+            let got = suspects(&res);
+            let non_region_redacted = res
+                .mappings
+                .iter()
+                .any(|m| m.category != EntityCategory::Region);
+            if got != vec![(want.to_string(), cat.to_string())] || non_region_redacted {
+                failures.push(format!("general-org-off fallback {text} -> {got:?} / {}", res.redacted_text));
+            }
+        }
+    }
     for case in cases["untouched"].as_array().unwrap() {
         let text = case.as_str().unwrap();
         let res = run(text, &[], &RuleConfig::default(), false);
         let got = suspects(&res);
-        let addr_mappings: Vec<_> = res
+        let addr_or_org_mappings: Vec<_> = res
             .mappings
             .iter()
-            .filter(|m| m.category == EntityCategory::Address)
+            .filter(|m| matches!(m.category, EntityCategory::Address | EntityCategory::Org))
             .collect();
-        if !got.is_empty() || !addr_mappings.is_empty() {
+        if !got.is_empty() || !addr_or_org_mappings.is_empty() {
             failures.push(format!(
-                "{text} should stay untouched -> suspects={got:?}, addr_mappings={addr_mappings:?}"
+                "{text} should stay untouched -> suspects={got:?}, mappings={addr_or_org_mappings:?}"
             ));
         }
     }
@@ -132,24 +149,29 @@ fn segments_always_rebuild_the_original_text() {
         })
         .collect();
     assert_eq!(rebuilt, text);
-    // 座机010-88886666 is now auto-redacted by L2 phone rules; remaining 3 are suspect hints.
-    assert_eq!(suspects(&res).len(), 3);
+    // 座机010-88886666 and 杭州云启科技有限公司 are now auto-redacted by L2 rules; remaining 2 (张总, 3200万) are suspect hints.
+    assert_eq!(suspects(&res).len(), 2);
     assert!(
         res.redacted_text.contains("3200万")
             && !res.redacted_text.contains("13812345678")
             && !res.redacted_text.contains("010-88886666")
+            && !res.redacted_text.contains("杭州云启科技有限公司")
     );
 }
 
 #[test]
 fn whitelist_and_rule_switches_silence_hints() {
     let text = "委托杭州云启科技有限公司，座机010-88886666，报价3200万，密码：Abc12345";
-    assert_eq!(suspects(&run(text, &[], &RuleConfig::default(), false)).len(), 3);
+    let mut general_off = RuleConfig::default();
+    general_off.org_general = false;
+    assert_eq!(suspects(&run(text, &[], &general_off, false)).len(), 3);
+    assert_eq!(suspects(&run(text, &[], &RuleConfig::default(), false)).len(), 2);
     let off: RuleConfig =
         serde_json::from_str(r#"{"orgPerson":false,"contact":false,"amount":false,"tech":false}"#).unwrap();
     assert!(suspects(&run(text, &[], &off, false)).is_empty());
     let wl = vec!["杭州云启科技有限公司".to_string()];
-    assert_eq!(suspects(&run(text, &wl, &RuleConfig::default(), false)).len(), 2);
+    assert_eq!(suspects(&run(text, &wl, &general_off, false)).len(), 2);
+    assert!(run(text, &wl, &RuleConfig::default(), false).redacted_text.contains("杭州云启科技有限公司"));
 }
 
 #[test]

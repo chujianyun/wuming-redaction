@@ -113,9 +113,31 @@ fn person_and_org_switches_are_independent() {
     let text = "联系人：张伟，委托杭州云启科技有限公司";
     let no_person = run_with(text, &[], &with(|c| c.person = false), true);
     assert!(no_person.redacted_text.contains("张伟"));
-    assert_eq!(suspects(&no_person), ["杭州云启科技有限公司"]);
-    let no_org = run_with(text, &[], &with(|c| c.org = false), true);
+    assert!(!no_person.redacted_text.contains("杭州云启科技有限公司"));
+
+    let no_person_general_off = run_with(
+        text,
+        &[],
+        &with(|c| {
+            c.person = false;
+            c.org_general = false;
+        }),
+        true,
+    );
+    assert!(no_person_general_off.redacted_text.contains("张伟"));
+    assert_eq!(suspects(&no_person_general_off), ["杭州云启科技有限公司"]);
+
+    let no_org = run_with(
+        text,
+        &[],
+        &with(|c| {
+            c.org = false;
+            c.org_general = false;
+        }),
+        true,
+    );
     assert!(!no_org.redacted_text.contains("张伟"));
+    assert!(no_org.redacted_text.contains("杭州云启科技有限公司"));
     assert!(suspects(&no_org).is_empty());
 }
 

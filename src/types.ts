@@ -111,6 +111,7 @@ export type RuleKey =
   | "person"
   | "org"
   | "regionMergeOrgSuffix"
+  | "orgGeneral"
   | "phone"
   | "idCard"
   | "passport"

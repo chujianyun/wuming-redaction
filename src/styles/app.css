@@ -1823,6 +1823,31 @@ textarea {
   margin: 10px 0;
 }
 
+.suspect-batch-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+  text-align: center;
+}
+
+.suspect-batch-btn {
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.suspect-batch-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
 .setting-whitebox-example {
   margin-top: 8px;
   padding: 7px 10px;

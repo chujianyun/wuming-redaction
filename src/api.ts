@@ -13,6 +13,7 @@ import { detectSelectionSessionHint } from "./utils/dictCategories";
 import { extractKeptEntitySuffix, splitSuffixedPlaceholder } from "./utils/entitySuffix";
 import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
+import { resolveGeneralOrgSpans } from "./utils/generalOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseScaleFactor,
@@ -743,9 +744,12 @@ function browserFallbackRedactBatch(
           rules.regionMergeAdjacent
         )
       : mergedRegionAccepted;
-    const finalAccepted = rules.regionMergeAdjacent
-      ? mergeAdjacentRegionAddressSpans(doc.content, orgResolvedAccepted)
+    const generalOrgResolvedAccepted = rules.orgGeneral
+      ? resolveGeneralOrgSpans(doc.content, orgResolvedAccepted, wl)
       : orgResolvedAccepted;
+    const finalAccepted = rules.regionMergeAdjacent
+      ? mergeAdjacentRegionAddressSpans(doc.content, generalOrgResolvedAccepted)
+      : generalOrgResolvedAccepted;
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const repeats: SuspectRange[] = [];
@@ -989,9 +993,12 @@ function browserFallbackRedactBatch(
             rules.regionMergeAdjacent
           )
         : mergedStemAccepted;
-      const finalStemAccepted = rules.regionMergeAdjacent
-        ? mergeAdjacentRegionAddressSpans(origStem, orgResolvedStemAccepted)
+      const generalOrgResolvedStemAccepted = rules.orgGeneral
+        ? resolveGeneralOrgSpans(origStem, orgResolvedStemAccepted, wl)
         : orgResolvedStemAccepted;
+      const finalStemAccepted = rules.regionMergeAdjacent
+        ? mergeAdjacentRegionAddressSpans(origStem, generalOrgResolvedStemAccepted)
+        : generalOrgResolvedStemAccepted;
       if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;

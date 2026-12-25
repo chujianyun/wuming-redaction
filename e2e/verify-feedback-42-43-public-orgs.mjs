@@ -115,7 +115,7 @@ try {
     const orgGroup = page.locator('[data-testid="rule-group-org"]');
     await orgGroup.waitFor({ state: "visible" });
     const triggerText = (await orgGroup.locator(".rule-group-trigger").innerText()).trim();
-    assert.ok(triggerText.startsWith("2/2"), `默认应为 2/2，实际：${triggerText}`);
+    assert.ok(triggerText.startsWith("3/3"), `默认应为 3/3，实际：${triggerText}`);
 
     await orgGroup.locator(".rule-group-trigger").click();
     const orgPreview = page.locator('[data-testid="org-menu-preview"]');
@@ -132,11 +132,11 @@ try {
     await page.waitForTimeout(200);
     const previewOffText = await orgPreview.innerText();
     assert.ok(
-      previewOffText.includes("中共〔区01〕委宣传部") && previewOffText.includes("〔区01〕人民政府"),
+      previewOffText.includes("中共〔区01〕委宣传部"),
       `关闭态白盒预览错误：${previewOffText}`
     );
     const triggerAfterOff = (await orgGroup.locator(".rule-group-trigger").innerText()).trim();
-    assert.ok(triggerAfterOff.startsWith("1/2"), `关闭 1 项后应为 1/2，实际：${triggerAfterOff}`);
+    assert.ok(triggerAfterOff.startsWith("2/3"), `关闭 1 项后应为 2/3，实际：${triggerAfterOff}`);
 
     // 打开偏好设置核对双向同步（应已同步为未勾选），再在设置页重新开启并回主栏校验恢复 2/2
     await page.keyboard.press("Escape");
@@ -161,7 +161,7 @@ try {
     await page.getByRole("button", { name: "完成" }).click();
     await page.waitForTimeout(180);
     const triggerRestored = (await orgGroup.locator(".rule-group-trigger").innerText()).trim();
-    assert.ok(triggerRestored.startsWith("2/2"), `设置页开启后顶栏应同步恢复 2/2：${triggerRestored}`);
+    assert.ok(triggerRestored.startsWith("3/3"), `设置页开启后顶栏应同步恢复 3/3：${triggerRestored}`);
 
     // 检查「地域 2/2 ▾」下拉已清理旧提示并更新为纯净解耦文案
     await page.locator('[data-testid="rule-group-region"] .rule-group-trigger').click();

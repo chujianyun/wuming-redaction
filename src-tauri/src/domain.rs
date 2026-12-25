@@ -178,6 +178,7 @@ pub fn normalize_custom_scale_fixed(raw: Option<u32>) -> Option<u32> {
 pub struct RuleConfig {
     pub person: bool,
     pub org: bool,
+    pub org_general: bool,
     pub phone: bool,
     pub id_card: bool,
     pub passport: bool,
@@ -289,6 +290,7 @@ struct StoredRuleConfig {
     tech: Option<bool>,
     person: Option<bool>,
     org: Option<bool>,
+    org_general: Option<bool>,
     phone: Option<bool>,
     id_card: Option<bool>,
     passport: Option<bool>,
@@ -341,6 +343,7 @@ impl From<StoredRuleConfig> for RuleConfig {
         Self {
             person: pick(s.person, s.org_person),
             org,
+            org_general: s.org_general.unwrap_or(org),
             phone: pick(s.phone, s.contact),
             id_card: pick(s.id_card, s.contact),
             passport: pick(s.passport, s.contact),
@@ -382,6 +385,7 @@ impl Default for RuleConfig {
         Self {
             person: true,
             org: true,
+            org_general: true,
             phone: true,
             id_card: true,
             passport: true,

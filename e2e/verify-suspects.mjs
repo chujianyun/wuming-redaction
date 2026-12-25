@@ -12,7 +12,7 @@ const ENGINE = process.env.ENGINE || "chromium";
 const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve("e2e/screenshots/suspects", ENGINE);
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const { flagged, untouched } = JSON.parse(
+const { flagged, untouched, promotedToAutoRedacted = [], flaggedWhenGeneralOrgOff = [] } = JSON.parse(
   fs.readFileSync(path.resolve("e2e/fixtures-suspect-cases.json"), "utf8")
 );
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -94,14 +94,33 @@ try {
   await page.locator(".queue-item").filter({ hasText: ".txt" }).first().click();
   assert.ok(await editor.isEditable());
 
-  await step(`共享用例 ${flagged.length} 条提示、${untouched.length} 条不提示`, async () => {
+  await step(`共享用例 ${flagged.length} 条提示、${promotedToAutoRedacted.length} 条升格自动脱敏、${untouched.length} 条不提示`, async () => {
     for (const [text, want] of flagged) {
       await load(text);
       assert.deepEqual(await hints.allInnerTexts(), [want], `${text} / ${await preview.innerText()}`);
     }
+    for (const [text, want] of promotedToAutoRedacted) {
+      await load(text);
+      assert.deepEqual(await hints.allInnerTexts(), [], `promoted should not stay suspect: ${text}`);
+      assert.ok(!(await preview.innerText()).includes(want), `promoted should be redacted: ${text}`);
+    }
     for (const text of untouched) {
       await load(text);
       assert.deepEqual(await hints.allInnerTexts(), [], text);
+    }
+    if (flaggedWhenGeneralOrgOff.length > 0) {
+      await page.locator('[data-testid="rule-group-org"] .rule-group-trigger').click();
+      await page.locator('[data-testid="rule-orgGeneral"] input').uncheck();
+      await page.keyboard.press("Escape");
+      await settle();
+      for (const [text, want] of flaggedWhenGeneralOrgOff) {
+        await load(text);
+        assert.deepEqual(await hints.allInnerTexts(), [want], `general-org-off fallback: ${text}`);
+      }
+      await page.locator('[data-testid="rule-group-org"] .rule-group-trigger').click();
+      await page.locator('[data-testid="rule-orgGeneral"] input').check();
+      await page.keyboard.press("Escape");
+      await settle();
     }
   });
 

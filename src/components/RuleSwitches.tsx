@@ -5,6 +5,7 @@ import { findContactExtraRanges } from "../utils/contactRules";
 import { findDateRanges } from "../utils/dateRules";
 import { findRegionRanges, mergeAdjacentRegionSpans, type MergeableSpan } from "../utils/regionRules";
 import { resolvePublicOrgSpans } from "../utils/publicOrgRules";
+import { resolveGeneralOrgSpans } from "../utils/generalOrgRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
 import { findUrlAndDomainRanges } from "../utils/urlRules";
 
@@ -118,7 +119,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
   );
 };
 
-const ORG_PREVIEW_SAMPLE = "中共明湖市委宣传部 ｜ 明湖市人民政府";
+const ORG_PREVIEW_SAMPLE = "中共明湖市委宣传部 ｜ 青松博爱医院 ｜ 启明股份有限公司云溪分公司";
 
 const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {
@@ -137,7 +138,7 @@ const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
             ).map((r) => ({ ...r, source: "regex" as const }))
           )
         : [];
-    const spans = rules.regionMergeOrgSuffix
+    const publicResolved = rules.regionMergeOrgSuffix
       ? resolvePublicOrgSpans(
           ORG_PREVIEW_SAMPLE,
           baseRegions,
@@ -146,6 +147,9 @@ const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
           rules.regionMergeAdjacent
         )
       : baseRegions;
+    const spans = rules.orgGeneral
+      ? resolveGeneralOrgSpans(ORG_PREVIEW_SAMPLE, publicResolved, EMPTY_WHITELIST)
+      : publicResolved;
 
     const counters = new Map<string, number>();
     const origToTok = new Map<string, string>();
@@ -183,17 +187,24 @@ const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
     return out;
   }, [
     rules.regionMergeOrgSuffix,
+    rules.orgGeneral,
     rules.regionAdmin,
     rules.regionTown,
     rules.regionMergeAdjacent,
     rules.placeholderStyle,
   ]);
 
+  const hintText = !rules.regionMergeOrgSuffix
+    ? "已关闭公共机构整词识别：保留机关后缀明文，便于外部 AI 识别机构角色"
+    : !rules.orgGeneral
+    ? "已关闭企业与常见机构自动脱敏：公司/医院/报社等将标黄待确认"
+    : "关闭「地域」也不影响公共机构整词识别，且不会误脱散落裸地名";
+
   return (
     <>
       <div className="rule-menu-divider" />
       <div className="rule-menu-preview" data-testid="org-menu-preview">
-        <div className="rule-menu-preview-label">当前效果（党政与公共机构）</div>
+        <div className="rule-menu-preview-label">当前效果（党政机构 / 企业与常见机构）</div>
         <div className="rule-menu-preview-text">
           {parts.map((p) =>
             p.isToken ? (
@@ -206,9 +217,7 @@ const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
           )}
         </div>
         <div className="rule-menu-org-hint" data-testid="org-menu-merge-hint">
-          {rules.regionMergeOrgSuffix
-            ? "关闭「地域」也不影响公共机构整词识别，且不会误脱散落裸地名"
-            : "已关闭公共机构整词识别：保留机关后缀明文，便于外部 AI 识别机构角色"}
+          {hintText}
         </div>
       </div>
     </>

@@ -4,6 +4,7 @@ pub mod dates;
 pub mod dictionary;
 pub mod doc_no;
 pub mod engine;
+pub mod general_org;
 pub mod hardware;
 pub mod model_adapter;
 pub mod model_downloader;
