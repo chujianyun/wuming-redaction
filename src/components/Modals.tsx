@@ -1192,7 +1192,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">金额等比缩放（方便 AI 算比例）</div>
                     <div className="setting-desc">
-                      将文中所有金额同乘一个倍率放大或缩小，相对大小与占比不变；还原时按本地记录直接换回原金额（非做除法，无小数误差），修改倍率不影响旧 .wmap 还原。
+                      脱敏文中的金额均显示为乘以倍率后的值，还原时自动换回原值。修改倍率不影响旧 .wmap 还原。
                     </div>
                     {(() => {
                       const activeFactor =

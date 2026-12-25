@@ -164,6 +164,8 @@ function isEphemeralAmountOrDateTerm(term: DiscoveredTerm): boolean {
   );
 }
 
+const CLOSE_FLUSH_TIMEOUT_MS = 3000;
+
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
 
 const SECRET_RE = /(绝密|机密|秘密|内部资料|工作秘密)/;
@@ -1440,9 +1442,17 @@ export const App: React.FC = () => {
         try {
           const { getCurrentWindow } = await import("@tauri-apps/api/window");
           const win = getCurrentWindow();
+          // After this handler Tauri calls win.destroy(), which needs core:window:allow-destroy.
           const unlisten = await win.onCloseRequested(async () => {
-            await flushPendingDictionarySave().catch(() => undefined);
-            await settingsSaveQueueRef.current.catch(() => undefined);
+            const flushed = (async () => {
+              await flushPendingDictionarySave().catch(() => undefined);
+              await settingsSaveQueueRef.current.catch(() => undefined);
+            })();
+            // A stuck disk write must never keep the window from closing.
+            await Promise.race([
+              flushed,
+              new Promise<void>((resolve) => window.setTimeout(resolve, CLOSE_FLUSH_TIMEOUT_MS)),
+            ]);
           });
           if (disposed) {
             unlisten();

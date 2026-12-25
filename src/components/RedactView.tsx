@@ -1670,7 +1670,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           </div>
                         )}
                         <div className="scale-popover-whitebox-note">
-                          文中金额同乘该倍率，大小比例不变；还原时按记录直接换回原数（非做除法，无小数误差）。
+                          脱敏文中的金额均显示为乘以倍率后的值，还原时自动换回原值。
                         </div>
                       </div>
                     );
