@@ -4,7 +4,12 @@
 import type { EntityCategory } from "../types";
 import { extractKeptEntitySuffix } from "./entitySuffix";
 import { parsePublicOrgParts } from "./publicOrgRules";
-import { canonicalRegionAtomKey, splitRegionAtoms, type RegionAtom } from "./regionRules";
+import {
+  canonicalRegionAtomKey,
+  findRegionRanges,
+  splitRegionAtoms,
+  type RegionAtom,
+} from "./regionRules";
 
 const PERSON_POOL = [
   "林致远", "沈知微", "顾明川", "周砚清", "许景行", "陆承泽", "苏念安", "程书瑶",
@@ -642,6 +647,15 @@ const ADDRESS_POOL = [
   "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
 ];
 
+// Independent road/street stem pool strictly disjoint from all other pools.
+// Mirrored 1:1 with `src-tauri/src/redactor/synthetic.rs`.
+export const ROAD_BASE_POOL = [
+  "清风", "弘文", "兴业", "建业", "德胜", "广安",
+  "育才", "振华", "向阳", "迎宾", "滨河", "顺达",
+  "福康", "宁远", "致和", "瑞兴", "宏业", "通达",
+  "景明", "裕民", "昌盛", "永兴", "康宁", "汇泽",
+];
+
 export const ADDRESS_COMPOUND_BASE_POOL = [
   "景澜", "栖云", "望岳", "听风", "润泽", "瑞景",
   "御澜", "怡景", "书香", "翰林", "澜湾", "溪谷",
@@ -662,7 +676,7 @@ export const SYNTHETIC_ADDRESS_SUFFIXES: readonly string[] = [
   "佳苑", "嘉苑", "雅苑", "丽苑", "锦苑", "名苑",
   "别墅", "庄园", "园区", "中心",
   // 1 char
-  "苑", "庭", "府", "城",
+  "苑", "庭", "府", "城", "里", "院",
 ];
 
 export const SAFE_SCALE_FACTORS = [
@@ -994,6 +1008,316 @@ function hasRoadHousePrefix(orig: string): boolean {
   return ROAD_HOUSE_PREFIX_RE.test(orig);
 }
 
+const EMPTY_WHITELIST: ReadonlySet<string> = new Set();
+
+const GRASSROOTS_STRUCTURAL_SUFFIXES = [
+  "村民委员会办公室",
+  "居民委员会办公室",
+  "村委会办公室",
+  "居委会办公室",
+  "村党支部办公室",
+  "村党总支办公室",
+  "村卫生室办公室",
+  "村民委员会",
+  "居民委员会",
+  "村委会",
+  "居委会",
+  "村党支部",
+  "村党总支",
+  "村卫生室",
+] as const;
+
+const LEADING_REGION_SEG_RE =
+  /^([\u4e00-\u9fa5]{2,8}?)(高新技术产业开发区|经济技术开发区|特别行政区|深度合作区|街道办事处|自治区|自治州|自治县|自治旗|高新区|经开区|示范区|保税区|自贸区|新片区|开发区|民族乡|民族镇|新区|特区|林区|地区|街道|苏木|省|市|州|盟|县|区|旗|镇|乡)/;
+
+function suffixAdminLevelHint(suf: string): number {
+  switch (suf) {
+    case "省":
+    case "自治区":
+    case "特别行政区":
+      return 1;
+    case "自治州":
+    case "州":
+    case "盟":
+    case "地区":
+    case "市":
+      return 2;
+    case "自治县":
+    case "自治旗":
+    case "高新技术产业开发区":
+    case "经济技术开发区":
+    case "深度合作区":
+    case "高新区":
+    case "经开区":
+    case "示范区":
+    case "保税区":
+    case "自贸区":
+    case "新片区":
+    case "开发区":
+    case "新区":
+    case "特区":
+    case "林区":
+    case "县":
+    case "区":
+    case "旗":
+      return 3;
+    case "街道办事处":
+    case "民族乡":
+    case "民族镇":
+    case "街道":
+    case "镇":
+    case "乡":
+    case "苏木":
+      return 4;
+    default:
+      return 5;
+  }
+}
+
+function extractLeadingRegionAtoms(s: string): { atoms: RegionAtom[]; rest: string } | null {
+  const regSpans = findRegionRanges(
+    s,
+    { admin: true, town: true, mergeAdjacent: true },
+    EMPTY_WHITELIST
+  )
+    .filter((sp) => sp.start === 0 && sp.end < s.length)
+    .sort((a, b) => b.end - a.end);
+
+  for (const sp of regSpans) {
+    const atoms = splitRegionAtoms(s.slice(0, sp.end));
+    if (atoms) {
+      return { atoms, rest: s.slice(sp.end) };
+    }
+  }
+
+  const atoms: RegionAtom[] = [];
+  let cursor = 0;
+  let lastLevel = 0;
+  while (cursor < s.length) {
+    const rest = s.slice(cursor);
+    const m = LEADING_REGION_SEG_RE.exec(rest);
+    if (!m) break;
+    const full = m[0];
+    const stem = m[1];
+    const suf = m[2];
+    if (cursor + full.length >= s.length) break;
+    if (
+      suf === "区" &&
+      (stem.endsWith("小") ||
+        stem.endsWith("社") ||
+        stem.endsWith("园") ||
+        stem.endsWith("片") ||
+        stem.endsWith("院"))
+    ) {
+      break;
+    }
+    const lvl = suffixAdminLevelHint(suf);
+    if (lvl <= lastLevel) break;
+    atoms.push({ full, stem, suffix: suf, level: lvl });
+    lastLevel = lvl;
+    cursor += full.length;
+  }
+  return atoms.length > 0 ? { atoms, rest: s.slice(cursor) } : null;
+}
+
+interface DecomposedGrassrootsOrg {
+  regionAtoms: RegionAtom[];
+  localName: string;
+  suffix: string;
+}
+
+function decomposeGrassrootsOrg(orig: string): DecomposedGrassrootsOrg | null {
+  const trimmed = orig.trim();
+  let beforeSuf: string | null = null;
+  let suffix = "";
+  for (const suf of GRASSROOTS_STRUCTURAL_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      beforeSuf = trimmed.slice(0, -suf.length);
+      suffix = suf;
+      break;
+    }
+  }
+  if (!beforeSuf) return null;
+  const lead = extractLeadingRegionAtoms(beforeSuf);
+  if (lead && lead.rest.length > 0) {
+    return { regionAtoms: lead.atoms, localName: lead.rest, suffix };
+  }
+  if (detectAddressSuffix(beforeSuf) !== null) {
+    return { regionAtoms: [], localName: beforeSuf, suffix };
+  }
+  return null;
+}
+
+interface RoadPart {
+  roadFull: string;
+  roadSuffix: string;
+  houseNum: string;
+  branchNum: string | null;
+  houseSuffix: string;
+  subNum: string | null;
+}
+
+interface CompoundPart {
+  full: string;
+  suffix: string;
+}
+
+interface UnitSegment {
+  leadingSpace: string;
+  code: string;
+  branchCode: string | null;
+  unitSuffix: string;
+}
+
+interface DecomposedAddress {
+  regionAtoms: RegionAtom[];
+  road: RoadPart | null;
+  compound: CompoundPart | null;
+  units: UnitSegment[];
+}
+
+const ADDRESS_ROAD_SLOT_RE =
+  /^([\u4e00-\u9fa5]{1,12}?)(东路|西路|南路|北路|中路|大道|大街|东街|西街|南街|北街|胡同|路|街|巷|弄)([0-9]{1,5})(?:-([0-9]{1,4}))?(号院|号|弄)(?:附([0-9]{1,4})号)?/;
+const ADDRESS_UNIT_TAIL_RE =
+  /(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,6}$/;
+const ADDRESS_UNIT_SEG_RE =
+  /([ ]?)([0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-([0-9A-Za-z]{1,4}))?(期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)/g;
+
+function decomposeAddress(orig: string): DecomposedAddress | null {
+  const trimmed = orig.trim();
+  if (!trimmed) return null;
+
+  const lead = extractLeadingRegionAtoms(trimmed);
+  const regionAtoms = lead ? lead.atoms : [];
+  const afterRegion = lead ? lead.rest : trimmed;
+
+  let road: RoadPart | null = null;
+  let afterRoad = afterRegion;
+  const roadMatch = ADDRESS_ROAD_SLOT_RE.exec(afterRegion);
+  if (roadMatch) {
+    road = {
+      roadFull: `${roadMatch[1]}${roadMatch[2]}`,
+      roadSuffix: roadMatch[2],
+      houseNum: roadMatch[3],
+      branchNum: roadMatch[4] ?? null,
+      houseSuffix: roadMatch[5],
+      subNum: roadMatch[6] ?? null,
+    };
+    afterRoad = afterRegion.slice(roadMatch[0].length);
+  }
+
+  let compoundSlice = afterRoad;
+  const units: UnitSegment[] = [];
+  const unitTailMatch = ADDRESS_UNIT_TAIL_RE.exec(afterRoad);
+  if (unitTailMatch) {
+    compoundSlice = afterRoad.slice(0, unitTailMatch.index);
+    const tail = unitTailMatch[0];
+    ADDRESS_UNIT_SEG_RE.lastIndex = 0;
+    let segMatch: RegExpExecArray | null;
+    while ((segMatch = ADDRESS_UNIT_SEG_RE.exec(tail)) !== null) {
+      units.push({
+        leadingSpace: segMatch[1],
+        code: segMatch[2],
+        branchCode: segMatch[3] ?? null,
+        unitSuffix: segMatch[4],
+      });
+    }
+  }
+
+  let compound: CompoundPart | null = null;
+  if (compoundSlice.length > 0) {
+    const suf = detectAddressSuffix(compoundSlice);
+    if (!suf) return null;
+    compound = { full: compoundSlice, suffix: suf };
+  }
+
+  if (regionAtoms.length === 0 && !road && !compound && units.length === 0) {
+    return null;
+  }
+  return { regionAtoms, road, compound, units };
+}
+
+function fnv1aHash(seed: number, orig: string, salt: string): number {
+  let h = (2166136261 ^ (seed >>> 0)) >>> 0;
+  for (let i = 0; i < orig.length; i++) {
+    h ^= orig.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= 0xff;
+  h = Math.imul(h, 16777619) >>> 0;
+  for (let i = 0; i < salt.length; i++) {
+    h ^= salt.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function fakeDigitsPreservingScale(seed: number, orig: string, salt: string): string {
+  const origVal = Number.parseInt(orig, 10) || 0;
+  const h = fnv1aHash(seed, orig, salt);
+  const digits = orig.length;
+
+  const pickInRange = (lo: number, hi: number): number => {
+    const span = hi - lo + 1;
+    let cand = lo + (h % span);
+    if (cand === origVal) {
+      cand = lo + ((cand - lo + 1) % span);
+    }
+    return cand;
+  };
+
+  if (salt === "室" && digits === 3) {
+    const floor = 1 + (h % 9);
+    const room = 1 + (Math.floor(h / 9) % 8);
+    let cand = floor * 100 + room;
+    if (cand === origVal) {
+      cand = ((floor % 9) + 1) * 100 + ((room % 8) + 1);
+    }
+    return String(cand);
+  }
+  if (salt === "室" && digits >= 4) {
+    const floor = 10 + (h % 18);
+    const room = 1 + (Math.floor(h / 18) % 8);
+    let cand = floor * 100 + room;
+    if (cand === origVal) {
+      cand = (10 + ((floor - 10 + 1) % 18)) * 100 + ((room % 8) + 1);
+    }
+    return String(cand);
+  }
+  if (salt === "单元" || salt === "期") {
+    return String(pickInRange(1, 4));
+  }
+  if (digits <= 1) return String(pickInRange(1, 9));
+  if (digits === 2) return String(pickInRange(12, 96));
+  if (digits === 3) return String(pickInRange(102, 898));
+  if (digits === 4) return String(pickInRange(1002, 8998));
+  return String(pickInRange(10002, 89998));
+}
+
+function fakeUnitCode(seed: number, code: string, unitKind: string): string {
+  if (/^\d+$/.test(code)) {
+    return fakeDigitsPreservingScale(seed, code, unitKind);
+  }
+  if (!code) return "B";
+  const first = code[0];
+  const h = fnv1aHash(seed, code, unitKind);
+  let shiftedFirst = first;
+  if (/^[A-Za-z]$/.test(first)) {
+    const isLower = first >= "a" && first <= "z";
+    const baseCode = isLower ? 97 : 65;
+    const origIdx = first.toUpperCase().charCodeAt(0) - 65;
+    let candIdx = h % 6;
+    if (candIdx === origIdx) candIdx = (candIdx + 1) % 6;
+    shiftedFirst = String.fromCharCode(baseCode + candIdx);
+  }
+  const rest = code.slice(1);
+  if (!rest) return shiftedFirst;
+  if (/^\d+$/.test(rest)) {
+    return `${shiftedFirst}${fakeDigitsPreservingScale(seed, rest, unitKind)}`;
+  }
+  return `${shiftedFirst}${1 + (h % 8)}`;
+}
+
 function extractPersonTitle(orig: string): readonly [string, string] | null {
   const trimmed = orig.trim();
   if (/^[\x00-\x7f]+$/.test(trimmed)) return null;
@@ -1067,12 +1391,17 @@ export class SyntheticGenerator {
   private counters = new Map<EntityCategory, number>();
   private publicOrgCounter = 0;
   private addressCompoundCounter = 0;
+  private roadCounter = 0;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
   private regionAtomBases = new Map<string, string>();
+  private roadBases = new Map<string, string>();
+  private addressCompoundBases = new Map<string, string>();
+  private grassrootsBases = new Map<string, string>();
   private usedOrgBases = new Set<string>();
   private usedPublicOrgBases = new Set<string>();
   private usedRegionBases = new Set<string>();
+  private usedRoadBases = new Set<string>();
   private usedAddressBases = new Set<string>();
   private usedTokens = new Set<string>();
   private corpusHaystack: string;
@@ -1184,6 +1513,79 @@ export class SyntheticGenerator {
     return chosen;
   }
 
+  private getOrPickAddressCompoundBase(compoundFull: string): string {
+    const existing = this.addressCompoundBases.get(compoundFull);
+    if (existing !== undefined) return existing;
+    const base = this.pickAddressCompoundBase();
+    this.addressCompoundBases.set(compoundFull, base);
+    return base;
+  }
+
+  private pickRoadBase(): string {
+    this.roadCounter += 1;
+    const n = this.roadCounter;
+    const start = this.seed % ROAD_BASE_POOL.length;
+    let chosen = "";
+    for (let i = 0; i < ROAD_BASE_POOL.length; i++) {
+      const cand = ROAD_BASE_POOL[(start + n - 1 + i) % ROAD_BASE_POOL.length];
+      if (!this.corpusHaystack.includes(cand) && !this.usedRoadBases.has(cand)) {
+        chosen = cand;
+        break;
+      }
+    }
+    if (!chosen) chosen = `示例道${String(n).padStart(2, "0")}`;
+    this.usedRoadBases.add(chosen);
+    return chosen;
+  }
+
+  private getOrPickRoadBase(roadFull: string): string {
+    const existing = this.roadBases.get(roadFull);
+    if (existing !== undefined) return existing;
+    const base = this.pickRoadBase();
+    this.roadBases.set(roadFull, base);
+    return base;
+  }
+
+  private getOrPickGrassrootsBase(localKey: string): string {
+    const existing = this.grassrootsBases.get(localKey);
+    if (existing !== undefined) return existing;
+    const base = this.pickOrgBase(undefined, "public");
+    this.grassrootsBases.set(localKey, base);
+    return base;
+  }
+
+  private renderDecomposedAddress(parts: DecomposedAddress): string {
+    let out = "";
+    if (parts.regionAtoms.length > 0) {
+      out += this.renderRegionAtoms(parts.regionAtoms);
+    }
+    if (parts.road) {
+      const roadBase = this.getOrPickRoadBase(parts.road.roadFull);
+      const fakeHouse = fakeDigitsPreservingScale(this.seed, parts.road.houseNum, "号");
+      out += `${roadBase}${parts.road.roadSuffix}${fakeHouse}`;
+      if (parts.road.branchNum !== null) {
+        out += `-${fakeDigitsPreservingScale(this.seed, parts.road.branchNum, "支号")}`;
+      }
+      out += parts.road.houseSuffix;
+      if (parts.road.subNum !== null) {
+        out += `附${fakeDigitsPreservingScale(this.seed, parts.road.subNum, "附号")}号`;
+      }
+    }
+    if (parts.compound) {
+      const compBase = this.getOrPickAddressCompoundBase(parts.compound.full);
+      out += `${compBase}${parts.compound.suffix}`;
+    }
+    for (const seg of parts.units) {
+      out += seg.leadingSpace;
+      out += fakeUnitCode(this.seed, seg.code, seg.unitSuffix);
+      if (seg.branchCode !== null) {
+        out += `-${fakeUnitCode(this.seed, seg.branchCode, "支单元")}`;
+      }
+      out += seg.unitSuffix;
+    }
+    return out;
+  }
+
   private pickPersonBase(orig: string, groupId?: number): string {
     if (groupId !== undefined && this.groupPersonBase.has(groupId)) {
       return this.groupPersonBase.get(groupId)!;
@@ -1250,44 +1652,70 @@ export class SyntheticGenerator {
           const base = this.pickOrgBase(aliasGroupId, "public");
           candidate = aliasSlot > 0 ? base : `${base}单位`;
         } else {
-          const decomposed = decomposePublicOrg(orig);
-          if (decomposed) {
-            const regionPart = this.renderRegionAtoms(decomposed.atoms);
-            const direct = `${decomposed.prefix}${regionPart}${decomposed.suffix}`;
-            if (this.isSafeCandidate(direct)) {
-              candidate = direct;
+          const grassroots = decomposeGrassrootsOrg(orig);
+          if (grassroots) {
+            const regionPart =
+              grassroots.regionAtoms.length > 0
+                ? this.renderRegionAtoms(grassroots.regionAtoms)
+                : "";
+            const compSuf = detectAddressSuffix(grassroots.localName);
+            let localPart: string;
+            if (compSuf) {
+              localPart = `${this.getOrPickAddressCompoundBase(grassroots.localName)}${compSuf}`;
+            } else if (
+              grassroots.localName.endsWith("社区") &&
+              grassroots.localName.length > 2
+            ) {
+              localPart = `${this.getOrPickRegionAtomBase(grassroots.localName)}社区`;
+            } else if (
+              grassroots.localName.endsWith("村") &&
+              grassroots.localName.length > 1
+            ) {
+              localPart = `${this.getOrPickGrassrootsBase(grassroots.localName.slice(0, -1))}村`;
             } else {
-              const disambig = this.pickOrgBase(undefined, "public");
-              candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
+              localPart = this.getOrPickGrassrootsBase(grassroots.localName);
             }
+            candidate = `${regionPart}${localPart}${grassroots.suffix}`;
           } else {
-            const branch = decomposeBranchOrg(orig);
-            if (branch) {
-              const parentBase = this.pickOrgBase(aliasGroupId, "corporate");
-              const qualAtoms = branch.branchQualifier ? splitRegionAtoms(branch.branchQualifier) : null;
-              const qualPart = !branch.branchQualifier
-                ? ""
-                : qualAtoms
-                ? this.renderRegionAtoms(qualAtoms)
-                : this.getOrPickRegionAtomBase(branch.branchQualifier);
-              candidate = `${parentBase}${branch.parentSuffix}${qualPart}${branch.branchSuffix}`;
-            } else if (aliasGroupId === undefined) {
-              const detected = detectOrgSuffix(orig);
-              const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-              const base = this.pickOrgBase(undefined, kind);
-              candidate = detected ? `${base}${detected[0]}` : base;
-            } else {
-              const detected = detectOrgSuffix(orig);
-              const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
-              const base = this.pickOrgBase(aliasGroupId, kind);
-              if (aliasSlot > 0) {
-                if (detected) candidate = `${base}${detected[0]}`;
-                else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
-                else candidate = base;
-              } else if (detected) {
-                candidate = `${base}${detected[0]}`;
+            const decomposed = decomposePublicOrg(orig);
+            if (decomposed) {
+              const regionPart = this.renderRegionAtoms(decomposed.atoms);
+              const direct = `${decomposed.prefix}${regionPart}${decomposed.suffix}`;
+              if (this.isSafeCandidate(direct)) {
+                candidate = direct;
               } else {
-                candidate = base;
+                const disambig = this.pickOrgBase(undefined, "public");
+                candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
+              }
+            } else {
+              const branch = decomposeBranchOrg(orig);
+              if (branch) {
+                const parentBase = this.pickOrgBase(aliasGroupId, "corporate");
+                const qualAtoms = branch.branchQualifier ? splitRegionAtoms(branch.branchQualifier) : null;
+                const qualPart = !branch.branchQualifier
+                  ? ""
+                  : qualAtoms
+                  ? this.renderRegionAtoms(qualAtoms)
+                  : this.getOrPickRegionAtomBase(branch.branchQualifier);
+                candidate = `${parentBase}${branch.parentSuffix}${qualPart}${branch.branchSuffix}`;
+              } else if (aliasGroupId === undefined) {
+                const detected = detectOrgSuffix(orig);
+                const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+                const base = this.pickOrgBase(undefined, kind);
+                candidate = detected ? `${base}${detected[0]}` : base;
+              } else {
+                const detected = detectOrgSuffix(orig);
+                const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
+                const base = this.pickOrgBase(aliasGroupId, kind);
+                if (aliasSlot > 0) {
+                  if (detected) candidate = `${base}${detected[0]}`;
+                  else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
+                  else candidate = base;
+                } else if (detected) {
+                  candidate = `${base}${detected[0]}`;
+                } else {
+                  candidate = base;
+                }
               }
             }
           }
@@ -1359,19 +1787,24 @@ export class SyntheticGenerator {
       }
       case "address": {
         if (keepSuffix) {
-          const suf = detectAddressSuffix(orig);
-          if (suf) {
-            const base = this.pickAddressCompoundBase();
-            if (hasRoadHousePrefix(orig)) {
-              const n = this.nextCounter(category);
-              const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
-              candidate = `${road}${base}${suf}`;
-            } else {
-              candidate = `${base}${suf}`;
-            }
+          const decomposed = decomposeAddress(orig);
+          if (decomposed) {
+            candidate = this.renderDecomposedAddress(decomposed);
           } else {
-            const n = this.nextCounter(category);
-            candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+            const suf = detectAddressSuffix(orig);
+            if (suf) {
+              const base = this.getOrPickAddressCompoundBase(orig);
+              if (hasRoadHousePrefix(orig)) {
+                const n = this.nextCounter(category);
+                const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+                candidate = `${road}${base}${suf}`;
+              } else {
+                candidate = `${base}${suf}`;
+              }
+            } else {
+              const n = this.nextCounter(category);
+              candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+            }
           }
         } else {
           const n = this.nextCounter(category);

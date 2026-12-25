@@ -1017,7 +1017,7 @@ const GRASSROOTS_STOP_STEMS = new Set([
   "有关", "相关", "所属", "下属", "辖区", "所有", "全部", "多个", "部分", "建设",
 ]);
 const GRASSROOTS_RE =
-  /([\u4e00-\u9fa5]{2,14})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?/g;
+  /([\u4e00-\u9fa5]{2,24})(村民委员会|居民委员会|村委会|居委会|村党支部|村党总支|村卫生室)(?:办公室)?/g;
 
 const GRASSROOTS_BARE_AFTER_HE = new Set([
   "小区", "社区", "花园", "家园", "公寓", "新村", "广场", "大厦", "大楼", "片区", "村",
@@ -1027,6 +1027,9 @@ const GRASSROOTS_HE_NAME_SECOND = new Set([
 ]);
 
 function trimGrassrootsLead(text: string, rawStart: number, bodyEnd: number): number {
+  if (rawStart >= bodyEnd || bodyEnd > text.length) {
+    return Math.min(rawStart, bodyEnd);
+  }
   let start = rawStart;
   while (true) {
     const body = text.slice(start, bodyEnd);
@@ -1083,11 +1086,19 @@ function collectGrassrootsProposals(
     let start = trimGrassrootsLead(text, rawStart, bodyEnd);
     let anchorRegion: [number, number] | null = null;
     for (const [aStart, aEnd] of anchors) {
-      if (aEnd <= bodyEnd && aStart <= start && aEnd >= rawStart && aEnd <= start + 1) {
-        if (aStart < start) start = aStart;
-        anchorRegion = [aStart, aEnd];
-        break;
+      if (
+        aEnd <= bodyEnd &&
+        aStart <= start &&
+        aEnd >= start &&
+        (aEnd === bodyEnd || trimGrassrootsLead(text, aEnd, bodyEnd) === aEnd)
+      ) {
+        if (!anchorRegion || aEnd - aStart > anchorRegion[1] - anchorRegion[0]) {
+          anchorRegion = [aStart, aEnd];
+        }
       }
+    }
+    if (anchorRegion && anchorRegion[0] < start) {
+      start = anchorRegion[0];
     }
     const stem = text.slice(start, bodyEnd);
     const checkStem = anchorRegion && anchorRegion[1] < bodyEnd ? text.slice(anchorRegion[1], bodyEnd) : stem;

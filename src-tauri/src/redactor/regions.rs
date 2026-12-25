@@ -812,6 +812,16 @@ fn split_descending_region_bounds(val: &str, min_level: u8) -> Option<(u8, u8)> 
         {
             continue;
         }
+        // Do not slice a city/district/town name ending in `州`/`乡`/`镇`/`村` away from its own
+        // trailing admin suffix (e.g. `杭州`+`市西湖区`, `通州`+`区`, `新乡`+`市`, `景德镇`+`市`).
+        if (head.ends_with('州')
+            || head.ends_with('乡')
+            || head.ends_with('镇')
+            || head.ends_with('村'))
+            && matches!(tail.chars().next(), Some('市' | '区' | '县' | '镇' | '乡'))
+        {
+            continue;
+        }
         let Some(hl) = single_region_admin_level(head) else {
             continue;
         };
@@ -980,6 +990,16 @@ fn split_descending_region_atoms<'a>(val: &'a str, min_level: u8) -> Option<Vec<
                 || tail.starts_with('市')
                 || tail.starts_with("自治区")
                 || tail.starts_with("特别行政区"))
+        {
+            continue;
+        }
+        // Do not slice a city/district/town name ending in `州`/`乡`/`镇`/`村` away from its own
+        // trailing admin suffix (e.g. `杭州`+`市西湖区`, `通州`+`区`, `新乡`+`市`, `景德镇`+`市`).
+        if (head.ends_with('州')
+            || head.ends_with('乡')
+            || head.ends_with('镇')
+            || head.ends_with('村'))
+            && matches!(tail.chars().next(), Some('市' | '区' | '县' | '镇' | '乡'))
         {
             continue;
         }

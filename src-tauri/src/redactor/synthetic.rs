@@ -5,7 +5,9 @@
 
 use crate::domain::EntityCategory;
 use crate::redactor::public_org::parse_public_org_parts;
-use crate::redactor::regions::{canonical_region_atom_key, split_region_atoms, RegionAtom};
+use crate::redactor::regions::{
+    canonical_region_atom_key, find_region_spans, split_region_atoms, RegionAtom, RegionRuleOptions,
+};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -651,6 +653,15 @@ const ADDRESS_POOL: &[&str] = &[
     "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
 ];
 
+/// Independent road/street stem pool strictly disjoint from all other pools.
+/// Mirrored 1:1 in `src/utils/synthetic.ts`.
+const ROAD_BASE_POOL: &[&str] = &[
+    "清风", "弘文", "兴业", "建业", "德胜", "广安",
+    "育才", "振华", "向阳", "迎宾", "滨河", "顺达",
+    "福康", "宁远", "致和", "瑞兴", "宏业", "通达",
+    "景明", "裕民", "昌盛", "永兴", "康宁", "汇泽",
+];
+
 const ADDRESS_COMPOUND_BASE_POOL: &[&str] = &[
     "景澜", "栖云", "望岳", "听风", "润泽", "瑞景",
     "御澜", "怡景", "书香", "翰林", "澜湾", "溪谷",
@@ -671,7 +682,7 @@ const SYNTHETIC_ADDRESS_SUFFIXES: &[&str] = &[
     "佳苑", "嘉苑", "雅苑", "丽苑", "锦苑", "名苑",
     "别墅", "庄园", "园区", "中心",
     // 1 char
-    "苑", "庭", "府", "城",
+    "苑", "庭", "府", "城", "里", "院",
 ];
 
 /// Safe proportional scaling factors avoiding obvious round multiples (0.5, 1.0, 1.5, 2.0, 2.5).
@@ -1049,6 +1060,371 @@ fn has_road_house_prefix(orig: &str) -> bool {
     .is_match(orig)
 }
 
+const GRASSROOTS_STRUCTURAL_SUFFIXES: &[&str] = &[
+    "村民委员会办公室",
+    "居民委员会办公室",
+    "村委会办公室",
+    "居委会办公室",
+    "村党支部办公室",
+    "村党总支办公室",
+    "村卫生室办公室",
+    "村民委员会",
+    "居民委员会",
+    "村委会",
+    "居委会",
+    "村党支部",
+    "村党总支",
+    "村卫生室",
+];
+
+fn leading_region_seg_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"^([\u{4e00}-\u{9fa5}]{2,8}?)(高新技术产业开发区|经济技术开发区|特别行政区|深度合作区|街道办事处|自治区|自治州|自治县|自治旗|高新区|经开区|示范区|保税区|自贸区|新片区|开发区|民族乡|民族镇|新区|特区|林区|地区|街道|苏木|省|市|州|盟|县|区|旗|镇|乡)",
+        )
+        .unwrap()
+    })
+}
+
+fn suffix_admin_level_hint(suf: &str) -> u8 {
+    match suf {
+        "省" | "自治区" | "特别行政区" => 1,
+        "自治州" | "州" | "盟" | "地区" => 2,
+        "市" => 2,
+        "自治县" | "自治旗" | "高新技术产业开发区" | "经济技术开发区" | "深度合作区"
+        | "高新区" | "经开区" | "示范区" | "保税区" | "自贸区" | "新片区" | "开发区"
+        | "新区" | "特区" | "林区" | "县" | "区" | "旗" => 3,
+        "街道办事处" | "民族乡" | "民族镇" | "街道" | "镇" | "乡" | "苏木" => 4,
+        _ => 5,
+    }
+}
+
+/// Extracts the maximal leading administrative region chain from `s` leaving a non-empty tail.
+/// Uses `find_region_spans` first (authoritative table + rules), then falls back to sequential
+/// administrative-suffix matching for synthetic/dictionary regions (e.g. `清澜省明湖市青松区...`),
+/// strictly guarding residential/building suffixes like `小区`/`园区`/`社区`.
+fn extract_leading_region_atoms(s: &str) -> Option<(Vec<RegionAtom<'_>>, &str)> {
+    static EMPTY_WL: OnceLock<HashSet<String>> = OnceLock::new();
+    let empty_wl = EMPTY_WL.get_or_init(HashSet::new);
+
+    let mut reg_spans = find_region_spans(
+        s,
+        RegionRuleOptions {
+            admin: true,
+            town: true,
+            merge_adjacent: true,
+        },
+        empty_wl,
+    );
+    reg_spans.retain(|sp| sp.start == 0 && sp.end < s.len());
+    reg_spans.sort_by(|a, b| b.end.cmp(&a.end));
+    for sp in reg_spans {
+        if let Some(atoms) = split_region_atoms(&s[..sp.end]) {
+            return Some((atoms, &s[sp.end..]));
+        }
+    }
+
+    // Sequential fallback for dictionary / fictional region chains (e.g. `清澜省明湖市青松区...`).
+    let mut atoms: Vec<RegionAtom<'_>> = Vec::new();
+    let mut cursor = 0usize;
+    let mut last_level = 0u8;
+    while cursor < s.len() {
+        let rest = &s[cursor..];
+        let Some(caps) = leading_region_seg_re().captures(rest) else {
+            break;
+        };
+        let full_m = caps.get(0).unwrap();
+        let stem = caps.get(1).unwrap().as_str();
+        let suf = caps.get(2).unwrap().as_str();
+        let full = full_m.as_str();
+        if cursor + full.len() >= s.len() {
+            break;
+        }
+        // Never treat residential/building tails (`小区`/`园区`/`社区`/`片区`/`院区`) as districts.
+        if suf == "区"
+            && (stem.ends_with('小')
+                || stem.ends_with('社')
+                || stem.ends_with('园')
+                || stem.ends_with('片')
+                || stem.ends_with('院'))
+        {
+            break;
+        }
+        let lvl = suffix_admin_level_hint(suf);
+        if lvl <= last_level {
+            break;
+        }
+        atoms.push(RegionAtom {
+            full,
+            stem,
+            suffix: suf,
+            level: lvl,
+        });
+        last_level = lvl;
+        cursor += full.len();
+    }
+    if atoms.is_empty() {
+        None
+    } else {
+        Some((atoms, &s[cursor..]))
+    }
+}
+
+struct DecomposedGrassrootsOrg<'a> {
+    region_atoms: Vec<RegionAtom<'a>>,
+    local_name: &'a str,
+    suffix: &'static str,
+}
+
+/// Decomposes grassroots village / residential committee orgs:
+/// `[LeadingRegionChain] + <LocalVillageOrCompound> + <GrassrootsSuffix>`
+/// e.g. `永仁县永定镇电子村委会` -> `[永仁县, 永定镇] + 电子 + 村委会`;
+/// `龙和小区居委会` -> `[] + 龙和小区 + 居委会`.
+fn decompose_grassroots_org(orig: &str) -> Option<DecomposedGrassrootsOrg<'_>> {
+    let trimmed = orig.trim();
+    let (before_suf, suffix) = GRASSROOTS_STRUCTURAL_SUFFIXES
+        .iter()
+        .find_map(|&suf| trimmed.strip_suffix(suf).map(|rest| (rest, suf)))?;
+    if before_suf.is_empty() {
+        return None;
+    }
+    if let Some((atoms, local_name)) = extract_leading_region_atoms(before_suf) {
+        if !local_name.is_empty() {
+            return Some(DecomposedGrassrootsOrg {
+                region_atoms: atoms,
+                local_name,
+                suffix,
+            });
+        }
+    }
+    // Also decompose compound-anchored grassroots orgs without leading admin prefix (e.g. `龙和小区居委会`).
+    if detect_address_suffix(before_suf).is_some() {
+        return Some(DecomposedGrassrootsOrg {
+            region_atoms: Vec::new(),
+            local_name: before_suf,
+            suffix,
+        });
+    }
+    None
+}
+
+struct RoadPart<'a> {
+    road_full: &'a str,
+    road_suffix: &'a str,
+    house_num: &'a str,
+    branch_num: Option<&'a str>,
+    house_suffix: &'a str,
+    sub_num: Option<&'a str>,
+}
+
+struct CompoundPart<'a> {
+    full: &'a str,
+    suffix: &'static str,
+}
+
+struct UnitSegment<'a> {
+    leading_space: &'a str,
+    code: &'a str,
+    branch_code: Option<&'a str>,
+    unit_suffix: &'a str,
+}
+
+struct DecomposedAddress<'a> {
+    region_atoms: Vec<RegionAtom<'a>>,
+    road: Option<RoadPart<'a>>,
+    compound: Option<CompoundPart<'a>>,
+    units: Vec<UnitSegment<'a>>,
+}
+
+fn address_road_slot_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"^([\u{4e00}-\u{9fa5}]{1,12}?)(东路|西路|南路|北路|中路|大道|大街|东街|西街|南街|北街|胡同|路|街|巷|弄)([0-9]{1,5})(?:-([0-9]{1,4}))?(号院|号|弄)(?:附([0-9]{1,4})号)?",
+        )
+        .unwrap()
+    })
+}
+
+fn address_unit_tail_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?:[ ]?(?:[0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-[0-9A-Za-z]{1,4})?(?:期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)){1,6}$",
+        )
+        .unwrap()
+    })
+}
+
+fn address_unit_seg_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"([ ]?)([0-9]{1,5}|[A-Za-z][0-9A-Za-z]?)(?:-([0-9A-Za-z]{1,4}))?(期|区|号院|号楼|栋|幢|座|单元|层|楼|F|f|室|号)",
+        )
+        .unwrap()
+    })
+}
+
+fn decompose_address(orig: &str) -> Option<DecomposedAddress<'_>> {
+    let trimmed = orig.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // Slot 1: Leading descending administrative region chain
+    let (region_atoms, after_region) = match extract_leading_region_atoms(trimmed) {
+        Some((atoms, rest)) => (atoms, rest),
+        None => (Vec::new(), trimmed),
+    };
+
+    // Slot 2: Road name + road type suffix + house number
+    let (road, after_road) = if let Some(caps) = address_road_slot_re().captures(after_region) {
+        let full_m = caps.get(0).unwrap();
+        let stem_m = caps.get(1).unwrap();
+        let suf_m = caps.get(2).unwrap();
+        let road_full = &after_region[stem_m.start()..suf_m.end()];
+        (
+            Some(RoadPart {
+                road_full,
+                road_suffix: suf_m.as_str(),
+                house_num: caps.get(3).unwrap().as_str(),
+                branch_num: caps.get(4).map(|m| m.as_str()),
+                house_suffix: caps.get(5).unwrap().as_str(),
+                sub_num: caps.get(6).map(|m| m.as_str()),
+            }),
+            &after_region[full_m.end()..],
+        )
+    } else {
+        (None, after_region)
+    };
+
+    // Slot 4: Trailing building / phase / block / unit / floor / room sequence
+    let (compound_slice, units) = if let Some(m) = address_unit_tail_re().find(after_road) {
+        let tail = m.as_str();
+        let segs: Vec<UnitSegment<'_>> = address_unit_seg_re()
+            .captures_iter(tail)
+            .map(|c| UnitSegment {
+                leading_space: c.get(1).unwrap().as_str(),
+                code: c.get(2).unwrap().as_str(),
+                branch_code: c.get(3).map(|b| b.as_str()),
+                unit_suffix: c.get(4).unwrap().as_str(),
+            })
+            .collect();
+        (&after_road[..m.start()], segs)
+    } else {
+        (after_road, Vec::new())
+    };
+
+    // Slot 3: Named residential/building compound
+    let compound = if compound_slice.is_empty() {
+        None
+    } else if let Some(suf) = detect_address_suffix(compound_slice) {
+        Some(CompoundPart {
+            full: compound_slice,
+            suffix: suf,
+        })
+    } else {
+        // Unrecognized non-empty middle text: abort structured parse so we never leak original Han chars.
+        return None;
+    };
+
+    if region_atoms.is_empty() && road.is_none() && compound.is_none() && units.is_empty() {
+        return None;
+    }
+    Some(DecomposedAddress {
+        region_atoms,
+        road,
+        compound,
+        units,
+    })
+}
+
+fn fnv1a_hash(seed: u64, orig: &str, salt: &str) -> u32 {
+    let mut h: u32 = 2166136261u32 ^ (seed as u32);
+    for b in orig.as_bytes().iter().chain([0xffu8].iter()).chain(salt.as_bytes().iter()) {
+        h ^= *b as u32;
+        h = h.wrapping_mul(16777619);
+    }
+    h
+}
+
+fn fake_digits_preserving_scale(seed: u64, orig: &str, salt: &str) -> String {
+    let orig_val: u64 = orig.parse().unwrap_or(0);
+    let h = fnv1a_hash(seed, orig, salt) as u64;
+    let digits = orig.len();
+
+    let pick_in_range = |lo: u64, hi: u64| -> u64 {
+        let span = hi - lo + 1;
+        let mut cand = lo + (h % span);
+        if cand == orig_val {
+            cand = lo + ((cand - lo + 1) % span);
+        }
+        cand
+    };
+
+    if salt == "室" && digits == 3 {
+        let floor = 1 + (h % 9);
+        let room = 1 + ((h / 9) % 8);
+        let mut cand = floor * 100 + room;
+        if cand == orig_val {
+            cand = ((floor % 9) + 1) * 100 + ((room % 8) + 1);
+        }
+        return cand.to_string();
+    }
+    if salt == "室" && digits >= 4 {
+        let floor = 10 + (h % 18);
+        let room = 1 + ((h / 18) % 8);
+        let mut cand = floor * 100 + room;
+        if cand == orig_val {
+            cand = (10 + ((floor - 10 + 1) % 18)) * 100 + ((room % 8) + 1);
+        }
+        return cand.to_string();
+    }
+    if matches!(salt, "单元" | "期") {
+        return pick_in_range(1, 4).to_string();
+    }
+    match digits {
+        0..=1 => pick_in_range(1, 9).to_string(),
+        2 => pick_in_range(12, 96).to_string(),
+        3 => pick_in_range(102, 898).to_string(),
+        4 => pick_in_range(1002, 8998).to_string(),
+        _ => pick_in_range(10002, 89998).to_string(),
+    }
+}
+
+fn fake_unit_code(seed: u64, code: &str, unit_kind: &str) -> String {
+    if code.chars().all(|c| c.is_ascii_digit()) {
+        return fake_digits_preserving_scale(seed, code, unit_kind);
+    }
+    let mut chars = code.chars();
+    let Some(first) = chars.next() else {
+        return "B".to_string();
+    };
+    let h = fnv1a_hash(seed, code, unit_kind) as usize;
+    let shifted_first = if first.is_ascii_alphabetic() {
+        let is_lower = first.is_ascii_lowercase();
+        let base_letter = if is_lower { b'a' } else { b'A' };
+        let orig_idx = (first.to_ascii_uppercase() as u8).saturating_sub(b'A') as usize;
+        let mut cand_idx = h % 6; // A..F
+        if cand_idx == orig_idx {
+            cand_idx = (cand_idx + 1) % 6;
+        }
+        (base_letter + cand_idx as u8) as char
+    } else {
+        first
+    };
+    let rest: String = chars.collect();
+    if rest.is_empty() {
+        shifted_first.to_string()
+    } else if rest.chars().all(|c| c.is_ascii_digit()) {
+        format!("{shifted_first}{}", fake_digits_preserving_scale(seed, &rest, unit_kind))
+    } else {
+        format!("{shifted_first}{}", 1 + (h % 8))
+    }
+}
+
 fn extract_person_title(orig: &str) -> Option<(&str, &'static str)> {
     let trimmed = orig.trim();
     if trimmed.is_ascii() {
@@ -1150,12 +1526,17 @@ pub struct SyntheticGenerator {
     counters: HashMap<EntityCategory, usize>,
     public_org_counter: usize,
     address_compound_counter: usize,
+    road_counter: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
     region_atom_bases: HashMap<String, String>,
+    road_bases: HashMap<String, String>,
+    address_compound_bases: HashMap<String, String>,
+    grassroots_bases: HashMap<String, String>,
     used_org_bases: HashSet<String>,
     used_public_org_bases: HashSet<String>,
     used_region_bases: HashSet<String>,
+    used_road_bases: HashSet<String>,
     used_address_bases: HashSet<String>,
     used_tokens: HashSet<String>,
     corpus_haystack: String,
@@ -1170,12 +1551,17 @@ impl SyntheticGenerator {
             counters: HashMap::new(),
             public_org_counter: 0,
             address_compound_counter: 0,
+            road_counter: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
             region_atom_bases: HashMap::new(),
+            road_bases: HashMap::new(),
+            address_compound_bases: HashMap::new(),
+            grassroots_bases: HashMap::new(),
             used_org_bases: HashSet::new(),
             used_public_org_bases: HashSet::new(),
             used_region_bases: HashSet::new(),
+            used_road_bases: HashSet::new(),
             used_address_bases: HashSet::new(),
             used_tokens: HashSet::new(),
             corpus_haystack,
@@ -1306,6 +1692,93 @@ impl SyntheticGenerator {
         chosen
     }
 
+    fn get_or_pick_address_compound_base(&mut self, compound_full: &str) -> String {
+        if let Some(existing) = self.address_compound_bases.get(compound_full) {
+            return existing.clone();
+        }
+        let base = self.pick_address_compound_base();
+        self.address_compound_bases
+            .insert(compound_full.to_string(), base.clone());
+        base
+    }
+
+    fn pick_road_base(&mut self) -> String {
+        self.road_counter += 1;
+        let n = self.road_counter;
+        let start = (self.seed as usize) % ROAD_BASE_POOL.len();
+        let mut chosen = String::new();
+        for attempt in 0..ROAD_BASE_POOL.len() {
+            let cand = ROAD_BASE_POOL[(start + n - 1 + attempt) % ROAD_BASE_POOL.len()];
+            if !self.corpus_haystack.contains(cand) && !self.used_road_bases.contains(cand) {
+                chosen = cand.to_string();
+                break;
+            }
+        }
+        if chosen.is_empty() {
+            chosen = format!("示例道{:02}", n);
+        }
+        self.used_road_bases.insert(chosen.clone());
+        chosen
+    }
+
+    fn get_or_pick_road_base(&mut self, road_full: &str) -> String {
+        if let Some(existing) = self.road_bases.get(road_full) {
+            return existing.clone();
+        }
+        let base = self.pick_road_base();
+        self.road_bases.insert(road_full.to_string(), base.clone());
+        base
+    }
+
+    fn get_or_pick_grassroots_base(&mut self, local_key: &str) -> String {
+        if let Some(existing) = self.grassroots_bases.get(local_key) {
+            return existing.clone();
+        }
+        let base = self.pick_org_base(None, OrgSuffixKind::Public);
+        self.grassroots_bases
+            .insert(local_key.to_string(), base.clone());
+        base
+    }
+
+    fn render_decomposed_address(&mut self, parts: &DecomposedAddress<'_>) -> String {
+        let mut out = String::new();
+        if !parts.region_atoms.is_empty() {
+            out.push_str(&self.render_region_atoms(&parts.region_atoms));
+        }
+        if let Some(ref road) = parts.road {
+            let road_base = self.get_or_pick_road_base(road.road_full);
+            let fake_house = fake_digits_preserving_scale(self.seed, road.house_num, "号");
+            out.push_str(&road_base);
+            out.push_str(road.road_suffix);
+            out.push_str(&fake_house);
+            if let Some(branch) = road.branch_num {
+                out.push('-');
+                out.push_str(&fake_digits_preserving_scale(self.seed, branch, "支号"));
+            }
+            out.push_str(road.house_suffix);
+            if let Some(sub) = road.sub_num {
+                out.push('附');
+                out.push_str(&fake_digits_preserving_scale(self.seed, sub, "附号"));
+                out.push('号');
+            }
+        }
+        if let Some(ref comp) = parts.compound {
+            let comp_base = self.get_or_pick_address_compound_base(comp.full);
+            out.push_str(&comp_base);
+            out.push_str(comp.suffix);
+        }
+        for seg in &parts.units {
+            out.push_str(seg.leading_space);
+            out.push_str(&fake_unit_code(self.seed, seg.code, seg.unit_suffix));
+            if let Some(br) = seg.branch_code {
+                out.push('-');
+                out.push_str(&fake_unit_code(self.seed, br, "支单元"));
+            }
+            out.push_str(seg.unit_suffix);
+        }
+        out
+    }
+
     fn pick_person_base(&mut self, orig: &str, group_id: Option<usize>) -> String {
         if let Some(gid) = group_id {
             if let Some(base) = self.group_person_base.get(&gid) {
@@ -1392,6 +1865,33 @@ impl SyntheticGenerator {
                     } else {
                         format!("{base}单位")
                     }
+                } else if let Some(grassroots) = decompose_grassroots_org(orig) {
+                    let region_part = if grassroots.region_atoms.is_empty() {
+                        String::new()
+                    } else {
+                        self.render_region_atoms(&grassroots.region_atoms)
+                    };
+                    let local_part = if let Some(comp_suf) = detect_address_suffix(grassroots.local_name) {
+                        let comp_base = self.get_or_pick_address_compound_base(grassroots.local_name);
+                        format!("{comp_base}{comp_suf}")
+                    } else if let Some(comm_stem) = grassroots.local_name.strip_suffix("社区") {
+                        if !comm_stem.is_empty() {
+                            let rbase = self.get_or_pick_region_atom_base(grassroots.local_name);
+                            format!("{rbase}社区")
+                        } else {
+                            self.get_or_pick_grassroots_base(grassroots.local_name)
+                        }
+                    } else if let Some(vil_stem) = grassroots.local_name.strip_suffix('村') {
+                        if !vil_stem.is_empty() {
+                            let vbase = self.get_or_pick_grassroots_base(vil_stem);
+                            format!("{vbase}村")
+                        } else {
+                            self.get_or_pick_grassroots_base(grassroots.local_name)
+                        }
+                    } else {
+                        self.get_or_pick_grassroots_base(grassroots.local_name)
+                    };
+                    format!("{region_part}{local_part}{}", grassroots.suffix)
                 } else if let Some(decomposed) = decompose_public_org(orig) {
                     let region_part = self.render_region_atoms(&decomposed.atoms);
                     let direct = format!(
@@ -1525,8 +2025,10 @@ impl SyntheticGenerator {
             }
             EntityCategory::Address => {
                 if keep_suffix {
-                    if let Some(suf) = detect_address_suffix(orig) {
-                        let base = self.pick_address_compound_base();
+                    if let Some(decomposed) = decompose_address(orig) {
+                        self.render_decomposed_address(&decomposed)
+                    } else if let Some(suf) = detect_address_suffix(orig) {
+                        let base = self.get_or_pick_address_compound_base(orig);
                         if has_road_house_prefix(orig) {
                             let n = self.next_counter(category);
                             let road = ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()];
@@ -1806,11 +2308,13 @@ mod tests {
         let per_set: HashSet<&str> = PERSON_POOL.iter().copied().collect();
         let proj_set: HashSet<&str> = PROJECT_POOL.iter().copied().collect();
         let addr_set: HashSet<&str> = ADDRESS_COMPOUND_BASE_POOL.iter().copied().collect();
+        let road_set: HashSet<&str> = ROAD_BASE_POOL.iter().copied().collect();
 
         assert_eq!(pub_set.len(), PUBLIC_ORG_BASE_POOL.len());
         assert_eq!(corp_set.len(), ORG_BASE_POOL.len());
         assert_eq!(reg_set.len(), REGION_BASE_POOL.len());
         assert_eq!(addr_set.len(), ADDRESS_COMPOUND_BASE_POOL.len());
+        assert_eq!(road_set.len(), ROAD_BASE_POOL.len());
 
         for &p in PUBLIC_ORG_BASE_POOL {
             assert!(!corp_set.contains(p), "overlap pub/corp: {p}");
@@ -1849,6 +2353,25 @@ mod tests {
                 assert!(
                     !other.contains(a) && !a.contains(other),
                     "substring overlap addr_base={a} other={other}"
+                );
+            }
+        }
+        for &rd in ROAD_BASE_POOL {
+            for &suf in SYNTHETIC_ADDRESS_SUFFIXES {
+                assert!(!rd.ends_with(suf), "road base {rd} ends with suffix {suf}");
+            }
+            for &other in PUBLIC_ORG_BASE_POOL
+                .iter()
+                .chain(ORG_BASE_POOL.iter())
+                .chain(REGION_BASE_POOL.iter())
+                .chain(PERSON_POOL.iter())
+                .chain(PROJECT_POOL.iter())
+                .chain(ADDRESS_COMPOUND_BASE_POOL.iter())
+                .chain(ADDRESS_POOL.iter())
+            {
+                assert!(
+                    !other.contains(rd) && !rd.contains(other),
+                    "substring overlap road_base={rd} other={other}"
                 );
             }
         }
@@ -2053,17 +2576,29 @@ mod tests {
         }
 
         let comp_tok = gen.generate(composite, EntityCategory::Address, None, 0);
-        assert!(comp_tok.ends_with("小区"), "composite must keep 小区: {comp_tok}");
-        assert!(has_road_house_prefix(&comp_tok), "composite should preserve road structure: {comp_tok}");
+        assert!(
+            comp_tok.contains('省')
+                && comp_tok.contains('市')
+                && comp_tok.contains('区')
+                && comp_tok.contains('路')
+                && comp_tok.contains('号')
+                && comp_tok.ends_with("小区"),
+            "composite must preserve full hierarchy + road suffix + 小区: {comp_tok}"
+        );
         for leak in ["清澜", "明湖", "青松区", "团山", "198", "龙和"] {
             assert!(!comp_tok.contains(leak), "composite leaked {leak}: {comp_tok}");
         }
 
         let road_tok = gen.generate(plain_road, EntityCategory::Address, None, 0);
-        assert!(ADDRESS_POOL.contains(&road_tok.as_str()), "plain road must use ADDRESS_POOL: {road_tok}");
+        assert!(
+            road_tok.contains('路') && road_tok.ends_with('号') && !road_tok.contains("文三") && !road_tok.contains("388"),
+            "plain road must preserve 路/号 with safe shifted number: {road_tok}"
+        );
 
         let unit_tok = gen.generate(unit_addr, EntityCategory::Address, None, 0);
-        assert!(ADDRESS_POOL.contains(&unit_tok.as_str()), "unit/room addr must hide unit digits via ADDRESS_POOL: {unit_tok}");
+        for mk in ["花园", "栋", "单元", "室"] {
+            assert!(unit_tok.contains(mk), "unit/room addr must preserve `{mk}`: {unit_tok}");
+        }
         assert!(!unit_tok.contains("501") && !unit_tok.contains("翠湖"), "unit_tok={unit_tok}");
     }
 
