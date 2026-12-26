@@ -60,6 +60,7 @@ import {
   openModelsDirApi,
   openOfflineModelsPageApi,
   openReleaseNotesApi,
+  openSourceDocumentApi,
   openWebsiteApi,
   buildReleaseNotesUrl,
   openRedactedDirApi,
@@ -74,6 +75,7 @@ import {
   rescanModelsApi,
   restoreBatchApi,
   restoreDictBackupApi,
+  revealPathApi,
   saveProfileApi,
   saveSettingsApi,
   switchProfileApi,
@@ -84,6 +86,11 @@ import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { FeedbackModal } from "./components/FeedbackModal";
+import { LegacyImportSheet } from "./components/LegacyImportSheet";
+import {
+  LegacyDecisionItem,
+  partitionLoadedLegacyBatch,
+} from "./utils/legacyImportPolicy";
 
 const EMPTY_FEEDBACK_SCREENSHOTS: string[] = [];
 import { ProfileModal } from "./components/ProfileSwitcher";
@@ -116,9 +123,7 @@ import {
   INITIAL_DOCS,
 } from "./seedData";
 import {
-  ConversionDiagnostics,
   FeedbackSubmission,
-  FormatFidelity,
   summarizeLegacyDiagnosticsForFeedback,
   ActiveModelBackendInfo,
   AppSettings,
@@ -141,6 +146,8 @@ import {
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
+  LegacyImportPromptMode,
+  LoadedFile,
   exportExt,
   isOfficeExt,
   MappingEntry,
@@ -427,6 +434,15 @@ export const App: React.FC = () => {
   const [postExportAuditEnabled, setPostExportAuditEnabled] = useState<boolean>(
     DEFAULT_APP_SETTINGS.postExportAuditEnabled
   );
+  const [legacyImportPromptMode, setLegacyImportPromptMode] = useState<LegacyImportPromptMode>(
+    DEFAULT_APP_SETTINGS.legacyImportPromptMode
+  );
+  const [pendingLegacyImport, setPendingLegacyImport] = useState<{
+    workspace: "redact" | "restore";
+    confirmItems: LegacyDecisionItem[];
+    blockedItems: LegacyDecisionItem[];
+    immediateCount: number;
+  } | null>(null);
   const [mappingHistoryStats, setMappingHistoryStats] = useState<MappingHistoryStats | null>(null);
   const [lastExportAudit, setLastExportAudit] = useState<ExportAuditSummary | null>(null);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
@@ -546,6 +562,7 @@ export const App: React.FC = () => {
       customTags,
       mappingHistoryStorage,
       postExportAuditEnabled,
+      legacyImportPromptMode,
     };
   }, [
     strictOfflineMode,
@@ -575,6 +592,7 @@ export const App: React.FC = () => {
     customTags,
     mappingHistoryStorage,
     postExportAuditEnabled,
+    legacyImportPromptMode,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -1617,6 +1635,12 @@ export const App: React.FC = () => {
         setRedactExportFilename(loadedSettings.redactExportFilename ?? true);
         setMappingHistoryStorage(loadedSettings.mappingHistoryStorage ?? "memory_only");
         setPostExportAuditEnabled(loadedSettings.postExportAuditEnabled ?? true);
+        const normalizedLegacyPromptMode: LegacyImportPromptMode =
+          loadedSettings.legacyImportPromptMode === "always_ask" ||
+          loadedSettings.legacyImportPromptMode === "never"
+            ? loadedSettings.legacyImportPromptMode
+            : "ask_on_degraded";
+        setLegacyImportPromptMode(normalizedLegacyPromptMode);
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
         setCustomTags(
@@ -1632,7 +1656,11 @@ export const App: React.FC = () => {
         if (initialUpdateStatus.kind === "ready_to_install") {
           lastReadyVersionRef.current = initialUpdateStatus.version;
         }
-        settingsRef.current = loadedSettings;
+        settingsRef.current = {
+          ...DEFAULT_APP_SETTINGS,
+          ...loadedSettings,
+          legacyImportPromptMode: normalizedLegacyPromptMode,
+        };
 
         getHardwareInfoApi(loadedSettings.computePreference)
           .then((hw) => {
@@ -2048,105 +2076,151 @@ export const App: React.FC = () => {
     }
   };
 
-  const ingestLoadedFilesToRedact = useCallback(
-    (
-      loaded: Array<{
-        ok?: {
-          name: string;
-          ext: string;
-          path: string;
-          content: string;
-          warning?: string | null;
-          formatFidelity?: FormatFidelity | null;
-          conversionDiag?: ConversionDiagnostics | null;
-        };
-        err?: string;
-      }>
-    ) => {
-      const added: QueueDoc[] = [];
-      const errors: string[] = [];
-      for (const item of loaded) {
-        if (item.err) {
-          errors.push(item.err);
-        } else if (item.ok) {
-          const hasSecret = SECRET_RE.test(item.ok.content);
-          added.push({
-            id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            name: item.ok.name,
-            ext: item.ok.ext,
-            sourcePath: item.ok.path,
-            selected: !hasSecret,
-            content: item.ok.content,
-            warning: item.ok.warning ?? undefined,
-            formatFidelity: item.ok.formatFidelity ?? undefined,
-            conversionDiag: item.ok.conversionDiag ?? undefined,
-          });
-        }
-      }
-      if (added.length > 0) {
-        clearUndoSnapshotRef.current = null;
-        setDocs((prev) => [...added, ...prev]);
-        setActiveDocId(added[0].id);
-      }
-      // One message for the whole batch, so a failed file is not hidden by the success message.
-      const notes: string[] = [];
-      if (added.length > 0) notes.push(`已导入 ${added.length} 份文档`);
-      if (errors.length > 0) notes.push(`${errors.length} 份未导入：${errors.join("；")}`);
-      const warning = added.find((d) => d.warning)?.warning;
-      if (errors.length === 0 && warning) notes.push(warning);
-      if (notes.length > 0) {
-        showToast(notes.join("，"), notes.length > 1 || errors.length > 0 ? { durationMs: 6000 } : undefined);
+  const commitFilesToRedactQueue = useCallback((files: LoadedFile[]): QueueDoc[] => {
+    const added: QueueDoc[] = files.map((item) => {
+      const hasSecret = SECRET_RE.test(item.content);
+      return {
+        id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: item.name,
+        ext: item.ext,
+        sourcePath: item.path,
+        selected: !hasSecret,
+        content: item.content,
+        warning: item.warning ?? undefined,
+        formatFidelity: item.formatFidelity ?? undefined,
+        conversionDiag: item.conversionDiag ?? undefined,
+      };
+    });
+    if (added.length > 0) {
+      clearUndoSnapshotRef.current = null;
+      setDocs((prev) => [...added, ...prev]);
+      setActiveDocId(added[0].id);
+    }
+    return added;
+  }, []);
+
+  const commitFilesToRestoreQueue = useCallback((files: LoadedFile[]): RestoreDoc[] => {
+    const added: RestoreDoc[] = files.map((item) => ({
+      id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: item.name,
+      ext: item.ext,
+      sourcePath: item.path,
+      warning: item.warning ?? undefined,
+      formatFidelity: item.formatFidelity ?? undefined,
+      conversionDiag: item.conversionDiag ?? undefined,
+      aiText: item.content,
+      fuzzyConfirmed: false,
+    }));
+    if (added.length > 0) {
+      setRestoreDocs((prev) => [...added, ...prev]);
+      setActiveRestoreId(added[0].id);
+    }
+    return added;
+  }, []);
+
+  const handleOpenSourceDocument = useCallback(
+    async (filePath: string, hintExt?: string) => {
+      try {
+        await openSourceDocumentApi(filePath);
+        const fileName = filePath.split(/[\\/]/).pop() || filePath;
+        const targetExt = exportExt((hintExt || fileName.split(".").pop() || "doc").toLowerCase());
+        showToast(
+          `已打开原文件「${fileName}」· 请点「文件 → 另存为 .${targetExt}」后再拖回窗口`,
+          { durationMs: 5500 }
+        );
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : String(e));
       }
     },
     [showToast]
   );
 
-  const ingestLoadedFilesToRestore = useCallback(
-    (
-      loaded: Array<{
-        ok?: {
-          name: string;
-          ext: string;
-          path: string;
-          content: string;
-          warning?: string | null;
-          formatFidelity?: FormatFidelity | null;
-          conversionDiag?: ConversionDiagnostics | null;
-        };
-        err?: string;
-      }>
-    ) => {
-      const added: RestoreDoc[] = [];
-      const errors: string[] = [];
-      for (const item of loaded) {
-        if (item.err) {
-          errors.push(item.err);
-        } else if (item.ok) {
-          added.push({
-            id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            name: item.ok.name,
-            ext: item.ok.ext,
-            sourcePath: item.ok.path,
-            warning: item.ok.warning ?? undefined,
-            formatFidelity: item.ok.formatFidelity ?? undefined,
-            conversionDiag: item.ok.conversionDiag ?? undefined,
-            aiText: item.ok.content,
-            fuzzyConfirmed: false,
-          });
-        }
-      }
-      if (added.length > 0) {
-        setRestoreDocs((prev) => [...added, ...prev]);
-        setActiveRestoreId(added[0].id);
-      }
-      const notes: string[] = [];
-      if (added.length > 0) notes.push(`已导入 ${added.length} 份待还原文档`);
-      if (errors.length > 0) notes.push(`${errors.length} 份未导入：${errors.join("；")}`);
-      if (notes.length > 0) {
-        showToast(notes.join("，"), errors.length > 0 ? { durationMs: 6000 } : undefined);
+  const handleRevealSourceDocument = useCallback(
+    async (filePath: string) => {
+      try {
+        await revealPathApi(filePath);
+        const fileName = filePath.split(/[\\/]/).pop() || filePath;
+        showToast(`已在文件夹中定位「${fileName}」`);
+      } catch (e) {
+        showToast(e instanceof Error ? e.message : String(e));
       }
     },
     [showToast]
+  );
+
+  const ingestLoadedFilesToRedact = useCallback(
+    (
+      loaded: Array<{
+        ok?: LoadedFile;
+        err?: string;
+      }>
+    ) => {
+      const mode = settingsRef.current.legacyImportPromptMode ?? "ask_on_degraded";
+      const { immediateFiles, otherErrors, confirmItems, blockedItems } =
+        partitionLoadedLegacyBatch(loaded, mode);
+
+      const added = commitFilesToRedactQueue(immediateFiles);
+
+      if (confirmItems.length > 0 || blockedItems.length > 0) {
+        setPendingLegacyImport({
+          workspace: "redact",
+          confirmItems,
+          blockedItems,
+          immediateCount: added.length,
+        });
+        if (otherErrors.length > 0) {
+          showToast(`${otherErrors.length} 份未导入：${otherErrors.join("；")}`, { durationMs: 6000 });
+        }
+        return;
+      }
+
+      // One message for the whole batch, so a failed file is not hidden by the success message.
+      const notes: string[] = [];
+      if (added.length > 0) notes.push(`已导入 ${added.length} 份文档`);
+      if (otherErrors.length > 0) notes.push(`${otherErrors.length} 份未导入：${otherErrors.join("；")}`);
+      const warning = added.find((d) => d.warning)?.warning;
+      if (otherErrors.length === 0 && warning) notes.push(warning);
+      if (notes.length > 0) {
+        showToast(notes.join("，"), notes.length > 1 || otherErrors.length > 0 ? { durationMs: 6000 } : undefined);
+      }
+    },
+    [commitFilesToRedactQueue, showToast]
+  );
+
+  const ingestLoadedFilesToRestore = useCallback(
+    (
+      loaded: Array<{
+        ok?: LoadedFile;
+        err?: string;
+      }>
+    ) => {
+      const mode = settingsRef.current.legacyImportPromptMode ?? "ask_on_degraded";
+      const { immediateFiles, otherErrors, confirmItems, blockedItems } =
+        partitionLoadedLegacyBatch(loaded, mode);
+
+      const added = commitFilesToRestoreQueue(immediateFiles);
+
+      if (confirmItems.length > 0 || blockedItems.length > 0) {
+        setPendingLegacyImport({
+          workspace: "restore",
+          confirmItems,
+          blockedItems,
+          immediateCount: added.length,
+        });
+        if (otherErrors.length > 0) {
+          showToast(`${otherErrors.length} 份未导入：${otherErrors.join("；")}`, { durationMs: 6000 });
+        }
+        return;
+      }
+
+      const notes: string[] = [];
+      if (added.length > 0) notes.push(`已导入 ${added.length} 份待还原文档`);
+      if (otherErrors.length > 0) notes.push(`${otherErrors.length} 份未导入：${otherErrors.join("；")}`);
+      if (notes.length > 0) {
+        showToast(notes.join("，"), otherErrors.length > 0 ? { durationMs: 6000 } : undefined);
+      }
+    },
+    [commitFilesToRestoreQueue, showToast]
   );
 
   const resolveRestoreDefaultDir = useCallback((): string | undefined => {
@@ -4284,6 +4358,8 @@ export const App: React.FC = () => {
           onCopyOriginal={handleCopyOriginal}
           onCopyRedacted={handleCopyRedacted}
           onOpenBatchExport={() => setExportOpen(true)}
+          onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
+          onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
         />
       )}
 
@@ -4348,6 +4424,8 @@ export const App: React.FC = () => {
             showToast("已复制当前还原终稿");
           }}
           onBatchRestoreExport={handleBatchRestoreExport}
+          onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
+          onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
         />
       )}
 
@@ -4989,6 +5067,7 @@ export const App: React.FC = () => {
         }}
         mappingHistoryStorage={mappingHistoryStorage}
         postExportAuditEnabled={postExportAuditEnabled}
+        legacyImportPromptMode={legacyImportPromptMode}
         mappingHistoryStats={mappingHistoryStats}
         onChangeMappingHistoryStorage={(mode) => {
           setMappingHistoryStorage(mode);
@@ -5013,12 +5092,72 @@ export const App: React.FC = () => {
             enabled ? "已开启导出后零残留反向自检" : "已关闭导出后自动自检"
           );
         }}
+        onChangeLegacyImportPromptMode={(mode) => {
+          setLegacyImportPromptMode(mode);
+          void persistSettings({ legacyImportPromptMode: mode });
+          showToast(
+            mode === "ask_on_degraded"
+              ? "已设为：老版文档可能排版走样时提醒"
+              : mode === "always_ask"
+              ? "已设为：每次导入老版文档都提醒"
+              : "已设为：不再弹窗，直接继续处理老版文档"
+          );
+        }}
         onClearMappingHistory={async () => {
           const stats = await clearMappingHistoryApi();
           setMappingHistoryStats(stats);
           void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
           showToast("已彻底清空内存与本地加密映射历史");
         }}
+      />
+
+      <LegacyImportSheet
+        open={pendingLegacyImport !== null}
+        workspace={pendingLegacyImport?.workspace ?? "redact"}
+        confirmItems={pendingLegacyImport?.confirmItems ?? []}
+        blockedItems={pendingLegacyImport?.blockedItems ?? []}
+        immediateCount={pendingLegacyImport?.immediateCount ?? 0}
+        onOpenSourceFile={(item) => {
+          if (item.sourcePath) {
+            void handleOpenSourceDocument(item.sourcePath, item.ext);
+          }
+          if (
+            pendingLegacyImport &&
+            pendingLegacyImport.confirmItems.length + pendingLegacyImport.blockedItems.length <= 1 &&
+            pendingLegacyImport.confirmItems.length > 0
+          ) {
+            setPendingLegacyImport(null);
+          }
+        }}
+        onRevealSourceFile={(item) => {
+          if (item.sourcePath) {
+            void handleRevealSourceDocument(item.sourcePath);
+          }
+        }}
+        onConfirmContinue={(rememberNoPrompt) => {
+          if (!pendingLegacyImport) return;
+          const { workspace, confirmItems } = pendingLegacyImport;
+          const filesToCommit = confirmItems
+            .map((i) => i.loadedFile)
+            .filter((f): f is LoadedFile => Boolean(f));
+          if (rememberNoPrompt) {
+            setLegacyImportPromptMode("never");
+            void persistSettings({ legacyImportPromptMode: "never" });
+          }
+          if (workspace === "restore") {
+            commitFilesToRestoreQueue(filesToCommit);
+          } else {
+            commitFilesToRedactQueue(filesToCommit);
+          }
+          setPendingLegacyImport(null);
+          showToast(
+            rememberNoPrompt
+              ? `已导入 ${filesToCommit.length} 份老版文档（原文件不改动），以后不再弹窗提醒，可在偏好设置重新打开`
+              : `已导入 ${filesToCommit.length} 份老版文档（原文件不改动，导出将另存为新版格式）`,
+            { durationMs: 4500 }
+          );
+        }}
+        onCancel={() => setPendingLegacyImport(null)}
       />
 
       <ExportAuditModal

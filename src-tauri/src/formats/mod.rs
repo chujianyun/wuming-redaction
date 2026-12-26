@@ -53,6 +53,12 @@ pub const SUPPORTED_DOCUMENT_EXTENSIONS: &[&str] = &[
     "markdown", "txt",
 ];
 
+pub const LEGACY_OFFICE_EXTENSIONS: &[&str] = &["doc", "wps", "xls", "et", "ppt", "dps"];
+
+pub fn is_legacy_office_extension(ext: &str) -> bool {
+    LEGACY_OFFICE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+}
+
 pub fn is_supported_document_file(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -579,6 +585,96 @@ pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = dir;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn open_file_win32(path: &Path) -> Result<(), String> {
+    use std::ffi::{c_void, OsStr};
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut c_void, dw_co_init: u32) -> i32;
+        fn CoUninitialize();
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const ASFW_ANY: u32 = 0xFFFF_FFFF;
+    const SW_SHOWNORMAL: i32 = 1;
+
+    fn to_wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    let op = to_wide(OsStr::new("open"));
+    let file_wide = to_wide(path.as_os_str());
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let hr = CoInitializeEx(
+            ptr::null_mut(),
+            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+        );
+        let should_uninit = hr == 0 || hr == 1;
+        let rc = ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            file_wide.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        );
+        if should_uninit {
+            CoUninitialize();
+        }
+        if rc > 32 {
+            return Ok(());
+        }
+        Err(format!("调用本机默认办公软件打开文档失败 (code={rc})"))
+    }
+}
+
+/// Opens a validated document file with the system's default application (e.g., WPS / Word).
+/// Callers MUST validate the file extension against a strict document whitelist before calling.
+pub fn open_document_with_default_app(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("调用系统默认软件打开文档失败: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        return open_file_win32(path);
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("调用系统默认软件打开文档失败: {e}"))?;
         Ok(())
     }
 }

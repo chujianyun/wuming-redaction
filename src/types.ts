@@ -312,6 +312,8 @@ export type DropEffectStyle =
 
 export type MappingHistoryStorage = "memory_only" | "encrypted_local";
 
+export type LegacyImportPromptMode = "ask_on_degraded" | "always_ask" | "never";
+
 export interface ResidualFinding {
   fileName: string;
   partPath: string;
@@ -454,6 +456,7 @@ export interface AppSettings {
   customTags: CustomTag[];
   mappingHistoryStorage: MappingHistoryStorage;
   postExportAuditEnabled: boolean;
+  legacyImportPromptMode: LegacyImportPromptMode;
 }
 
 export interface OutboundRequestRecord {

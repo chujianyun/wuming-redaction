@@ -6,12 +6,16 @@ import {
   exportExt,
   formatFidelityBadgeInfo,
 } from "../types";
+import { officeAppLabelForExt } from "../utils/legacyImportPolicy";
 
 interface ConversionDiagPopoverProps {
   open: boolean;
   ext: string;
   fidelity: FormatFidelity;
   diag?: ConversionDiagnostics;
+  sourcePath?: string;
+  onOpenSourceFile?: (path: string) => void;
+  onRevealSourceFile?: (path: string) => void;
   onClose: () => void;
 }
 
@@ -75,6 +79,9 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
   ext,
   fidelity,
   diag,
+  sourcePath,
+  onOpenSourceFile,
+  onRevealSourceFile,
   onClose,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -93,7 +100,11 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
         target &&
         cardRef.current &&
         !cardRef.current.contains(target) &&
-        !(target instanceof HTMLElement && target.closest('[data-testid="conversion-diag-toggle-btn"]'))
+        !(
+          target instanceof HTMLElement &&
+          (target.closest('[data-testid="conversion-diag-toggle-btn"]') ||
+            target.closest('[data-testid="restore-conversion-diag-toggle-btn"]'))
+        )
       ) {
         onClose();
       }
@@ -109,6 +120,7 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
   if (!open) return null;
 
   const outExt = exportExt(ext);
+  const appLabel = officeAppLabelForExt(ext);
   const badge = formatFidelityBadgeInfo(fidelity, outExt);
   const attempts = diag?.attempts ?? [];
   const isFullFidelity = fidelity === "converted_full" || fidelity === "exact_xml";
@@ -116,13 +128,21 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
   const preservedSummary = isFullFidelity
     ? "完整表格网格、合并单元格、字体样式、页眉页脚与内嵌图片"
     : fidelity === "structured_builtin"
-    ? "变列合并表格、跨页多段单元格、段落对齐、标题加粗字号与独立页眉页脚"
+    ? "正文文字、合并单元格表格、跨页多段、段落对齐、标题加粗字号与独立页眉页脚"
+    : ext === "xls" || ext === "et"
+    ? "所有工作表里的文字与数字内容"
+    : ext === "ppt" || ext === "dps"
+    ? "每页幻灯片里的正文文字"
     : "正文文字与基础表格内容";
 
   const omittedSummary = isFullFidelity
     ? "无（已走完整原生转换链路）"
     : fidelity === "structured_builtin"
-    ? "内嵌图片、浮动文本框与极少数自定义模板样式"
+    ? "内嵌图片、特殊字体、浮动文本框与部分复杂页边距细节"
+    : ext === "xls" || ext === "et"
+    ? "公式、合并单元格、列宽颜色与表格样式"
+    : ext === "ppt" || ext === "dps"
+    ? "页面版式、背景样式、动画与图片"
     : "复杂合并网格、字体字号样式与内嵌图片";
 
   return (
@@ -176,6 +196,12 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
 
         <div className="conv-diag-grid">
           <div className="conv-diag-row">
+            <span className="conv-diag-label">原文件保护</span>
+            <span className="conv-diag-value">
+              原 .{ext} 文件绝不改动，导出时会另外保存为新的 .{outExt} 文件
+            </span>
+          </div>
+          <div className="conv-diag-row">
             <span className="conv-diag-label">已保留要素</span>
             <span className="conv-diag-value">{preservedSummary}</span>
           </div>
@@ -196,12 +222,36 @@ export const ConversionDiagPopover: React.FC<ConversionDiagPopoverProps> = ({
         {!isFullFidelity && (
           <div className="conv-saveas-guide" data-testid="conversion-diag-saveas-guide">
             <div className="conv-saveas-title">
-              如需 100% 原样保留内嵌图片与复杂模板（2 步）：
+              如需 100% 保持原样（含图片、字体与复杂排版，仅需 2 步）：
             </div>
             <div className="conv-saveas-steps">
-              1. 在 WPS / Word 中打开原文档 → 点击左上角「文件 → 另存为 → .{outExt}」；
-              2. 将另存后的 .{outExt} 拖入本工具脱敏，即可走原生 XML 无损就地替换。
+              1. 在 {appLabel} 中打开原文档 → 点左上角「文件 → 另存为 → .{outExt}」；
+              2. 将另存后的 .{outExt} 拖回本软件即可原样脱敏。
             </div>
+            {sourcePath && (onOpenSourceFile || onRevealSourceFile) && (
+              <div className="conv-saveas-actions">
+                {onOpenSourceFile && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="conversion-diag-open-source-btn"
+                    onClick={() => onOpenSourceFile(sourcePath)}
+                  >
+                    用 {appLabel} 打开原文件
+                  </button>
+                )}
+                {onRevealSourceFile && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="conversion-diag-reveal-source-btn"
+                    onClick={() => onRevealSourceFile(sourcePath)}
+                  >
+                    在文件夹中定位
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

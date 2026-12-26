@@ -134,6 +134,8 @@ interface RedactViewProps {
   onCopyOriginal: () => void;
   onCopyRedacted: () => void;
   onOpenBatchExport: () => void;
+  onOpenSourceFile?: (path: string) => void;
+  onRevealSourceFile?: (path: string) => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -225,6 +227,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onCopyOriginal,
   onCopyRedacted,
   onOpenBatchExport,
+  onOpenSourceFile,
+  onRevealSourceFile,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1128,16 +1132,23 @@ export const RedactView: React.FC<RedactViewProps> = ({
             const showDiagTrigger = Boolean(
               activeDoc.conversionDiag || isLegacyOfficeExt(activeDoc.ext)
             );
+            const outExt = exportExt(activeDoc.ext);
             const barToneClass = hasImageNotice
               ? "is-ppt-notice"
+              : fidelity === "converted_full"
+              ? "is-com-exact"
               : fidelity === "structured_builtin"
               ? "is-struct-rebuilt"
               : fidelity === "degraded_table_only"
               ? "is-degraded-legacy"
               : "";
             const barText =
-              fidelity === "structured_builtin"
-                ? `已启用内置 MS-DOC 结构引擎导出 .${exportExt(activeDoc.ext)}（保留合并表格与基础排版）`
+              fidelity === "converted_full"
+                ? `原 .${activeDoc.ext} 文件不改动 · 已自动转为 .${outExt} 脱敏，版式完整保留`
+                : fidelity === "structured_builtin"
+                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 时图片/复杂排版可能微调 · 建议先另存为 .${outExt}`
+                : fidelity === "degraded_table_only"
+                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 仅保住基础文字/数据 · 建议先另存为 .${outExt}`
                 : activeDoc.warning ??
                   (isPresentationExt(activeDoc.ext)
                     ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
@@ -1195,6 +1206,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     ext={activeDoc.ext}
                     fidelity={fidelity}
                     diag={activeDoc.conversionDiag}
+                    sourcePath={activeDoc.sourcePath}
+                    onOpenSourceFile={onOpenSourceFile}
+                    onRevealSourceFile={onRevealSourceFile}
                     onClose={() => setConversionDiagOpen(false)}
                   />
                 )}
