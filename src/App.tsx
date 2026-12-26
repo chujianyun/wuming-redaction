@@ -116,7 +116,10 @@ import {
   INITIAL_DOCS,
 } from "./seedData";
 import {
+  ConversionDiagnostics,
   FeedbackSubmission,
+  FormatFidelity,
+  summarizeLegacyDiagnosticsForFeedback,
   ActiveModelBackendInfo,
   AppSettings,
   AppTab,
@@ -2029,6 +2032,7 @@ export const App: React.FC = () => {
         sourcePath: d.sourcePath,
         warning: d.warning,
         formatFidelity: d.formatFidelity,
+        conversionDiag: d.conversionDiag,
         aiText,
         fuzzyConfirmed: false,
       };
@@ -2053,7 +2057,8 @@ export const App: React.FC = () => {
           path: string;
           content: string;
           warning?: string | null;
-          formatFidelity?: "exact_xml" | "converted_full" | "degraded_table_only" | "plain_text" | null;
+          formatFidelity?: FormatFidelity | null;
+          conversionDiag?: ConversionDiagnostics | null;
         };
         err?: string;
       }>
@@ -2074,6 +2079,7 @@ export const App: React.FC = () => {
             content: item.ok.content,
             warning: item.ok.warning ?? undefined,
             formatFidelity: item.ok.formatFidelity ?? undefined,
+            conversionDiag: item.ok.conversionDiag ?? undefined,
           });
         }
       }
@@ -2104,7 +2110,8 @@ export const App: React.FC = () => {
           path: string;
           content: string;
           warning?: string | null;
-          formatFidelity?: "exact_xml" | "converted_full" | "degraded_table_only" | "plain_text" | null;
+          formatFidelity?: FormatFidelity | null;
+          conversionDiag?: ConversionDiagnostics | null;
         };
         err?: string;
       }>
@@ -2122,6 +2129,7 @@ export const App: React.FC = () => {
             sourcePath: item.ok.path,
             warning: item.ok.warning ?? undefined,
             formatFidelity: item.ok.formatFidelity ?? undefined,
+            conversionDiag: item.ok.conversionDiag ?? undefined,
             aiText: item.ok.content,
             fuzzyConfirmed: false,
           });
@@ -2604,6 +2612,7 @@ export const App: React.FC = () => {
                   content: d.content,
                   warning: d.warning,
                   formatFidelity: d.formatFidelity,
+                  conversionDiag: d.conversionDiag,
                 }
               : d.originalOfficeSnapshot;
           return {
@@ -2612,6 +2621,7 @@ export const App: React.FC = () => {
             ext: "txt",
             sourcePath: undefined,
             formatFidelity: "plain_text",
+            conversionDiag: undefined,
             originalOfficeSnapshot: snapshot,
           };
         })
@@ -2637,6 +2647,7 @@ export const App: React.FC = () => {
             content: snap.content,
             warning: snap.warning,
             formatFidelity: snap.formatFidelity,
+            conversionDiag: snap.conversionDiag,
             originalOfficeSnapshot: undefined,
           };
         })
@@ -2665,6 +2676,7 @@ export const App: React.FC = () => {
                   content: d.aiText,
                   warning: d.warning,
                   formatFidelity: d.formatFidelity,
+                  conversionDiag: d.conversionDiag,
                 }
               : d.originalOfficeSnapshot;
           return {
@@ -2673,6 +2685,7 @@ export const App: React.FC = () => {
             ext: "txt",
             sourcePath: undefined,
             formatFidelity: "plain_text",
+            conversionDiag: undefined,
             originalOfficeSnapshot: snapshot,
           };
         })
@@ -2698,6 +2711,7 @@ export const App: React.FC = () => {
             aiText: snap.content,
             warning: snap.warning,
             formatFidelity: snap.formatFidelity,
+            conversionDiag: snap.conversionDiag,
             originalOfficeSnapshot: undefined,
             fuzzyConfirmed: false,
           };
@@ -5146,6 +5160,9 @@ export const App: React.FC = () => {
           tab,
           docsCount: docs.length,
           restoreDocsCount: restoreDocs.length,
+          ...(summarizeLegacyDiagnosticsForFeedback(docs, restoreDocs)
+            ? { legacyConversion: summarizeLegacyDiagnosticsForFeedback(docs, restoreDocs) }
+            : {}),
         }}
         strictOfflineMode={strictOfflineMode}
         onSubmit={handleSubmitFeedback}
