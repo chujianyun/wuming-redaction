@@ -36,10 +36,13 @@ await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
+// v0.3.58 起默认保留类型后缀（〔企01〕宣传部）；这里核对整词识别范围，关掉后每个词应只剩一个标记。
+// 本例只看地域合并，「党政机构整词识别」（v0.3.45 起默认开启）由 #34 / #42 的用例覆盖。
 const BASE_SETTINGS = {
   version: 1,
   acceptedDisclaimerVersion: 1,
   onboardingCompleted: true,
+  rules: { keepEntitySuffix: false, regionMergeOrgSuffix: false },
 };
 
 async function openApp({
@@ -134,7 +137,8 @@ try {
     assert.ok(rowText.includes("村/社区"), `设置文案应包含村/社区层级：${rowText}`);
     assert.ok(
       (await page.locator('[data-testid="region-merge-whitebox-example"]').innerText()).includes(
-        "云南省楚雄彝族自治州永仁县莲池乡"
+        // v0.3.55（反馈 #63）起示例一律用虚构地名
+        "清澜省明湖市青松县晨曦镇"
       )
     );
     await page.screenshot({ path: path.join(OUT_DIR, "03-settings-region-merge-light.png") });

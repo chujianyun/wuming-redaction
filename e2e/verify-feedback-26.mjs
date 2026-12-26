@@ -29,10 +29,12 @@ await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
+// v0.3.63 起常见企业名默认自动脱敏；这里核对的是「待确认」流程，所以关掉该项，让它回到待确认。
 const BASE_SETTINGS = {
   version: 1,
   acceptedDisclaimerVersion: 1,
   onboardingCompleted: true,
+  rules: { orgGeneral: false, keepEntitySuffix: false },
 };
 
 async function openApp({
@@ -131,8 +133,10 @@ try {
     const previewText = await page.locator(".preview-surface").innerText();
     assert.ok(!previewText.includes("莫停之科技有限公司"), `主词应已脱敏：${previewText}`);
     assert.ok(!previewText.includes("莫停之科技"), `简称应已脱敏：${previewText}`);
-    const matches = previewText.match(/[〔【]企\d+[〕】]/g) ?? [];
+    // 简称与主词共用编号，后面加字母区分（〔企01〕 / 〔企01a〕），还原时各自换回原词
+    const matches = previewText.match(/[〔【]企\d+[a-z]?[〕】]/g) ?? [];
     assert.equal(matches.length, 2, `主词与简称应各命中 1 次，实际：${JSON.stringify(matches)}`);
+    assert.equal(new Set(matches.map((t) => t.match(/\d+/)[0])).size, 1, `主词与简称应共用同一编号：${matches}`);
 
     await page.screenshot({ path: path.join(OUT_DIR, "03-redacted-with-shared-token.png") });
 

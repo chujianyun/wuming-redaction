@@ -1685,19 +1685,30 @@ interface BrowserMockWmapRecord {
   modifiedAtMs: number;
 }
 
-function stripTokenBrackets(token: string): string {
-  return token.replace(/[〔〕【】[\]()（）\s]/g, "");
+/** Mirrors `extract_normalized_tokens` in `restore.rs` for Chinese placeholders. */
+function extractBrowserDocTokens(text: string): string[] {
+  const re =
+    /[〔【[(（]\s*[*_`~]{0,3}\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*[*_`~]{0,3}\s*[〕】\])）]/g;
+  return Array.from(
+    new Set(
+      Array.from(
+        text.matchAll(re),
+        (m) => `${m[1]}${String(Number(m[2])).padStart(2, "0")}${m[3].toLowerCase()}`
+      )
+    )
+  );
 }
 
-function extractBrowserDocTokens(text: string): string[] {
-  const re = /([〔【[(（])\s*([\u4e00-\u9fa5]\s*\d{2,})\s*([〕】\])）])/g;
-  const set = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const inner = m[2].replace(/\s+/g, "");
-    if (inner) set.add(inner);
-  }
-  return Array.from(set);
+/** Mirrors `placeholder_index_key`: `〔企01〕能源集团有限公司` and `〔企01〕` both give `企01`. */
+function placeholderIndexKey(token: string): string | null {
+  const core = splitSuffixedPlaceholder(token)?.[0] ?? token.trim();
+  if (!/^(?:〔[^〔〕]+〕|【[^【】]+】)$/.test(core)) return null;
+  return extractBrowserDocTokens(core)[0] ?? null;
+}
+
+function placeholderIndexKeys(mappings: MappingEntry[]): string[] {
+  const keys = mappings.map((m) => placeholderIndexKey(m.token));
+  return Array.from(new Set(keys.filter((k): k is string => k !== null)));
 }
 
 function loadBrowserMockWmaps(): BrowserMockWmapRecord[] {
@@ -1915,9 +1926,7 @@ export async function exportWmapApi(
   const path = targetDir
     ? `${targetDir}/${fileName}`
     : `${DEFAULT_BROWSER_SAVE_AS_DIR}/${fileName}`;
-  const tokens = Array.from(
-    new Set(mappings.map((m) => stripTokenBrackets(m.token)).filter(Boolean))
-  );
+  const tokens = placeholderIndexKeys(mappings);
   saveBrowserMockWmap({
     path,
     fileName,
@@ -2850,16 +2859,11 @@ export async function matchMappingHistoryApi(
         list = [...list, ...stored];
       }
     }
-    const docTokens = new Set<string>();
-    const re = /(?:〔|\[|【)([^〔〕\[\]【】\s]{1,24})(?:〕|\]|】)/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(aiText)) !== null) {
-      if (m[1]) docTokens.add(m[1]);
-    }
+    const docTokens = new Set(extractBrowserDocTokens(aiText));
     if (docTokens.size === 0) return null;
     let best: MatchedMappingHistory | null = null;
     for (const entry of list) {
-      const entryTokens = new Set(entry.mappings.map((x) => stripTokenBrackets(x.token)));
+      const entryTokens = new Set(placeholderIndexKeys(entry.mappings));
       let matched = 0;
       for (const tok of docTokens) {
         if (entryTokens.has(tok)) matched += 1;

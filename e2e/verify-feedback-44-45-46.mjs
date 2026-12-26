@@ -74,6 +74,8 @@ async function openApp({ width = 1283, height = 809, dictRaw = "" } = {}) {
             version: 1,
             acceptedDisclaimerVersion: 1,
             onboardingCompleted: true,
+            // v0.3.58 起默认保留类型后缀（〔企01〕宣传部）；这里核对整词识别范围，关掉后每个词应只剩一个标记。
+            rules: { keepEntitySuffix: false },
           })
         );
       }

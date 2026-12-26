@@ -55,10 +55,12 @@ try {
   const initialOrgCount = await readPillCount("单位");
   const initialSensCount = await readPillCount("敏感词");
 
-  await page.locator(".dict-add-row select").first().selectOption("敏");
+  // v0.3.51（反馈 #49）起添加栏默认收起
+  await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
+  await page.locator(".dict-single-add-row select").first().selectOption("敏");
   await page.locator('input[placeholder*="输入自定义敏感词"]').fill("云南省人民政府办公厅");
   await page.locator('input[placeholder*="简称/别称"]').fill("云南省政府办公厅");
-  await page.locator(".dict-add-row button", { hasText: "添加" }).first().click();
+  await page.locator(".dict-single-add-row button", { hasText: "添加" }).first().click();
 
   assert.equal(await readPillCount("敏感词"), initialSensCount + 1);
 

@@ -68,44 +68,32 @@ async function step(name, fn) {
 }
 
 try {
-  // ---------- 1. #15 免责声明默认随启动打开 + 文件名条款 + 自定义开关联动 ----------
-  await step("1. (#15) 已同意用户启动默认弹出轻量免责声明，含文件名条款且可勾选关闭", async () => {
+  // ---------- 1. #15 免责声明含文件名条款；v0.3.33（反馈 #25）起同意过就不再随启动弹出，改为随时可查 ----------
+  await step("1. (#15) 免责声明含文件名与图片条款；同意过后启动不再弹出，可在设置里随时查看", async () => {
     const { context, page } = await openApp({
       settings: {
         version: 1,
         acceptedDisclaimerVersion: 1,
+        showDisclaimerOnStartup: true, // 旧版留下的设置，不应再让它自动弹出
         onboardingCompleted: true,
-        // 不设 showDisclaimerOnStartup，验证默认为 true
       },
     });
-
     const sheet = page.locator('[data-testid="disclaimer-sheet"]');
+    await page.waitForTimeout(300);
+    assert.equal(await sheet.count(), 0, "同意过后启动不应再自动弹出");
+
+    await page.locator('[data-testid="settings-btn"]').click();
+    await page.locator('[data-testid="settings-nav-general"]').click();
+    assert.equal(await page.locator('[data-testid="show-disclaimer-startup-toggle"]').count(), 0);
+    await page.screenshot({ path: path.join(OUT_DIR, "02-settings-disclaimer-toggle.png") });
+    await page.locator('[data-testid="settings-view-disclaimer-btn"]').click();
     await sheet.waitFor({ state: "visible" });
-    assert.equal(await sheet.getAttribute("data-mode"), "startup");
     const clause = await page.locator('[data-testid="disclaimer-filename-clause"]').innerText();
     assert.ok(clause.includes("导出文件名可能仍保留未脱敏信息"), clause);
     assert.ok(clause.includes("图片、截图与扫描件"), clause);
-
-    const autoOpenChk = page.locator('[data-testid="disclaimer-startup-auto-open-checkbox"]');
-    assert.equal(await autoOpenChk.isChecked(), true, "默认应勾选随软件启动自动打开");
     await page.screenshot({ path: path.join(OUT_DIR, "01-disclaimer-startup-light.png") });
-
-    // 取消勾选「随软件启动自动打开」并点击进入工作区
-    await autoOpenChk.uncheck();
-    await page.locator('[data-testid="disclaimer-startup-ok-btn"]').click();
+    await page.locator('[data-testid="disclaimer-ok-btn"]').click();
     await sheet.waitFor({ state: "hidden" });
-
-    // 打开设置 → 安全与数据核实同步关闭
-    await page.locator('[data-testid="settings-btn"]').click();
-    await page.getByRole("button", { name: "安全与数据" }).click();
-    const settingToggle = page.locator('[data-testid="show-disclaimer-startup-toggle"]');
-    assert.equal(await settingToggle.isChecked(), false, "设置页开关应同步为关闭");
-    await page.screenshot({ path: path.join(OUT_DIR, "02-settings-disclaimer-toggle.png") });
-
-    // 刷新页面：不应再自动弹出免责声明
-    await page.reload({ waitUntil: "networkidle" });
-    await page.waitForTimeout(300);
-    assert.equal(await sheet.count(), 0, "关闭启动自动打开后刷新不应再自动弹出");
     await context.close();
   });
 
@@ -127,12 +115,21 @@ try {
     // 验证分类胶囊同时存在「地域」与「域名」
     const toolbarText = await page.locator(".dict-toolbar").innerText();
     assert.ok(toolbarText.includes("地域 ("), toolbarText);
-    assert.ok(toolbarText.includes("域名 ("), toolbarText);
+    // v0.3.46（反馈 #44）起放不下的分类收进「更多分类 ▾」
+    const showDomains = async () => {
+      await page.locator('[data-testid="dict-filter-more-btn"]').click();
+      await page.locator('[data-testid="dict-filter-more-item-域"]').click();
+    };
+    await page.locator('[data-testid="dict-filter-more-btn"]').click();
+    assert.match(await page.locator('[data-testid="dict-filter-more-item-域"]').innerText(), /域名/);
+    await page.keyboard.press("Escape");
 
+    // v0.3.51（反馈 #49）起添加栏默认收起
+    await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
     // 模拟历史用户误把 3 个地名放入「域名（域）」
-    const select = page.locator(".dict-add-row select").first();
-    const primaryInput = page.locator('.dict-add-row input[placeholder*="输入全称"]');
-    const addBtn = page.locator('.dict-add-row button:has-text("添加")').first();
+    const select = page.locator(".dict-single-add-row select").first();
+    const primaryInput = page.locator('[data-testid="dict-add-primary-input"]');
+    const addBtn = page.locator('.dict-single-add-row button:has-text("添加")').first();
 
     await select.selectOption("域");
     for (const town of ["三街镇", "中山镇", "八角镇"]) {
@@ -150,7 +147,7 @@ try {
     await addBtn.click();
 
     // 切到「域名」筛选：应出现纯中文迁移提示条
-    await page.locator(".filter-pill", { hasText: /^域名 \(/ }).click();
+    await showDomains();
     const migrateBar = page.locator('[data-testid="dict-migrate-region-bar"]');
     await migrateBar.waitFor({ state: "visible" });
     assert.ok((await migrateBar.innerText()).includes("3"), "应检测到 3 条纯中文地名");
@@ -196,14 +193,14 @@ try {
     assert.equal(await wlBtns.count(), beforeWlCount, "撤销后应恢复白名单条目");
   });
 
-  await step("3. (#18) 证件联系 7/7 准确脱敏蓝牌/新能源车牌与社交昵称/账号，附白盒实时预览", async () => {
+  await step("3. (#18) 证件联系 8/8 准确脱敏蓝牌/新能源车牌与社交昵称/账号，附白盒实时预览", async () => {
     await page.getByRole("button", { name: /批量脱敏/ }).click();
     await page.getByRole("button", { name: "+ 空白" }).click();
     await page.locator("textarea.editor-textarea").fill(SAMPLE_TEXT);
     await page.waitForTimeout(350);
 
     const contactGroup = page.locator('[data-testid="rule-group-contact"]');
-    assert.match(await contactGroup.locator(".rule-group-trigger").innerText(), /7\/7/);
+    assert.match(await contactGroup.locator(".rule-group-trigger").innerText(), /8\/8/);
 
     const out = await page.locator(".preview-surface").innerText();
     const lines = out.split("\n");
@@ -225,7 +222,8 @@ try {
     assert.ok(out.includes("文件 浙A123456"), out);
     assert.equal(await page.locator('[data-testid="suspect"]').count(), 0, "不应有车牌误报待确认");
     // #16 地域(区) 与 域名(域) 彻底区分
-    assert.ok(out.includes("〔区01〕〔区02〕"), `云南省大理州应生成〔区〕: ${out}`);
+    // v0.3.36（反馈 #32）起相邻的上下级地名合并成一个标记，v0.3.58 起保留级别「州」
+    assert.ok(out.includes("涉事地域为〔区01〕州，"), `云南省大理州应生成〔区〕: ${out}`);
     assert.ok(out.includes("〔域01〕"), `oa.cxz.gov.cn 应生成〔域〕: ${out}`);
 
     // 展开证件联系菜单，核验实时预览并截图

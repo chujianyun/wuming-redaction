@@ -140,7 +140,6 @@ try {
   console.log("  [#74/#75 whitebox ×1.87]", wbText187.replace(/\s+/g, " "));
   assert.ok(wbText187.includes("4850.5"), `missing orig 4850.5: ${wbText187}`);
   assert.ok(wbText187.includes("9070.4"), `missing scaled 9070.4: ${wbText187}`);
-  assert.ok(wbText187.includes("还原回"), `missing restore loop wording: ${wbText187}`);
   assert.ok(
     wbText187.includes("乘以倍率后的值") && wbText187.includes("自动换回原值"),
     `missing plain restore wording: ${wbText187}`
@@ -157,7 +156,7 @@ try {
   const wbText043 = (await page.getByTestId("amount-scale-whitebox").innerText()).trim();
   console.log("  [#74/#75 whitebox ×0.43]", wbText043.replace(/\s+/g, " "));
   assert.ok(wbText043.includes("2085.7"), `expected 4850.5*0.43=2085.7 in: ${wbText043}`);
-  assert.ok(wbText043.includes("还原回") && wbText043.includes("4850.5"));
+  assert.ok(wbText043.includes("自动换回原值") && wbText043.includes("4850.5"));
   await shot(page, "03-fb74-75-popover-0.43-live.png");
 
   // 切到自动倍率 Tab 核验文案

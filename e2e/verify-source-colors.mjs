@@ -58,8 +58,10 @@ try {
         const s = getComputedStyle(el);
         return `${s.color}|${s.backgroundColor}`;
       };
+      // v0.3.53（反馈 #62）起标记可带类型后缀（〔日01〕日）：颜色在编号部分，后缀另用虚线框区分。
+      const core = (el) => el.querySelector(".tok-core") ?? el;
       const read = (sel) =>
-        [...document.querySelectorAll(sel)].map((el) => ({ text: el.textContent, style: style(el) }));
+        [...document.querySelectorAll(sel)].map((el) => ({ text: el.textContent, style: style(core(el)) }));
       return {
         left: read(".src-tok, .src-suspect"),
         right: read(".preview-surface .tok, .preview-surface .suspect"),

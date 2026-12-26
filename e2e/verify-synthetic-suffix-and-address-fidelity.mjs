@@ -164,6 +164,23 @@ try {
   const sourceTextarea = page.getByTestId("redact-source-textarea");
   await sourceTextarea.waitFor({ state: "visible" });
 
+  const regionPool = await page.evaluate(async () => (await import("/src/utils/synthetic.ts")).REGION_BASE_POOL);
+  const regionOf = new Map();
+  /** v0.3.59 起，机构名里的地名换成同级别的虚构地名，同一地名前后一致；没有地名的机构用公共词池。 */
+  const assertPublicBase = (orig, got, base) => {
+    const level = /^.{1,3}?([州县市镇乡])/.exec(orig);
+    if (!level) {
+      assert.ok(PUBLIC_BASES.includes(base) || base.startsWith("示例机构"), `${orig} -> ${got} expected public base, got "${base}"`);
+      return;
+    }
+    const fake = regionPool.map((r) => r + level[1]).find((r) => base.startsWith(r));
+    assert.ok(fake, `${orig} -> ${got} expected a fictional ${level[1]}-level region, got "${base}"`);
+    assert.equal(regionOf.get(level[0]) ?? fake, fake, `${level[0]} should map to one region`);
+    regionOf.set(level[0], fake);
+    const rest = base.slice(fake.length);
+    assert.ok(rest === "" || PUBLIC_BASES.includes(rest), `${orig} -> ${got} unexpected "${rest}"`);
+  };
+
   // 切换到拟真假数据（可逆）模式
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(200);
@@ -205,10 +222,7 @@ try {
     assert.ok(!got.includes(orig), `${orig} leaked into ${got}`);
     const base = got.slice(0, -expectedSuf.length);
     if (kind === "public") {
-      assert.ok(
-        PUBLIC_BASES.includes(base) || base.startsWith("示例机构"),
-        `${orig} -> ${got} expected public base, got "${base}"`
-      );
+      assertPublicBase(orig, got, base);
       for (const bad of INDUSTRY_BAD_WORDS) {
         assert.ok(!got.includes(bad), `${orig} leaked corporate stem ${bad}: ${got}`);
       }

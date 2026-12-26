@@ -1406,11 +1406,20 @@ async function run() {
       // Direct paste/type into empty restore textarea must auto-create a restore doc and restore tokens
       const aiArea = tourPage.locator('[data-testid="restore-ai-textarea"]');
       assert.equal(await aiArea.isDisabled(), false, "empty restore textarea must NOT be disabled");
-      await aiArea.fill("外部 AI 润色回复：请 〔企01〕 安排推进 〔项01〕。");
+      await aiArea.fill("外部 AI 润色回复：请 〔企01〕能源集团有限公司 安排推进 〔项01〕。");
       await tourPage.waitForTimeout(250);
       assert.equal(await tourPage.locator(".queue-item").count(), 1, "typing into empty restore area should create a restore doc");
       const restoredPreview = await tourPage.locator(".preview-surface").innerText();
-      assert.ok(restoredPreview.includes("华东能源集团有限公司"), "token 〔企01〕 should restore to original org");
+      assert.ok(restoredPreview.includes("请 华东能源集团有限公司 安排"), "token should restore to original org");
+
+      // AI dropped the kept suffix (v0.3.58 keeps it by default): flagged first, restored once confirmed
+      await aiArea.fill("外部 AI 润色回复：请 〔企01〕 安排推进 〔项01〕。");
+      const dropped = tourPage.locator('[data-testid="restore-fuzzy-chip"]', { hasText: "省略类型后缀" });
+      await dropped.first().waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="restore-fuzzy-summary-confirm-btn"]').click();
+      await tourPage.waitForFunction(() =>
+        document.querySelector(".preview-surface").innerText.includes("请 华东能源集团有限公司 安排")
+      );
 
       // File import into restore queue
       await tourPage.locator('[data-testid="restore-file-input"]').setInputFiles({
@@ -1970,7 +1979,10 @@ async function run() {
 
       // Verify DictView clean header (no permanent green badge) & flash indicator on edit + shared export toast
       await tourPage.locator('[data-testid="dict-tab-btn"]').click();
-      await tourPage.waitForSelector('[data-testid="dict-autosave-flash"]');
+      // 没有改动时提示为空（v0.3.61 起只在真正写入后才出现文字）
+      const flash = tourPage.locator('[data-testid="dict-autosave-flash"]');
+      await flash.waitFor({ state: "attached" });
+      assert.equal((await flash.innerText()).trim(), "", "没有改动时不应显示已保存");
       assert.equal(
         await tourPage.locator('[data-testid="dict-autosave-badge"]').count(),
         0,

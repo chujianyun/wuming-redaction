@@ -111,15 +111,9 @@ try {
     await page.waitForTimeout(300);
     assert.equal(await sheet.count(), 0, "历史配置含 showDisclaimerOnStartup=true 也不应自动弹出");
 
-    // 打开偏好设置 → 安全与数据：可随时查看免责声明 + 核对 #23 自定义词库文案
+    // 打开偏好设置 → 安全与数据：核对 #23 自定义词库文案
     await page.locator('[data-testid="settings-btn"]').click();
     await page.getByRole("button", { name: "安全与数据" }).click();
-    await page.locator('[data-testid="settings-disclaimer-row"]').waitFor({ state: "visible" });
-    assert.equal(
-      await page.locator('[data-testid="show-disclaimer-startup-toggle"]').count(),
-      0,
-      "设置页不应再存在启动自动显示开关"
-    );
     const settingsText = await page.locator(".settings-sheet").innerText();
     assert.ok(settingsText.includes("导出自定义词库 (.toml)"), "设置页应显示导出自定义词库 (.toml)");
     assert.ok(settingsText.includes("另存为自定义词库 (.toml)"), "设置页应显示另存为自定义词库 (.toml)");
@@ -129,6 +123,14 @@ try {
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(OUT_DIR, "02b-settings-custom-dict-export.png") });
 
+    // v0.3.36（反馈 #27）起免责声明移到「通用与关于」
+    await page.locator('[data-testid="settings-nav-general"]').click();
+    await page.locator('[data-testid="settings-disclaimer-row"]').waitFor({ state: "visible" });
+    assert.equal(
+      await page.locator('[data-testid="show-disclaimer-startup-toggle"]').count(),
+      0,
+      "设置页不应再存在启动自动显示开关"
+    );
     // 点击设置页「查看免责声明」可直接查看
     await page.locator('[data-testid="settings-view-disclaimer-btn"]').click();
     await sheet.waitFor({ state: "visible" });

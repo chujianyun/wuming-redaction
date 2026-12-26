@@ -70,7 +70,25 @@ const GENERIC_ORG_PREFIXES: &[&str] = &[
     "当地", "本地", "地方", "省级", "市级", "州级", "县级", "区级", "各级", "各地", "主流",
     "官方", "定点", "便民", "乡镇", "基层", "正规", "专业", "一家", "多家", "某家", "这家",
     "那家", "各类", "各大", "多个", "所有", "全部", "相关", "有关", "所在", "下属", "所属",
+    "国家级", "乡级", "镇级", "村级",
 ];
+
+/// Verbs that commonly precede a kind of org (`建成县级医院`, `新建市医院`). Used only to see that
+/// what follows is generic; they are never cut off a specific name.
+const GENERIC_ORG_VERBS: &[&str] = &[
+    "建成", "建设", "新建", "改建", "扩建", "筹建", "创建", "打造", "改造", "推进", "支持", "设立",
+    "开办", "升级", "提升", "发展", "整合",
+];
+
+pub(crate) fn is_generic_after_verb(body: &str) -> bool {
+    GENERIC_ORG_VERBS.iter().any(|v| {
+        body.strip_prefix(v).is_some_and(|rest| {
+            matches!(rest, "省" | "市" | "州" | "县" | "区" | "乡" | "镇" | "村")
+                || GENERIC_ORGS.contains(&rest)
+                || GENERIC_ORG_PREFIXES.iter().any(|p| rest.starts_with(p))
+        })
+    })
+}
 
 struct GeneralOrgMatchers {
     suffix_re: Regex,
@@ -285,7 +303,7 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
             '所', '个', '此',
         ]);
         let generic_prefix =
-            weak && GENERIC_ORG_PREFIXES.iter().any(|p| body.starts_with(p));
+            weak && (GENERIC_ORG_PREFIXES.iter().any(|p| body.starts_with(p)) || is_generic_after_verb(body));
         let generic =
             bare_suffix || generic_start || generic_prefix || GENERIC_ORGS.contains(&body);
         if generic {

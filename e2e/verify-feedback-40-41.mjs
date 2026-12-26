@@ -238,8 +238,9 @@ try {
     .evaluateAll((els) => els.map((e) => e.value));
   assert.deepEqual(batchOptValues, EXPECTED_19_CODES, "批量导入下拉应含完整 19 个常规分类");
 
+  // 末尾的「更多分类 ▾」是 v0.3.46（反馈 #44）加的折叠菜单，不算分类
   // 导入前筛选栏应保持克制（全部 + 企/人/项/区/址/敏/词 = 8 项，无 0 计数「电话号码」）
-  const pillsBefore = await page.locator(".dict-toolbar .filter-pill").allInnerTexts();
+  const pillsBefore = await page.locator(".dict-toolbar .filter-pill:not(.filter-pill-more)").allInnerTexts();
   assert.equal(pillsBefore.length, 8, `导入前应为 8 个常驻筛选胶囊，实际: ${pillsBefore.join(", ")}`);
   assert.ok(!pillsBefore.some((t) => t.startsWith("电话号码")), "导入前不应显示 0 计数的电话号码胶囊");
 

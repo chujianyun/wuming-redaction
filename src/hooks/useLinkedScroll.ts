@@ -238,17 +238,36 @@ function mapPosition(anchors: Anchor[], from: keyof Anchor, to: keyof Anchor, y:
 }
 
 /**
- * Where in the viewport (0 = top, 1 = bottom) the two sides are matched. The middle is where drift
- * towards either edge is smallest; near the document's ends it slides to that edge so both sides
- * reach their start and end together.
+ * Distance from the top of each pane to the line where the two sides are matched.
+ *
+ * Mid-document that is one height on screen, the middle of the area both panes cover, so matching
+ * text sits side by side even when a bar above one pane makes it start lower. Near the document's
+ * ends it slides to each pane's own edge so both sides reach their start and end together.
  */
-function readingLine(scrollTop: number, max: number, height: number): number {
-  const top = Math.min(max, Math.max(0, scrollTop));
-  if (max <= height) return top / max;
-  const half = height / 2;
-  if (top < half) return top / height;
-  if (top > max - half) return 1 - (max - top) / height;
-  return 0.5;
+function readingLines(source: HTMLElement, target: HTMLElement): { source: number; target: number } {
+  const s = source.getBoundingClientRect();
+  const t = target.getBoundingClientRect();
+  const middle = (Math.max(s.top, t.top) + Math.min(s.bottom, t.bottom)) / 2;
+  const above = { source: middle - s.top, target: middle - t.top };
+  const below = {
+    source: source.clientHeight - above.source,
+    target: target.clientHeight - above.target,
+  };
+  const max = source.scrollHeight - source.clientHeight;
+  const top = Math.min(max, Math.max(0, source.scrollTop));
+  if (max <= source.clientHeight) {
+    const ratio = top / max;
+    return { source: ratio * source.clientHeight, target: ratio * target.clientHeight };
+  }
+  if (top < above.source) return { source: top, target: (top / above.source) * above.target };
+  const rest = max - top;
+  if (rest < below.source) {
+    return {
+      source: source.clientHeight - rest,
+      target: target.clientHeight - (rest / below.source) * below.target,
+    };
+  }
+  return above;
 }
 
 /**
@@ -291,11 +310,10 @@ export function useLinkedScroll({
       if (sourceMax <= 0 || targetMax <= 0) return;
 
       anchorsRef.current ??= buildAnchors(textarea, scroller, surface, currentPieces);
-      const line = readingLine(source.scrollTop, sourceMax, source.clientHeight);
-      const y = source.scrollTop + line * source.clientHeight;
-      const mapped = mapPosition(anchorsRef.current, from, to, y);
+      const line = readingLines(source, target);
+      const mapped = mapPosition(anchorsRef.current, from, to, source.scrollTop + line.source);
       const before = target.scrollTop;
-      target.scrollTop = Math.min(targetMax, Math.max(0, mapped - line * target.clientHeight));
+      target.scrollTop = Math.min(targetMax, Math.max(0, mapped - line.target));
       if (target.scrollTop !== before) pending[to] = target.scrollTop;
     };
     syncRef.current = sync;

@@ -35,11 +35,13 @@ await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
+// v0.3.58 起默认保留类型后缀（〔企01〕宣传部）；这里核对整词识别范围，关掉后每个词应只剩一个标记。
 const BASE_SETTINGS = {
   version: 1,
   acceptedDisclaimerVersion: 1,
   onboardingCompleted: true,
   rules: {
+    keepEntitySuffix: false,
     regionMergeAdjacent: true,
     regionMergeOrgSuffix: true,
   },
@@ -140,9 +142,12 @@ try {
       whitelist: ["发改委", "国资委", "审计局", "财政局"],
     });
     await page.locator('[data-testid="dict-tab-btn"]').click();
-    await page.locator('.dict-add-row input[placeholder*="输入单位全称"]').fill("审计局");
-    await page.locator(".dict-add-row select").selectOption("企");
-    await page.locator(".dict-add-row button.btn-primary").first().click();
+    // v0.3.51（反馈 #49）起添加栏默认收起
+    await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
+    const addRow = page.locator('[data-testid="dict-single-add-row"]');
+    await addRow.locator('[data-testid="dict-add-cat-select"]').selectOption("企");
+    await addRow.locator('[data-testid="dict-add-primary-input"]').fill("审计局");
+    await addRow.locator("button", { hasText: "添加" }).click();
     await page.waitForTimeout(300);
     const toastText = (await page.locator(".toast").textContent()) || "";
     assert.match(toastText, /审计局/, `toast should mention 审计局: ${toastText}`);
@@ -177,6 +182,7 @@ try {
         acceptedDisclaimerVersion: 1,
         onboardingCompleted: true,
         rules: {
+          keepEntitySuffix: false,
           regionMergeAdjacent: true,
           regionMergeOrgSuffix: false,
         },

@@ -133,19 +133,21 @@ try {
   await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
   await page.locator('[data-testid="dict-add-primary-input"]').fill("杭州测试有限公司");
   await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
-  await page.waitForTimeout(80);
-  const flashVisibleClass = await flashEl.getAttribute("class");
-  assert.ok(
-    flashVisibleClass?.includes("is-visible"),
-    "#54: 新增词条后应立即淡入「已保存」轻提示"
+  // v0.3.61（反馈 #73）起写入成功后才提示，文字改为「已保存至本机」，停留 2.6 秒
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="dict-autosave-flash"]');
+      return el.textContent.trim() === "已保存至本机" && Number(getComputedStyle(el).opacity) > 0.9;
+    },
+    null,
+    { timeout: 1000 }
   );
-  assert.equal((await flashEl.innerText()).trim(), "已保存");
   await shot("02-dict-autosave-flash.png");
-  await page.waitForTimeout(2350);
-  const flashAfterClass = await flashEl.getAttribute("class");
-  assert.ok(
-    !flashAfterClass?.includes("is-visible"),
-    "#54: 2 秒后「已保存」轻提示应自动淡出"
+  await page.waitForTimeout(3000);
+  assert.equal(
+    Number(await flashEl.evaluate((el) => getComputedStyle(el).opacity)),
+    0,
+    "#54: 约 3 秒内「已保存」轻提示应自动淡出"
   );
   await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "收起" }).click();
   console.log("PASS #54-2: 改动后瞬时显示「已保存」，2s 后自动淡出");
@@ -265,7 +267,6 @@ try {
   await editor.fill(chuxiongText);
   await page.waitForTimeout(250);
 
-  const suspectTexts = await page.locator('[data-testid="suspect"]').allInnerTexts();
   const expectedAll = [
     "楚雄万和医院",
     "楚雄复明眼科医院",
@@ -274,13 +275,25 @@ try {
     "楚雄日报社",
     "中国人民健康保险股份有限公司云南分公司",
   ];
+  const forbidden = ["渠道和银行", "合同和银行", "个人和医院", "各大银行", "地方日报社", "省级电视台"];
+
+  // v0.3.63（反馈 #78）起默认直接脱敏，反例仍须原样保留
+  const redacted = await page.locator(".preview-surface").innerText();
+  for (const want of expectedAll) assert.ok(!redacted.includes(want), `#59: 默认应脱敏「${want}」：${redacted}`);
+  for (const bad of forbidden) assert.ok(redacted.includes(bad), `#59: 不应误脱反例「${bad}」：${redacted}`);
+
+  // 关掉「企业与常见机构」后回到标黄待确认
+  await page.locator('[data-testid="rule-group-org"] .rule-group-trigger').click();
+  await page.locator('[data-testid="rule-orgGeneral"] input').uncheck();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const suspectTexts = await page.locator('[data-testid="suspect"]').allInnerTexts();
   for (const want of expectedAll) {
     assert.ok(
       suspectTexts.includes(want),
       `#59: 应识别疑似单位「${want}」，实际识别列表: ${suspectTexts.join("、")}`
     );
   }
-  const forbidden = ["渠道和银行", "合同和银行", "个人和医院", "各大银行", "地方日报社", "省级电视台"];
   for (const bad of forbidden) {
     assert.ok(
       !suspectTexts.some((t) => t.includes(bad)),

@@ -40,7 +40,26 @@ const GENERIC_ORG_PREFIXES = [
   "当地", "本地", "地方", "省级", "市级", "州级", "县级", "区级", "各级", "各地", "主流",
   "官方", "定点", "便民", "乡镇", "基层", "正规", "专业", "一家", "多家", "某家", "这家",
   "那家", "各类", "各大", "多个", "所有", "全部", "相关", "有关", "所在", "下属", "所属",
+  "国家级", "乡级", "镇级", "村级",
 ];
+
+/** Mirrors `GENERIC_ORG_VERBS`: verbs before a kind of org, as in `建成县级医院`. */
+const GENERIC_ORG_VERBS = [
+  "建成", "建设", "新建", "改建", "扩建", "筹建", "创建", "打造", "改造", "推进", "支持", "设立",
+  "开办", "升级", "提升", "发展", "整合",
+];
+
+export function isGenericAfterVerb(body: string): boolean {
+  return GENERIC_ORG_VERBS.some((v) => {
+    if (!body.startsWith(v)) return false;
+    const rest = body.slice(v.length);
+    return (
+      /^[省市州县区乡镇村]$/.test(rest) ||
+      GENERIC_ORGS.has(rest) ||
+      GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p))
+    );
+  });
+}
 
 const GENERAL_ORG_SUFFIX_RE =
   /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|集团公司|合伙企业|律师事务所|会计师事务所|税务师事务所|资产评估事务所|公证处|中心支公司|分公司|支公司|营业部|办事处|中心支行|分行|支行|中西医结合医院|妇幼保健院|保健院|卫生院|医院|口腔诊所|中医诊所|医疗美容门诊部|诊所|门诊部|健康体检中心|体检中心|医疗中心|中心血站|连锁药房|大药房|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社|研究院|设计院|研究所|银行|大学|学院/g;
@@ -224,7 +243,8 @@ function scanGeneralOrgRanges(text: string): Array<[number, number]> {
     const bareSuffix =
       weak && /[和与及或为对向到大小些流]$/.test(body) && !isKnownBrandEnding(body);
     const genericStart = /^[某各该本每这那两几多一其等家所个此]/.test(body);
-    const genericPrefix = weak && GENERIC_ORG_PREFIXES.some((p) => body.startsWith(p));
+    const genericPrefix =
+      weak && (GENERIC_ORG_PREFIXES.some((p) => body.startsWith(p)) || isGenericAfterVerb(body));
     if (bareSuffix || genericStart || genericPrefix || GENERIC_ORGS.has(body)) {
       continue;
     }
