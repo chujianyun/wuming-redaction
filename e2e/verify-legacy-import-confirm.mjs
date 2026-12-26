@@ -42,7 +42,7 @@ const DOC_LEGACY_FKP = {
   path: "C:\\Users\\审计组\\Desktop\\审计整改情况说明_2025.doc",
   content: "审计工作底稿\n单位：杭州星河建设集团有限公司\n经办人：张明远，金额 4850.5万元。",
   warning:
-    ".doc 将通过内置 MS-DOC 结构引擎导出为 .docx（保留合并表格、对齐与页眉页脚）；如需 100% 保留内嵌图片请先另存为 .docx。",
+    ".doc 将导出为 .docx，图片会丢失，排版可能有变化；想保留更多排版，请先另存为 .docx。",
   formatFidelity: "structured_builtin",
   conversionDiag: {
     sourceExt: "doc",
@@ -251,8 +251,8 @@ try {
   const sheet = page.getByTestId("legacy-import-sheet");
   await sheet.waitFor({ state: "visible", timeout: 4000 });
   const sheetText = await sheet.innerText();
-  assert.ok(sheetText.includes("排版走样"), `Expected plain-language title in sheet: ${sheetText}`);
-  assert.ok(sheetText.includes("绝不会改动") || sheetText.includes("不会改动"), `Expected original-file safety promise: ${sheetText}`);
+  assert.ok(sheetText.includes("排版可能有变化"), `Expected plain-language title in sheet: ${sheetText}`);
+  assert.ok(sheetText.includes("不会改动"), `Expected original-file safety promise: ${sheetText}`);
   for (const jargon of FORBIDDEN_JARGON) {
     assert.ok(!sheetText.includes(jargon), `Sheet must NOT contain technical jargon "${jargon}": ${sheetText}`);
   }
@@ -263,7 +263,7 @@ try {
   const openedAfterClick = await page.evaluate(() => window.__openedSourcePaths);
   assert.deepEqual(openedAfterClick, [DOC_LEGACY_FKP.path]);
 
-  // Re-trigger and click "没关系，直接继续脱敏"
+  // Re-trigger and click "直接继续脱敏"
   await page.getByTestId("redact-add-files-btn").click();
   await sheet.waitFor({ state: "visible", timeout: 4000 });
   await page.getByTestId("legacy-continue-btn").click();
@@ -307,7 +307,7 @@ try {
   await page.waitForTimeout(250);
   assert.equal(await sheet.count(), 0, "Lossless COM doc must NOT open confirmation modal under ask_on_degraded");
   const comBarText = await page.getByTestId("office-readonly-bar").innerText();
-  assert.ok(comBarText.includes("不改动") && comBarText.includes(".docx"), `COM bar must state original untouched & .docx output: ${comBarText}`);
+  assert.ok(comBarText.includes("排版基本保留") && comBarText.includes(".docx"), `COM bar must state .docx output: ${comBarText}`);
 
   // --- Scene 4: Remember choice ("never") skips Tier 2, but Tier 3 pseudo .doc STILL opens sheet ---
   await page.evaluate(() => { window.__mockScenario = "single_fkp"; });

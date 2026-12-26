@@ -26,9 +26,50 @@ const W_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main
 const A4_PAGE_WIDTH_DXA: u32 = 11906;
 const A4_PAGE_HEIGHT_DXA: u32 = 16838;
 const A4_MARGIN_DXA: u32 = 1440;
-const A4_CONTENT_WIDTH_DXA: u32 = A4_PAGE_WIDTH_DXA - A4_MARGIN_DXA * 2; // 9026 dxa
+const TABLE_CELL_MARGIN_DXA: i32 = 108;
 const MIN_TABLE_COL_DXA: u32 = 1200;
 const GRID_CLUSTER_TOLERANCE_DXA: i32 = 20;
+
+/// Page size and margins in twips.
+#[derive(Debug, Clone, Copy)]
+struct PageSetup {
+    width: u32,
+    height: u32,
+    /// Negative means "exactly this much" in both MS-DOC and OOXML.
+    top: i32,
+    bottom: i32,
+    left: u32,
+    right: u32,
+}
+
+impl Default for PageSetup {
+    /// A4 portrait, used whenever the document's own page setup cannot be read.
+    fn default() -> Self {
+        Self {
+            width: A4_PAGE_WIDTH_DXA,
+            height: A4_PAGE_HEIGHT_DXA,
+            top: A4_MARGIN_DXA as i32,
+            bottom: A4_MARGIN_DXA as i32,
+            left: A4_MARGIN_DXA,
+            right: A4_MARGIN_DXA,
+        }
+    }
+}
+
+impl PageSetup {
+    /// Between the page edges, left with at least 1 inch for text both ways, and at most 22 inches.
+    fn is_usable(&self) -> bool {
+        let fits = |size: u32, before: u32, after: u32| {
+            (2880..=31680).contains(&size) && before.saturating_add(after).saturating_add(1440) <= size
+        };
+        fits(self.width, self.left, self.right)
+            && fits(self.height, self.top.unsigned_abs(), self.bottom.unsigned_abs())
+    }
+
+    fn content_width(&self) -> u32 {
+        self.width - self.left - self.right
+    }
+}
 
 /// Non-OLE2 formats frequently saved with a `.doc` extension by domestic OA/ERP systems.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -366,6 +407,47 @@ impl WordBinary {
             }
         }
         Ok((text, pieces))
+    }
+
+    /// Page setup of the longest section; the output has a single section.
+    fn page_setup(&self) -> PageSetup {
+        self.read_page_setup().filter(PageSetup::is_usable).unwrap_or_default()
+    }
+
+    fn read_page_setup(&self) -> Option<PageSetup> {
+        // `PlcfSed`: n + 1 character positions, then n 12-byte `Sed`s with `fcSepx` at offset 2.
+        let start = u32_raw_at(&self.main, 0xCA)? as usize;
+        let len = u32_raw_at(&self.main, 0xCE)? as usize;
+        let plc = self.table.get(start..start.checked_add(len)?)?;
+        let count = plc.len().checked_sub(4)? / 16;
+        let longest = (0..count).max_by_key(|i| {
+            let cp = |k: usize| u32_raw_at(plc, k * 4).unwrap_or(0);
+            // On a tie, prefer the earlier section.
+            (cp(i + 1).saturating_sub(cp(*i)), std::cmp::Reverse(*i))
+        })?;
+        let sepx = u32_raw_at(plc, (count + 1) * 4 + longest * 12 + 2)? as usize;
+        let size = u16_opt(&self.main, sepx)? as usize;
+        let grpprl = self.main.get(sepx.checked_add(2)?..sepx.checked_add(2 + size)?)?;
+        if grpprl.is_empty() {
+            return None;
+        }
+
+        // Word leaves out values equal to its own defaults, so start from those.
+        let mut page = PageSetup { left: 1800, right: 1800, ..PageSetup::default() };
+        let mut pos = 0;
+        while let Some((sprm, operand)) = next_sprm(grpprl, &mut pos) {
+            let Some(value) = u16_opt(operand, 0) else { continue };
+            match sprm {
+                0xB01F => page.width = value.into(),
+                0xB020 => page.height = value.into(),
+                0xB021 => page.left = value.into(),
+                0xB022 => page.right = value.into(),
+                0x9023 => page.top = (value as i16).into(),
+                0x9024 => page.bottom = (value as i16).into(),
+                _ => {}
+            }
+        }
+        Some(page)
     }
 
     fn parse_papx_index(&self) -> Vec<PapxEntry> {
@@ -1385,7 +1467,7 @@ fn compute_weighted_column_widths(rows: &[RichTableRow], max_cols: usize, total_
 
 /// Interval-union grid reconstruction from MS-DOC `sprmTDefTable` `dxaCenter[]` across all rows.
 /// Clusters X coordinates within `±20 dxa` so every row maps deterministically to `<w:tblGrid>` + `<w:gridSpan>`.
-fn build_fkp_grid(rows: &[RichTableRow]) -> Option<(Vec<i32>, Vec<u32>, u32)> {
+fn build_fkp_grid(rows: &[RichTableRow], content_width: u32) -> Option<(Vec<i32>, Vec<u32>, u32)> {
     let mut raw_xs: Vec<i32> = Vec::new();
     for row in rows {
         if let Some(ref tdef) = row.tdef {
@@ -1419,21 +1501,21 @@ fn build_fkp_grid(rows: &[RichTableRow]) -> Option<(Vec<i32>, Vec<u32>, u32)> {
         .map(|w| (w[1] - w[0]).max(120) as u32)
         .collect();
 
-    let (cols, total) = if raw_total > A4_CONTENT_WIDTH_DXA * 3 / 2 || raw_total < 1200 {
+    let (cols, total) = if raw_total > content_width * 3 / 2 || raw_total < 1200 {
         let sum_raw: u32 = raw_cols.iter().sum::<u32>().max(1);
         let mut scaled: Vec<u32> = raw_cols
             .iter()
-            .map(|&w| ((w as f64 / sum_raw as f64) * A4_CONTENT_WIDTH_DXA as f64).round().max(240.0) as u32)
+            .map(|&w| ((w as f64 / sum_raw as f64) * content_width as f64).round().max(240.0) as u32)
             .collect();
         let s: u32 = scaled.iter().sum();
         if let Some((idx, _)) = scaled.iter().enumerate().max_by_key(|(_, &w)| w) {
-            if s < A4_CONTENT_WIDTH_DXA {
-                scaled[idx] += A4_CONTENT_WIDTH_DXA - s;
-            } else if s > A4_CONTENT_WIDTH_DXA {
-                scaled[idx] = scaled[idx].saturating_sub(s - A4_CONTENT_WIDTH_DXA);
+            if s < content_width {
+                scaled[idx] += content_width - s;
+            } else if s > content_width {
+                scaled[idx] = scaled[idx].saturating_sub(s - content_width);
             }
         }
-        (scaled, A4_CONTENT_WIDTH_DXA)
+        (scaled, content_width)
     } else {
         let sum_cols: u32 = raw_cols.iter().sum();
         (raw_cols, sum_cols)
@@ -1451,11 +1533,12 @@ fn nearest_grid_index(clustered: &[i32], x: i32) -> usize {
         .unwrap_or(0)
 }
 
-fn append_table_xml(body: &mut String, table: &RichTable, has_merged_cells: &mut bool) {
+fn append_table_xml(body: &mut String, table: &RichTable, page: &PageSetup, has_merged_cells: &mut bool) {
     if table.rows.is_empty() {
         return;
     }
-    let fkp_grid = build_fkp_grid(&table.rows);
+    let content_width = page.content_width();
+    let fkp_grid = build_fkp_grid(&table.rows, content_width);
     let (grid_cols, total_w) = match &fkp_grid {
         Some((_, cols, total)) => (cols.clone(), *total),
         None => {
@@ -1467,16 +1550,25 @@ fn append_table_xml(body: &mut String, table: &RichTable, has_merged_cells: &mut
                 .unwrap_or(1)
                 .max(1);
             (
-                compute_weighted_column_widths(&table.rows, max_cols, A4_CONTENT_WIDTH_DXA),
-                A4_CONTENT_WIDTH_DXA,
+                compute_weighted_column_widths(&table.rows, max_cols, content_width),
+                content_width,
             )
         }
     };
 
+    // Column positions are measured from the left margin to the border; `tblInd` is measured to the
+    // text inside the first cell. Skip it when the table would leave the page.
+    let indent = fkp_grid
+        .as_ref()
+        .map(|(xs, _, _)| xs[0])
+        .filter(|x| *x >= -(page.left as i32) && x + total_w as i32 <= (page.width - page.left) as i32)
+        .map(|x| format!("<w:tblInd w:w=\"{}\" w:type=\"dxa\"/>", x + TABLE_CELL_MARGIN_DXA))
+        .unwrap_or_default();
+
     body.push_str(&format!(
         "<w:tbl><w:tblPr>\
          <w:tblW w:w=\"{total_w}\" w:type=\"dxa\"/>\
-         <w:tblLayout w:type=\"fixed\"/>\
+         {indent}\
          <w:tblBorders>\
          <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
          <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
@@ -1485,6 +1577,7 @@ fn append_table_xml(body: &mut String, table: &RichTable, has_merged_cells: &mut
          <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
          <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
          </w:tblBorders>\
+         <w:tblLayout w:type=\"fixed\"/>\
          <w:tblCellMar>\
          <w:top w:w=\"80\" w:type=\"dxa\"/>\
          <w:left w:w=\"108\" w:type=\"dxa\"/>\
@@ -1668,6 +1761,7 @@ pub fn convert_doc_to_structured_docx(src: &Path, out_path: &Path) -> Result<Bui
     }
     let wb = WordBinary::open(src)?;
     let doc = wb.parse_structured()?;
+    let page = wb.page_setup();
 
     let mut body_xml = String::new();
     let mut table_count = 0usize;
@@ -1678,7 +1772,7 @@ pub fn convert_doc_to_structured_docx(src: &Path, out_path: &Path) -> Result<Bui
             DocBlock::Paragraph(p) => append_rich_paragraph_xml(&mut body_xml, p),
             DocBlock::Table(t) => {
                 table_count += 1;
-                append_table_xml(&mut body_xml, t, &mut has_merged_cells);
+                append_table_xml(&mut body_xml, t, &page, &mut has_merged_cells);
             }
         }
     }
@@ -1720,13 +1814,15 @@ pub fn convert_doc_to_structured_docx(src: &Path, out_path: &Path) -> Result<Bui
         ));
     }
 
+    let PageSetup { width, height, top, bottom, left, right } = page;
+    let orient = if width > height { " w:orient=\"landscape\"" } else { "" };
     let document_xml = format!(
         "{XML_HEAD}\
 <w:document xmlns:w=\"{W_NS}\" xmlns:r=\"{REL_NS}\">\
 <w:body>{body_xml}\
 <w:sectPr>{sect_refs}\
-<w:pgSz w:w=\"{A4_PAGE_WIDTH_DXA}\" w:h=\"{A4_PAGE_HEIGHT_DXA}\"/>\
-<w:pgMar w:top=\"{A4_MARGIN_DXA}\" w:right=\"{A4_MARGIN_DXA}\" w:bottom=\"{A4_MARGIN_DXA}\" w:left=\"{A4_MARGIN_DXA}\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>\
+<w:pgSz w:w=\"{width}\" w:h=\"{height}\"{orient}/>\
+<w:pgMar w:top=\"{top}\" w:right=\"{right}\" w:bottom=\"{bottom}\" w:left=\"{left}\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>\
 </w:sectPr>\
 </w:body></w:document>"
     );

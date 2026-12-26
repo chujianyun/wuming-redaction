@@ -275,7 +275,8 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
             && body.ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流'])
             && !is_known_brand_ending(body);
         let generic = bare_suffix || body.starts_with(['某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家', '所', '个', '此'])
-            || GENERIC_ORGS.contains(&body);
+            || GENERIC_ORGS.contains(&body)
+            || (weak && crate::redactor::general_org::is_generic_after_verb(body));
         // Without a suffix as strong as `有限公司`, a long untrimmed run is a sentence, not a name.
         let run_on = weak && body_len > if start == sentence_start { 8 } else { 10 };
         if body_len >= 2 && !generic && !continues && !run_on {

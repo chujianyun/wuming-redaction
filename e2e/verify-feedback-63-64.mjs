@@ -106,8 +106,8 @@ try {
   }
   assert.ok(settingsContent.includes("清澜省明湖市青松县晨曦镇"), "missing fictional 4-level region sample");
   assert.ok(settingsContent.includes("中共明湖市委宣传部、明湖市人民政府"), "missing fictional public org sample");
-  assert.ok(settingsContent.includes("清河市妇幼保健院"), "missing fictional hospital sample");
-  assert.ok(settingsContent.includes("团山路198号龙和小区"), "missing fictional address sample");
+  assert.ok(settingsContent.includes("星河健康保险股份有限公司东岚分公司"), "missing fictional company sample");
+  assert.ok(settingsContent.includes("龙和小区"), "missing fictional address sample");
 
   await page.getByTestId("region-merge-adjacent-setting").scrollIntoViewIfNeeded();
   await page.waitForTimeout(150);

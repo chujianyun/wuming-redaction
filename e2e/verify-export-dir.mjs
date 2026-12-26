@@ -96,9 +96,11 @@ async function run() {
     const pathText = (await page.locator('[data-testid="export-dir-path"]').textContent())?.trim();
     assert.equal(pathText, "~/Documents/悟鸣文档脱敏专家/导出");
     const settingText = await page.locator('[data-testid="export-folder-setting"]').textContent();
-    assert.ok(settingText?.includes("已脱敏"));
+    // v0.3.19 起每次导出放进独立任务文件夹，词库改存软件内，整包删除不影响词库
+    assert.ok(settingText?.includes("脱敏稿"));
     assert.ok(settingText?.includes("已还原"));
-    assert.ok(settingText?.includes("映射与词库"));
+    assert.ok(settingText?.includes("还原钥匙.wmap"));
+    assert.ok(settingText?.includes("自定义词库自动保存在软件内"));
     assert.equal(await page.locator('[data-testid="export-dir-custom-badge"]').count(), 0);
     assert.equal(await page.locator('[data-testid="reset-export-dir-btn"]').count(), 0);
 

@@ -1,6 +1,6 @@
 use crate::domain::{MappingEntry, MappingHistoryStorage};
 use crate::redactor::model_adapter::default_app_data_dir;
-use crate::restore::{extract_normalized_tokens, strip_brackets};
+use crate::restore::{extract_normalized_tokens, placeholder_index_key, strip_brackets};
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
@@ -354,8 +354,7 @@ fn match_best_in_entries(
         let entry_tokens: HashSet<String> = entry
             .mappings
             .iter()
-            .map(|m| strip_brackets(&m.token))
-            .filter(|t| !t.is_empty())
+            .filter_map(|m| placeholder_index_key(&m.token))
             .collect();
         let matched = doc_tokens.intersection(&entry_tokens).count();
         if matched == 0 {

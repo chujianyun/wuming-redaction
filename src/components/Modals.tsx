@@ -1702,33 +1702,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   data-testid="legacy-import-prompt-setting"
                 >
                   <div>
-                    <div className="setting-title">老版 Office 文档（.doc / .xls / .ppt / .wps）导入提醒</div>
-                    <div className="setting-desc">
-                      控制导入老版文档时是否先弹窗提醒。无论选择哪一项，软件都绝不会改动您的原文件，仅在导出目录另存为新版格式。
-                    </div>
+                    <div className="setting-title">导入老版文件（.doc / .xls / .ppt 等）</div>
                   </div>
                   <div
                     className="legacy-policy-radio-list"
                     role="radiogroup"
-                    aria-label="老版 Office 文档导入提醒策略"
+                    aria-label="导入老版文件时的提醒"
                   >
                     {(
                       [
                         {
                           value: "ask_on_degraded",
-                          title: "可能排版走样时提醒我（推荐）",
-                          desc: "新版 .docx/.xlsx/.pptx 或本机办公软件可完整保留排版时零打扰；只在图片、公式或复杂排版可能变化时弹窗确认。",
+                          title: "排版可能有变化时提醒（推荐）",
                         },
-                        {
-                          value: "always_ask",
-                          title: "每次导入老版文档都提醒",
-                          desc: "导入任意 .doc/.xls/.ppt/.wps/.et/.dps 时都弹窗确认一次，并说明脱敏后会另存为新版格式。",
-                        },
-                        {
-                          value: "never",
-                          title: "不再弹窗，直接继续处理",
-                          desc: "老版文档直接加入队列不再弹窗；遇到系统导出的网页/特殊格式 .doc 时仍会提示您先另存为 .docx。",
-                        },
+                        { value: "always_ask", title: "每次都提醒" },
+                        { value: "never", title: "不提醒", desc: "读不了的文件仍会提示" },
                       ] as const
                     ).map((opt) => (
                       <label
@@ -1746,7 +1734,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         />
                         <div className="legacy-policy-card-body">
                           <div className="legacy-policy-card-title">{opt.title}</div>
-                          <div className="legacy-policy-card-desc">{opt.desc}</div>
+                          {"desc" in opt && (
+                            <div className="legacy-policy-card-desc">{opt.desc}</div>
+                          )}
                         </div>
                       </label>
                     ))}
@@ -2513,7 +2503,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
               const isEditing = editingDocId === row.doc.id;
               const fidelityBadge = formatFidelityBadgeInfo(
                 resolveDocFormatFidelity(row.doc),
-                row.targetExt
+                row.doc.ext
               );
               return (
                 <div key={row.doc.id} className="dict-row" data-testid={`export-file-row-${row.doc.id}`}>

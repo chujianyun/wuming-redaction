@@ -1721,12 +1721,17 @@ export class SyntheticGenerator {
         break;
       }
       case "phone": {
-        const n = this.nextCounter(category);
-        if (orig.startsWith("400") || orig.startsWith("800")) candidate = `400-000-${1000 + n}`;
-        else if (orig.startsWith("0") || orig.startsWith("(") || orig.startsWith("（")) candidate = `010-5550${1000 + n}`;
-        else if (orig.includes("-")) candidate = `139-0013-${9000 + n}`;
-        else if (orig.includes(" ")) candidate = `139 0013 ${9000 + n}`;
-        else candidate = `1390013${9000 + n}`;
+        if (orig.startsWith("400") || orig.startsWith("800")) candidate = `400-000-${1000 + this.nextCounter(category)}`;
+        else if (orig.startsWith("0") || orig.startsWith("(") || orig.startsWith("（")) candidate = `010-5550${1000 + this.nextCounter(category)}`;
+        else {
+          // Same rule as `synthetic.rs`: 109 is listed as spare in the 2017 national numbering plan;
+          // take the next number when one is already in the text.
+          const sep = orig.includes("-") ? "-" : orig.includes(" ") ? " " : "";
+          do {
+            const digits = `109${String(139000 + this.nextCounter(category)).padStart(8, "0")}`;
+            candidate = [digits.slice(0, 3), digits.slice(3, 7), digits.slice(7)].join(sep);
+          } while (!this.isSafeCandidate(candidate));
+        }
         break;
       }
       case "id_card": {

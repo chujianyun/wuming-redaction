@@ -1,6 +1,7 @@
 // Browser-preview mirror of `src-tauri/src/redactor/suspects.rs`. Keep both in sync;
 // `e2e/fixtures-suspect-cases.json` is checked against both.
 
+import { isGenericAfterVerb } from "./generalOrgRules";
 import type { EntityCategory, RuleConfig } from "../types";
 import { anyContact, ruleAllows } from "./ruleSwitches";
 
@@ -205,7 +206,8 @@ function orgRanges(text: string): Array<[number, number]> {
     const generic =
       (weak && /[和与及或为对向到大小些流]$/.test(body) && !isKnownBrandEnding(body)) ||
       /^[某各该本每这那两几多一其等家所个此]/.test(body) ||
-      GENERIC_ORGS.includes(body);
+      GENERIC_ORGS.includes(body) ||
+      (weak && isGenericAfterVerb(body));
     const continues = inSet(SUFFIX_CONTINUES[m[0]] ?? "", text.charAt(end));
     const runOn = weak && body.length > (start === sentenceStart ? 8 : 10);
     if (body.length >= 2 && !generic && !continues && !runOn) out.push([start, end]);

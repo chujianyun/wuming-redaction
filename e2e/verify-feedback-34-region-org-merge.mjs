@@ -35,6 +35,7 @@ await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
+// v0.3.58 起默认保留类型后缀（〔企01〕宣传部）；这里核对整词识别范围，关掉后每个词应只剩一个标记。
 const BASE_SETTINGS = {
   version: 1,
   acceptedDisclaimerVersion: 1,
@@ -115,7 +116,7 @@ try {
       dictRaw: FB34_DICT,
       settings: {
         ...BASE_SETTINGS,
-        rules: { regionMergeOrgSuffix: false },
+        rules: { keepEntitySuffix: false, orgGeneral: false, regionMergeOrgSuffix: false },
       },
     });
     await createDocWithText(page, FB34_TEXT);
@@ -199,6 +200,7 @@ try {
       settings: {
         ...BASE_SETTINGS,
         rules: {
+          keepEntitySuffix: false, orgGeneral: false,
           regionMergeOrgSuffix: true,
         },
       },
@@ -227,7 +229,7 @@ try {
       whitelist: ["北京市人民政府"],
       settings: {
         ...BASE_SETTINGS,
-        rules: { regionMergeOrgSuffix: true },
+        rules: { keepEntitySuffix: false, orgGeneral: false, regionMergeOrgSuffix: true },
       },
     });
     await createDocWithText(page, "北京市人民政府");
@@ -239,7 +241,7 @@ try {
       whitelist: ["人民政府"],
       settings: {
         ...BASE_SETTINGS,
-        rules: { regionMergeOrgSuffix: true },
+        rules: { keepEntitySuffix: false, orgGeneral: false, regionMergeOrgSuffix: true },
       },
     });
     await createDocWithText(page2, "北京市人民政府\n请人民政府研究");

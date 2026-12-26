@@ -61,23 +61,27 @@ try {
     await loadDemoBtn.click();
   }
   await page.locator(".queue-item").first().waitFor({ state: "visible" });
+  // 等脱敏结果出来再打开导出弹窗，否则文件名还没算好
+  await page.waitForSelector(".preview-surface .tok");
 
   // 1. 打开批量导出弹框，验证文件名自动脱敏、原名对照、批次目录跟随、元数据明细
   await page.getByRole("button", { name: /批量脱敏导出/ }).click();
   await page.getByTestId("filename-redact-box").waitFor({ state: "visible" });
 
-  const d1Out = (await page.getByTestId("export-output-name-d1").textContent())?.trim() ?? "";
+  // 文件名后面还有一枚「纯文本 .docx」格式标签（v0.3.65，反馈 #86），这里只读文件名本身
+  const fileName = (id) => page.getByTestId(`export-output-name-${id}`).locator("> span").first().textContent();
+  const d1Out = (await fileName("d1"))?.trim() ?? "";
   const d1Orig = (await page.getByTestId("export-orig-name-d1").textContent())?.trim() ?? "";
-  assert.match(d1Out, /〔项\d+〕补充投资请示_已脱敏\.docx/, `unexpected d1Out: ${d1Out}`);
+  assert.match(d1Out, /^〔项\d+[a-z]?〕补充投资请示_已脱敏\.docx$/, `unexpected d1Out: ${d1Out}`);
   assert.match(d1Orig, /海湾二期补充投资请示\.docx/, `unexpected d1Orig: ${d1Orig}`);
 
-  const d2Out = (await page.getByTestId("export-output-name-d2").textContent())?.trim() ?? "";
+  const d2Out = (await fileName("d2"))?.trim() ?? "";
   assert.equal(d2Out, "设备采购与供应商台账_已脱敏.xlsx");
   assert.equal(await page.getByTestId("export-orig-name-d2").count(), 0);
 
   const batchPreview =
     (await page.getByTestId("export-batch-dir-preview").textContent())?.trim() ?? "";
-  assert.match(batchPreview, /〔项\d+〕补充投资请示/, `batch dir should follow redacted stem: ${batchPreview}`);
+  assert.match(batchPreview, /〔项\d+[a-z]?〕补充投资请示/, `batch dir should follow redacted stem: ${batchPreview}`);
 
   await page.getByTestId("metadata-detail-toggle").click();
   const detailText =
@@ -91,7 +95,7 @@ try {
     (await page.getByTestId("filename-sensitive-warning").textContent())?.trim() ?? "";
   assert.match(warnText, /其中 1 个文件名含敏感词/);
   assert.equal(
-    (await page.getByTestId("export-output-name-d1").textContent())?.trim(),
+    (await fileName("d1"))?.trim(),
     "海湾二期补充投资请示_已脱敏.docx"
   );
 
@@ -99,12 +103,12 @@ try {
   await page.getByTestId("export-rename-input-d2").fill("供应商台账_对外脱敏版");
   await page.getByTestId("export-rename-save-d2").click();
   assert.match(
-    (await page.getByTestId("export-output-name-d2").textContent()) ?? "",
+    (await fileName("d2")) ?? "",
     /供应商台账_对外脱敏版_已脱敏\.xlsx/
   );
   await page.getByTestId("export-rename-reset-d2").click();
   assert.equal(
-    (await page.getByTestId("export-output-name-d2").textContent())?.trim(),
+    (await fileName("d2"))?.trim(),
     "设备采购与供应商台账_已脱敏.xlsx"
   );
 

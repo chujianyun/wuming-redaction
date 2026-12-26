@@ -76,10 +76,15 @@ async function step(name, fn) {
 try {
   const { context, page } = await openApp();
 
-  await step("1. 网址技术分组展示 4/4 且默认开启网址链接与域名", async () => {
+  await step("1. 网址技术分组展示 4/5（公网 IPv4 默认关闭）且默认开启网址链接与域名", async () => {
     const tech = group(page, "tech");
     assert.ok((await tech.innerText()).includes("网址技术"), "分组名应为网址技术");
-    assert.match(await tech.locator(".rule-group-trigger").innerText(), /4\/4/);
+    // v0.3.37 新增的「公网 IPv4」按需开启，默认关闭
+    await tech.locator(".rule-group-trigger").click();
+    for (const key of ["url", "domain", "ip", "secret"]) assert.equal(await box(page, key).isChecked(), true, key);
+    assert.equal(await box(page, "publicIp").isChecked(), false, "公网 IPv4 默认关闭");
+    await page.keyboard.press("Escape");
+    assert.match(await tech.locator(".rule-group-trigger").innerText(), /4\/5/);
   });
 
   await step("2. 全量网址、裸域名脱敏准确，且文件名/版本号零误报", async () => {
@@ -123,7 +128,7 @@ try {
     assert.ok(!out.includes("https://〔域"), out);
     // 独立裸域名与内网域名仍被脱敏
     assert.ok(!out.includes("git.finance.corp"), out);
-    assert.match(await group(page, "tech").locator(".rule-group-trigger").innerText(), /3\/4/);
+    assert.match(await group(page, "tech").locator(".rule-group-trigger").innerText(), /3\/5/);
 
     const menuPreview = await page.locator('[data-testid="tech-menu-preview"]').innerText();
     assert.ok(menuPreview.includes("https://oa.example.cn/a"), menuPreview);

@@ -177,7 +177,7 @@ try {
   await activeBadge.waitFor({ state: "visible", timeout: 4000 });
   const badgeText = await activeBadge.innerText();
   assert.ok(
-    badgeText.includes("结构重建") && badgeText.includes("合并表格"),
+    badgeText.includes("老版 .doc"),
     `Expected structured_builtin badge, got: ${badgeText}`
   );
   assert.equal(
@@ -188,10 +188,11 @@ try {
 
   // 2. Whitebox conversion details popover
   const diagBtn = page.getByTestId("conversion-diag-toggle-btn");
-  assert.equal(await diagBtn.isVisible(), true, "Expected '转换详情' toggle button in readonly bar");
+  assert.equal(await diagBtn.isVisible(), true, "Expected '详情' toggle button in readonly bar");
   await diagBtn.click();
   const popover = page.getByTestId("conversion-diag-popover");
   await popover.waitFor({ state: "visible", timeout: 3000 });
+  await popover.locator("summary").click();
   const popBox = await popover.boundingBox();
   assert.ok(popBox && popBox.height >= 160, `conversion-diag-popover must render full card height, got: ${JSON.stringify(popBox)}`);
   const popText = await popover.innerText();
@@ -227,8 +228,9 @@ try {
   await page.getByTestId("redact-add-files-btn").click();
   await page.waitForTimeout(300);
   const comBadgeText = await page.getByTestId("active-office-fidelity-badge").innerText();
-  assert.ok(comBadgeText.includes("完整保真"), `Expected converted_full badge, got: ${comBadgeText}`);
+  assert.ok(comBadgeText.includes("老版 .doc"), `Expected converted_full badge, got: ${comBadgeText}`);
   await page.getByTestId("conversion-diag-toggle-btn").click();
+  await page.getByTestId("conversion-diag-popover").locator("summary").click();
   const comPopText = await page.getByTestId("conversion-diag-popover").innerText();
   assert.ok(comPopText.includes("32 位 WOW64") && comPopText.includes("已命中"), `Expected WOW64 hit in popover: ${comPopText}`);
   assert.equal(await page.getByTestId("conversion-diag-saveas-guide").count(), 0, "Full fidelity COM doc should not show save-as degradation guide");

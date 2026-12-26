@@ -1,5 +1,5 @@
 use crate::domain::{MappingEntry, RedactionMode};
-use crate::restore::{is_scaled_amount_token, is_standard_placeholder_token, strip_brackets};
+use crate::restore::{is_scaled_amount_token, placeholder_index_key};
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
@@ -102,12 +102,11 @@ fn build_wmap_meta(
     batch_dir_name: Option<String>,
 ) -> WmapMeta {
     // Only store standard bracketed placeholder tokens in unencrypted `.wmap` metadata.
+    // A kept type suffix is dropped, so the index holds numbers only.
     // Never leak masked PII (e.g. `138****5678`, `c***@corp.com`) or scaled numeric amounts.
     let tokens: Vec<String> = mappings
         .iter()
-        .filter(|m| is_standard_placeholder_token(&m.token))
-        .map(|m| strip_brackets(&m.token))
-        .filter(|t| !t.is_empty())
+        .filter_map(|m| placeholder_index_key(&m.token))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -138,7 +137,7 @@ fn build_wmap_meta(
     let has_synthetic = mappings.iter().any(|m| {
         let t = m.token.trim();
         !t.is_empty()
-            && !is_standard_placeholder_token(t)
+            && placeholder_index_key(t).is_none()
             && !t.contains('*')
             && !t.chars().all(|c| {
                 c.is_ascii_digit() || matches!(c, '.' | ',' | '¥' | '￥' | '$' | '€' | '£' | ' ' | '\t')

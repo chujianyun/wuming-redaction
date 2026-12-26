@@ -154,7 +154,7 @@ async function run() {
     const tomlToast = await page.locator(".toast").last().innerText();
     assert.match(
       tomlToast,
-      /共用词库_\d{8}_\d{6}\.toml/,
+      /自定义词库_\d{8}_\d{6}\.toml/,
       `Expected timestamped TOML export toast, got: ${tomlToast}`
     );
     await page.screenshot({
@@ -188,7 +188,7 @@ async function run() {
     assert.ok(mockWmaps.length >= 1, "Mock wmap should be saved after batch export");
     const batchWmap = mockWmaps[0];
     assert.equal(batchWmap.fileName, "【勿发AI】还原钥匙.wmap");
-    const sampleTokens = batchWmap.tokens.slice(0, 2);
+    const sampleTokens = batchWmap.mappings.slice(0, 2).map((m) => m.token);
 
     // Simulate returning later with an empty session (clear mappings & reload)
     await page.reload({ waitUntil: "networkidle" });
@@ -234,7 +234,7 @@ async function run() {
     const wmapFilePath = path.join(tmpDir, "【勿发AI】还原钥匙.wmap");
     fs.writeFileSync(
       aiDocPath,
-      `AI 润色稿：甲方〔${sampleTokens[0]}〕与〔${sampleTokens[1]}〕已完成签约。`,
+      `AI 润色稿：甲方${sampleTokens[0]}与${sampleTokens[1]}已完成签约。`,
       "utf-8"
     );
     fs.writeFileSync(wmapFilePath, '{"version":2}', "utf-8");

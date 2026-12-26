@@ -205,7 +205,7 @@ try {
   await settingsToggle.click();
   await page.waitForTimeout(200);
   const synOnWb = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
-  assert.ok(synOnWb.includes("雪松妇幼保健院") && synOnWb.includes("陶局长"), `syn ON whitebox mismatch: ${synOnWb}`);
+  assert.ok(synOnWb.includes("启明健康保险股份有限公司晨露分公司") && synOnWb.includes("云溪小区") && synOnWb.includes("陶局长"), `syn ON whitebox mismatch: ${synOnWb}`);
   await page.screenshot({ path: path.join(OUT_DIR, "05-mask-disabled-and-settings.png") });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);

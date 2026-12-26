@@ -150,9 +150,21 @@ try {
   for (let i = 0; i <= 6; i++) {
     assert.match(lines61[i], /^〔企\d{2}〕$/, `line ${i} expected whole Org, got: ${lines61[i]}`);
   }
+  // v0.3.63（反馈 #78）起民营机构默认也直接脱敏；关掉「企业与常见机构」后回到标黄待确认
+  assert.match(lines61[7], /^〔企\d{2}〕$/, `clinic should be redacted by default, got: ${lines61[7]}`);
+  assert.equal(lines61[8], "反例：附近口腔诊所、去医院药房拿药。");
+  const orgTrigger = page.locator('[data-testid="rule-group-org"] .rule-group-trigger');
+  const setGeneralOrg = async (on) => {
+    await orgTrigger.click();
+    await page.locator('[data-testid="rule-orgGeneral"] input').setChecked(on);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+  };
+  await setGeneralOrg(false);
   const suspects61 = await page.locator(".preview-surface .suspect").allInnerTexts();
   assert.deepEqual(suspects61, ["楚雄小白兔口腔诊所"], `unexpected suspects: ${JSON.stringify(suspects61)}`);
   await page.screenshot({ path: path.join(OUT_DIR, "02-feedback-61-medical.png") });
+  await setGeneralOrg(true);
   console.log("PASS #61-A medical double-layer recognition");
 
   // ---------- 3. 反馈 #62：保留类型后缀默认开启 -> 切回验证全脱与开启 -> 切换拟真可用/掩码置灰 ----------
@@ -167,7 +179,7 @@ try {
   // 当前处于关闭态，先验证强隐匿全脱模式
   assert.equal(await keepToggle.isChecked(), false);
   const offText = await page.locator(".preview-surface").innerText();
-  assert.ok(!offText.includes("〕公司"), `OFF must fully redact org: ${offText}`);
+  assert.ok(!/〕[^〔]{0,6}公司/.test(offText), `OFF must fully redact org: ${offText}`);
   assert.ok(!offText.includes("〕年"), `OFF must fully redact year: ${offText}`);
   await page.screenshot({ path: path.join(OUT_DIR, "03-feedback-62-suffix-off.png") });
 
@@ -175,7 +187,7 @@ try {
   await keepToggle.click();
   await page.waitForTimeout(350);
   const onText = await page.locator(".preview-surface").innerText();
-  assert.match(onText, /〔企\d{2}〕公司/, `expected 〔企XX〕公司, got: ${onText}`);
+  assert.match(onText, /〔企\d{2}〕能源集团有限公司/, `expected 〔企XX〕能源集团有限公司, got: ${onText}`);
   assert.match(onText, /〔年\d{2}〕年/, `expected 〔年XX〕年, got: ${onText}`);
   assert.match(onText, /〔日\d{2}〕月/, `expected 〔日XX〕月, got: ${onText}`);
   assert.match(onText, /〔文\d{2}〕号/, `expected 〔文XX〕号, got: ${onText}`);
@@ -211,10 +223,10 @@ try {
   if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();
   const aiArea = page.getByTestId("restore-ai-textarea");
   await aiArea.waitFor({ state: "visible" });
-  const aiSample = "关于〔企01〕公司在[年1]年落实〔文01〕并通知**〔企02〕**卫生院的纪要。";
+  const aiSample = "关于〔企01〕能源集团有限公司在[年1]年落实〔文01〕并通知**〔企02〕**卫生院的纪要。";
   await aiArea.fill(aiSample);
   await page.waitForTimeout(350);
-  // 应检测到 1 处精确（〔企01〕公司）+ 3 处模糊/兜底（[年1]年、〔文01〕省略后缀、**〔企02〕**卫生院）
+  // 应检测到 1 处精确（〔企01〕能源集团有限公司）+ 3 处模糊/兜底（[年1]年、〔文01〕省略后缀、**〔企02〕**卫生院）
   const fuzzyConfirmBtn = page.getByTestId("restore-fuzzy-summary-confirm-btn");
   await fuzzyConfirmBtn.waitFor({ state: "visible" });
   await fuzzyConfirmBtn.click();
@@ -234,7 +246,7 @@ try {
   const settingRow = page.getByTestId("keep-entity-suffix-setting");
   await settingRow.scrollIntoViewIfNeeded();
   const wbText = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
-  assert.ok(wbText.includes("〔企01〕妇幼保健院") && wbText.includes("〔址01〕小区"), `settings whitebox mismatch: ${wbText}`);
+  assert.ok(wbText.includes("〔企01〕市委办公室") && wbText.includes("〔企02〕健康保险股份有限公司分公司") && wbText.includes("〔址01〕小区"), `settings whitebox mismatch: ${wbText}`);
   await page.screenshot({ path: path.join(OUT_DIR, "06-settings-suffix-whitebox.png") });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);

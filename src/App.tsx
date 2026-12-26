@@ -5097,10 +5097,10 @@ export const App: React.FC = () => {
           void persistSettings({ legacyImportPromptMode: mode });
           showToast(
             mode === "ask_on_degraded"
-              ? "已设为：老版文档可能排版走样时提醒"
+              ? "已设为：排版可能有变化时提醒"
               : mode === "always_ask"
-              ? "已设为：每次导入老版文档都提醒"
-              : "已设为：不再弹窗，直接继续处理老版文档"
+              ? "已设为：每次都提醒"
+              : "已设为：不提醒"
           );
         }}
         onClearMappingHistory={async () => {
@@ -5152,8 +5152,8 @@ export const App: React.FC = () => {
           setPendingLegacyImport(null);
           showToast(
             rememberNoPrompt
-              ? `已导入 ${filesToCommit.length} 份老版文档（原文件不改动），以后不再弹窗提醒，可在偏好设置重新打开`
-              : `已导入 ${filesToCommit.length} 份老版文档（原文件不改动，导出将另存为新版格式）`,
+              ? `已导入 ${filesToCommit.length} 份，以后不再提醒，可在偏好设置里改`
+              : `已导入 ${filesToCommit.length} 份老版文件`,
             { durationMs: 4500 }
           );
         }}

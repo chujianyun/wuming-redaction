@@ -132,8 +132,11 @@ async function run() {
     assert.ok(exportedWmap.batchDir, "Batch directory should be recorded");
     assert.ok(exportedWmap.tokens.length >= 2, "Should record placeholder tokens for matching");
 
-    const sampleTokens = exportedWmap.tokens.slice(0, 3);
-    const aiSampleText = `AI 润色后的总结：根据甲方〔${sampleTokens[0]}〕与〔${sampleTokens[1]}〕的沟通纪要，项目核心条款已确认。`;
+    // v0.3.58 起标记默认带类型后缀（〔企01〕能源集团有限公司），钥匙索引里只存编号
+    const sampleMarkers = exportedWmap.mappings.slice(0, 2).map((m) => m.token);
+    assert.ok(sampleMarkers.some((t) => !t.endsWith("〕")), `应覆盖带后缀的标记：${sampleMarkers}`);
+    assert.ok(exportedWmap.tokens.every((t) => /^[\u4e00-\u9fa5]\d{2,}[a-z]?$/.test(t)), `${exportedWmap.tokens}`);
+    const aiSampleText = `AI 润色后的总结：根据甲方${sampleMarkers[0]}与${sampleMarkers[1]}的沟通纪要，项目核心条款已确认。`;
 
     // 3. Reload page to simulate cross-day restore with empty session passphrase, then clear session mappings
     await page.reload({ waitUntil: "networkidle" });

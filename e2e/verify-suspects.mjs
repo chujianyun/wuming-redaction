@@ -124,12 +124,28 @@ try {
     }
   });
 
+  await step("公司名和写明「座机」的号码默认直接脱敏", async () => {
+    // 反馈 #41（v0.3.44）与 #78（v0.3.63）
+    await load("甲方委托杭州云启科技有限公司负责实施，座机 010-88886666。");
+    const text = await preview.innerText();
+    assert.ok(!text.includes("云启科技") && !text.includes("010-88886666"), text);
+    assert.equal(await hints.count(), 0);
+  });
+
+  // 以下核对逐条确认流程：关掉「企业与常见机构」，让公司名回到待确认
+  await page.locator('[data-testid="rule-group-org"] .rule-group-trigger').click();
+  await page.locator('[data-testid="rule-orgGeneral"] input').uncheck();
+  await page.keyboard.press("Escape");
+
   await step("疑似内容保留原文并高亮，确定的照常脱敏", async () => {
     await load(CONTRACT);
     const text = await preview.innerText();
-    assert.ok(text.includes("010-88886666") && !text.includes("13812345678"));
-    assert.equal(await hints.count(), 9, (await hints.allInnerTexts()).join("|"));
-    // 9 highlights, 7 distinct terms: repeated ones need one decision.
+    // 座机和门牌地址都已改为默认直接脱敏
+    for (const v of ["13812345678", "010-88886666", "文三路388号"]) assert.ok(!text.includes(v), v);
+    // 7 highlights, 5 distinct terms: repeated ones need one decision.
+    assert.deepEqual(await hints.allInnerTexts(), [
+      "HT-2026-0012", "杭州云启科技有限公司", "3200万", "张总", "杭州云启科技有限公司", "3200万", "高级经理",
+    ]);
     assert.match(await nav.innerText(), /下一处待确认 \(\d+\)/);
   }, "01-hints.png");
 
@@ -176,17 +192,24 @@ try {
   await step("关闭「人名」「单位」后，已确认的词仍然脱敏", async () => {
     await hints.filter({ hasText: "3200万" }).first().click();
     await page.locator('[data-testid="suspect-redact-btn"]').click();
-    const toggles = ["person", "org"].map((k) => page.locator(`[data-testid="rule-${k}"] input`));
-    for (const t of toggles) await t.uncheck();
+    // 「单位」v0.3.45 起是一组选项，点组名整组开关
+    const org = page.locator('[data-testid="rule-group-org"] .rule-chip input');
+    await page.locator('[data-testid="rule-person"] input').uncheck();
+    if (!(await org.isChecked())) await org.click(); // 部分开启时先全开
+    await org.uncheck();
     await settle();
     const text = await preview.innerText();
     assert.ok(!text.includes("3200万") && !text.includes("云启科技"), text);
-    for (const t of toggles) await t.check();
+    await page.locator('[data-testid="rule-person"] input').check();
+    await org.check();
+    await page.locator('[data-testid="rule-group-org"] .rule-group-trigger').click();
+    await page.locator('[data-testid="rule-orgGeneral"] input').uncheck();
+    await page.keyboard.press("Escape");
     await settle();
   });
 
   await step("划选疑似内容仍可直接入词库", async () => {
-    await hints.filter({ hasText: "010-88886666" }).evaluate((el) => {
+    await hints.filter({ hasText: "张总" }).evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
       const sel = getSelection();
@@ -202,7 +225,7 @@ try {
     await page.getByRole("button", { name: "复制当前份" }).click();
     const toast = page.locator(".toast");
     assert.match(await toast.innerText(), /\d+ 处待确认内容未脱敏/);
-    assert.ok((await page.evaluate(() => window.__clip)).includes("010-88886666"));
+    assert.ok((await page.evaluate(() => window.__clip)).includes("张总"));
     await page.locator(".toast-action", { hasText: "去确认" }).click();
     await panel.waitFor();
   }, "04-copy-reminder.png");
@@ -228,19 +251,21 @@ try {
 
   await step("剪贴板速脱：点黄色文字即可脱敏", async () => {
     await page.locator('[data-testid="quick-clipboard-btn"]').click();
-    await page.locator('[data-testid="quick-clip-input"]').fill("热线 400-123-4567，手机 13812345678");
+    await page.locator('[data-testid="quick-clip-input"]').fill("合同编号：HT-2026-0077，热线 400-123-4567，手机 13812345678");
     await settle();
     const quick = page.locator('[data-testid="quick-clip-preview"]');
+    assert.ok(!(await quick.innerText()).includes("400-123-4567"), "热线号码默认直接脱敏");
+    assert.ok((await quick.innerText()).includes("HT-2026-0077"));
     await quick.locator(".suspect").click();
     await settle();
-    assert.ok(!(await quick.innerText()).includes("400-123-4567"));
+    assert.ok(!(await quick.innerText()).includes("HT-2026-0077"));
     await page.keyboard.press("Escape");
   });
 
   await step("暗色模式", async () => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-    await load(`${CONTRACT}\n备用热线 0571-88880000，联系李晓梅女士。`);
-    await hints.filter({ hasText: "0571-88880000" }).click();
+    await load(`${CONTRACT}\n项目编号：XM20260099，联系李晓梅女士。`);
+    await hints.filter({ hasText: "XM20260099" }).click();
   }, "06-dark.png");
 
   assert.deepEqual(errors, []);

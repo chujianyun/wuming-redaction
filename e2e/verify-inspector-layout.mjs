@@ -95,7 +95,8 @@ try {
     assert.ok(Math.abs(catBox.y - saveBox.y) < 4, "分类下拉框 and 存为词库 should be on the same row");
     assert.ok(saveBox.x > catBox.x, "存为词库 should be to the right of 分类下拉框");
     assert.ok(wlBox0.y > saveBox.y + 12, "加入白名单 should be on the second row below 存为词库");
-    assert.ok(wlBox0.x > closeBox0.x, "加入白名单 should be to the right of 关闭");
+    // v0.3.32（反馈 #17/#19）定的顺序：本次忽略 → 加入白名单 → 关闭
+    assert.ok(closeBox0.x > wlBox0.x, "关闭 should be to the right of 加入白名单");
     console.log("PASS 0. Model token primary/secondary two-row layout verified");
     await page.screenshot({ path: path.join(OUT_DIR, "00-model-two-row-anchored.png") });
   }
@@ -127,15 +128,15 @@ try {
   console.log(`PASS 1. Token inspector anchored directly below token (gap=${verticalGap.toFixed(1)}px)`);
   await page.screenshot({ path: path.join(OUT_DIR, "01-token-anchored-below.png") });
 
-  // 2. Verify secondary row layout (关闭 on left of 加入白名单, right-aligned)
+  // 2. Verify secondary row layout (加入白名单 on left of 关闭)
   const closeBtn = inspector.locator("button", { hasText: "关闭" });
   const whitelistBtn = inspector.locator("button", { hasText: "加入白名单" });
   const closeBox = await closeBtn.boundingBox();
   const wlBox = await whitelistBtn.boundingBox();
   assert.ok(closeBox && wlBox, "close and whitelist buttons should be visible");
   assert.ok(Math.abs(closeBox.y - wlBox.y) < 4, "关闭 and 加入白名单 should be on the same row");
-  assert.ok(wlBox.x > closeBox.x, "加入白名单 should be to the right of 关闭");
-  console.log("PASS 2. Secondary row layout verified (关闭 -> 加入白名单)");
+  assert.ok(closeBox.x > wlBox.x, "关闭 should be to the right of 加入白名单");
+  console.log("PASS 2. Secondary row layout verified (加入白名单 -> 关闭)");
 
   // 3. Test model-source token (if present in sample docs, switch to a sample or verify primary row via model token)
   // Check if any source-model token exists in current doc; if not, test clicking suspect & bottom token

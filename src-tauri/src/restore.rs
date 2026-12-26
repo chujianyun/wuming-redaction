@@ -118,6 +118,19 @@ pub fn is_standard_placeholder_token(token: &str) -> bool {
     has_std_brackets && parse_standard_placeholder_inner(&strip_brackets(trimmed)).is_some()
 }
 
+/// Bracket-free number of a placeholder token (`企01`, `项01a`), whether or not a type suffix
+/// follows it (`〔企01〕能源集团有限公司`). Matches what `extract_normalized_tokens` yields.
+/// `None` for masked, scaled and synthetic values.
+pub fn placeholder_index_key(token: &str) -> Option<String> {
+    let core = match split_suffixed_placeholder(token) {
+        Some((core, _)) => core,
+        None if is_standard_placeholder_token(token) => token,
+        None => return None,
+    };
+    let p = parse_standard_placeholder_inner(&strip_brackets(core))?;
+    Some(format!("{}{:02}{}", p.code, p.index, p.alias_suffix))
+}
+
 /// Extracts all unique normalized placeholder tokens (without brackets/whitespace) from text.
 pub fn extract_normalized_tokens(text: &str) -> Vec<String> {
     let mut set = BTreeSet::new();

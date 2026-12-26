@@ -14,6 +14,12 @@ const CHROME_PATH =
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
+// 线上由统计服务提供的接口；本地静态服务器按同样的约定应答，否则页面会报 404。
+const API = {
+  "/api/visit": () => "{}",
+  "/api/releases": () => fs.readFileSync(path.join(WEBSITE_DIR, "releases.json")),
+};
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -28,6 +34,11 @@ const MIME = {
 function startStaticServer() {
   const server = http.createServer((req, res) => {
     const cleanUrl = (req.url || "/").split("?")[0];
+    if (API[cleanUrl]) {
+      res.writeHead(200, { "Content-Type": MIME[".json"] });
+      res.end(API[cleanUrl]());
+      return;
+    }
     const rel = cleanUrl === "/" ? "index.html" : cleanUrl.replace(/^\/+/, "");
     const fullPath = path.resolve(WEBSITE_DIR, rel);
     if (!fullPath.startsWith(WEBSITE_DIR) || !fs.existsSync(fullPath)) {

@@ -70,13 +70,18 @@ try {
     await box(page, "idCard").uncheck();
     const text = await preview(page);
     assert.ok(text.includes("11010519491231002X") && !text.includes("13812345678") && !text.includes("wang@"), text);
-    assert.match(await trigger.innerText(), /6\/7/);
+    assert.match(await trigger.innerText(), /7\/8/);
     assert.equal(await contact.locator(".rule-chip input").evaluate((el) => el.indeterminate), true);
     await page.screenshot({ path: path.join(OUT_DIR, "01-group-menu.png") });
     await page.keyboard.press("Escape");
     assert.equal(await contact.locator(".rule-menu").count(), 0, "Esc 关闭菜单");
     await trigger.click();
-    await page.locator(".preview-surface").click();
+    // 菜单比预览区中心更低，点它左边的空白处，确保点到的是菜单外面
+    const surface = await page.locator(".preview-surface").boundingBox();
+    const menu = await contact.locator(".rule-menu").boundingBox();
+    const outside = { x: surface.x + surface.width - 20, y: surface.y + surface.height - 20 };
+    assert.ok(outside.x > menu.x + menu.width || outside.y > menu.y + menu.height, "点击位置应在菜单外");
+    await page.mouse.click(outside.x, outside.y);
     assert.equal(await contact.locator(".rule-menu").count(), 0, "点其他地方关闭菜单");
   });
 
@@ -94,7 +99,11 @@ try {
     await contact.locator(".rule-group-trigger").click();
     assert.equal(await contact.locator(".rule-menu").count(), 1);
     const textareaBox = await emptyPage.locator("textarea.editor-textarea").boundingBox();
-    await emptyPage.mouse.click(textareaBox.x + textareaBox.width / 2, textareaBox.y + textareaBox.height / 2);
+    const menuBox = await contact.locator(".rule-menu").boundingBox();
+    // 菜单盖住了编辑区中间，点编辑区左下角，确保点到的是菜单外面
+    const spot = { x: textareaBox.x + 20, y: textareaBox.y + textareaBox.height - 20 };
+    assert.ok(spot.x < menuBox.x || spot.y > menuBox.y + menuBox.height, "点击位置应在菜单外");
+    await emptyPage.mouse.click(spot.x, spot.y);
     assert.equal(await contact.locator(".rule-menu").count(), 0, "点禁用编辑区应关闭证件联系下拉");
 
     await tech.locator(".rule-group-trigger").click();
@@ -114,9 +123,9 @@ try {
     const contact = group(page, "contact");
     const chip = contact.locator(".rule-chip input");
     await chip.click();
-    assert.match(await contact.innerText(), /7\/7/);
+    assert.match(await contact.innerText(), /8\/8/);
     await chip.click();
-    assert.match(await contact.innerText(), /0\/7/);
+    assert.match(await contact.innerText(), /0\/8/);
     const text = await preview(page);
     for (const v of ["13812345678", "11010519491231002X", "6222020200012345670", "wang@example.com"]) {
       assert.ok(text.includes(v), v);
@@ -131,16 +140,20 @@ try {
     await page.waitForTimeout(200);
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await box(page, "person").isChecked(), false);
-    assert.equal(await box(page, "org").isChecked(), true);
-    assert.match(await group(page, "tech").innerText(), /3\/4/);
+    assert.match(await group(page, "org").innerText(), /3\/3/);
+    assert.match(await group(page, "tech").innerText(), /3\/5/);
   });
 
   await step("旧版设置：关掉的大类，拆分后全部关闭", async () => {
     page = await open({ rules: { orgPerson: false, contact: false, amount: false, date: true, tech: true } });
-    for (const key of ["person", "org", "amount", "docNo"]) assert.equal(await box(page, key).isChecked(), false, key);
+    for (const key of ["person", "amount", "docNo"]) assert.equal(await box(page, key).isChecked(), false, key);
+    // 「单位」v0.3.45 起是一组选项，词库与模型单位在菜单里
+    await group(page, "org").locator(".rule-group-trigger").click();
+    assert.equal(await box(page, "org").isChecked(), false, "org");
+    await page.keyboard.press("Escape");
     assert.match(await group(page, "date").innerText(), /3\/3/);
-    assert.match(await group(page, "contact").innerText(), /0\/7/);
-    assert.match(await group(page, "tech").innerText(), /4\/4/);
+    assert.match(await group(page, "contact").innerText(), /0\/8/);
+    assert.match(await group(page, "tech").innerText(), /4\/5/);
   });
 
   await step("最小窗口选项只占一行，软件内不再重复显示名称", async () => {
@@ -154,7 +167,10 @@ try {
       });
       assert.deepEqual([layout.rows, layout.overflow], [1, false], `${width}`);
       assert.ok(layout.height < 50, `${layout.height}`);
-      assert.ok(!(await page.locator(".titlebar").innerText()).includes("悟鸣文档脱敏专家"));
+      // v0.3.9 起名称放回软件内顶栏左侧，同时隐藏系统标题，所以仍只出现一次
+      assert.equal((await page.locator(".titlebar").innerText()).split("悟鸣文档脱敏专家").length - 1, 1);
+      const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+      assert.equal(conf.app.windows[0].hiddenTitle, true, "系统标题应隐藏，避免重复显示");
       await page.screenshot({ path: path.join(OUT_DIR, `02-${width}-${colorScheme}.png`) });
     }
   });

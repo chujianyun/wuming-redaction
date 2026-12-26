@@ -50,10 +50,14 @@ const longDoc = Array.from({ length: 45 }, (_, i) => {
  * For each keyword on the right, compare its on-screen height with the matching text in the editor.
  * Editor positions come from a real textarea holding the text up to that keyword, so this does not
  * reuse the app's own measuring code.
+ *
+ * Bars above the preview (mode strip, unconfirmed rewrites) make the right pane start lower. Both
+ * sides still start at their own top, so that gap is unavoidable there; it must fade out as the
+ * document scrolls and be gone once the matching line is in the middle of the shared area.
  */
-function measure(page, editorId, tokenSelector, editorKeywords) {
+function measure(page, editorId, tokenSelector, editorKeywords, drivenByEditor = true) {
   return page.evaluate(
-    ({ editorId, tokenSelector, editorKeywords, lineHeight }) => {
+    ({ editorId, tokenSelector, editorKeywords, lineHeight, drivenByEditor }) => {
       const editor = document.querySelector(`[data-testid="${editorId}"]`);
       const surface = document.querySelector(".preview-surface");
       const scroller = surface.parentElement;
@@ -64,9 +68,19 @@ function measure(page, editorId, tokenSelector, editorKeywords) {
       const editorTop = editor.getBoundingClientRect().top;
       const view = scroller.getBoundingClientRect();
       const max = scroller.scrollHeight - scroller.clientHeight;
-      const half = scroller.clientHeight / 2;
+      const left = editor.getBoundingClientRect();
+      const middle = (Math.max(left.top, view.top) + Math.min(left.bottom, view.bottom)) / 2;
       const refLine =
-        view.top + Math.max(Math.min(half, scroller.scrollTop), 2 * half - (max - scroller.scrollTop));
+        scroller.scrollTop < middle - view.top
+          ? view.top + scroller.scrollTop
+          : Math.max(middle, view.bottom - (max - scroller.scrollTop));
+      // The gap fades over the scrolling side's own distance to the matching line.
+      const driver = drivenByEditor ? editor : scroller;
+      const pane = drivenByEditor ? left : view;
+      const rest = driver.scrollHeight - driver.clientHeight - driver.scrollTop;
+      const unavoidable =
+        Math.abs(view.top - left.top) * Math.max(0, 1 - driver.scrollTop / (middle - pane.top)) +
+        Math.abs(view.bottom - left.bottom) * Math.max(0, 1 - rest / (pane.bottom - middle));
       let cursor = 0;
       const visible = [];
       [...surface.querySelectorAll(tokenSelector)].forEach((el, i) => {
@@ -77,7 +91,7 @@ function measure(page, editorId, tokenSelector, editorKeywords) {
         if (rightY > view.top && rightY < view.bottom) {
           probe.value = editor.value.slice(0, cursor + 1);
           const leftY = editorTop + probe.scrollHeight - 16 - lineHeight / 2 - editor.scrollTop;
-          visible.push({ diff: Math.abs(leftY - rightY), toRef: Math.abs(rightY - refLine) });
+          visible.push({ diff: Math.max(0, Math.abs(leftY - rightY) - unavoidable), toRef: Math.abs(rightY - refLine) });
         }
         cursor += keyword.length;
       });
@@ -92,7 +106,7 @@ function measure(page, editorId, tokenSelector, editorKeywords) {
         previewMax: max,
       };
     },
-    { editorId, tokenSelector, editorKeywords, lineHeight: LINE_HEIGHT }
+    { editorId, tokenSelector, editorKeywords, lineHeight: LINE_HEIGHT, drivenByEditor }
   );
 }
 
@@ -114,7 +128,7 @@ async function checkLinked(page, label, editorId, tokenSelector, keywords) {
   for (const driver of [editorSel, "[data-e2e-scroller]"]) {
     for (let step = 0; step <= 20; step += 1) {
       await scrollTo(page, driver, step / 20);
-      const m = await measure(page, editorId, tokenSelector, keywords);
+      const m = await measure(page, editorId, tokenSelector, keywords, driver === editorSel);
       assert.ok(m.editorMax > 500 && m.previewMax > 500, `${label}: document must be scrollable`);
       if (step === 0) assert.ok(m.editorTop < 1 && m.previewTop < 1, `${label}: both start at top`);
       if (step === 20) {

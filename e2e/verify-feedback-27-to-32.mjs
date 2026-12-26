@@ -33,10 +33,12 @@ await new Promise((resolve, reject) => {
 const browser = await chromium.launch({ executablePath: CHROME_PATH });
 const errors = [];
 
+// v0.3.63 起常见企业名默认自动脱敏；这里核对的是「待确认」流程，所以关掉该项，让它回到待确认。
 const BASE_SETTINGS = {
   version: 1,
   acceptedDisclaimerVersion: 1,
   onboardingCompleted: true,
+  rules: { orgGeneral: false, keepEntitySuffix: false, regionMergeOrgSuffix: false },
 };
 
 async function openApp({
@@ -119,7 +121,9 @@ try {
     assert.equal(await page.locator('[data-testid="settings-disclaimer-row"]').count(), 0);
     const secText = await page.locator(".settings-content").innerText();
     assert.ok(secText.includes("严格纯离线模式"));
-    assert.ok(secText.includes("内存零落盘保障"));
+    // v0.3.37 安全加固后，「内存零落盘保障」改为可选的存储方式，默认仍是不写磁盘
+    assert.ok(secText.includes("纯内存模式（推荐 · 默认）"));
+    assert.ok(secText.includes("纯内存 · 零落盘"), "默认应处于不写磁盘的状态");
     assert.ok(secText.includes("导出自定义词库 (.toml)"));
     await page.screenshot({ path: path.join(OUT_DIR, "02-settings-security-purified.png") });
 
