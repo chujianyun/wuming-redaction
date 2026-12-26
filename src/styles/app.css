@@ -1327,10 +1327,10 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   min-height: 40px;
   box-sizing: border-box;
-  padding: 5px 14px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   font-size: 12.5px;
@@ -1377,7 +1377,7 @@ textarea {
 .office-readonly-bar-main {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: nowrap;
   min-width: 0;
   overflow: hidden;

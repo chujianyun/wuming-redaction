@@ -99,7 +99,7 @@ export function legacyBarText(
   imagesKept = false
 ): string {
   const imageNote = imagesKept ? "图片里的文字不会脱敏；" : "";
-  return `${imageNote}导出为 .${exportExt(ext)}，${describeLegacyChange(ext, fidelity, converter).note}`;
+  return `${imageNote}存为 .${exportExt(ext)}，${describeLegacyChange(ext, fidelity, converter).note}`;
 }
 
 export function parsePseudoDocLoadError(rawErr: string): {

@@ -186,9 +186,21 @@ try {
       const bar = page.getByTestId(`${prefix}office-readonly-bar`);
       const barText = await bar.innerText();
       const box = await bar.boundingBox();
+      const slack = await bar.locator(".office-readonly-bar-text").evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        // 整条状态栏还空着多少，减去文字被压掉的部分；负数就是出现了省略号
+        const bar = el.closest(".office-readonly-bar"), css = getComputedStyle(bar);
+        const free = bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) -
+          [...bar.children].reduce((w, c) => w + c.getBoundingClientRect().width, 0) -
+          parseFloat(css.columnGap || "0") * (bar.children.length - 1);
+        return Math.round((free + el.getBoundingClientRect().width - range.getBoundingClientRect().width) * 10) / 10;
+      });
       check(`${theme}/${ws} bar`, () => {
-        assert.ok(barText.includes("老版 .doc") && barText.includes("导出为 .docx，图片会丢失，排版可能有变化") && barText.includes("详情"), barText);
+        assert.ok(barText.includes("老版 .doc") && barText.includes("存为 .docx，图片会丢失，排版可能有变化") && barText.includes("详情"), barText);
         assert.ok(box.height <= 44, String(box.height));
+        assert.ok(slack >= 2, `文字会被省略号截断，余量 ${slack}px`);
+        console.log(`  ${theme}/${ws} 状态栏余量 ${slack}px`);
       });
       await page.getByTestId(`${prefix}conversion-diag-toggle-btn`).click();
       const pop = page.getByTestId("conversion-diag-popover");
