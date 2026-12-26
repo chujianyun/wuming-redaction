@@ -7,6 +7,7 @@ import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findAddressRanges, mergeAdjacentRegionAddressSpans } from "./utils/addressRules";
 import { findContactExtraRanges } from "./utils/contactRules";
+import { isOwnFake } from "./utils/fakeNumbers";
 import { findDateRanges } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
@@ -705,13 +706,15 @@ function browserFallbackRedactBatch(
       }
     }
 
-    const orgRanges = cands
+    // Redacting an already redacted text again must not change it.
+    const detected = cands.filter((c) => c.source !== "regex" || !isOwnFake(c.category, c.text));
+    const orgRanges = detected
       .filter((c) => c.category === "org")
       .map((c) => [c.start, c.end] as const);
     const filteredCands =
       orgRanges.length === 0
-        ? cands
-        : cands.filter(
+        ? detected
+        : detected.filter(
             (c) =>
               !(
                 (c.category === "region" || c.category === "address") &&

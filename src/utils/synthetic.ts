@@ -7,6 +7,7 @@ import {
   extractCorporateIndustry,
   extractKeptEntitySuffix,
 } from "./entitySuffix";
+import { nthFakeNumber, passesAChecksum } from "./fakeNumbers";
 import { parsePublicOrgParts } from "./publicOrgRules";
 import {
   canonicalRegionAtomKey,
@@ -1379,6 +1380,14 @@ export class SyntheticGenerator {
     return next;
   }
 
+  /** Takes the next number when one is already in the text or would pass as a real one. */
+  private nextFakeNumber(orig: string, category: EntityCategory): string {
+    for (;;) {
+      const number = nthFakeNumber(category, orig, this.nextCounter(category)) ?? "";
+      if (!number || (this.isSafeCandidate(number) && !passesAChecksum(number))) return number;
+    }
+  }
+
   private pickOrgBase(groupId: number | undefined, kind: OrgSuffixKind): string {
     if (groupId !== undefined && this.groupOrgBase.has(groupId)) {
       return this.groupOrgBase.get(groupId)!;
@@ -1720,38 +1729,14 @@ export class SyntheticGenerator {
         candidate = aliasSlot > 0 ? Array.from(base).slice(0, 4).join("") : base;
         break;
       }
-      case "phone": {
-        if (orig.startsWith("400") || orig.startsWith("800")) candidate = `400-000-${1000 + this.nextCounter(category)}`;
-        else if (orig.startsWith("0") || orig.startsWith("(") || orig.startsWith("（")) candidate = `010-5550${1000 + this.nextCounter(category)}`;
-        else {
-          // Same rule as `synthetic.rs`: 109 is listed as spare in the 2017 national numbering plan;
-          // take the next number when one is already in the text.
-          const sep = orig.includes("-") ? "-" : orig.includes(" ") ? " " : "";
-          do {
-            const digits = `109${String(139000 + this.nextCounter(category)).padStart(8, "0")}`;
-            candidate = [digits.slice(0, 3), digits.slice(3, 7), digits.slice(7)].join(sep);
-          } while (!this.isSafeCandidate(candidate));
-        }
+      case "phone":
+      case "id_card":
+      case "bank_card":
+      case "credit_code":
+      case "license_plate":
+      case "account":
+        candidate = this.nextFakeNumber(orig, category);
         break;
-      }
-      case "id_card": {
-        const n = this.nextCounter(category);
-        const up = orig.toUpperCase();
-        if (/^[EGHM]/.test(up)) candidate = `${up[0]}0000${1000 + n}`;
-        else if (orig.length === 15) candidate = `110101900101${100 + n}`;
-        else candidate = `11010119900101${100 + n}X`;
-        break;
-      }
-      case "bank_card": {
-        const n = this.nextCounter(category);
-        candidate = `622200000000${1000 + n}`;
-        break;
-      }
-      case "credit_code": {
-        const n = this.nextCounter(category);
-        candidate = `91310000MA00${1000 + n}0A`;
-        break;
-      }
       case "email": {
         const n = this.nextCounter(category);
         candidate = `demo${String(n).padStart(2, "0")}@example.test`;
@@ -1807,16 +1792,6 @@ export class SyntheticGenerator {
           const n = this.nextCounter(category);
           candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
         }
-        break;
-      }
-      case "license_plate": {
-        const n = this.nextCounter(category);
-        candidate = Array.from(orig).length >= 8 ? `京AD${String(n).padStart(5, "0")}` : `京A${String(n).padStart(5, "0")}`;
-        break;
-      }
-      case "account": {
-        const n = this.nextCounter(category);
-        candidate = `demo_user_${String(n).padStart(2, "0")}`;
         break;
       }
       case "amount": {

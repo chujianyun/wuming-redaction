@@ -4,6 +4,7 @@
 //! Mirrored by `src/utils/synthetic.ts` for browser preview; keep pools and formatting aligned.
 
 use crate::domain::EntityCategory;
+use crate::redactor::fake_numbers::{nth_fake_number, passes_a_checksum};
 use crate::redactor::public_org::parse_public_org_parts;
 use crate::redactor::regions::{
     canonical_region_atom_key, find_region_spans, split_region_atoms, RegionAtom, RegionRuleOptions,
@@ -1533,6 +1534,18 @@ impl SyntheticGenerator {
         *c
     }
 
+    /// Takes the next number when one is already in the text or would pass as a real one. A "-2"
+    /// suffix, as used for names, would no longer look like a number.
+    fn next_fake_number(&mut self, orig: &str, category: EntityCategory) -> String {
+        loop {
+            let n = self.next_counter(category);
+            let number = nth_fake_number(category, orig, n).unwrap_or_default();
+            if number.is_empty() || (self.is_safe_candidate(&number) && !passes_a_checksum(&number)) {
+                return number;
+            }
+        }
+    }
+
     fn pick_org_base(&mut self, group_id: Option<usize>, kind: OrgSuffixKind) -> String {
         if let Some(gid) = group_id {
             if let Some(base) = self.group_org_base.get(&gid) {
@@ -1966,53 +1979,12 @@ impl SyntheticGenerator {
                     base.to_string()
                 }
             }
-            EntityCategory::Phone => {
-                if orig.starts_with("400") || orig.starts_with("800") {
-                    format!("400-000-{:04}", 1000 + self.next_counter(category))
-                } else if orig.starts_with('0') || orig.starts_with('(') || orig.starts_with('（') {
-                    format!("010-5550{:04}", 1000 + self.next_counter(category))
-                } else {
-                    // Mobile numbers use 109, listed as spare in the 2017 national numbering plan, so
-                    // they are unlikely to belong to someone. Take the next number when one is already
-                    // in the text; a "-2" suffix would no longer look like a phone number.
-                    // Mirrored in `src/utils/synthetic.ts`; both are checked by
-                    // `e2e/fixtures-phone-cases.json`.
-                    loop {
-                        let digits = format!("109{:08}", 139_000 + self.next_counter(category));
-                        let (a, b, c) = (&digits[..3], &digits[3..7], &digits[7..]);
-                        let number = if orig.contains('-') {
-                            format!("{a}-{b}-{c}")
-                        } else if orig.contains(' ') {
-                            format!("{a} {b} {c}")
-                        } else {
-                            digits
-                        };
-                        if self.is_safe_candidate(&number) {
-                            break number;
-                        }
-                    }
-                }
-            }
-            EntityCategory::IdCard => {
-                let n = self.next_counter(category);
-                let upper = orig.to_ascii_uppercase();
-                if upper.starts_with('E') || upper.starts_with('G') || upper.starts_with('H') || upper.starts_with('M') {
-                    let prefix: String = upper.chars().take(1).collect();
-                    format!("{prefix}0000{:04}", 1000 + n)
-                } else if orig.len() == 15 {
-                    format!("110101900101{:03}", 100 + n)
-                } else {
-                    format!("11010119900101{:03}X", 100 + n)
-                }
-            }
-            EntityCategory::BankCard => {
-                let n = self.next_counter(category);
-                format!("622200000000{:04}", 1000 + n)
-            }
-            EntityCategory::CreditCode => {
-                let n = self.next_counter(category);
-                format!("91310000MA00{:04}0A", 1000 + n)
-            }
+            EntityCategory::Phone
+            | EntityCategory::IdCard
+            | EntityCategory::BankCard
+            | EntityCategory::CreditCode
+            | EntityCategory::LicensePlate
+            | EntityCategory::Account => self.next_fake_number(orig, category),
             EntityCategory::Email => {
                 let n = self.next_counter(category);
                 format!("demo{:02}@example.test", n)
@@ -2063,18 +2035,6 @@ impl SyntheticGenerator {
                     let n = self.next_counter(category);
                     ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
                 }
-            }
-            EntityCategory::LicensePlate => {
-                let n = self.next_counter(category);
-                if orig.chars().count() >= 8 {
-                    format!("京AD{:05}", n)
-                } else {
-                    format!("京A{:05}", n)
-                }
-            }
-            EntityCategory::Account => {
-                let n = self.next_counter(category);
-                format!("demo_user_{:02}", n)
             }
             EntityCategory::Amount => {
                 // Only reached when proportional scaling is OFF in synthetic mode.
