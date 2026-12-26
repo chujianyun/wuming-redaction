@@ -211,15 +211,14 @@ try {
   await page.getByTestId("settings-btn").click();
   await page.getByTestId("settings-nav-rules").click();
   await page.waitForTimeout(200);
-  const options = await page
-    .getByTestId("settings-redaction-mode-select")
-    .locator("option")
-    .allInnerTexts();
-  assert.deepEqual(
-    options,
-    ["仿真替换（推荐 · AI 阅读自然可逆）", "占位符（抗 AI 改写最强）", "不可逆掩码（对外披露）"],
-    `unexpected settings dropdown options: ${JSON.stringify(options)}`
-  );
+  const cardLabels = await Promise.all([
+    page.getByTestId("settings-redaction-mode-card-synthetic").innerText(),
+    page.getByTestId("settings-redaction-mode-card-placeholder").innerText(),
+    page.getByTestId("settings-redaction-mode-card-mask").innerText(),
+  ]);
+  assert.ok(cardLabels[0].includes("仿真替换") && cardLabels[0].includes("推荐"), `unexpected synthetic card: ${cardLabels[0]}`);
+  assert.ok(cardLabels[1].includes("占位符") && cardLabels[1].includes("抗 AI 改写最强"), `unexpected placeholder card: ${cardLabels[1]}`);
+  assert.ok(cardLabels[2].includes("不可逆掩码") && cardLabels[2].includes("对外公示"), `unexpected mask card: ${cardLabels[2]}`);
   await shot(page, "05-settings-dropdown.png");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
