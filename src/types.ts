@@ -607,8 +607,14 @@ export type UpdateStatus =
 const OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps"]);
 const PRESENTATION_EXTS = new Set(["pptx", "ppt", "dps"]);
 
+const LEGACY_OFFICE_EXTS = new Set(["doc", "wps", "xls", "et", "ppt", "dps"]);
+
 export function isOfficeExt(ext: string): boolean {
   return OFFICE_EXTS.has(ext);
+}
+
+export function isLegacyOfficeExt(ext: string): boolean {
+  return LEGACY_OFFICE_EXTS.has(ext);
 }
 
 export function isPresentationExt(ext: string): boolean {
@@ -623,8 +629,28 @@ export function exportExt(ext: string): string {
 export type FormatFidelity =
   | "exact_xml"
   | "converted_full"
+  | "structured_builtin"
   | "degraded_table_only"
   | "plain_text";
+
+/** Strictly sanitized per-engine probe record (zero paths, filenames, or document text). */
+export interface ConversionAttempt {
+  engine: string;
+  arch?: string;
+  status: string;
+  code?: string;
+}
+
+/** Strictly sanitized legacy Office conversion diagnostic summary. */
+export interface ConversionDiagnostics {
+  sourceExt: string;
+  targetExt: string;
+  converter: string;
+  fidelityTier: string;
+  attempts?: ConversionAttempt[];
+  tableCount: number;
+  hasMergedCells: boolean;
+}
 
 export interface OriginalOfficeSnapshot {
   name: string;
@@ -633,6 +659,7 @@ export interface OriginalOfficeSnapshot {
   content: string;
   warning?: string;
   formatFidelity?: FormatFidelity;
+  conversionDiag?: ConversionDiagnostics;
 }
 
 export function resolveDocFormatFidelity(doc: {
@@ -640,8 +667,10 @@ export function resolveDocFormatFidelity(doc: {
   sourcePath?: string;
   formatFidelity?: FormatFidelity;
   warning?: string;
+  conversionDiag?: ConversionDiagnostics;
 }): FormatFidelity {
   if (doc.formatFidelity) return doc.formatFidelity;
+  if (doc.conversionDiag?.fidelityTier === "structured_builtin") return "structured_builtin";
   if (!doc.sourcePath || !isOfficeExt(doc.ext)) return "plain_text";
   if (doc.ext === "docx" || doc.ext === "xlsx" || doc.ext === "pptx") return "exact_xml";
   if (doc.warning && (doc.warning.includes("不保留") || doc.warning.includes("只保留"))) {
@@ -653,7 +682,7 @@ export function resolveDocFormatFidelity(doc: {
 export function formatFidelityBadgeInfo(
   fidelity: FormatFidelity,
   ext: string
-): { label: string; tone: "exact" | "warn" | "plain"; title: string } {
+): { label: string; tone: "exact" | "struct" | "warn" | "plain"; title: string } {
   const outExt = exportExt(ext);
   switch (fidelity) {
     case "exact_xml":
@@ -664,13 +693,19 @@ export function formatFidelityBadgeInfo(
       };
     case "converted_full":
       return {
-        label: `旧版转 .${outExt} · 保留表格`,
+        label: `本机转换 .${outExt} · 完整保真`,
         tone: "exact",
-        title: `已通过本机 Office / WPS / LibreOffice 转换，导出 .${outExt} 保留表格与样式`,
+        title: `已通过本机 Office / WPS / LibreOffice 无损转换，导出 .${outExt} 完整保留表格、样式与图片`,
+      };
+    case "structured_builtin":
+      return {
+        label: `内置结构重建 · 保留合并表格`,
+        tone: "struct",
+        title: `已通过内置 MS-DOC 结构引擎重建 .${outExt}（保留合并表格、跨页多段、居中加粗与页眉页脚）；如需 100% 保留内嵌图片请先另存为 .${outExt}`,
       };
     case "degraded_table_only":
       return {
-        label: `转 .${outExt} · 基础表格`,
+        label: `兼容转 .${outExt} · 基础表格`,
         tone: "warn",
         title: `内置兼容转换：导出 .${outExt} 保留文字与基础表格，复杂样式与图片建议先另存为 .${outExt}`,
       };
@@ -683,6 +718,34 @@ export function formatFidelityBadgeInfo(
   }
 }
 
+/** Produces a strictly privacy-safe legacy conversion summary for FeedbackModal meta. */
+export function summarizeLegacyDiagnosticsForFeedback(
+  docs: Array<{ ext: string; conversionDiag?: ConversionDiagnostics }>,
+  restoreDocs: Array<{ ext: string; conversionDiag?: ConversionDiagnostics }>
+): ConversionDiagnostics[] | undefined {
+  const collected: ConversionDiagnostics[] = [];
+  for (const item of [...docs, ...restoreDocs]) {
+    const d = item.conversionDiag;
+    if (!d) continue;
+    collected.push({
+      sourceExt: d.sourceExt,
+      targetExt: d.targetExt,
+      converter: d.converter,
+      fidelityTier: d.fidelityTier,
+      attempts: (d.attempts ?? []).map((a) => ({
+        engine: a.engine,
+        ...(a.arch ? { arch: a.arch } : {}),
+        status: a.status,
+        ...(a.code ? { code: a.code } : {}),
+      })),
+      tableCount: d.tableCount,
+      hasMergedCells: d.hasMergedCells,
+    });
+    if (collected.length >= 5) break;
+  }
+  return collected.length > 0 ? collected : undefined;
+}
+
 export interface QueueDoc {
   id: string;
   name: string;
@@ -692,6 +755,7 @@ export interface QueueDoc {
   content: string;
   warning?: string;
   formatFidelity?: FormatFidelity;
+  conversionDiag?: ConversionDiagnostics;
   originalOfficeSnapshot?: OriginalOfficeSnapshot;
 }
 
@@ -704,6 +768,7 @@ export interface RestoreDoc {
   fuzzyConfirmed: boolean;
   warning?: string;
   formatFidelity?: FormatFidelity;
+  conversionDiag?: ConversionDiagnostics;
   originalOfficeSnapshot?: OriginalOfficeSnapshot;
 }
 
@@ -714,4 +779,5 @@ export interface LoadedFile {
   content: string;
   warning?: string | null;
   formatFidelity?: FormatFidelity | null;
+  conversionDiag?: ConversionDiagnostics | null;
 }

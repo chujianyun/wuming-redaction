@@ -440,3 +440,671 @@ fn windows_com_script_avoids_readonly_pid_and_covers_all_office_kinds() {
     assert_eq!(windows_com_prog_ids(LegacyKind::Ppt, false), &["PowerPoint.Application"]);
     assert_eq!(windows_com_prog_ids(LegacyKind::Ppt, true), &["Kwpp.Application", "WPP.Application"]);
 }
+
+/// Helper to build a real Word 97-2003 binary (.doc) CFB fixture containing authentic
+/// `PlcfBtePapx` (512-byte `PapxFkp` pages with `sprmPFInTable`, `sprmPFTtp`, `sprmTDefTable`,
+/// `sprmPJc80`), `PlcfBteChpx` (`ChpxFkp` with `sprmCFBold`, `sprmCHps`), and `PlcfHdd`
+/// (header & footer stories).
+struct FkpParaSpec {
+    text: String,
+    in_table: bool,
+    is_ttp: bool,
+    jc: Option<u8>, // 0=left, 1=center, 2=right, 3=both
+    bold: bool,
+    half_points: Option<u16>,
+    /// Row column boundaries (dxaCenter[0..=itcMac]) when `is_ttp` is true.
+    tdef_dxa_centers: Option<Vec<i16>>,
+}
+
+fn encode_papx_grpprl(spec: &FkpParaSpec) -> Vec<u8> {
+    let mut g = Vec::new();
+    if spec.in_table {
+        // sprmPFInTable (0x2416): 1 byte
+        g.extend_from_slice(&0x2416u16.to_le_bytes());
+        g.push(1);
+        // sprmPItap (0x6649): 4 bytes
+        g.extend_from_slice(&0x6649u16.to_le_bytes());
+        g.extend_from_slice(&1u32.to_le_bytes());
+    }
+    if spec.is_ttp {
+        // sprmPFTtp (0x2417): 1 byte
+        g.extend_from_slice(&0x2417u16.to_le_bytes());
+        g.push(1);
+    }
+    if let Some(jc) = spec.jc {
+        // sprmPJc80 (0x2403): 1 byte
+        g.extend_from_slice(&0x2403u16.to_le_bytes());
+        g.push(jc);
+    }
+    if let Some(ref centers) = spec.tdef_dxa_centers {
+        let itc_mac = centers.len().saturating_sub(1);
+        let mut operand = Vec::new();
+        operand.push(itc_mac as u8);
+        for &x in centers {
+            operand.extend_from_slice(&x.to_le_bytes());
+        }
+        // Minimal 20-byte TC80 per cell (all zeroes = normal unmerged cell)
+        operand.extend(std::iter::repeat(0u8).take(itc_mac * 20));
+        // sprmTDefTable (0xD608): 2-byte size where cb = operand.len() + 1
+        let cb = (operand.len() + 1) as u16;
+        g.extend_from_slice(&0xD608u16.to_le_bytes());
+        g.extend_from_slice(&cb.to_le_bytes());
+        g.extend_from_slice(&operand);
+    }
+    g
+}
+
+fn encode_chpx_grpprl(spec: &FkpParaSpec) -> Vec<u8> {
+    let mut g = Vec::new();
+    if spec.bold {
+        g.extend_from_slice(&0x0835u16.to_le_bytes());
+        g.push(1);
+    }
+    if let Some(hps) = spec.half_points {
+        g.extend_from_slice(&0x4A43u16.to_le_bytes());
+        g.extend_from_slice(&hps.to_le_bytes());
+    }
+    g
+}
+
+fn build_papx_fkps(
+    entries: &[(u32, u32, Vec<u8>)],
+    start_pn: u32,
+) -> (Vec<u8>, Vec<u32>, Vec<u32>) {
+    let mut pages = Vec::new();
+    let mut afcs = Vec::new();
+    let mut pns = Vec::new();
+    let mut idx = 0usize;
+    let mut pn = start_pn;
+
+    while idx < entries.len() {
+        let mut fkp = [0u8; 512];
+        let mut page_items: Vec<(u32, u32, &[u8])> = Vec::new();
+        let mut data_cursor = 511usize; // byte 511 is cpara
+
+        while idx < entries.len() {
+            let (fc_s, fc_e, ref grpprl) = entries[idx];
+            // PAPX in FKP: if !grpprl.is_empty(), cb (1B) + istd (2B) + grpprl, padded to even
+            let papx_bytes = if grpprl.is_empty() {
+                Vec::new()
+            } else {
+                let mut payload = Vec::new();
+                payload.extend_from_slice(&0u16.to_le_bytes()); // istd = 0
+                payload.extend_from_slice(grpprl);
+                let mut record = Vec::new();
+                if payload.len() + 1 <= 255 * 2 {
+                    let cb_words = (payload.len() + 1).div_ceil(2);
+                    record.push(cb_words as u8);
+                    record.extend_from_slice(&payload);
+                    while record.len() < cb_words * 2 {
+                        record.push(0);
+                    }
+                }
+                if record.len() % 2 == 1 {
+                    record.push(0);
+                }
+                record
+            };
+            let next_count = page_items.len() + 1;
+            let header_need = (next_count + 1) * 4 + next_count * 13;
+            let need_cursor = data_cursor.saturating_sub(papx_bytes.len()) & !1usize;
+            if !page_items.is_empty() && need_cursor < header_need {
+                break;
+            }
+            page_items.push((fc_s, fc_e, grpprl.as_slice()));
+            if !papx_bytes.is_empty() {
+                data_cursor = need_cursor;
+            }
+            idx += 1;
+        }
+
+        // Now materialize the page
+        let cpara = page_items.len();
+        fkp[511] = cpara as u8;
+        let bx_base = (cpara + 1) * 4;
+        let mut cur = 510usize;
+        for (i, (fc_s, _fc_e, grpprl)) in page_items.iter().enumerate() {
+            fkp[i * 4..i * 4 + 4].copy_from_slice(&fc_s.to_le_bytes());
+            if !grpprl.is_empty() {
+                let mut payload = Vec::new();
+                payload.extend_from_slice(&0u16.to_le_bytes());
+                payload.extend_from_slice(grpprl);
+                let cb_words = (payload.len() + 1).div_ceil(2);
+                let mut record = Vec::with_capacity(cb_words * 2);
+                record.push(cb_words as u8);
+                record.extend_from_slice(&payload);
+                while record.len() < cb_words * 2 {
+                    record.push(0);
+                }
+                cur = (cur - record.len()) & !1usize;
+                fkp[cur..cur + record.len()].copy_from_slice(&record);
+                fkp[bx_base + i * 13] = (cur / 2) as u8;
+            }
+        }
+        let last_end = page_items.last().unwrap().1;
+        fkp[cpara * 4..cpara * 4 + 4].copy_from_slice(&last_end.to_le_bytes());
+
+        if afcs.is_empty() {
+            afcs.push(page_items[0].0);
+        }
+        afcs.push(last_end);
+        pns.push(pn);
+        pages.extend_from_slice(&fkp);
+        pn += 1;
+    }
+    (pages, afcs, pns)
+}
+
+fn build_chpx_fkps(
+    entries: &[(u32, u32, Vec<u8>)],
+    start_pn: u32,
+) -> (Vec<u8>, Vec<u32>, Vec<u32>) {
+    let mut fkp = [0u8; 512];
+    let crun = entries.len();
+    assert!(crun > 0 && crun < 60);
+    fkp[511] = crun as u8;
+    let rgb_base = (crun + 1) * 4;
+    let mut cur = 510usize;
+    for (i, (fc_s, _fc_e, grpprl)) in entries.iter().enumerate() {
+        fkp[i * 4..i * 4 + 4].copy_from_slice(&fc_s.to_le_bytes());
+        if !grpprl.is_empty() {
+            let mut rec = Vec::with_capacity(1 + grpprl.len());
+            rec.push(grpprl.len() as u8);
+            rec.extend_from_slice(grpprl);
+            if rec.len() % 2 == 1 {
+                rec.push(0);
+            }
+            cur = (cur - rec.len()) & !1usize;
+            fkp[cur..cur + rec.len()].copy_from_slice(&rec);
+            fkp[rgb_base + i] = (cur / 2) as u8;
+        }
+    }
+    let last_end = entries.last().unwrap().1;
+    fkp[crun * 4..crun * 4 + 4].copy_from_slice(&last_end.to_le_bytes());
+    (fkp.to_vec(), vec![entries[0].0, last_end], vec![start_pn])
+}
+
+fn write_fkp_binary_doc(
+    path: &Path,
+    body_paras: &[FkpParaSpec],
+    odd_header: Option<&str>,
+    odd_footer: Option<&str>,
+) {
+    use std::io::Write;
+    let text_offset: u32 = 0x0800; // aligned to 512B boundary (page 4)
+
+    let mut all_utf16: Vec<u16> = Vec::new();
+    let mut papx_entries: Vec<(u32, u32, Vec<u8>)> = Vec::new();
+    let mut chpx_entries: Vec<(u32, u32, Vec<u8>)> = Vec::new();
+
+    for spec in body_paras {
+        let start_fc = text_offset + (all_utf16.len() as u32) * 2;
+        all_utf16.extend(spec.text.encode_utf16());
+        let end_fc = text_offset + (all_utf16.len() as u32) * 2;
+        papx_entries.push((start_fc, end_fc, encode_papx_grpprl(spec)));
+        let chpx = encode_chpx_grpprl(spec);
+        if !chpx.is_empty() || chpx_entries.is_empty() {
+            chpx_entries.push((start_fc, end_fc, chpx));
+        }
+    }
+    let ccp_text = all_utf16.len() as u32;
+
+    // Header/Footer document (`ccpHdd`) + `PlcfHdd` (12 stories -> 13 CP entries)
+    let mut hdd_cps = Vec::new();
+    let hdd_start_cp = all_utf16.len();
+    for story_idx in 0..12 {
+        hdd_cps.push((all_utf16.len() - hdd_start_cp) as u32);
+        let story_text = match story_idx {
+            7 => odd_header.map(|h| format!("{h}\r")).unwrap_or_default(),
+            10 => odd_footer.map(|f| format!("{f}\r")).unwrap_or_default(),
+            _ => String::new(),
+        };
+        if !story_text.is_empty() {
+            all_utf16.extend(story_text.encode_utf16());
+        }
+    }
+    // Trailing terminating paragraph mark for header subdocument
+    if all_utf16.len() > hdd_start_cp {
+        all_utf16.push('\r' as u16);
+    }
+    hdd_cps.push((all_utf16.len() - hdd_start_cp) as u32);
+    let ccp_hdd = (all_utf16.len() - hdd_start_cp) as u32;
+    let total_chars = all_utf16.len() as u32;
+
+    // Place text at 0x0800, then pad to next 512B page for FKPs
+    let text_bytes_len = all_utf16.len() * 2;
+    let fkp_start = (text_offset as usize + text_bytes_len).div_ceil(512) * 512;
+    let start_pn = (fkp_start / 512) as u32;
+
+    let (papx_pages, papx_afcs, papx_pns) = build_papx_fkps(&papx_entries, start_pn);
+    let chpx_start_pn = start_pn + papx_pns.len() as u32;
+    let (chpx_pages, chpx_afcs, chpx_pns) = build_chpx_fkps(&chpx_entries, chpx_start_pn);
+
+    let mut main = vec![0u8; fkp_start + papx_pages.len() + chpx_pages.len()];
+    main[0x00..0x02].copy_from_slice(&0xA5ECu16.to_le_bytes()); // wIdent
+    main[0x02..0x04].copy_from_slice(&0x00C1u16.to_le_bytes()); // nFib (Word 97)
+    main[0x0A..0x0C].copy_from_slice(&0x0200u16.to_le_bytes()); // fWhichTblStm = /1Table
+    main[0x4C..0x50].copy_from_slice(&ccp_text.to_le_bytes());
+    main[0x54..0x58].copy_from_slice(&ccp_hdd.to_le_bytes());
+
+    // Write UTF-16LE text
+    let mut pos = text_offset as usize;
+    for u in &all_utf16 {
+        main[pos..pos + 2].copy_from_slice(&u.to_le_bytes());
+        pos += 2;
+    }
+    main[fkp_start..fkp_start + papx_pages.len()].copy_from_slice(&papx_pages);
+    main[fkp_start + papx_pages.len()..fkp_start + papx_pages.len() + chpx_pages.len()]
+        .copy_from_slice(&chpx_pages);
+
+    // Build /1Table: CLX + PlcfBtePapx + PlcfBteChpx + PlcfHdd
+    let mut table = Vec::new();
+    let fc_clx = table.len() as u32;
+    table.push(0x02);
+    table.extend_from_slice(&16u32.to_le_bytes());
+    table.extend_from_slice(&0u32.to_le_bytes());
+    table.extend_from_slice(&total_chars.to_le_bytes());
+    table.extend_from_slice(&0u16.to_le_bytes());
+    table.extend_from_slice(&text_offset.to_le_bytes());
+    table.extend_from_slice(&0u16.to_le_bytes());
+    let lcb_clx = table.len() as u32 - fc_clx;
+
+    let fc_papx = table.len() as u32;
+    for fc in &papx_afcs {
+        table.extend_from_slice(&fc.to_le_bytes());
+    }
+    for pn in &papx_pns {
+        table.extend_from_slice(&pn.to_le_bytes());
+    }
+    let lcb_papx = table.len() as u32 - fc_papx;
+
+    let fc_chpx = table.len() as u32;
+    for fc in &chpx_afcs {
+        table.extend_from_slice(&fc.to_le_bytes());
+    }
+    for pn in &chpx_pns {
+        table.extend_from_slice(&pn.to_le_bytes());
+    }
+    let lcb_chpx = table.len() as u32 - fc_chpx;
+
+    let fc_hdd = table.len() as u32;
+    for cp in &hdd_cps {
+        table.extend_from_slice(&cp.to_le_bytes());
+    }
+    let lcb_hdd = if ccp_hdd > 0 { table.len() as u32 - fc_hdd } else { 0 };
+
+    main[0x00F2..0x00F6].copy_from_slice(&fc_hdd.to_le_bytes());
+    main[0x00F6..0x00FA].copy_from_slice(&lcb_hdd.to_le_bytes());
+    main[0x00FA..0x00FE].copy_from_slice(&fc_chpx.to_le_bytes());
+    main[0x00FE..0x0102].copy_from_slice(&lcb_chpx.to_le_bytes());
+    main[0x0102..0x0106].copy_from_slice(&fc_papx.to_le_bytes());
+    main[0x0106..0x010A].copy_from_slice(&lcb_papx.to_le_bytes());
+    main[0x01A2..0x01A6].copy_from_slice(&fc_clx.to_le_bytes());
+    main[0x01A6..0x01AA].copy_from_slice(&lcb_clx.to_le_bytes());
+
+    let mut comp = cfb::create(path).unwrap();
+    {
+        let mut s = comp.create_stream("/WordDocument").unwrap();
+        s.write_all(&main).unwrap();
+    }
+    {
+        let mut s = comp.create_stream("/1Table").unwrap();
+        s.write_all(&table).unwrap();
+    }
+    comp.flush().unwrap();
+}
+
+#[test]
+fn audit_working_paper_fkp_binary_doc_reconstructs_merged_grid_styles_and_footer() {
+    use std::io::Read;
+    let dir = tempdir().unwrap();
+    let doc_path = dir.path().join("audit_working_paper_fb89.doc");
+
+    let p = |text: &str, in_table: bool, is_ttp: bool, jc: Option<u8>, bold: bool, hps: Option<u16>, tdef: Option<Vec<i16>>| FkpParaSpec {
+        text: text.to_string(),
+        in_table,
+        is_ttp,
+        jc,
+        bold,
+        half_points: hps,
+        tdef_dxa_centers: tdef,
+    };
+
+    let mut specs = vec![
+        // Centered bold 18pt title
+        p("审计工作底稿\r", false, false, Some(1), true, Some(36), None),
+        p("索引号：E-03\t第1页（共2页）\r", false, false, None, false, None, None),
+        // Row 1: 2 cols [0, 1800, 9026]
+        p("项目名称\u{07}", true, false, Some(1), false, None, None),
+        p("清河县不良贷款及其他有关情况专项审计调查\u{07}", true, false, None, false, None, None),
+        p("\u{07}", true, true, None, false, None, Some(vec![0, 1800, 9026])),
+        // Row 2: 2 cols [0, 1800, 9026], col 0 has two lines
+        p("审计（调查）\r", true, false, Some(1), false, None, None),
+        p("事项\u{07}", true, false, Some(1), false, None, None),
+        p("不良贷款的形成、处置及监管方面-张伟明户 171万元不良贷款核销审计\u{07}", true, false, None, false, None, None),
+        p("\u{07}", true, true, None, false, None, Some(vec![0, 1800, 9026])),
+        // Row 3: 4 cols [0, 1800, 5400, 6900, 9026], col 0 has 2 paras, col 1 is EMPTY
+        p("审计人员\r", true, false, Some(1), false, None, None),
+        p("（签字）\u{07}", true, false, Some(1), false, None, None),
+        p("\u{07}", true, false, None, false, None, None),
+        p("编制日期\u{07}", true, false, Some(1), false, None, None),
+        p("2023年6月  日\u{07}", true, false, None, false, None, None),
+        p("\u{07}", true, true, None, false, None, Some(vec![0, 1800, 5400, 6900, 9026])),
+        // Row 4: 1 merged col [0, 9026] with 2 paragraphs
+        p("审计过程:\r", true, false, None, false, None, None),
+        p("审计组通过查阅被审计单位提供的呆账核销申报材料，核实呆账核销的真实性、合法性、合规性。\u{07}", true, false, None, false, None, None),
+        p("\u{07}", true, true, None, false, None, Some(vec![0, 9026])),
+        // Row 5: 1 merged col [0, 9026] with 25+ paragraphs (exact fb89 reproducer!)
+        p("审计认定的事实摘要及审计结论:\r", true, false, None, false, None, None),
+    ];
+    for idx in 1..=24 {
+        specs.push(p(
+            &format!("{idx}. 审计核查明湖省农村信用社贷款档案问题说明段落（第 {idx} 项）。\r"),
+            true,
+            false,
+            None,
+            false,
+            None,
+            None,
+        ));
+    }
+    specs.push(p("具体事实详见《审计取证单》及附件。\u{07}", true, false, None, false, None, None));
+    specs.push(p("\u{07}", true, true, None, false, None, Some(vec![0, 9026])));
+
+    // Row 6: 1 merged col [0, 9026] with heading, body, and trailing blank line
+    specs.push(p("审核意见:\r", true, false, None, false, None, None));
+    specs.push(p("事实正确，数据准确，引用法规恰当，予以认可。\r", true, false, None, false, None, None));
+    specs.push(p("\u{07}", true, false, None, false, None, None));
+    specs.push(p("\u{07}", true, true, None, false, None, Some(vec![0, 9026])));
+
+    // Row 7: 4 cols [0, 1800, 5400, 6900, 9026]
+    specs.push(p("审核人员（签字）\u{07}", true, false, Some(1), false, None, None));
+    specs.push(p("\u{07}", true, false, None, false, None, None));
+    specs.push(p("审核日期\u{07}", true, false, Some(1), false, None, None));
+    specs.push(p("2023年6月  日\u{07}", true, false, None, false, None, None));
+    specs.push(p("\u{07}", true, true, None, false, None, Some(vec![0, 1800, 5400, 6900, 9026])));
+
+    // Below table
+    specs.push(p("附件：    页\r", false, false, Some(2), false, None, None));
+    specs.push(p("说明：审核人员提出2、3项审核意见的，审计人员应当将落实情况和结果作出书面说明。\r", false, false, None, false, None, None));
+
+    write_fkp_binary_doc(
+        &doc_path,
+        &specs,
+        Some("内部底稿 联系人张伟明"),
+        Some("1"),
+    );
+
+    let converted = convert_with(&doc_path, LegacyKind::Doc, Converter::BuiltIn).unwrap();
+    if let Ok(dump_path) = std::env::var("WR_DUMP_FB89_DOCX") {
+        let _ = std::fs::copy(&converted.path, &dump_path);
+    }
+
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&converted.path).unwrap()).unwrap();
+    let mut doc_xml = String::new();
+    archive.by_name("word/document.xml").unwrap().read_to_string(&mut doc_xml).unwrap();
+
+    // 1. Single unified 7-row table with 4-column grid (no broken tables, no phantom rows!)
+    assert_eq!(doc_xml.matches("<w:tbl>").count(), 1, "Must remain 1 unified table, got broken tables: {doc_xml}");
+    assert_eq!(doc_xml.matches("<w:tr>").count(), 7, "Must have exactly 7 rows (no split Row 3, no phantom Row 6): {doc_xml}");
+
+    let grid_cols = extract_attr_numbers(&doc_xml, r#"<w:gridCol w:w=""#);
+    assert_eq!(grid_cols, vec![1800, 3600, 1500, 2126], "Unified 4-col grid must match dxaCenter intervals: {grid_cols:?}");
+
+    // 2. Horizontal merged cells via <w:gridSpan>
+    assert_eq!(doc_xml.matches(r#"<w:gridSpan w:val="3"/>"#).count(), 2, "Rows 1 & 2 must span 3 grid columns: {doc_xml}");
+    assert_eq!(doc_xml.matches(r#"<w:gridSpan w:val="4"/>"#).count(), 3, "Rows 4, 5, 6 must span all 4 grid columns: {doc_xml}");
+
+    // 3. All 25+ paragraphs of Row 5 must remain inside the table cell (never kicked out!)
+    let tbl_start = doc_xml.find("<w:tbl>").unwrap();
+    let tbl_end = doc_xml.find("</w:tbl>").unwrap();
+    let tbl_xml = &doc_xml[tbl_start..tbl_end];
+    assert!(tbl_xml.contains("审计过程:"), "Row 4 heading must stay inside table");
+    assert!(tbl_xml.contains("审计认定的事实摘要及审计结论:"), "Row 5 heading must stay inside table");
+    assert!(tbl_xml.contains("第 12 项"), "Row 5 middle paragraph must stay inside table");
+    assert!(tbl_xml.contains("具体事实详见《审计取证单》及附件。"), "Row 5 tail must stay inside same table");
+    assert!(tbl_xml.contains("审核意见:"), "Row 6 heading must stay inside table");
+    assert!(tbl_xml.contains("审计人员"), "Row 3 col 0 first paragraph must stay inside table");
+
+    // 4. Paragraph alignment & run styles (title centered + bold + 18pt; 附件 right-aligned)
+    assert!(doc_xml.contains(r#"<w:jc w:val="center"/>"#), "Centered title/headers must emit w:jc=center: {doc_xml}");
+    assert!(doc_xml.contains("<w:b/>"), "Bold title must emit <w:b/>: {doc_xml}");
+    assert!(doc_xml.contains(r#"<w:sz w:val="36"/>"#), "18pt title must emit <w:sz w:val=\"36\"/>: {doc_xml}");
+    assert!(doc_xml.contains(r#"<w:jc w:val="right"/>"#), "Right-aligned 附件 must emit w:jc=right: {doc_xml}");
+
+    // 5. Header & Footer separated into word/header1.xml & word/footer1.xml (footer "1" must NOT pollute body!)
+    let mut header_xml = String::new();
+    archive.by_name("word/header1.xml").expect("word/header1.xml must exist").read_to_string(&mut header_xml).unwrap();
+    assert!(header_xml.contains("内部底稿 联系人张伟明"), "header1.xml must carry header text: {header_xml}");
+
+    let mut footer_xml = String::new();
+    archive.by_name("word/footer1.xml").expect("word/footer1.xml must exist").read_to_string(&mut footer_xml).unwrap();
+    assert!(footer_xml.contains(">1<"), "footer1.xml must carry page number 1: {footer_xml}");
+    assert!(!doc_xml[tbl_end..].contains(">1<"), "Body tail must NOT contain stray footer page number 1");
+
+    // 6. Redact -> Restore roundtrip preserves 100% of text (including header!) and merged grid XML
+    let redacted_out = dir.path().join("fb89_redacted.docx");
+    let restored_out = dir.path().join("fb89_restored.docx");
+    let redact_fn = |s: &str| {
+        s.replace("清河县", "溪南县")
+            .replace("张伟明", "唐叙白")
+            .replace("明湖省农村信用社", "菊坞省农村信用社")
+    };
+    let restore_fn = |s: &str| {
+        s.replace("溪南县", "清河县")
+            .replace("唐叙白", "张伟明")
+            .replace("菊坞省农村信用社", "明湖省农村信用社")
+    };
+    export_document(Some(&converted.path), "docx", "", &redact_fn, &redacted_out).unwrap();
+    let redacted_text = read_docx_text(&redacted_out).unwrap();
+    assert!(redacted_text.contains("唐叙白") && !redacted_text.contains("张伟明"), "Header & body sensitive terms must both be redacted");
+    export_document(Some(&redacted_out), "docx", "", &restore_fn, &restored_out).unwrap();
+    assert_eq!(read_docx_text(&restored_out).unwrap(), read_docx_text(&converted.path).unwrap());
+
+    if let Ok(dump_redacted) = std::env::var("WR_DUMP_FB89_REDACTED_DOCX") {
+        let _ = std::fs::copy(&redacted_out, &dump_redacted);
+    }
+}
+
+#[test]
+fn pseudo_doc_rtf_and_html_return_clear_actionable_error_on_builtin() {
+    let dir = tempdir().unwrap();
+    let cases = [
+        ("oa_export_rtf.doc", r"{\rtf1\ansi\deff0 审计报告}", "RTF"),
+        ("oa_export_html.doc", "<!DOCTYPE html><html><body><table><tr><td>审计</td></tr></table></body></html>", "HTML"),
+        ("oa_export_mhtml.doc", "MIME-Version: 1.0\r\nContent-Type: multipart/related\r\n", "HTML"),
+        ("oa_export_xml.doc", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><?mso-application progid=\"Word.Document\"?><w:wordDocument/>", "Word 2003 XML"),
+    ];
+    for (filename, content, expected_hint) in cases {
+        let p = dir.path().join(filename);
+        std::fs::write(&p, content).unwrap();
+        let err = convert_with(&p, LegacyKind::Doc, Converter::BuiltIn).unwrap_err();
+        assert!(
+            err.contains(expected_hint) && err.contains(".docx"),
+            "Expected clear actionable error mentioning {expected_hint} and .docx for {filename}, got: {err}"
+        );
+    }
+}
+
+#[test]
+fn windows_com_hardening_covers_open_fallbacks_utf8_single_instance_and_wow64() {
+    use wuming_redaction_lib::formats::legacy::{
+        build_windows_com_script, classify_com_error, encode_powershell_utf16le_base64,
+        should_retry_wow64_powershell, windows_com_prog_ids,
+    };
+
+    for kind in [LegacyKind::Doc, LegacyKind::Xls, LegacyKind::Ppt] {
+        let script = build_windows_com_script(kind, windows_com_prog_ids(kind, true));
+        // UTF-8 output encoding to prevent Chinese Windows GBK mojibake in stderr
+        assert!(
+            script.contains("OutputEncoding") && script.contains("UTF8"),
+            "COM script must force UTF-8 console encoding: {script}"
+        );
+        // Single-instance guard: must inspect existing open count before calling Quit
+        assert!(
+            script.contains("$hadOpen"),
+            "COM script must guard against quitting a shared user WPS/Office instance: {script}"
+        );
+        // Structured exit codes for open/save failures
+        assert!(script.contains("exit 4"), "COM script must emit structured exit 4 on Open failure: {script}");
+        assert!(script.contains("exit 5"), "COM script must emit structured exit 5 on Save failure: {script}");
+    }
+
+    // Doc Open must have multi-signature fallback (5-arg -> 3-arg -> 1-arg)
+    let doc_script = build_windows_com_script(LegacyKind::Doc, windows_com_prog_ids(LegacyKind::Doc, true));
+    assert!(
+        doc_script.contains("Documents.Open($inPath, $false, $true)") && doc_script.contains("Documents.Open($inPath)"),
+        "Doc COM script must fall back from 5-arg Open to 3-arg and 1-arg Open: {doc_script}"
+    );
+
+    // UTF-16LE Base64 encoder for PowerShell -EncodedCommand
+    let b64 = encode_powershell_utf16le_base64("exit 0");
+    assert!(!b64.is_empty() && b64 == "ZQB4AGkAdAAgADAA");
+
+    // WOW64 32-bit PowerShell retry detection
+    assert!(should_retry_wow64_powershell(Some(2), ""));
+    assert!(should_retry_wow64_powershell(Some(1), "0x80040154 REGDB_E_CLASSNOTREG"));
+    assert!(should_retry_wow64_powershell(Some(1), "0x80029C4A TYPE_E_CANTLOADLIBRARY"));
+    assert!(!should_retry_wow64_powershell(Some(5), "disk full"));
+
+    // Structured error classifier
+    assert_eq!(classify_com_error(Some(2), ""), "COM_NOT_REGISTERED");
+    assert_eq!(classify_com_error(Some(4), ""), "COM_OPEN_FAILED");
+    assert_eq!(classify_com_error(Some(5), ""), "COM_SAVE_FAILED");
+    assert_eq!(classify_com_error(Some(3), ""), "COM_EMPTY_OUTPUT");
+}
+
+#[test]
+fn load_document_exposes_sanitized_conversion_diagnostics_and_handles_huge_papx() {
+    use std::io::{Read, Write};
+    let dir = tempdir().unwrap();
+
+    // 1. Verify LoadedFile.conversion_diag on real legacy.doc fixture (zero filename/path/content leak)
+    let named = dir.path().join("机密审计底稿_张伟明.doc");
+    std::fs::copy(fixture("legacy.doc"), &named).unwrap();
+    let loaded = load_document(&named).unwrap();
+    let diag = loaded
+        .conversion_diag
+        .as_ref()
+        .expect("legacy .doc must populate conversion_diag");
+    assert_eq!(diag.source_ext, "doc");
+    assert_eq!(diag.target_ext, "docx");
+    assert!(!diag.attempts.is_empty(), "conversion_diag must record engine probe attempts");
+    let diag_json = serde_json::to_string(diag).unwrap();
+    assert!(
+        !diag_json.contains("机密审计底稿")
+            && !diag_json.contains("张伟明")
+            && !diag_json.contains("李明华"),
+        "conversion_diag must never contain filenames, paths, or document text: {diag_json}"
+    );
+
+    // 2. Verify sprmPHugePapx (0x6646) overflow into /Data stream for complex tables
+    let huge_path = dir.path().join("huge_papx.doc");
+    let body = "列A\u{07}列B\u{07}\u{07}大合并正文\r第二段\u{07}\u{07}";
+    let utf16: Vec<u16> = body.encode_utf16().collect();
+    let text_offset: u32 = 0x0800;
+    let ccp_text = utf16.len() as u32;
+
+    // Build /Data stream with two overflow TAPX records (row 1: 2 cols [0, 3000, 9026]; row 2: 1 merged col [0, 9026])
+    let mut data_stream = Vec::new();
+    let mut push_data_tdef = |centers: &[i16]| -> u32 {
+        let off = data_stream.len() as u32;
+        let mut grp = Vec::new();
+        let itc = centers.len() - 1;
+        let mut op = vec![itc as u8];
+        for &x in centers {
+            op.extend_from_slice(&x.to_le_bytes());
+        }
+        op.extend(std::iter::repeat(0u8).take(itc * 20));
+        grp.extend_from_slice(&0xD608u16.to_le_bytes());
+        grp.extend_from_slice(&((op.len() + 1) as u16).to_le_bytes());
+        grp.extend_from_slice(&op);
+        data_stream.extend_from_slice(&(grp.len() as u16).to_le_bytes());
+        data_stream.extend_from_slice(&grp);
+        off
+    };
+    let off_row1 = push_data_tdef(&[0, 3000, 9026]);
+    let off_row2 = push_data_tdef(&[0, 9026]);
+
+    // Paragraph byte offsets in UTF-16LE
+    let mut papx_entries = Vec::new();
+    let mut cur_cp = 0usize;
+    let para_specs: Vec<(usize, bool, Option<u32>)> = vec![
+        ("列A\u{07}".encode_utf16().count(), false, None),
+        ("列B\u{07}".encode_utf16().count(), false, None),
+        ("\u{07}".encode_utf16().count(), true, Some(off_row1)),
+        ("大合并正文\r".encode_utf16().count(), false, None),
+        ("第二段\u{07}".encode_utf16().count(), false, None),
+        ("\u{07}".encode_utf16().count(), true, Some(off_row2)),
+    ];
+    for (len, is_ttp, huge_off) in para_specs {
+        let fc_s = text_offset + (cur_cp * 2) as u32;
+        cur_cp += len;
+        let fc_e = text_offset + (cur_cp * 2) as u32;
+        let mut g = Vec::new();
+        g.extend_from_slice(&0x2416u16.to_le_bytes());
+        g.push(1);
+        if is_ttp {
+            g.extend_from_slice(&0x2417u16.to_le_bytes());
+            g.push(1);
+        }
+        if let Some(off) = huge_off {
+            g.extend_from_slice(&0x6646u16.to_le_bytes());
+            g.extend_from_slice(&off.to_le_bytes());
+        }
+        papx_entries.push((fc_s, fc_e, g));
+    }
+
+    let fkp_start = (text_offset as usize + utf16.len() * 2).div_ceil(512) * 512;
+    let (papx_pages, papx_afcs, papx_pns) = build_papx_fkps(&papx_entries, (fkp_start / 512) as u32);
+    let mut main = vec![0u8; fkp_start + papx_pages.len()];
+    main[0x0A..0x0C].copy_from_slice(&0x0200u16.to_le_bytes());
+    main[0x4C..0x50].copy_from_slice(&ccp_text.to_le_bytes());
+    let mut pos = text_offset as usize;
+    for u in &utf16 {
+        main[pos..pos + 2].copy_from_slice(&u.to_le_bytes());
+        pos += 2;
+    }
+    main[fkp_start..fkp_start + papx_pages.len()].copy_from_slice(&papx_pages);
+
+    let mut table = Vec::new();
+    table.push(0x02);
+    table.extend_from_slice(&16u32.to_le_bytes());
+    table.extend_from_slice(&0u32.to_le_bytes());
+    table.extend_from_slice(&ccp_text.to_le_bytes());
+    table.extend_from_slice(&0u16.to_le_bytes());
+    table.extend_from_slice(&text_offset.to_le_bytes());
+    table.extend_from_slice(&0u16.to_le_bytes());
+    let lcb_clx = table.len() as u32;
+    let fc_papx = table.len() as u32;
+    for fc in &papx_afcs {
+        table.extend_from_slice(&fc.to_le_bytes());
+    }
+    for pn in &papx_pns {
+        table.extend_from_slice(&pn.to_le_bytes());
+    }
+    let lcb_papx = table.len() as u32 - fc_papx;
+    main[0x0102..0x0106].copy_from_slice(&fc_papx.to_le_bytes());
+    main[0x0106..0x010A].copy_from_slice(&lcb_papx.to_le_bytes());
+    main[0x01A2..0x01A6].copy_from_slice(&0u32.to_le_bytes());
+    main[0x01A6..0x01AA].copy_from_slice(&lcb_clx.to_le_bytes());
+
+    let mut comp = cfb::create(&huge_path).unwrap();
+    comp.create_stream("/WordDocument").unwrap().write_all(&main).unwrap();
+    comp.create_stream("/1Table").unwrap().write_all(&table).unwrap();
+    comp.create_stream("/Data").unwrap().write_all(&data_stream).unwrap();
+    comp.flush().unwrap();
+
+    let converted = convert_with(&huge_path, LegacyKind::Doc, Converter::BuiltIn).unwrap();
+    assert!(converted.used_fkp && converted.has_merged_cells && converted.table_count == 1);
+    let mut xml = String::new();
+    zip::ZipArchive::new(std::fs::File::open(&converted.path).unwrap())
+        .unwrap()
+        .by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert_eq!(extract_attr_numbers(&xml, r#"<w:gridCol w:w=""#), vec![3000, 6026]);
+    assert!(xml.contains(r#"<w:gridSpan w:val="2"/>"#));
+    assert!(xml.contains("大合并正文") && xml.contains("第二段"));
+}

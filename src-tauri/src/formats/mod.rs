@@ -1,4 +1,5 @@
 pub mod audit;
+pub mod doc_binary;
 pub mod docx;
 pub mod exif;
 pub mod legacy;
@@ -43,7 +44,7 @@ pub struct OfficeTransformStats {
 
 use crate::domain::{DocumentMetadataSummary, HiddenMetadataItem};
 use serde::{Deserialize, Serialize};
-use legacy::{convert_legacy, LegacyKind};
+use legacy::{convert_legacy, ConversionDiagnostics, LegacyKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -133,6 +134,8 @@ pub struct LoadedFile {
     pub warning: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_fidelity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion_diag: Option<ConversionDiagnostics>,
 }
 
 pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
@@ -147,11 +150,12 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         .unwrap_or("txt")
         .to_lowercase();
 
-    let (content, warning, format_fidelity) = match ext.as_str() {
+    let (content, warning, format_fidelity, conversion_diag) = match ext.as_str() {
         "doc" | "wps" => {
             let file = convert_legacy(path, LegacyKind::Doc)?;
-            let fidelity = file.converter.fidelity(LegacyKind::Doc);
-            let base_warn = file.converter.warning(LegacyKind::Doc, &ext);
+            let fidelity = file.fidelity(LegacyKind::Doc);
+            let base_warn = file.warning(LegacyKind::Doc, &ext);
+            let diag = Some(file.diagnostics(&ext, LegacyKind::Doc));
             let img_count = docx::count_docx_images(&file.path);
             let warn = if img_count > 0 {
                 let img_warn = format!(
@@ -164,28 +168,31 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             } else {
                 base_warn
             };
-            (docx::read_docx_text(&file.path)?, warn, fidelity)
+            (docx::read_docx_text(&file.path)?, warn, fidelity, diag)
         }
         "xls" | "et" => {
             let file = convert_legacy(path, LegacyKind::Xls)?;
-            let fidelity = file.converter.fidelity(LegacyKind::Xls);
+            let fidelity = file.fidelity(LegacyKind::Xls);
+            let diag = Some(file.diagnostics(&ext, LegacyKind::Xls));
             (
                 xlsx::read_xlsx_text(&file.path)?,
-                file.converter.warning(LegacyKind::Xls, &ext),
+                file.warning(LegacyKind::Xls, &ext),
                 fidelity,
+                diag,
             )
         }
         "ppt" | "dps" => {
             let file = convert_legacy(path, LegacyKind::Ppt)?;
-            let fidelity = file.converter.fidelity(LegacyKind::Ppt);
-            let base_warn = file.converter.warning(LegacyKind::Ppt, &ext);
+            let fidelity = file.fidelity(LegacyKind::Ppt);
+            let base_warn = file.warning(LegacyKind::Ppt, &ext);
+            let diag = Some(file.diagnostics(&ext, LegacyKind::Ppt));
             let warn = match base_warn {
                 Some(w) => format!("幻灯片里图片/截图内的文字不会做打码处理；{w}"),
                 None => "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into(),
             };
-            (pptx::read_pptx_text(&file.path)?, Some(warn), fidelity)
+            (pptx::read_pptx_text(&file.path)?, Some(warn), fidelity, diag)
         }
-        "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None, "plain_text"),
+        "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None, "plain_text", None),
         "docx" => {
             let img_count = docx::count_docx_images(path);
             let warn = if img_count > 0 {
@@ -195,18 +202,20 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             } else {
                 None
             };
-            (docx::read_docx_text(path)?, warn, "exact_xml")
+            (docx::read_docx_text(path)?, warn, "exact_xml", None)
         }
-        "xlsx" => (xlsx::read_xlsx_text(path)?, None, "exact_xml"),
+        "xlsx" => (xlsx::read_xlsx_text(path)?, None, "exact_xml", None),
         "pptx" => (
             pptx::read_pptx_text(path)?,
             Some("仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into()),
             "exact_xml",
+            None,
         ),
         "pdf" => (
             pdf::read_pdf_text(path)?,
             Some("文字版 PDF 脱敏后将导出为 .md 供 AI 使用，不覆盖原 PDF 排版。".into()),
             "plain_text",
+            None,
         ),
         other => {
             return Err(format!("暂不支持的文件格式: .{other}"));
@@ -220,6 +229,7 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         content,
         warning,
         format_fidelity: Some(format_fidelity.to_string()),
+        conversion_diag,
     })
 }
 

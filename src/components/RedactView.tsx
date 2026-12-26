@@ -19,10 +19,12 @@ import {
   SESSION_TEMP_CODE,
   exportExt,
   formatFidelityBadgeInfo,
+  isLegacyOfficeExt,
   isOfficeExt,
   isPresentationExt,
   resolveDocFormatFidelity,
 } from "../types";
+import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
@@ -234,6 +236,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, []);
   const sourcePaneRef = useRef<HTMLElement>(null);
   const [pendingPlainTextDocId, setPendingPlainTextDocId] = useState<string | null>(null);
+  const [conversionDiagOpen, setConversionDiagOpen] = useState(false);
+  useEffect(() => {
+    setConversionDiagOpen(false);
+  }, [activeDocId]);
   const pendingPlainTextDoc = pendingPlainTextDocId
     ? docs.find((d) => d.id === pendingPlainTextDocId) ?? null
     : null;
@@ -1115,50 +1121,84 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </span>
           </div>
           {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (() => {
+            const fidelity = resolveDocFormatFidelity(activeDoc);
             const hasImageNotice =
-              isPresentationExt(activeDoc.ext) || Boolean(activeDoc.warning?.includes("图片"));
-            const badge = formatFidelityBadgeInfo(
-              resolveDocFormatFidelity(activeDoc),
-              exportExt(activeDoc.ext)
+              isPresentationExt(activeDoc.ext) || Boolean(activeDoc.warning?.includes("张图片"));
+            const badge = formatFidelityBadgeInfo(fidelity, exportExt(activeDoc.ext));
+            const showDiagTrigger = Boolean(
+              activeDoc.conversionDiag || isLegacyOfficeExt(activeDoc.ext)
             );
+            const barToneClass = hasImageNotice
+              ? "is-ppt-notice"
+              : fidelity === "structured_builtin"
+              ? "is-struct-rebuilt"
+              : fidelity === "degraded_table_only"
+              ? "is-degraded-legacy"
+              : "";
+            const barText =
+              fidelity === "structured_builtin"
+                ? `已启用内置 MS-DOC 结构引擎导出 .${exportExt(activeDoc.ext)}（保留合并表格与基础排版）`
+                : activeDoc.warning ??
+                  (isPresentationExt(activeDoc.ext)
+                    ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
+                    : "原格式文件默认只读，导出时直接按原 XML 保留表格与排版安全替换");
             return (
-              <div
-                className={`office-readonly-bar ${hasImageNotice ? "is-ppt-notice" : ""}`}
-                data-testid={
-                  isPresentationExt(activeDoc.ext)
-                    ? "ppt-image-notice-bar"
-                    : hasImageNotice
-                    ? "docx-image-notice-bar"
-                    : "office-readonly-bar"
-                }
-              >
-                <span className="office-readonly-bar-main">
-                  <span
-                    className={`fidelity-badge fidelity-${badge.tone}`}
-                    data-testid="active-office-fidelity-badge"
-                    title={badge.title}
-                  >
-                    {badge.label}
+              <>
+                <div
+                  className={`office-readonly-bar ${barToneClass}`}
+                  data-testid={
+                    isPresentationExt(activeDoc.ext)
+                      ? "ppt-image-notice-bar"
+                      : hasImageNotice
+                      ? "docx-image-notice-bar"
+                      : "office-readonly-bar"
+                  }
+                >
+                  <span className="office-readonly-bar-main">
+                    <span
+                      className={`fidelity-badge fidelity-${badge.tone}`}
+                      data-testid="active-office-fidelity-badge"
+                      title={badge.title}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className="office-readonly-bar-text" title={activeDoc.warning ?? barText}>
+                      {barText}
+                    </span>
+                    {showDiagTrigger && (
+                      <button
+                        type="button"
+                        className="conversion-diag-trigger"
+                        data-testid="conversion-diag-toggle-btn"
+                        aria-expanded={conversionDiagOpen}
+                        onClick={() => setConversionDiagOpen((v) => !v)}
+                      >
+                        转换详情
+                      </button>
+                    )}
                   </span>
-                  <span>
-                    {activeDoc.warning ??
-                      (isPresentationExt(activeDoc.ext)
-                        ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
-                        : "原格式文件默认只读，导出时直接按原 XML 保留表格与排版安全替换")}
-                  </span>
-                </span>
-                {isReadOnlyOffice && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    data-testid="convert-office-to-text-btn"
-                    title="仅当必须手改原文时使用；转换后将导出为 .txt（可随时恢复原格式）"
-                    onClick={() => setPendingPlainTextDocId(activeDoc.id)}
-                  >
-                    转为纯文本副本编辑
-                  </button>
+                  {isReadOnlyOffice && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="convert-office-to-text-btn"
+                      title="仅当必须手改原文时使用；转换后将导出为 .txt（可随时恢复原格式）"
+                      onClick={() => setPendingPlainTextDocId(activeDoc.id)}
+                    >
+                      转为纯文本副本编辑
+                    </button>
+                  )}
+                </div>
+                {showDiagTrigger && (
+                  <ConversionDiagPopover
+                    open={conversionDiagOpen}
+                    ext={activeDoc.ext}
+                    fidelity={fidelity}
+                    diag={activeDoc.conversionDiag}
+                    onClose={() => setConversionDiagOpen(false)}
+                  />
                 )}
-              </div>
+              </>
             );
           })()}
           {activeDoc && !isReadOnlyOffice && activeDoc.originalOfficeSnapshot && (
