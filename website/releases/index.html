@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.66</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.67</span>
         </a>
 
         <button
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.67 -->
+        <article class="release-entry is-latest" id="v0.3.67">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.67">v0.3.67</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-26">2026-12-26</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.67"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">问题反馈支持选填上传相关文档，并完善隐私安全提示与拖拽防透传</h2>
+            <p class="release-summary">
+              问题反馈弹窗新增「相关文档（选填）」按需展开上传能力（支持 14 种办公与文本文档、最多 2 个、单个 ≤ 10MB），附带条件必选隐私安全确认与 <code>.wmap</code> 还原钥匙硬拦截；同步修复反馈弹窗打开时拖拽文件透传到背后脱敏队列的问题，并更新官网隐私说明页。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">新增功能与安全加固</span>
+              <ul class="change-list">
+                <li><strong>问题反馈支持选填上传相关文档（按需展开 + 条件隐私确认）</strong>：未选文档时在截图区下方保持紧凑单行轻入口，不增加纯文字/截图反馈的视觉负担；选入或拖入文档后自动展开文件清单与浅琥珀隐私安全提示卡片，明确承诺仅用于排查本次问题并在处理后销毁，勾选确认后方可通过 <code>multipart/form-data</code> 原生二进制直传。</li>
+                <li><strong>双端格式白名单与 <code>.wmap</code> 还原钥匙硬拦截</strong>：严格对齐软件支持的 14 种办公与文本文档（<code>docx/doc/wps/xlsx/xls/et/pptx/ppt/dps/pdf/csv/txt/md/markdown</code>），客户端与服务端双重拦截 <code>.wmap</code> 还原钥匙、脚本/HTML 文件及超限文件，严格纯离线模式下仍完全零外联阻断。</li>
+                <li><strong>修复反馈弹窗拖放透传与文案同步</strong>：修复反馈弹窗打开时拖入本地文件误落入背后脱敏队列的问题，自动将拖入图片归入截图区、文档归入相关文档区；同步修正截图区遗留文案并更新官网「隐私与离线安全」文档。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_macos-arm64.dmg"
+                download="wuming-redaction_0.3.67_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.67_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.67_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.66 -->
-        <article class="release-entry is-latest" id="v0.3.66">
+        <article class="release-entry" id="v0.3.66">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.66">v0.3.66</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-26">2026-12-26</time>
             <a
@@ -194,10 +255,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.66_macos-arm64.dmg"
                 download="wuming-redaction_0.3.66_macos-arm64.dmg"
               >
@@ -205,7 +265,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.66_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.66_windows-x64-setup.exe"
               >
@@ -213,7 +272,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.66_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.66_windows-arm64-setup.exe"
               >

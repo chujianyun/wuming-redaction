@@ -88,6 +88,7 @@ import {
   RestoreSegment,
   RuleConfig,
   FeedbackSubmission,
+  InspectedFeedbackFile,
   SecurityStatus,
   ThemeMode,
   UpdateStatus,
@@ -3622,6 +3623,63 @@ const FEEDBACK_ENDPOINT = "https://admin.wumingai.xyz/api/feedback";
 export const STRICT_OFFLINE_FEEDBACK_ERROR =
   "当前已开启严格纯离线模式，反馈没有发送。如需提交，请先在「设置 → 安全与数据」关闭该模式。";
 
+export const FEEDBACK_DOC_EXTENSIONS = [
+  "docx",
+  "doc",
+  "wps",
+  "xlsx",
+  "xls",
+  "et",
+  "pptx",
+  "ppt",
+  "dps",
+  "pdf",
+  "csv",
+  "txt",
+  "md",
+  "markdown",
+] as const;
+
+export async function inspectFeedbackFilesApi(paths: string[]): Promise<InspectedFeedbackFile[]> {
+  if (!isTauriRuntime() || paths.length === 0) {
+    return [];
+  }
+  return invoke<InspectedFeedbackFile[]>("cmd_inspect_feedback_files", { paths });
+}
+
+export async function pickFeedbackDocumentsApi(): Promise<InspectedFeedbackFile[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  const selected = await open({
+    multiple: true,
+    title: "选择要随反馈附带的相关文档（选填，最多 2 个，单个 ≤ 10MB）",
+    filters: [
+      {
+        name: "支持的文档格式",
+        extensions: [...FEEDBACK_DOC_EXTENSIONS],
+      },
+      {
+        name: "所有文件",
+        extensions: ["*"],
+      },
+    ],
+  });
+  if (!selected) return [];
+  const paths = Array.isArray(selected) ? selected : [selected];
+  return inspectFeedbackFilesApi(paths);
+}
+
+function decodeBase64ToBytes(b64: string): Uint8Array {
+  const raw = b64.includes(",") && b64.toLowerCase().startsWith("data:") ? b64.split(",", 2)[1] : b64;
+  const bin = atob(raw);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
 /** 桌面端由后端发送；这里的 fetch 只用于浏览器预览与端到端测试。 */
 export async function submitFeedbackApi(submission: FeedbackSubmission): Promise<number | null> {
   if (isTauriRuntime()) {
@@ -3639,11 +3697,30 @@ export async function submitFeedbackApi(submission: FeedbackSubmission): Promise
     },
     ...browserTelemetry.recentOutboundRequests,
   ].slice(0, 10);
-  const res = await fetch(FEEDBACK_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Site-Id": submission.site },
-    body: JSON.stringify(submission),
-  });
+
+  const hasAttachments = Boolean(submission.attachments && submission.attachments.length > 0);
+  let res: Response;
+  if (hasAttachments) {
+    const form = new FormData();
+    const { attachments, ...payloadRest } = submission;
+    form.append("payload", JSON.stringify(payloadRest));
+    for (const att of attachments || []) {
+      const bytes = att.bytesBase64 ? decodeBase64ToBytes(att.bytesBase64) : new Uint8Array(0);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/octet-stream" });
+      form.append("attachments", blob, att.name);
+    }
+    res = await fetch(FEEDBACK_ENDPOINT, {
+      method: "POST",
+      headers: { "X-Site-Id": submission.site },
+      body: form,
+    });
+  } else {
+    res = await fetch(FEEDBACK_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Site-Id": submission.site },
+      body: JSON.stringify(submission),
+    });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `提交失败（HTTP ${res.status}）`);

@@ -89,7 +89,7 @@ try {
     await dialog.getByText("默认当天会处理").waitFor();
     const privacyHint = dialog.getByTestId("feedback-privacy-hint");
     await privacyHint.waitFor();
-    assert.ok((await privacyHint.innerText()).includes("请勿上传包含未脱敏聊天记录的截图"));
+    assert.ok((await privacyHint.innerText()).includes("请勿上传包含未脱敏文档原文或真实隐私的截图"));
     assert.equal(await dialog.locator("img").count(), 0, "默认打开反馈弹窗不应自动截屏");
     assert.equal(await dialog.getByTestId("feedback-screenshot-hint").count(), 0);
     await dialog.locator("textarea").fill("自动化测试反馈");
