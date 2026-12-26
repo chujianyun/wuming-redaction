@@ -41,9 +41,9 @@ pub enum PseudoDocFormat {
 impl PseudoDocFormat {
     pub fn actionable_error(self) -> String {
         match self {
-            Self::Rtf => "该 .doc 文件实际为 RTF 富文本格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
-            Self::HtmlOrMhtml => "该 .doc 文件实际为网页（HTML / MHTML）导出格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
-            Self::WordXml2003 => "该 .doc 文件实际为 Word 2003 XML 格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
+            Self::Rtf => "[PSEUDO_DOC_RTF] 该 .doc 文件实际为 RTF 富文本格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
+            Self::HtmlOrMhtml => "[PSEUDO_DOC_HTML] 该 .doc 文件实际为网页（HTML / MHTML）导出格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
+            Self::WordXml2003 => "[PSEUDO_DOC_XML] 该 .doc 文件实际为 Word 2003 XML 格式，当前未检测到可用的 Word / WPS 转换接口；请先在 WPS / Word 中打开并「另存为 .docx」后导入。".into(),
         }
     }
 }

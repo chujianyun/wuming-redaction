@@ -15,8 +15,9 @@ use crate::formats::audit::{
 };
 use crate::formats::legacy::clear_used_converters;
 use crate::formats::{
-    export_document_with_full_options, export_ext, inspect_document_metadata, load_document,
-    open_directory_in_file_manager, reveal_in_file_manager, LoadedFile, OfficeTransformOptions,
+    export_document_with_full_options, export_ext, inspect_document_metadata,
+    is_legacy_office_extension, load_document, open_directory_in_file_manager,
+    open_document_with_default_app, reveal_in_file_manager, LoadedFile, OfficeTransformOptions,
 };
 use crate::mapping_history::{
     clear_all_mapping_history, get_mapping_history_stats, match_mapping_history_with_policy,
@@ -337,14 +338,22 @@ pub fn cmd_restore_batch(
         .collect()
 }
 
+pub(crate) fn format_load_error_with_path(path: &Path, err: String) -> String {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("未命名文档");
+    for code in ["PSEUDO_DOC_RTF", "PSEUDO_DOC_HTML", "PSEUDO_DOC_XML"] {
+        let prefix = format!("[{code}] ");
+        if let Some(rest) = err.strip_prefix(&prefix) {
+            return format!("[{code}|{}] {name}：{rest}", path.to_string_lossy());
+        }
+    }
+    format!("{name}：{err}")
+}
+
 fn load_document_with_name_on_err(path: &Path) -> Result<LoadedFile, String> {
-    load_document(path).map_err(|err| {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("未命名文档");
-        format!("{name}：{err}")
-    })
+    load_document(path).map_err(|err| format_load_error_with_path(path, err))
 }
 
 // Converting legacy Office files takes seconds, so keep it off the main thread.
@@ -1547,6 +1556,32 @@ pub fn cmd_open_release_notes(version: Option<String>) -> Result<(), String> {
     open_url_in_system_browser(&url, "打开版本发行说明失败")
 }
 
+pub(crate) fn validate_legacy_source_document_path(path: &Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("原文件不存在或不是有效文档文件".to_string());
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !is_legacy_office_extension(&ext) {
+        return Err(format!("仅允许打开老版 Office 文档（.doc/.wps/.xls/.et/.ppt/.dps），已拦截 .{ext}"));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cmd_open_source_document(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        validate_legacy_source_document_path(p)?;
+        open_document_with_default_app(p)
+    })
+    .await
+    .map_err(|e| format!("打开原文档异常: {e}"))?
+}
+
 #[tauri::command]
 pub async fn cmd_reveal_path(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || reveal_in_file_manager(Path::new(&path)))
@@ -2074,5 +2109,73 @@ mod tests {
             build_release_notes_url(Some("0.3.32\" onclick=\"alert(1)")),
             "https://redaction.wumingai.xyz/releases/"
         );
+    }
+
+    #[test]
+    fn open_source_document_validates_legacy_whitelist_strictly() {
+        let root = make_temp_dir("legacy_open_whitelist");
+        for ext in ["doc", "wps", "xls", "et", "ppt", "dps", "DOC", "XLS"] {
+            let p = root.join(format!("sample.{ext}"));
+            fs::write(&p, b"dummy").unwrap();
+            assert!(
+                validate_legacy_source_document_path(&p).is_ok(),
+                "expected legacy extension .{ext} to be allowed"
+            );
+        }
+        for bad_ext in ["exe", "bat", "cmd", "sh", "ps1", "docx", "xlsx", "txt", "pdf"] {
+            let p = root.join(format!("blocked.{bad_ext}"));
+            fs::write(&p, b"dummy").unwrap();
+            assert!(
+                validate_legacy_source_document_path(&p).is_err(),
+                "expected non-legacy/executable extension .{bad_ext} to be rejected"
+            );
+        }
+        assert!(
+            validate_legacy_source_document_path(&root).is_err(),
+            "directory path must be rejected"
+        );
+        assert!(
+            validate_legacy_source_document_path(&root.join("missing.doc")).is_err(),
+            "non-existent path must be rejected"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_pseudo_doc_emits_structured_error_code_and_path() {
+        let root = make_temp_dir("pseudo_doc_structured_err");
+        let rtf_path = root.join("OA导出_rtf.doc");
+        let html_path = root.join("OA导出_html.doc");
+        let xml_path = root.join("OA导出_xml.doc");
+        fs::write(&rtf_path, br"{\rtf1\ansi test}").unwrap();
+        fs::write(&html_path, b"<!DOCTYPE html><html><body><table><tr><td>a</td></tr></table></body></html>").unwrap();
+        fs::write(&xml_path, b"<?xml version=\"1.0\"?><?mso-application progid=\"Word.Document\"?><w:wordDocument/>").unwrap();
+
+        assert!(
+            crate::formats::doc_binary::PseudoDocFormat::Rtf
+                .actionable_error()
+                .starts_with("[PSEUDO_DOC_RTF] ")
+        );
+        assert!(
+            crate::formats::doc_binary::PseudoDocFormat::HtmlOrMhtml
+                .actionable_error()
+                .starts_with("[PSEUDO_DOC_HTML] ")
+        );
+        assert!(
+            crate::formats::doc_binary::PseudoDocFormat::WordXml2003
+                .actionable_error()
+                .starts_with("[PSEUDO_DOC_XML] ")
+        );
+
+        let wrapped = format_load_error_with_path(
+            &html_path,
+            crate::formats::doc_binary::PseudoDocFormat::HtmlOrMhtml.actionable_error(),
+        );
+        assert!(
+            wrapped.starts_with(&format!("[PSEUDO_DOC_HTML|{}] ", html_path.to_string_lossy())),
+            "expected structured prefix with path, got: {wrapped}"
+        );
+        assert!(wrapped.contains("OA导出_html.doc"));
+        let _ = fs::remove_dir_all(&root);
     }
 }

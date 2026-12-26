@@ -8,9 +8,11 @@ import {
   WmapCandidate,
   exportExt,
   formatFidelityBadgeInfo,
+  isLegacyOfficeExt,
   isOfficeExt,
   resolveDocFormatFidelity,
 } from "../types";
+import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
 
@@ -48,6 +50,8 @@ interface RestoreViewProps {
   onToggleHighlightRestored: (checked: boolean) => void;
   onCopyRestored: () => void;
   onBatchRestoreExport: () => void;
+  onOpenSourceFile?: (path: string) => void;
+  onRevealSourceFile?: (path: string) => void;
 }
 
 export const RestoreView: React.FC<RestoreViewProps> = ({
@@ -80,6 +84,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onToggleHighlightRestored,
   onCopyRestored,
   onBatchRestoreExport,
+  onOpenSourceFile,
+  onRevealSourceFile,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -93,10 +99,19 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
   const isReadOnlyOffice = Boolean(activeDoc?.sourcePath && isOfficeExt(activeDoc.ext));
   const [pendingPlainTextDocId, setPendingPlainTextDocId] = useState<string | null>(null);
+  const [conversionDiagOpen, setConversionDiagOpen] = useState(false);
+  useEffect(() => {
+    setConversionDiagOpen(false);
+  }, [activeRestoreId]);
   const pendingPlainTextDoc = pendingPlainTextDocId
     ? restoreDocs.find((d) => d.id === pendingPlainTextDocId) ?? null
     : null;
-  const officeRestoreCount = restoreDocs.filter((d) => Boolean(d.sourcePath && isOfficeExt(d.ext))).length;
+  const officeRestoreDocs = restoreDocs.filter((d) => Boolean(d.sourcePath && isOfficeExt(d.ext)));
+  const officeRestoreCount = officeRestoreDocs.length;
+  const degradedOfficeRestoreCount = officeRestoreDocs.filter((d) => {
+    const f = resolveDocFormatFidelity(d);
+    return f === "structured_builtin" || f === "degraded_table_only";
+  }).length;
 
   const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
   const restoredScrollerRef = useRef<HTMLDivElement>(null);
@@ -445,8 +460,21 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </span>
             {officeRestoreCount > 0 && (
               <div className="restore-format-summary" data-testid="restore-format-summary">
-                <span className="fidelity-badge fidelity-exact">原格式保真</span>
-                <span>{officeRestoreCount} 份 Office 稿将按原 XML 保留表格与排版导出</span>
+                {degradedOfficeRestoreCount > 0 ? (
+                  <>
+                    <span className="fidelity-badge fidelity-warn">含老版文档</span>
+                    <span>
+                      {degradedOfficeRestoreCount === officeRestoreCount
+                        ? `${degradedOfficeRestoreCount} 份老版文档将另存为新版格式，图片或复杂排版可能微调`
+                        : `${officeRestoreCount} 份 Office 稿中含 ${degradedOfficeRestoreCount} 份老版文档，图片或复杂排版可能微调`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="fidelity-badge fidelity-exact">原格式保真</span>
+                    <span>{officeRestoreCount} 份 Office 稿将按原 XML 保留表格与排版导出</span>
+                  </>
+                )}
               </div>
             )}
             <button
@@ -470,40 +498,83 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </span>
           </div>
           {activeDoc && isReadOnlyOffice && (() => {
-            const badge = formatFidelityBadgeInfo(
-              resolveDocFormatFidelity(activeDoc),
-              exportExt(activeDoc.ext)
+            const fidelity = resolveDocFormatFidelity(activeDoc);
+            const outExt = exportExt(activeDoc.ext);
+            const badge = formatFidelityBadgeInfo(fidelity, outExt);
+            const showDiagTrigger = Boolean(
+              activeDoc.conversionDiag || isLegacyOfficeExt(activeDoc.ext)
             );
+            const barToneClass =
+              fidelity === "converted_full"
+                ? "is-com-exact"
+                : fidelity === "structured_builtin"
+                ? "is-struct-rebuilt"
+                : fidelity === "degraded_table_only"
+                ? "is-degraded-legacy"
+                : "";
+            const barText =
+              fidelity === "converted_full"
+                ? `原 .${activeDoc.ext} 文件不改动 · 已自动转为 .${outExt} 还原，版式完整保留`
+                : fidelity === "structured_builtin"
+                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 时图片/复杂排版可能微调 · 建议先另存为 .${outExt}`
+                : fidelity === "degraded_table_only"
+                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 仅保住基础文字/数据 · 建议先另存为 .${outExt}`
+                : activeDoc.warning ??
+                  "原格式文件默认只读，导出还原终稿时按原 XML 保留表格与排版回填原词（如需手改文本请先转为纯文本副本）";
             return (
-              <div
-                className="office-readonly-bar"
-                data-testid="restore-office-readonly-bar"
-              >
-                <span className="office-readonly-bar-main">
-                  <span
-                    className={`fidelity-badge fidelity-${badge.tone}`}
-                    data-testid="restore-active-fidelity-badge"
-                    title={badge.title}
-                  >
-                    {badge.label}
+              <>
+                <div
+                  className={`office-readonly-bar ${barToneClass}`}
+                  data-testid="restore-office-readonly-bar"
+                >
+                  <span className="office-readonly-bar-main">
+                    <span
+                      className={`fidelity-badge fidelity-${badge.tone}`}
+                      data-testid="restore-active-fidelity-badge"
+                      title={badge.title}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className="office-readonly-bar-text" title={activeDoc.warning ?? barText}>
+                      {barText}
+                    </span>
+                    {showDiagTrigger && (
+                      <button
+                        type="button"
+                        className="conversion-diag-trigger"
+                        data-testid="restore-conversion-diag-toggle-btn"
+                        aria-expanded={conversionDiagOpen}
+                        onClick={() => setConversionDiagOpen((v) => !v)}
+                      >
+                        转换详情
+                      </button>
+                    )}
                   </span>
-                  <span>
-                    {activeDoc.warning ??
-                      "原格式文件默认只读，导出还原终稿时按原 XML 保留表格与排版回填原词（如需手改文本请先转为纯文本副本）"}
-                  </span>
-                </span>
-                {onConvertRestoreOfficeToPlainText && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    data-testid="restore-convert-office-to-text-btn"
-                    title="仅当必须手改文本时使用；转换后将导出为 .txt（可随时恢复原格式）"
-                    onClick={() => setPendingPlainTextDocId(activeDoc.id)}
-                  >
-                    转为纯文本副本编辑
-                  </button>
+                  {onConvertRestoreOfficeToPlainText && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="restore-convert-office-to-text-btn"
+                      title="仅当必须手改文本时使用；转换后将导出为 .txt（可随时恢复原格式）"
+                      onClick={() => setPendingPlainTextDocId(activeDoc.id)}
+                    >
+                      转为纯文本副本编辑
+                    </button>
+                  )}
+                </div>
+                {showDiagTrigger && (
+                  <ConversionDiagPopover
+                    open={conversionDiagOpen}
+                    ext={activeDoc.ext}
+                    fidelity={fidelity}
+                    diag={activeDoc.conversionDiag}
+                    sourcePath={activeDoc.sourcePath}
+                    onOpenSourceFile={onOpenSourceFile}
+                    onRevealSourceFile={onRevealSourceFile}
+                    onClose={() => setConversionDiagOpen(false)}
+                  />
                 )}
-              </div>
+              </>
             );
           })()}
           {activeDoc && !isReadOnlyOffice && activeDoc.originalOfficeSnapshot && (

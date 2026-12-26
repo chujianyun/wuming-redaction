@@ -167,6 +167,10 @@ try {
   // Trigger file import via the "选择文件" button
   await page.getByTestId("redact-add-files-btn").click();
   await page.waitForTimeout(300);
+  if (await page.getByTestId("legacy-import-sheet").isVisible().catch(() => false)) {
+    await page.getByTestId("legacy-continue-btn").click();
+    await page.waitForTimeout(200);
+  }
 
   // 1. Structured BuiltIn badge & no false docx-image-notice-bar
   const activeBadge = page.getByTestId("active-office-fidelity-badge");

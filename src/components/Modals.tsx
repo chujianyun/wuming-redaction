@@ -17,6 +17,7 @@ import {
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
+  LegacyImportPromptMode,
   MAX_CUSTOM_TAGS,
   MappingHistoryStats,
   MappingHistoryStorage,
@@ -350,9 +351,11 @@ interface SettingsSheetProps {
   onExportDepartmentToml: () => void;
   mappingHistoryStorage: MappingHistoryStorage;
   postExportAuditEnabled: boolean;
+  legacyImportPromptMode: LegacyImportPromptMode;
   mappingHistoryStats: MappingHistoryStats | null;
   onChangeMappingHistoryStorage: (mode: MappingHistoryStorage) => void;
   onTogglePostExportAudit: (enabled: boolean) => void;
+  onChangeLegacyImportPromptMode: (mode: LegacyImportPromptMode) => void;
   onClearMappingHistory: () => void;
 }
 
@@ -440,9 +443,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onExportDepartmentToml,
   mappingHistoryStorage,
   postExportAuditEnabled,
+  legacyImportPromptMode,
   mappingHistoryStats,
   onChangeMappingHistoryStorage,
   onTogglePostExportAudit,
+  onChangeLegacyImportPromptMode,
   onClearMappingHistory,
 }) => {
   const [tab, setTab] = useState<"models" | "rules" | "security" | "general">(initialTab);
@@ -1690,6 +1695,62 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     checked={appendGuardPrompt}
                     onChange={(e) => onToggleAppendGuard(e.target.checked)}
                   />
+                </div>
+
+                <div
+                  className="setting-row setting-row-stacked"
+                  data-testid="legacy-import-prompt-setting"
+                >
+                  <div>
+                    <div className="setting-title">老版 Office 文档（.doc / .xls / .ppt / .wps）导入提醒</div>
+                    <div className="setting-desc">
+                      控制导入老版文档时是否先弹窗提醒。无论选择哪一项，软件都绝不会改动您的原文件，仅在导出目录另存为新版格式。
+                    </div>
+                  </div>
+                  <div
+                    className="legacy-policy-radio-list"
+                    role="radiogroup"
+                    aria-label="老版 Office 文档导入提醒策略"
+                  >
+                    {(
+                      [
+                        {
+                          value: "ask_on_degraded",
+                          title: "可能排版走样时提醒我（推荐）",
+                          desc: "新版 .docx/.xlsx/.pptx 或本机办公软件可完整保留排版时零打扰；只在图片、公式或复杂排版可能变化时弹窗确认。",
+                        },
+                        {
+                          value: "always_ask",
+                          title: "每次导入老版文档都提醒",
+                          desc: "导入任意 .doc/.xls/.ppt/.wps/.et/.dps 时都弹窗确认一次，并说明脱敏后会另存为新版格式。",
+                        },
+                        {
+                          value: "never",
+                          title: "不再弹窗，直接继续处理",
+                          desc: "老版文档直接加入队列不再弹窗；遇到系统导出的网页/特殊格式 .doc 时仍会提示您先另存为 .docx。",
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`legacy-policy-card ${
+                          legacyImportPromptMode === opt.value ? "selected" : ""
+                        }`}
+                        data-testid={`legacy-prompt-mode-${opt.value}`}
+                      >
+                        <input
+                          type="radio"
+                          name="legacyImportPromptMode"
+                          checked={legacyImportPromptMode === opt.value}
+                          onChange={() => onChangeLegacyImportPromptMode(opt.value)}
+                        />
+                        <div className="legacy-policy-card-body">
+                          <div className="legacy-policy-card-title">{opt.title}</div>
+                          <div className="legacy-policy-card-desc">{opt.desc}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="setting-row">

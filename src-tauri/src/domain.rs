@@ -766,6 +766,15 @@ pub enum MappingHistoryStorage {
     EncryptedLocal,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LegacyImportPromptMode {
+    #[default]
+    AskOnDegraded,
+    AlwaysAsk,
+    Never,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResidualFinding {
@@ -903,6 +912,8 @@ pub struct AppSettings {
     pub mapping_history_storage: MappingHistoryStorage,
     #[serde(default = "default_true")]
     pub post_export_audit_enabled: bool,
+    #[serde(default)]
+    pub legacy_import_prompt_mode: LegacyImportPromptMode,
 }
 
 impl Default for AppSettings {
@@ -937,6 +948,7 @@ impl Default for AppSettings {
             custom_tags: Vec::new(),
             mapping_history_storage: MappingHistoryStorage::MemoryOnly,
             post_export_audit_enabled: true,
+            legacy_import_prompt_mode: LegacyImportPromptMode::AskOnDegraded,
         }
     }
 }

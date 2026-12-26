@@ -2479,6 +2479,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   customTags: [],
   mappingHistoryStorage: "memory_only",
   postExportAuditEnabled: true,
+  legacyImportPromptMode: "ask_on_degraded",
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -2570,6 +2571,11 @@ function loadBrowserSettings(): AppSettings {
       mappingHistoryStorage:
         parsed.mappingHistoryStorage === "encrypted_local" ? "encrypted_local" : "memory_only",
       postExportAuditEnabled: parsed.postExportAuditEnabled ?? true,
+      legacyImportPromptMode:
+        parsed.legacyImportPromptMode === "always_ask" ||
+        parsed.legacyImportPromptMode === "never"
+          ? parsed.legacyImportPromptMode
+          : "ask_on_degraded",
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
@@ -3025,6 +3031,22 @@ export async function openRedactedDirApi(): Promise<string> {
     return invoke<string>("cmd_open_redacted_dir");
   }
   return `${resolveBrowserExportRootDir()}/已脱敏`;
+}
+
+/** Opens a validated legacy source document in the user's default Office / WPS app so they can Save As modern format. */
+export async function openSourceDocumentApi(path: string): Promise<void> {
+  if (!path.trim()) return;
+  if (isTauriRuntime()) {
+    await invoke<void>("cmd_open_source_document", { path });
+  }
+}
+
+/** Reveals a local file in Finder / Windows Explorer. */
+export async function revealPathApi(path: string): Promise<void> {
+  if (!path.trim()) return;
+  if (isTauriRuntime()) {
+    await invoke<void>("cmd_reveal_path", { path });
+  }
 }
 
 /** Opens the product website in the system browser. The desktop command knows the address. */

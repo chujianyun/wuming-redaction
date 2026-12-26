@@ -321,7 +321,34 @@ mod tests {
             crate::domain::DropEffectStyle::RedactSwipe
         );
         assert!(!loaded.drop_effect_sound_enabled);
+        assert_eq!(
+            loaded.legacy_import_prompt_mode,
+            crate::domain::LegacyImportPromptMode::AskOnDegraded
+        );
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_import_prompt_mode_roundtrips_all_variants() {
+        use crate::domain::LegacyImportPromptMode;
+        let dir = unique_temp_dir("legacy_prompt_mode");
+        for (mode, expected_json) in [
+            (LegacyImportPromptMode::AskOnDegraded, "\"ask_on_degraded\""),
+            (LegacyImportPromptMode::AlwaysAsk, "\"always_ask\""),
+            (LegacyImportPromptMode::Never, "\"never\""),
+        ] {
+            let serialized = serde_json::to_string(&mode).expect("serialize mode");
+            assert_eq!(serialized, expected_json);
+            let path = dir.join(format!("{expected_json}.json").replace('"', ""));
+            let expected = AppSettings {
+                legacy_import_prompt_mode: mode,
+                ..AppSettings::default()
+            };
+            save_settings_to_path(&path, &expected).expect("save settings");
+            let loaded = load_settings_from_path(&path).expect("reload settings");
+            assert_eq!(loaded.legacy_import_prompt_mode, mode);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 
