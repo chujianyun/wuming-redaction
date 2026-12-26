@@ -1,7 +1,7 @@
 {
   "version": "0.3.71",
   "notes": "v0.3.71：仿真替换的车牌、证件、电话和账号换了新写法，仿真银行卡号避开格式有效的卡号，和真实号码相同的可能更小；已脱敏的文件再脱敏一次，仿真号码不会再变；修复号码很多时仿真号码可能多出一位或带上「-2」。以前导出的脱敏稿和钥匙仍可正常还原。",
-  "pub_date": "2026-12-26T18:15:46Z",
+  "pub_date": "2026-12-26T18:49:08Z",
   "platforms": {
     "darwin-aarch64": {
       "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5pVmhyS2ZLOW9vaUhGdXoyczV5cjZjRGVLWE9PNE1JcGlpOFAyRFZJZ3dNeXY0WmlEWW5kTHJDNGlVUHo3K2hOcmxKbnVTTG8zdGw5eW5ydzExdlFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzA5MDY5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNzEKRDUwYUc3OVR0ZmltcW9yNjNGbWk3TFNRNHdNZHR4cXJweXZZRnpHN2NoczlnVURXazRpdkJQVUl0OTEwL09pT0M3SklFNzliS1dtVmdNREVKYWFEQkE9PQo=",
