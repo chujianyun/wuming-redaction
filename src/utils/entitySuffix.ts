@@ -3,6 +3,293 @@
 
 import type { EntityCategory } from "../types";
 
+// 1:1 mirror of `ORG_INDUSTRY_CORES` in `src-tauri/src/redactor/suffix.rs` (longest-first).
+export const ORG_INDUSTRY_CORES: readonly string[] = [
+  // 6 chars
+  "农村商业银行",
+  // 5 chars
+  "房地产开发",
+  // 4 chars
+  "商业银行",
+  "发展银行",
+  "村镇银行",
+  "保险代理",
+  "保险经纪",
+  "人寿保险",
+  "财产保险",
+  "健康保险",
+  "养老保险",
+  "信用保险",
+  "基金管理",
+  "资产管理",
+  "融资租赁",
+  "金融控股",
+  "金融科技",
+  "小额贷款",
+  "生物医药",
+  "医疗器械",
+  "健康管理",
+  "人工智能",
+  "信息科技",
+  "信息技术",
+  "网络科技",
+  "数据科技",
+  "电子科技",
+  "数字科技",
+  "智能科技",
+  "机电科技",
+  "建筑工程",
+  "建设工程",
+  "市政工程",
+  "工程咨询",
+  "工程技术",
+  "物业管理",
+  "轨道交通",
+  "文化传媒",
+  "教育科技",
+  "精密制造",
+  "智能制造",
+  "装备制造",
+  "管理咨询",
+  // 3 chars
+  "再保险",
+  "房地产",
+  "新能源",
+  "供应链",
+  "新材料",
+  "互联网",
+  "半导体",
+  "微电子",
+  "云计算",
+  "大数据",
+  // 2 chars
+  "银行",
+  "保险",
+  "证券",
+  "期货",
+  "信托",
+  "基金",
+  "金控",
+  "担保",
+  "医药",
+  "药业",
+  "制药",
+  "医疗",
+  "软件",
+  "科技",
+  "建工",
+  "建筑",
+  "建设",
+  "置业",
+  "物业",
+  "装饰",
+  "工程",
+  "电力",
+  "电网",
+  "能源",
+  "燃气",
+  "水务",
+  "热力",
+  "石油",
+  "石化",
+  "环保",
+  "环境",
+  "航空",
+  "航运",
+  "港务",
+  "铁路",
+  "地铁",
+  "通信",
+  "电信",
+  "物流",
+  "快递",
+  "交通",
+  "传媒",
+  "影视",
+  "出版",
+  "广告",
+  "旅游",
+  "文旅",
+  "酒店",
+  "教育",
+  "机械",
+  "化工",
+  "钢铁",
+  "矿业",
+  "农业",
+  "食品",
+  "乳业",
+  "酒业",
+  "茶业",
+  "咨询",
+  "商贸",
+  "贸易",
+  "实业",
+  "投资",
+  "控股",
+  "发展",
+  "服务",
+  "设计",
+  "设备",
+  "管理",
+];
+
+// 1:1 mirror of `LEGAL_ORG_SHELLS` in `src-tauri/src/redactor/suffix.rs`.
+export const LEGAL_ORG_SHELLS: ReadonlyArray<readonly [string, boolean, boolean]> = [
+  // 7 chars
+  ["资产评估事务所", true, false],
+  // 6 chars
+  ["股份有限公司", false, true],
+  ["有限责任公司", false, true],
+  ["集团有限公司", false, true],
+  ["会计师事务所", true, false],
+  ["税务师事务所", true, false],
+  ["农村商业银行", true, true],
+  // 5 chars
+  ["律师事务所", true, false],
+  // 4 chars
+  ["股份公司", false, true],
+  ["集团公司", false, true],
+  ["有限公司", false, true],
+  ["合伙企业", false, false],
+  ["商业银行", true, true],
+  ["发展银行", true, true],
+  ["村镇银行", true, true],
+  ["连锁药房", true, false],
+  // 3 chars
+  ["大药房", true, false],
+  ["事务所", true, false],
+  ["制药厂", true, false],
+  // 2 chars
+  ["银行", true, true],
+  ["集团", false, false],
+  ["公司", false, true],
+  ["药房", true, false],
+  ["药店", true, false],
+];
+
+export const BRANCH_TAIL_SUFFIXES: readonly string[] = [
+  "中心支公司",
+  "分公司",
+  "支公司",
+  "营业部",
+  "办事处",
+  "中心支行",
+  "分行",
+  "支行",
+];
+
+export interface CorporateOrgParts {
+  brandStem: string;
+  industry: string | null;
+  legalShell: string;
+  branchQualifier: string;
+  branchSuffix: string | null;
+  useNeutralBrand: boolean;
+}
+
+export function extractCorporateIndustry(beforeShell: string): readonly [string, string | null] {
+  for (const ind of ORG_INDUSTRY_CORES) {
+    if (beforeShell.endsWith(ind)) {
+      const stem = beforeShell.slice(0, -ind.length);
+      if (Array.from(stem).length >= 2) {
+        return [stem, ind];
+      }
+    }
+  }
+  return [beforeShell, null];
+}
+
+export function decomposeCorporateOrg(orig: string): CorporateOrgParts | null {
+  const trimmed = orig.trim();
+  if (!trimmed) return null;
+
+  // 1. Branch corporate / bank / securities org
+  let beforeBranch: string | null = null;
+  let branchSuffix = "";
+  for (const suf of BRANCH_TAIL_SUFFIXES) {
+    if (trimmed.endsWith(suf)) {
+      beforeBranch = trimmed.slice(0, -suf.length);
+      branchSuffix = suf;
+      break;
+    }
+  }
+  if (beforeBranch !== null) {
+    let best: {
+      end: number;
+      shell: string;
+      inherentlyTyped: boolean;
+      parentBefore: string;
+      qual: string;
+    } | null = null;
+    for (const [shell, inherentlyTyped, canBranch] of LEGAL_ORG_SHELLS) {
+      if (!canBranch) continue;
+      const pos = beforeBranch.lastIndexOf(shell);
+      if (pos < 0) continue;
+      const parentBefore = beforeBranch.slice(0, pos);
+      const qual = beforeBranch.slice(pos + shell.length);
+      if (Array.from(parentBefore).length >= 2 && Array.from(qual).length <= 10) {
+        const candEnd = pos + shell.length;
+        if (
+          !best ||
+          candEnd > best.end ||
+          (candEnd === best.end && shell.length > best.shell.length)
+        ) {
+          best = { end: candEnd, shell, inherentlyTyped, parentBefore, qual };
+        }
+      }
+    }
+    if (!best && branchSuffix === "营业部") {
+      const pos = beforeBranch.lastIndexOf("证券");
+      if (pos >= 0) {
+        const parentBefore = beforeBranch.slice(0, pos);
+        const qual = beforeBranch.slice(pos + 2);
+        if (Array.from(parentBefore).length >= 2 && Array.from(qual).length <= 10) {
+          return {
+            brandStem: parentBefore,
+            industry: null,
+            legalShell: "证券",
+            branchQualifier: qual,
+            branchSuffix,
+            useNeutralBrand: true,
+          };
+        }
+      }
+    }
+    if (best) {
+      const [brandStem, industry] = extractCorporateIndustry(best.parentBefore);
+      return {
+        brandStem,
+        industry,
+        legalShell: best.shell,
+        branchQualifier: best.qual,
+        branchSuffix,
+        useNeutralBrand: industry !== null || best.inherentlyTyped,
+      };
+    }
+  }
+
+  // 2. Non-branch corporate / bank / professional firm org
+  for (const [shell, inherentlyTyped] of LEGAL_ORG_SHELLS) {
+    if (trimmed.endsWith(shell)) {
+      const parentBefore = trimmed.slice(0, -shell.length);
+      if (Array.from(parentBefore).length >= 2) {
+        const [brandStem, industry] = extractCorporateIndustry(parentBefore);
+        return {
+          brandStem,
+          industry,
+          legalShell: shell,
+          branchQualifier: "",
+          branchSuffix: null,
+          useNeutralBrand: industry !== null || inherentlyTyped,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 const KEPT_ORG_SUFFIXES: readonly string[] = [
   // 18 chars
   "非公有制经济组织和社会组织工作委员会",
@@ -408,6 +695,29 @@ export function extractKeptEntitySuffix(orig: string, category: EntityCategory):
 
   switch (category) {
     case "org": {
+      const corp = decomposeCorporateOrg(trimmed);
+      if (corp) {
+        if (corp.branchSuffix) {
+          if (corp.industry) {
+            return `${corp.industry}${corp.branchSuffix}`;
+          }
+          if (
+            corp.legalShell === "银行" ||
+            corp.legalShell === "商业银行" ||
+            corp.legalShell === "农村商业银行" ||
+            corp.legalShell === "发展银行" ||
+            corp.legalShell === "村镇银行" ||
+            corp.legalShell === "证券"
+          ) {
+            return `${corp.legalShell}${corp.branchSuffix}`;
+          }
+          return corp.branchSuffix;
+        }
+        if (corp.industry) {
+          return `${corp.industry}${corp.legalShell}`;
+        }
+        return corp.legalShell;
+      }
       for (const suf of KEPT_ORG_SUFFIXES) {
         if (trimmed.endsWith(suf) && trimmed.length - suf.length >= 2) {
           if (suf === "医院") {

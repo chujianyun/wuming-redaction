@@ -1167,3 +1167,92 @@ fn docx_scrubs_authors_custom_props_people_thumbnail_and_reports_images() {
     let k_doc = read_entry(&mut keep_zip, "word/document.xml");
     assert!(k_doc.contains("张审稿"));
 }
+
+#[test]
+fn docx_table_redaction_and_restoration_preserves_w_tbl_structure() {
+    use wuming_redaction_lib::domain::RedactionMode;
+    use wuming_redaction_lib::formats::docx::transform_docx_file_with_full_options;
+    use wuming_redaction_lib::formats::OfficeTransformOptions;
+
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("with_table.docx");
+    let redacted = dir.path().join("with_table_redacted.docx");
+    let restored = dir.path().join("with_table_restored.docx");
+
+    let doc_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>采购合同明细表</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr>
+      <w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/><w:gridCol w:w="2500"/></w:tblGrid>
+      <w:tr>
+        <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>单位名称</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>预算金额</w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>中国人民健康</w:t></w:r><w:r><w:t>保险股份有限公司云南分公司</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>联系人：陈局长</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>4850.5万元</w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+  </w:body>
+</w:document>"#;
+    create_minimal_docx(&src, doc_xml);
+
+    let extracted = read_docx_text(&src).unwrap();
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: true,
+        amount_proportional_scale: true,
+        ..RuleConfig::default()
+    };
+    let batch = redact_batch(
+        &[DocInput {
+            id: "tbl-1".into(),
+            name: "with_table.docx".into(),
+            content: extracted.clone(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        true,
+    );
+    let wl = HashSet::new();
+    transform_docx_file_with_full_options(
+        &src,
+        &redacted,
+        &|chunk| apply_mappings_safely(chunk, &batch.global_mappings, &cfg, &wl),
+        OfficeTransformOptions::for_redaction(true),
+    )
+    .unwrap();
+
+    let read_xml = |p: &std::path::Path| -> String {
+        let mut zip = ZipArchive::new(File::open(p).unwrap()).unwrap();
+        let mut s = String::new();
+        zip.by_name("word/document.xml").unwrap().read_to_string(&mut s).unwrap();
+        s
+    };
+
+    let red_xml = read_xml(&redacted);
+    assert!(red_xml.contains("<w:tbl>") && red_xml.contains("<w:gridSpan w:val=\"2\"/>"));
+    assert_eq!(red_xml.matches("<w:tr>").count(), 2);
+    assert_eq!(red_xml.matches("<w:tc>").count(), 5);
+    assert!(!red_xml.contains("中国人民健康保险股份有限公司云南分公司"));
+    assert!(!red_xml.contains("4850.5"));
+
+    transform_docx_file_with_full_options(
+        &redacted,
+        &restored,
+        &|chunk| restore_document("tbl-1", chunk, &batch.global_mappings, false).restored_text,
+        OfficeTransformOptions::for_restoration(),
+    )
+    .unwrap();
+
+    let res_xml = read_xml(&restored);
+    assert!(res_xml.contains("<w:tbl>") && res_xml.contains("<w:gridSpan w:val=\"2\"/>"));
+    assert_eq!(res_xml.matches("<w:tr>").count(), 2);
+    assert_eq!(res_xml.matches("<w:tc>").count(), 5);
+    let restored_text = read_docx_text(&restored).unwrap();
+    assert_eq!(restored_text, extracted, "restored docx table text must match original exactly");
+}

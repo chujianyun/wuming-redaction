@@ -2,7 +2,11 @@
 // Mirrors `src-tauri/src/redactor/synthetic.rs`.
 
 import type { EntityCategory } from "../types";
-import { extractKeptEntitySuffix } from "./entitySuffix";
+import {
+  decomposeCorporateOrg,
+  extractCorporateIndustry,
+  extractKeptEntitySuffix,
+} from "./entitySuffix";
 import { parsePublicOrgParts } from "./publicOrgRules";
 import {
   canonicalRegionAtomKey,
@@ -29,6 +33,14 @@ const ORG_BASE_POOL = [
   "朗润新能", "博雅慧通", "睿行精工", "天工智汇", "青岚光电", "恒远物联",
   "明德资管", "盛华新材", "景行软件", "清源环保", "融通数智", "嘉禾生物",
   "泰和精密", "宏图测绘", "领航科工", "聚力装备", "卓远咨询", "信达传感",
+];
+
+// 1:1 mirror of `NEUTRAL_CORP_BRAND_POOL` in `src-tauri/src/redactor/synthetic.rs`.
+export const NEUTRAL_CORP_BRAND_POOL = [
+  "启明", "远景", "瀚海", "澄观", "锦程", "星耀", "朗润", "博雅",
+  "睿行", "天工", "青岚", "恒远", "明德", "盛华", "景行", "清源",
+  "融通", "嘉禾", "泰和", "宏图", "领航", "聚力", "卓远", "信达",
+  "瑞丰", "安泰", "华宇", "鸿达", "正和", "锦华", "鼎盛", "祥瑞",
 ];
 
 export const PUBLIC_ORG_BASE_POOL = [
@@ -910,72 +922,6 @@ function detectOrgSuffix(orig: string): readonly [string, OrgSuffixKind] | null 
   return null;
 }
 
-interface BranchOrgParts {
-  parentSuffix: string;
-  branchQualifier: string;
-  branchSuffix: string;
-}
-
-const BRANCH_PARENT_SUFFIXES = [
-  "股份有限公司",
-  "有限责任公司",
-  "集团有限公司",
-  "科技有限公司",
-  "有限公司",
-  "股份公司",
-  "集团公司",
-  "银行",
-];
-
-const BRANCH_TAIL_SUFFIXES = [
-  "中心支公司",
-  "分公司",
-  "支公司",
-  "营业部",
-  "办事处",
-  "中心支行",
-  "分行",
-  "支行",
-];
-
-function decomposeBranchOrg(orig: string): BranchOrgParts | null {
-  const trimmed = orig.trim();
-  let beforeBranch: string | null = null;
-  let branchSuffix = "";
-  for (const suf of BRANCH_TAIL_SUFFIXES) {
-    if (trimmed.endsWith(suf)) {
-      beforeBranch = trimmed.slice(0, -suf.length);
-      branchSuffix = suf;
-      break;
-    }
-  }
-  if (beforeBranch === null) return null;
-
-  let best: { end: number; parentSuffix: string; qual: string } | null = null;
-  for (const pSuf of BRANCH_PARENT_SUFFIXES) {
-    const pos = beforeBranch.lastIndexOf(pSuf);
-    if (pos < 0) continue;
-    const parentStem = beforeBranch.slice(0, pos);
-    const qual = beforeBranch.slice(pos + pSuf.length);
-    if (Array.from(parentStem).length >= 2 && Array.from(qual).length <= 10) {
-      const candEnd = pos + pSuf.length;
-      if (
-        !best ||
-        candEnd > best.end ||
-        (candEnd === best.end && pSuf.length > best.parentSuffix.length)
-      ) {
-        best = { end: candEnd, parentSuffix: pSuf, qual };
-      }
-    }
-  }
-  if (!best) return null;
-  return {
-    parentSuffix: best.parentSuffix,
-    branchQualifier: best.qual,
-    branchSuffix,
-  };
-}
-
 function detectRegionSuffix(orig: string): string | null {
   const trimmed = orig.trim();
   for (const suf of REGION_SUFFIXES) {
@@ -1390,15 +1336,18 @@ export class SyntheticGenerator {
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
   private publicOrgCounter = 0;
+  private neutralCorpCounter = 0;
   private addressCompoundCounter = 0;
   private roadCounter = 0;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
+  private corporateBrandBases = new Map<string, string>();
   private regionAtomBases = new Map<string, string>();
   private roadBases = new Map<string, string>();
   private addressCompoundBases = new Map<string, string>();
   private grassrootsBases = new Map<string, string>();
   private usedOrgBases = new Set<string>();
+  private usedNeutralCorpBrands = new Set<string>();
   private usedPublicOrgBases = new Set<string>();
   private usedRegionBases = new Set<string>();
   private usedRoadBases = new Set<string>();
@@ -1461,6 +1410,33 @@ export class SyntheticGenerator {
       if (!chosen) chosen = `示例企业${String(n).padStart(2, "0")}`;
       this.usedOrgBases.add(chosen);
     }
+    if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
+    return chosen;
+  }
+
+  private pickNeutralCorpBrand(groupId: number | undefined, corefKey: string): string {
+    if (groupId !== undefined && this.groupOrgBase.has(groupId)) {
+      return this.groupOrgBase.get(groupId)!;
+    }
+    if (corefKey && this.corporateBrandBases.has(corefKey)) {
+      const existing = this.corporateBrandBases.get(corefKey)!;
+      if (groupId !== undefined) this.groupOrgBase.set(groupId, existing);
+      return existing;
+    }
+    this.neutralCorpCounter += 1;
+    const n = this.neutralCorpCounter;
+    const start = this.seed % NEUTRAL_CORP_BRAND_POOL.length;
+    let chosen = "";
+    for (let i = 0; i < NEUTRAL_CORP_BRAND_POOL.length; i++) {
+      const cand = NEUTRAL_CORP_BRAND_POOL[(start + n - 1 + i) % NEUTRAL_CORP_BRAND_POOL.length];
+      if (!this.corpusHaystack.includes(cand) && !this.usedNeutralCorpBrands.has(cand)) {
+        chosen = cand;
+        break;
+      }
+    }
+    if (!chosen) chosen = `示例商${String(n).padStart(2, "0")}`;
+    this.usedNeutralCorpBrands.add(chosen);
+    if (corefKey) this.corporateBrandBases.set(corefKey, chosen);
     if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
     return chosen;
   }
@@ -1688,16 +1664,26 @@ export class SyntheticGenerator {
                 candidate = `${decomposed.prefix}${regionPart}${disambig}${decomposed.suffix}`;
               }
             } else {
-              const branch = decomposeBranchOrg(orig);
-              if (branch) {
-                const parentBase = this.pickOrgBase(aliasGroupId, "corporate");
-                const qualAtoms = branch.branchQualifier ? splitRegionAtoms(branch.branchQualifier) : null;
-                const qualPart = !branch.branchQualifier
-                  ? ""
-                  : qualAtoms
-                  ? this.renderRegionAtoms(qualAtoms)
-                  : this.getOrPickRegionAtomBase(branch.branchQualifier);
-                candidate = `${parentBase}${branch.parentSuffix}${qualPart}${branch.branchSuffix}`;
+              const corp = decomposeCorporateOrg(orig);
+              if (corp) {
+                const corefKey = `${corp.brandStem}::${corp.industry ?? ""}`;
+                const parentBase = corp.useNeutralBrand
+                  ? this.pickNeutralCorpBrand(aliasGroupId, corefKey)
+                  : this.pickOrgBase(aliasGroupId, "corporate");
+                const industryPart = corp.industry ?? "";
+                if (corp.branchSuffix) {
+                  const qualAtoms = corp.branchQualifier
+                    ? splitRegionAtoms(corp.branchQualifier)
+                    : null;
+                  const qualPart = !corp.branchQualifier
+                    ? ""
+                    : qualAtoms
+                    ? this.renderRegionAtoms(qualAtoms)
+                    : this.getOrPickRegionAtomBase(corp.branchQualifier);
+                  candidate = `${parentBase}${industryPart}${corp.legalShell}${qualPart}${corp.branchSuffix}`;
+                } else {
+                  candidate = `${parentBase}${industryPart}${corp.legalShell}`;
+                }
               } else if (aliasGroupId === undefined) {
                 const detected = detectOrgSuffix(orig);
                 const kind: OrgSuffixKind = detected ? detected[1] : "corporate";
@@ -1709,8 +1695,14 @@ export class SyntheticGenerator {
                 const base = this.pickOrgBase(aliasGroupId, kind);
                 if (aliasSlot > 0) {
                   if (detected) candidate = `${base}${detected[0]}`;
-                  else if (Array.from(orig).length <= 2) candidate = Array.from(base).slice(0, 2).join("");
-                  else candidate = base;
+                  else if (Array.from(base).length === 2) {
+                    const [, ind] = extractCorporateIndustry(orig.trim());
+                    candidate = ind ? `${base}${ind}` : base;
+                  } else if (Array.from(orig).length <= 2) {
+                    candidate = Array.from(base).slice(0, 2).join("");
+                  } else {
+                    candidate = base;
+                  }
                 } else if (detected) {
                   candidate = `${base}${detected[0]}`;
                 } else {

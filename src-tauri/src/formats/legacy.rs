@@ -71,23 +71,49 @@ pub enum Converter {
     /// The file is already in the new format and merely has the old extension.
     AlreadyModern,
     LibreOffice,
+    #[cfg(target_os = "windows")]
+    MsWordCom,
+    #[cfg(target_os = "windows")]
+    WpsCom,
     #[cfg(target_os = "macos")]
     TextUtil,
     BuiltIn,
 }
 
 impl Converter {
+    /// Structured fidelity grade returned to the frontend so UI can display accurate format badges.
+    pub fn fidelity(self, kind: LegacyKind) -> &'static str {
+        match (self, kind) {
+            (Self::AlreadyModern, _) => "exact_xml",
+            (Self::LibreOffice, _) => "converted_full",
+            #[cfg(target_os = "windows")]
+            (Self::MsWordCom | Self::WpsCom, _) => "converted_full",
+            #[cfg(target_os = "macos")]
+            (Self::TextUtil, _) => "degraded_table_only",
+            (Self::BuiltIn, LegacyKind::Doc) => "degraded_table_only",
+            (Self::BuiltIn, LegacyKind::Xls | LegacyKind::Ppt) => "degraded_table_only",
+        }
+    }
+
     /// `old` is the extension of the imported file.
     pub fn warning(self, kind: LegacyKind, old: &str) -> Option<String> {
         let new = kind.target_ext();
         let lost = match (self, kind) {
             (Self::AlreadyModern, _) => return None,
             (Self::LibreOffice, _) => {
-                return Some(format!(".{old} 脱敏后将导出为 .{new}。"));
+                return Some(format!(".{old} 脱敏后将导出为 .{new}（已保留完整表格与排版）。"));
+            }
+            #[cfg(target_os = "windows")]
+            (Self::MsWordCom, _) => {
+                return Some(format!(".{old} 已通过本机 Word 转换，脱敏后将导出为 .{new}（完整保留表格与样式）。"));
+            }
+            #[cfg(target_os = "windows")]
+            (Self::WpsCom, _) => {
+                return Some(format!(".{old} 已通过本机 WPS 转换，脱敏后将导出为 .{new}（完整保留表格与样式）。"));
             }
             #[cfg(target_os = "macos")]
             (Self::TextUtil, _) => "表格和图片不保留",
-            (Self::BuiltIn, LegacyKind::Doc) => "只保留文字",
+            (Self::BuiltIn, LegacyKind::Doc) => "保留文字与基础表格，复杂样式与图片不保留",
             (Self::BuiltIn, LegacyKind::Xls) => "只保留内容，不含公式和样式",
             (Self::BuiltIn, LegacyKind::Ppt) => "只保留文字",
         };
@@ -165,6 +191,11 @@ fn candidates_for(src: &Path, kind: LegacyKind) -> Result<Vec<Converter>, String
     if find_soffice().is_some() {
         list.push(Converter::LibreOffice);
     }
+    #[cfg(target_os = "windows")]
+    if kind == LegacyKind::Doc {
+        list.push(Converter::MsWordCom);
+        list.push(Converter::WpsCom);
+    }
     #[cfg(target_os = "macos")]
     if kind == LegacyKind::Doc {
         list.push(Converter::TextUtil);
@@ -188,6 +219,12 @@ pub fn convert_with(
             fs::copy(src, &path).map_err(|e| format!("读取文件失败: {e}"))?;
         }
         Converter::LibreOffice => convert_with_libreoffice(src, kind, dir.path())?,
+        #[cfg(target_os = "windows")]
+        Converter::MsWordCom => convert_doc_with_windows_com(src, &path, &["Word.Application"])?,
+        #[cfg(target_os = "windows")]
+        Converter::WpsCom => {
+            convert_doc_with_windows_com(src, &path, &["Kwps.Application", "WPS.Application"])?
+        }
         #[cfg(target_os = "macos")]
         Converter::TextUtil => {
             let mut cmd = Command::new("/usr/bin/textutil");
@@ -197,7 +234,7 @@ pub fn convert_with(
             run_with_timeout(cmd)?;
         }
         Converter::BuiltIn => match kind {
-            LegacyKind::Doc => write_plain_docx(&path, &WordBinary::open(src)?.paragraphs()?)?,
+            LegacyKind::Doc => write_structured_docx(&path, &WordBinary::open(src)?.blocks()?)?,
             LegacyKind::Xls => write_plain_xlsx(&path, &read_xls_sheets(src)?)?,
             LegacyKind::Ppt => write_plain_pptx(&path, &read_ppt_slides(src)?)?,
         },
@@ -265,6 +302,56 @@ fn convert_with_libreoffice(src: &Path, kind: LegacyKind, dir: &Path) -> Result<
         .args(["--headless", "--norestore", "--convert-to", kind.target_ext(), "--outdir"])
         .arg(dir)
         .arg(&input);
+    run_with_timeout(cmd)
+}
+
+#[cfg(target_os = "windows")]
+fn convert_doc_with_windows_com(
+    src: &Path,
+    out_docx: &Path,
+    prog_ids: &[&str],
+) -> Result<(), String> {
+    // Pass paths through env vars to avoid PowerShell quoting/injection issues with Unicode or `$`.
+    let prog_array = prog_ids
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let script = format!(
+        concat!(
+            "$ErrorActionPreference='Stop';",
+            "$inPath=$env:WR_COM_IN; $outPath=$env:WR_COM_OUT;",
+            "$app=$null; $doc=$null;",
+            "foreach($pid in @({prog_array})){{",
+            "  try {{ $app = New-Object -ComObject $pid; break }} catch {{ $app = $null }}",
+            "}}",
+            "if(-not $app){{ exit 2 }}",
+            "try {{",
+            "  try {{ $app.Visible = $false }} catch {{}}",
+            "  try {{ $app.DisplayAlerts = 0 }} catch {{}}",
+            "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+            "  $doc = $app.Documents.Open($inPath, $false, $true, $false);",
+            "  try {{ $doc.SaveAs2([ref]$outPath, [ref]12) }} catch {{ $doc.SaveAs([ref]$outPath, [ref]12) }}",
+            "}} finally {{",
+            "  if($doc){{ try {{ $doc.Close($false) }} catch {{}} }}",
+            "  if($app){{ try {{ $app.Quit() }} catch {{}} }}",
+            "}}"
+        ),
+        prog_array = prog_array
+    );
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        &script,
+    ])
+    .env("WR_COM_IN", src)
+    .env("WR_COM_OUT", out_docx);
     run_with_timeout(cmd)
 }
 
@@ -392,30 +479,47 @@ impl WordBinary {
         Ok((text, body_len))
     }
 
-    fn paragraphs(&self) -> Result<Vec<String>, String> {
+    fn blocks(&self) -> Result<Vec<DocBlock>, String> {
         let (text, body_len) = self.raw_text()?;
-        let mut out = clean_paragraphs(&text[..body_len]);
-        while out.last().is_some_and(|p| p.trim().is_empty()) {
+        let mut out = parse_doc_blocks(&text[..body_len]);
+        while matches!(out.last(), Some(DocBlock::Paragraph(p)) if p.trim().is_empty()) {
             out.pop();
         }
         // Footnotes, headers, comments and text boxes follow the body.
-        out.extend(
-            clean_paragraphs(&text[body_len..])
-                .into_iter()
-                .filter(|p| !p.trim().is_empty()),
-        );
+        for blk in parse_doc_blocks(&text[body_len..]) {
+            match &blk {
+                DocBlock::Paragraph(p) if p.trim().is_empty() => {}
+                DocBlock::Table(rows) if rows.is_empty() => {}
+                _ => out.push(blk),
+            }
+        }
         Ok(out)
     }
 }
 
-fn clean_paragraphs(units: &[u16]) -> Vec<String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DocBlock {
+    Paragraph(String),
+    Table(Vec<Vec<String>>),
+}
+
+fn parse_doc_blocks(units: &[u16]) -> Vec<DocBlock> {
     let chars: Vec<char> = char::decode_utf16(units.iter().copied())
         .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
         .collect();
-    let mut out = Vec::new();
+    let mut blocks: Vec<DocBlock> = Vec::new();
+    let mut pending_rows: Vec<Vec<String>> = Vec::new();
+    let mut current_row: Vec<String> = Vec::new();
     let mut current = String::new();
     // One entry per open field; true while inside its hidden instruction part.
     let mut fields: Vec<bool> = Vec::new();
+
+    let flush_table = |pending_rows: &mut Vec<Vec<String>>, blocks: &mut Vec<DocBlock>| {
+        if !pending_rows.is_empty() {
+            blocks.push(DocBlock::Table(std::mem::take(pending_rows)));
+        }
+    };
+
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -431,14 +535,23 @@ fn clean_paragraphs(units: &[u16]) -> Vec<String> {
                 fields.pop();
             }
             _ if fields.contains(&true) => {}
-            '\r' | '\u{0C}' => out.push(std::mem::take(&mut current)),
+            '\r' | '\u{0C}' => {
+                if !current_row.is_empty() {
+                    // Paragraph break inside a table cell.
+                    current.push('\n');
+                } else {
+                    flush_table(&mut pending_rows, &mut blocks);
+                    blocks.push(DocBlock::Paragraph(std::mem::take(&mut current)));
+                }
+            }
             // Cell mark; a second one right after it closes the table row.
             '\u{07}' => {
                 if chars.get(i) == Some(&'\u{07}') {
                     i += 1;
-                    out.push(std::mem::take(&mut current));
+                    current_row.push(std::mem::take(&mut current));
+                    pending_rows.push(std::mem::take(&mut current_row));
                 } else {
-                    current.push('\t');
+                    current_row.push(std::mem::take(&mut current));
                 }
             }
             '\u{0B}' => current.push('\n'),
@@ -448,32 +561,83 @@ fn clean_paragraphs(units: &[u16]) -> Vec<String> {
             c => current.push(c),
         }
     }
+    if !current_row.is_empty() {
+        current_row.push(std::mem::take(&mut current));
+        pending_rows.push(current_row);
+    }
+    flush_table(&mut pending_rows, &mut blocks);
     if !current.is_empty() {
-        out.push(current);
+        blocks.push(DocBlock::Paragraph(current));
+    }
+    blocks
+}
+
+#[cfg(test)]
+fn clean_paragraphs(units: &[u16]) -> Vec<String> {
+    let mut out = Vec::new();
+    for blk in parse_doc_blocks(units) {
+        match blk {
+            DocBlock::Paragraph(p) => out.push(p),
+            DocBlock::Table(rows) => {
+                for row in rows {
+                    out.push(row.join("\t"));
+                }
+            }
+        }
     }
     out
 }
 
-fn write_plain_docx(path: &Path, paragraphs: &[String]) -> Result<(), String> {
-    let mut body = String::new();
-    for paragraph in paragraphs {
-        body.push_str("<w:p>");
-        for (li, line) in paragraph.split('\n').enumerate() {
-            if li > 0 {
-                body.push_str("<w:r><w:br/></w:r>");
+fn append_paragraph_xml(body: &mut String, paragraph: &str) {
+    body.push_str("<w:p>");
+    for (li, line) in paragraph.split('\n').enumerate() {
+        if li > 0 {
+            body.push_str("<w:r><w:br/></w:r>");
+        }
+        for (ti, text) in line.split('\t').enumerate() {
+            if ti > 0 {
+                body.push_str("<w:r><w:tab/></w:r>");
             }
-            for (ti, text) in line.split('\t').enumerate() {
-                if ti > 0 {
-                    body.push_str("<w:r><w:tab/></w:r>");
-                }
-                if !text.is_empty() {
-                    body.push_str("<w:r><w:t xml:space=\"preserve\">");
-                    body.push_str(&quick_xml::escape::escape(text));
-                    body.push_str("</w:t></w:r>");
-                }
+            if !text.is_empty() {
+                body.push_str("<w:r><w:t xml:space=\"preserve\">");
+                body.push_str(&quick_xml::escape::escape(text));
+                body.push_str("</w:t></w:r>");
             }
         }
-        body.push_str("</w:p>");
+    }
+    body.push_str("</w:p>");
+}
+
+fn write_structured_docx(path: &Path, blocks: &[DocBlock]) -> Result<(), String> {
+    let mut body = String::new();
+    for blk in blocks {
+        match blk {
+            DocBlock::Paragraph(p) => append_paragraph_xml(&mut body, p),
+            DocBlock::Table(rows) => {
+                let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+                body.push_str(
+                    "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>\
+                     <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     <w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
+                     </w:tblBorders></w:tblPr>",
+                );
+                for row in rows {
+                    body.push_str("<w:tr>");
+                    for col_idx in 0..max_cols {
+                        let cell = row.get(col_idx).map(|s| s.as_str()).unwrap_or("");
+                        body.push_str("<w:tc>");
+                        append_paragraph_xml(&mut body, cell);
+                        body.push_str("</w:tc>");
+                    }
+                    body.push_str("</w:tr>");
+                }
+                body.push_str("</w:tbl>");
+            }
+        }
     }
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\

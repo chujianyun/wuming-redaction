@@ -107,7 +107,10 @@ function canAttachBranch(prevText: string, branchSuffix: string): boolean {
     );
   }
   if (branchSuffix === "中心支行" || branchSuffix === "分行" || branchSuffix === "支行") {
-    return prevText.endsWith("银行");
+    return (
+      prevText.endsWith("银行") ||
+      (prevText.includes("银行") && prevText.endsWith("公司"))
+    );
   }
   return false;
 }

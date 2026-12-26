@@ -162,7 +162,7 @@ try {
   assert.equal((await page.getByTestId("mode-btn-placeholder").innerText()).trim(), "占位符");
   assert.equal((await page.getByTestId("mode-btn-synthetic").innerText()).trim(), "仿真替换");
   assert.equal((await page.getByTestId("mode-btn-mask").innerText()).trim(), "不可逆掩码");
-  assert.equal((await page.getByTestId("keep-suffix-label").innerText()).trim(), "保留后缀");
+  assert.equal((await page.getByTestId("keep-suffix-label").innerText()).trim(), "保留前后缀");
   assert.ok(
     (await page.getByTestId("amount-scale-label").innerText()).trim().startsWith("金额缩放"),
     "amount scale chip must start with 金额缩放"
@@ -217,7 +217,7 @@ try {
     .allInnerTexts();
   assert.deepEqual(
     options,
-    ["占位符（推荐）", "仿真替换（可逆）", "不可逆掩码（对外披露）"],
+    ["仿真替换（推荐 · AI 阅读自然可逆）", "占位符（抗 AI 改写最强）", "不可逆掩码（对外披露）"],
     `unexpected settings dropdown options: ${JSON.stringify(options)}`
   );
   await shot(page, "05-settings-dropdown.png");

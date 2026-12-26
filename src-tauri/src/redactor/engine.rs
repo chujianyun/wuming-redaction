@@ -1241,19 +1241,19 @@ mod tests {
             &[],
         );
         let redacted = &out.results[0].redacted_text;
-        assert!(redacted.contains("〔企01〕公司"), "got {redacted}");
+        assert!(redacted.contains("〔企01〕能源集团有限公司"), "got {redacted}");
         assert!(redacted.contains("〔年01〕年"), "got {redacted}");
         assert!(redacted.contains("〔文01〕号"), "got {redacted}");
         assert!(redacted.contains("〔企02〕卫生院"), "got {redacted}");
         assert!(redacted.contains("〔企03〕人民医院"), "got {redacted}");
         assert!(redacted.contains("编号2026"), "must not pollute standalone 2026: {redacted}");
         assert!(redacted.contains("〔号01〕"), "phone must stay fully redacted: {redacted}");
-        let org_entry = out.global_mappings.iter().find(|m| m.token == "〔企01〕公司").unwrap();
+        let org_entry = out.global_mappings.iter().find(|m| m.token == "〔企01〕能源集团有限公司").unwrap();
         assert_eq!(org_entry.orig, "华东能源集团有限公司");
         // Verify apply_mappings_safely performs zero-collision replacement.
         let exported = apply_mappings_safely(&docs[0].content, &out.global_mappings, &config, &HashSet::new());
         assert!(exported.contains("编号2026"), "export polluted standalone 2026: {exported}");
-        assert!(exported.contains("〔企01〕公司"), "export missing suffixed token: {exported}");
+        assert!(exported.contains("〔企01〕能源集团有限公司"), "export missing suffixed token: {exported}");
     }
 
     #[test]
