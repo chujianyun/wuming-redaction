@@ -135,8 +135,7 @@ try {
     await page.waitForTimeout(250);
     const dpsNoticeText = await page.locator('[data-testid="ppt-image-notice-bar"]').textContent();
     assert.ok(
-      dpsNoticeText?.includes("幻灯片里图片/截图内的文字不会做打码处理") &&
-        dpsNoticeText?.includes(".dps 脱敏后将导出为 .pptx"),
+      dpsNoticeText?.includes("图片里的文字不会脱敏") && dpsNoticeText?.includes("导出为 .pptx"),
       `unexpected dps notice text: ${dpsNoticeText}`
     );
     if (colorScheme === "light") {

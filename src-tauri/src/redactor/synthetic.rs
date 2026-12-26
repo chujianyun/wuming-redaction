@@ -1967,17 +1967,30 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Phone => {
-                let n = self.next_counter(category);
                 if orig.starts_with("400") || orig.starts_with("800") {
-                    format!("400-000-{:04}", 1000 + n)
+                    format!("400-000-{:04}", 1000 + self.next_counter(category))
                 } else if orig.starts_with('0') || orig.starts_with('(') || orig.starts_with('（') {
-                    format!("010-5550{:04}", 1000 + n)
-                } else if orig.contains('-') {
-                    format!("139-0013-{:04}", 9000 + n)
-                } else if orig.contains(' ') {
-                    format!("139 0013 {:04}", 9000 + n)
+                    format!("010-5550{:04}", 1000 + self.next_counter(category))
                 } else {
-                    format!("1390013{:04}", 9000 + n)
+                    // Mobile numbers use 109, listed as spare in the 2017 national numbering plan, so
+                    // they are unlikely to belong to someone. Take the next number when one is already
+                    // in the text; a "-2" suffix would no longer look like a phone number.
+                    // Mirrored in `src/utils/synthetic.ts`; both are checked by
+                    // `e2e/fixtures-phone-cases.json`.
+                    loop {
+                        let digits = format!("109{:08}", 139_000 + self.next_counter(category));
+                        let (a, b, c) = (&digits[..3], &digits[3..7], &digits[7..]);
+                        let number = if orig.contains('-') {
+                            format!("{a}-{b}-{c}")
+                        } else if orig.contains(' ') {
+                            format!("{a} {b} {c}")
+                        } else {
+                            digits
+                        };
+                        if self.is_safe_candidate(&number) {
+                            break number;
+                        }
+                    }
                 }
             }
             EntityCategory::IdCard => {

@@ -20,11 +20,11 @@ export interface LegacyDecisionItem {
   fidelity?: FormatFidelity;
   loadedFile?: LoadedFile;
   pseudoKind?: PseudoDocKind;
-  pseudoLabel?: string;
-  preservedSummary: string;
-  changedSummary: string;
   appLabel: string;
-  rowSubtitle: string;
+  /** What happens to this file, short enough for one line. */
+  note: string;
+  /** The same as a full sentence, for the single-file dialog. */
+  detail: string;
 }
 
 export interface LegacyBatchPartition {
@@ -51,45 +51,55 @@ export function officeAppLabelForExt(ext: string): string {
   }
 }
 
-export function describeLegacyFidelityPlain(
+/** The only source for how we describe what a legacy file loses; keep it true to the converters. */
+export function describeLegacyChange(
   ext: string,
-  fidelity: FormatFidelity
-): { preserved: string; changed: string; rowSubtitle: string } {
+  fidelity: FormatFidelity,
+  converter?: string
+): { note: string; detail: string } {
   const lower = ext.toLowerCase();
-  const target = exportExt(lower);
   if (fidelity === "converted_full" || fidelity === "exact_xml") {
-    return {
-      preserved: "正文文字、表格、图片、字体和原有排版样式",
-      changed: "无明显变化（脱敏后会另存为新版格式）",
-      rowSubtitle: `脱敏后另存为 .${target}，排版和图片完整保留`,
-    };
+    return { note: "排版基本保留", detail: "排版基本保留。" };
   }
   if (lower === "xls" || lower === "et") {
     return {
-      preserved: "所有工作表里的文字和数字内容",
-      changed: "公式、合并单元格、列宽颜色和表格样式",
-      rowSubtitle: `另存为 .${target} · 保住文字和数字，公式与样式可能会变`,
+      note: "公式、合并单元格和样式会丢失",
+      detail: "只保留文字和数字，公式、合并单元格和样式会丢失。",
     };
   }
   if (lower === "ppt" || lower === "dps") {
     return {
-      preserved: "每页幻灯片里的正文文字",
-      changed: "页面版式、背景样式、动画和图片",
-      rowSubtitle: `另存为 .${target} · 仅保住文字，页面排版和图片可能会变`,
+      note: "版式、背景和图片会丢失",
+      detail: "只保留文字，版式、背景和图片会丢失。",
     };
   }
   if (fidelity === "structured_builtin") {
     return {
-      preserved: "正文文字、常规表格与合并单元格、基本对齐和页眉页脚",
-      changed: "文档里的图片、特殊字体、页边距或复杂排版细节",
-      rowSubtitle: `另存为 .${target} · 保住文字和合并表格，图片或复杂排版可能微调`,
+      note: "图片会丢失，排版可能有变化",
+      detail: "图片会丢失，字体或复杂排版可能有变化，需要你稍作调整。",
     };
   }
+  if (converter === "textutil") {
+    return { note: "表格和图片会丢失", detail: "只保留文字，表格和图片会丢失。" };
+  }
   return {
-    preserved: "正文文字与基础表格内容",
-    changed: "文档里的图片、特殊字体、复杂合并格与排版细节",
-    rowSubtitle: `另存为 .${target} · 保住基础文字和表格，复杂排版和图片可能会变`,
+    note: "图片和复杂排版会丢失",
+    detail: "只保留文字和简单表格，图片和复杂排版会丢失。",
   };
+}
+
+/**
+ * Status-bar text shared by the redact and restore workspaces.
+ * `imagesKept`: pictures survive the conversion, and text inside them is not redacted.
+ */
+export function legacyBarText(
+  ext: string,
+  fidelity: FormatFidelity,
+  converter?: string,
+  imagesKept = false
+): string {
+  const imageNote = imagesKept ? "图片里的文字不会脱敏；" : "";
+  return `${imageNote}导出为 .${exportExt(ext)}，${describeLegacyChange(ext, fidelity, converter).note}`;
 }
 
 export function parsePseudoDocLoadError(rawErr: string): {
@@ -129,10 +139,10 @@ export function parsePseudoDocLoadError(rawErr: string): {
 
   const pseudoLabel =
     pseudoKind === "rtf"
-      ? "富文本（RTF）格式"
+      ? "RTF 格式"
       : pseudoKind === "html"
-      ? "网页（HTML）格式"
-      : "早期 XML 格式";
+      ? "网页格式"
+      : "Word 2003 的旧格式";
 
   const colonIdx = rest.indexOf("：");
   let name = colonIdx > 0 ? rest.slice(0, colonIdx).trim() : "";
@@ -172,11 +182,9 @@ export function partitionLoadedLegacyBatch(
           targetExt: "docx",
           sourcePath: pseudo.sourcePath,
           pseudoKind: pseudo.pseudoKind,
-          pseudoLabel: pseudo.pseudoLabel,
-          preservedSummary: "另存为 .docx 后可 100% 保留原有表格与排版",
-          changedSummary: "当前格式无法直接读取，需先另存为 .docx",
           appLabel: "WPS / Word",
-          rowSubtitle: `实际为系统导出的${pseudo.pseudoLabel}，需先另存为 .docx`,
+          note: pseudo.pseudoLabel,
+          detail: `它其实是${pseudo.pseudoLabel}，软件读不了。`,
         });
       } else {
         otherErrors.push(entry.err);
@@ -212,7 +220,6 @@ export function partitionLoadedLegacyBatch(
       continue;
     }
 
-    const desc = describeLegacyFidelityPlain(file.ext, fidelity);
     confirmItems.push({
       tier: isLossless ? "lossless" : "degraded",
       name: file.name,
@@ -221,10 +228,8 @@ export function partitionLoadedLegacyBatch(
       sourcePath: file.path,
       fidelity,
       loadedFile: file,
-      preservedSummary: desc.preserved,
-      changedSummary: desc.changed,
       appLabel: officeAppLabelForExt(file.ext),
-      rowSubtitle: desc.rowSubtitle,
+      ...describeLegacyChange(file.ext, fidelity, file.conversionDiag?.converter),
     });
   }
 

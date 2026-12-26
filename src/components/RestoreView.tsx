@@ -13,6 +13,7 @@ import {
   resolveDocFormatFidelity,
 } from "../types";
 import { ConversionDiagPopover } from "./ConversionDiagPopover";
+import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
 
@@ -393,7 +394,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 const showFidelity =
                   Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
                 const fidelityBadge = showFidelity
-                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), exportExt(doc.ext))
+                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), doc.ext)
                   : null;
                 return (
                   <div
@@ -462,12 +463,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <div className="restore-format-summary" data-testid="restore-format-summary">
                 {degradedOfficeRestoreCount > 0 ? (
                   <>
-                    <span className="fidelity-badge fidelity-warn">含老版文档</span>
-                    <span>
-                      {degradedOfficeRestoreCount === officeRestoreCount
-                        ? `${degradedOfficeRestoreCount} 份老版文档将另存为新版格式，图片或复杂排版可能微调`
-                        : `${officeRestoreCount} 份 Office 稿中含 ${degradedOfficeRestoreCount} 份老版文档，图片或复杂排版可能微调`}
-                    </span>
+                    <span className="fidelity-badge fidelity-warn">老版文件</span>
+                    <span>{degradedOfficeRestoreCount} 份会存成新格式，排版可能有变化</span>
                   </>
                 ) : (
                   <>
@@ -499,8 +496,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           </div>
           {activeDoc && isReadOnlyOffice && (() => {
             const fidelity = resolveDocFormatFidelity(activeDoc);
-            const outExt = exportExt(activeDoc.ext);
-            const badge = formatFidelityBadgeInfo(fidelity, outExt);
+            const badge = formatFidelityBadgeInfo(fidelity, activeDoc.ext);
             const showDiagTrigger = Boolean(
               activeDoc.conversionDiag || isLegacyOfficeExt(activeDoc.ext)
             );
@@ -513,12 +509,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 ? "is-degraded-legacy"
                 : "";
             const barText =
-              fidelity === "converted_full"
-                ? `原 .${activeDoc.ext} 文件不改动 · 已自动转为 .${outExt} 还原，版式完整保留`
-                : fidelity === "structured_builtin"
-                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 时图片/复杂排版可能微调 · 建议先另存为 .${outExt}`
-                : fidelity === "degraded_table_only"
-                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 仅保住基础文字/数据 · 建议先另存为 .${outExt}`
+              isLegacyOfficeExt(activeDoc.ext)
+                ? legacyBarText(activeDoc.ext, fidelity, activeDoc.conversionDiag?.converter)
                 : activeDoc.warning ??
                   "原格式文件默认只读，导出还原终稿时按原 XML 保留表格与排版回填原词（如需手改文本请先转为纯文本副本）";
             return (
@@ -546,7 +538,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                         aria-expanded={conversionDiagOpen}
                         onClick={() => setConversionDiagOpen((v) => !v)}
                       >
-                        转换详情
+                        详情
                       </button>
                     )}
                   </span>

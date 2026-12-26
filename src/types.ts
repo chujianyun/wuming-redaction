@@ -695,23 +695,11 @@ export function formatFidelityBadgeInfo(
         title: `导出时按原 .${outExt} XML 结构就地替换，完整保留表格、样式、页眉页脚与版式`,
       };
     case "converted_full":
-      return {
-        label: `本机转换 .${outExt} · 完整保真`,
-        tone: "exact",
-        title: `已通过本机 Office / WPS / LibreOffice 无损转换，导出 .${outExt} 完整保留表格、样式与图片`,
-      };
+      return { label: `老版 .${ext}`, tone: "exact", title: `导出为 .${outExt}，排版基本保留` };
     case "structured_builtin":
-      return {
-        label: `内置结构重建 · 保留合并表格`,
-        tone: "struct",
-        title: `已通过内置 MS-DOC 结构引擎重建 .${outExt}（保留合并表格、跨页多段、居中加粗与页眉页脚）；如需 100% 保留内嵌图片请先另存为 .${outExt}`,
-      };
+      return { label: `老版 .${ext}`, tone: "struct", title: `导出为 .${outExt}，排版可能有变化` };
     case "degraded_table_only":
-      return {
-        label: `兼容转 .${outExt} · 基础表格`,
-        tone: "warn",
-        title: `内置兼容转换：导出 .${outExt} 保留文字与基础表格，复杂样式与图片建议先另存为 .${outExt}`,
-      };
+      return { label: `老版 .${ext}`, tone: "warn", title: `导出为 .${outExt}，排版可能有变化` };
     default:
       return {
         label: `纯文本 .${outExt}`,

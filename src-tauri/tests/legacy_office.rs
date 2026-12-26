@@ -630,6 +630,17 @@ fn write_fkp_binary_doc(
     odd_header: Option<&str>,
     odd_footer: Option<&str>,
 ) {
+    write_fkp_binary_doc_with_sections(path, body_paras, odd_header, odd_footer, &[]);
+}
+
+/// `sections`: (end CP, raw `Sepx` bytes including the leading size). Empty means no `PlcfSed`.
+fn write_fkp_binary_doc_with_sections(
+    path: &Path,
+    body_paras: &[FkpParaSpec],
+    odd_header: Option<&str>,
+    odd_footer: Option<&str>,
+    sections: &[(u32, Vec<u8>)],
+) {
     use std::io::Write;
     let text_offset: u32 = 0x0800; // aligned to 512B boundary (page 4)
 
@@ -732,6 +743,23 @@ fn write_fkp_binary_doc(
         table.extend_from_slice(&cp.to_le_bytes());
     }
     let lcb_hdd = if ccp_hdd > 0 { table.len() as u32 - fc_hdd } else { 0 };
+
+    if !sections.is_empty() {
+        let fc_sed = table.len() as u32;
+        table.extend_from_slice(&0u32.to_le_bytes());
+        for (end_cp, _) in sections {
+            table.extend_from_slice(&end_cp.to_le_bytes());
+        }
+        for (_, sepx) in sections {
+            table.extend_from_slice(&0u16.to_le_bytes());
+            table.extend_from_slice(&(main.len() as u32).to_le_bytes());
+            table.extend_from_slice(&[0u8; 6]);
+            main.extend_from_slice(sepx);
+        }
+        let lcb_sed = table.len() as u32 - fc_sed;
+        main[0x00CA..0x00CE].copy_from_slice(&fc_sed.to_le_bytes());
+        main[0x00CE..0x00D2].copy_from_slice(&lcb_sed.to_le_bytes());
+    }
 
     main[0x00F2..0x00F6].copy_from_slice(&fc_hdd.to_le_bytes());
     main[0x00F6..0x00FA].copy_from_slice(&lcb_hdd.to_le_bytes());
@@ -1107,4 +1135,121 @@ fn load_document_exposes_sanitized_conversion_diagnostics_and_handles_huge_papx(
     assert_eq!(extract_attr_numbers(&xml, r#"<w:gridCol w:w=""#), vec![3000, 6026]);
     assert!(xml.contains(r#"<w:gridSpan w:val="2"/>"#));
     assert!(xml.contains("大合并正文") && xml.contains("第二段"));
+}
+
+fn sepx(sprms: &[(u16, u16)]) -> Vec<u8> {
+    let mut out = ((sprms.len() * 4) as u16).to_le_bytes().to_vec();
+    for (op, value) in sprms {
+        out.extend_from_slice(&op.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out
+}
+
+fn document_xml(path: &Path) -> String {
+    use std::io::Read;
+    let mut xml = String::new();
+    zip::ZipArchive::new(std::fs::File::open(path).unwrap())
+        .unwrap()
+        .by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    xml
+}
+
+/// First number after `prefix`.
+fn attr(xml: &str, prefix: &str) -> i32 {
+    let rest = &xml[xml.find(prefix).unwrap_or_else(|| panic!("missing {prefix}: {xml}")) + prefix.len()..];
+    rest[..rest.find('"').unwrap()].parse().unwrap()
+}
+
+fn page(xml: &str) -> [i32; 6] {
+    let sect = &xml[xml.find("<w:pgSz").unwrap()..];
+    ["w:w=\"", "w:h=\"", "w:top=\"", "w:right=\"", "w:bottom=\"", "w:left=\""].map(|k| attr(sect, k))
+}
+
+/// Feedback 93: a file saved by LibreOffice with 1247 margins and a table moved slightly to the left.
+#[test]
+fn builtin_keeps_page_margins_and_table_position() {
+    let file = convert_with(&fixture("page_setup.doc"), LegacyKind::Doc, Converter::BuiltIn).unwrap();
+    let xml = document_xml(&file.path);
+    assert_eq!(page(&xml), [11906, 16838, 1440, 1247, 1440, 1247]);
+    assert_eq!(xml.matches("<w:tbl>").count(), 1);
+    assert_eq!(xml.matches("<w:tr>").count(), 7);
+    let (indent, width) = (attr(&xml, "<w:tblInd w:w=\""), attr(&xml, "<w:tblW w:w=\""));
+    assert_eq!((indent, width), (-120, 9540), "same as the source document");
+    // Borders sit one cell margin (108) left of the indent; the original right edge is at 9312.
+    assert_eq!(indent - 108 + width, 9312);
+}
+
+fn doc_with_sections(sections: &[(u32, Vec<u8>)]) -> String {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("sections.doc");
+    let p = |text: &str, tdef: Option<Vec<i16>>| FkpParaSpec {
+        text: text.into(),
+        in_table: text.ends_with('\u{07}'),
+        is_ttp: tdef.is_some(),
+        jc: None,
+        bold: false,
+        half_points: None,
+        tdef_dxa_centers: tdef,
+    };
+    let specs = [
+        p("标题\r", None),
+        p("甲\u{07}", None),
+        p("乙\u{07}", None),
+        p("\u{07}", Some(vec![-108, 4000, 8900])),
+        p("结尾段落\r", None),
+    ];
+    write_fkp_binary_doc_with_sections(&path, &specs, None, None, sections);
+    let file = convert_with(&path, LegacyKind::Doc, Converter::BuiltIn).unwrap();
+    let text = read_docx_text(&file.path).unwrap();
+    assert!(["标题", "甲", "乙", "结尾段落"].iter().all(|t| text.contains(t)), "{text}");
+    document_xml(&file.path)
+}
+
+const DEFAULT_PAGE: [i32; 6] = [11906, 16838, 1440, 1440, 1440, 1440];
+const A4: [(u16, u16); 2] = [(0xB01F, 11906), (0xB020, 16838)];
+
+#[test]
+fn unusable_page_setup_falls_back_to_defaults() {
+    let with = |extra: &[(u16, u16)]| sepx(&[&A4[..], extra].concat());
+    let mut truncated = with(&[(0xB021, 1247)]);
+    truncated.truncate(9);
+    truncated[..2].copy_from_slice(&0xFFF0u16.to_le_bytes());
+    let cases = [
+        ("no section table", vec![]),
+        ("empty sepx", vec![(17, vec![0, 0])]),
+        ("cut off", vec![(17, truncated)]),
+        ("tiny page", vec![(17, sepx(&[(0xB01F, 100), (0xB020, 100)]))]),
+        ("huge page", vec![(17, sepx(&[(0xB01F, 60000), (0xB020, 60000)]))]),
+        ("margins leave no text area", vec![(17, with(&[(0xB021, 6000), (0xB022, 6000)]))]),
+        ("vertical margins leave no text area", vec![(17, with(&[(0x9023, 9000), (0x9024, 9000)]))]),
+    ];
+    for (name, sections) in cases {
+        assert_eq!(page(&doc_with_sections(&sections)), DEFAULT_PAGE, "{name}");
+    }
+}
+
+#[test]
+fn margins_left_out_by_word_use_its_own_defaults() {
+    // Word does not store values equal to its defaults: 1800 left and right, 1440 top and bottom.
+    let xml = doc_with_sections(&[(17, sepx(&A4))]);
+    assert_eq!(page(&xml), [11906, 16838, 1440, 1800, 1440, 1800]);
+    assert_eq!(attr(&xml, "<w:tblInd w:w=\""), 0);
+}
+
+#[test]
+fn landscape_and_exact_vertical_margins_are_kept() {
+    let xml = doc_with_sections(&[(17, sepx(&[(0xB01F, 16838), (0xB020, 11906), (0x9023, (-1000i16) as u16)]))]);
+    assert_eq!(page(&xml), [16838, 11906, -1000, 1800, 1440, 1800]);
+    assert!(xml.contains(r#"w:orient="landscape""#), "{xml}");
+}
+
+#[test]
+fn the_longest_section_decides_the_page_setup() {
+    let cover = sepx(&[&A4[..], &[(0xB021, 3000), (0xB022, 3000)]].concat());
+    let main = sepx(&[&A4[..], &[(0xB021, 1247), (0xB022, 1247)]].concat());
+    assert_eq!(page(&doc_with_sections(&[(3, cover), (17, main)]))[5], 1247);
 }

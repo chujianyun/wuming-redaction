@@ -160,7 +160,7 @@ impl Converter {
             (Self::TextUtil, _, _) => "表格和图片不保留",
             (Self::BuiltIn, LegacyKind::Doc, true) => {
                 return Some(format!(
-                    ".{old} 将通过内置 MS-DOC 结构引擎导出为 .{new}（保留合并表格、对齐与页眉页脚）；如需 100% 保留内嵌图片请先另存为 .{new}。"
+                    ".{old} 将导出为 .{new}，图片会丢失，排版可能有变化；想保留更多排版，请先另存为 .{new}。"
                 ));
             }
             (Self::BuiltIn, LegacyKind::Doc, false) => "保留文字与基础表格，复杂样式与图片不保留",

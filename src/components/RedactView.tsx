@@ -25,6 +25,7 @@ import {
   resolveDocFormatFidelity,
 } from "../types";
 import { ConversionDiagPopover } from "./ConversionDiagPopover";
+import { legacyBarText } from "../utils/legacyImportPolicy";
 import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
@@ -1038,7 +1039,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 const showFidelity =
                   Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
                 const fidelityBadge = showFidelity
-                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), exportExt(doc.ext))
+                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), doc.ext)
                   : null;
                 return (
                   <div
@@ -1128,11 +1129,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
             const fidelity = resolveDocFormatFidelity(activeDoc);
             const hasImageNotice =
               isPresentationExt(activeDoc.ext) || Boolean(activeDoc.warning?.includes("张图片"));
-            const badge = formatFidelityBadgeInfo(fidelity, exportExt(activeDoc.ext));
+            const badge = formatFidelityBadgeInfo(fidelity, activeDoc.ext);
             const showDiagTrigger = Boolean(
               activeDoc.conversionDiag || isLegacyOfficeExt(activeDoc.ext)
             );
-            const outExt = exportExt(activeDoc.ext);
             const barToneClass = hasImageNotice
               ? "is-ppt-notice"
               : fidelity === "converted_full"
@@ -1143,12 +1143,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
               ? "is-degraded-legacy"
               : "";
             const barText =
-              fidelity === "converted_full"
-                ? `原 .${activeDoc.ext} 文件不改动 · 已自动转为 .${outExt} 脱敏，版式完整保留`
-                : fidelity === "structured_builtin"
-                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 时图片/复杂排版可能微调 · 建议先另存为 .${outExt}`
-                : fidelity === "degraded_table_only"
-                ? `老版 .${activeDoc.ext}（原文件不改动）· 导出为 .${outExt} 仅保住基础文字/数据 · 建议先另存为 .${outExt}`
+              isLegacyOfficeExt(activeDoc.ext)
+                ? legacyBarText(
+                    activeDoc.ext,
+                    fidelity,
+                    activeDoc.conversionDiag?.converter,
+                    hasImageNotice && fidelity === "converted_full"
+                  )
                 : activeDoc.warning ??
                   (isPresentationExt(activeDoc.ext)
                     ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
@@ -1184,7 +1185,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         aria-expanded={conversionDiagOpen}
                         onClick={() => setConversionDiagOpen((v) => !v)}
                       >
-                        转换详情
+                        详情
                       </button>
                     )}
                   </span>
