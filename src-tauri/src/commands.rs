@@ -6,7 +6,10 @@ use crate::domain::{
     MappingEntry, MappingHistoryStorage, OfflineModelInfo, ProfilesBootstrapResult,
     RedactionProfile, RedactionProfileSummary, RuleConfig,
 };
-use crate::feedback::{submit_feedback, FeedbackSubmission, FEEDBACK_ENDPOINT};
+use crate::feedback::{
+    inspect_feedback_files, submit_feedback, FeedbackSubmission, InspectedFeedbackFile,
+    FEEDBACK_ENDPOINT,
+};
 use crate::formats::audit::{
     audit_exported_file, build_export_audit_summary, format_audit_report_markdown,
 };
@@ -1595,6 +1598,15 @@ pub async fn cmd_submit_feedback(submission: FeedbackSubmission) -> Result<Optio
         &submission,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn cmd_inspect_feedback_files(
+    paths: Vec<String>,
+) -> Result<Vec<InspectedFeedbackFile>, String> {
+    tokio::task::spawn_blocking(move || inspect_feedback_files(&paths))
+        .await
+        .map_err(|e| format!("读取所选文件信息失败: {e}"))
 }
 
 #[tauri::command]

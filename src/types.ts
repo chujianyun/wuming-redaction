@@ -462,6 +462,24 @@ export interface OutboundRequestRecord {
   timestamp: string;
 }
 
+/** 与 `src-tauri/src/feedback.rs` 的 `FeedbackAttachmentInput` 一致。 */
+export interface FeedbackAttachmentInput {
+  name: string;
+  size: number;
+  path?: string;
+  bytesBase64?: string;
+}
+
+/** 桌面端原生选文件/拖放进入反馈弹窗后的元信息。 */
+export interface InspectedFeedbackFile {
+  path: string;
+  name: string;
+  ext: string;
+  size: number;
+  isImage: boolean;
+  imageDataUrl?: string;
+}
+
 /** 与 `src-tauri/src/feedback.rs` 的 `FeedbackSubmission` 一致。 */
 export interface FeedbackSubmission {
   site: string;
@@ -473,6 +491,7 @@ export interface FeedbackSubmission {
   arch: string;
   meta: Record<string, unknown>;
   screenshots: string[];
+  attachments?: FeedbackAttachmentInput[];
 }
 
 export interface SecurityStatus {

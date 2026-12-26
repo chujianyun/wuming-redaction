@@ -155,6 +155,7 @@ pub fn run() {
             commands::cmd_exit_app,
             commands::cmd_get_security_status,
             commands::cmd_submit_feedback,
+            commands::cmd_inspect_feedback_files,
             commands::cmd_list_profiles,
             commands::cmd_get_profile,
             commands::cmd_create_profile,

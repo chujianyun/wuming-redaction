@@ -616,6 +616,15 @@ export const App: React.FC = () => {
   const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedbackOpenRef = useRef(false);
+  feedbackOpenRef.current = feedbackOpen;
+  const feedbackNativeDropRef = useRef<((paths: string[]) => void) | null>(null);
+  const handleRegisterFeedbackNativeDrop = useCallback(
+    (handler: ((paths: string[]) => void) | null) => {
+      feedbackNativeDropRef.current = handler;
+    },
+    []
+  );
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
   const helpMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -2248,6 +2257,14 @@ export const App: React.FC = () => {
 
     listenTauriFileDrop((ev) => {
       if (disposed) return;
+      if (feedbackOpenRef.current) {
+        setIsDraggingFile(false);
+        dropEffectOverlayRef.current?.setHover(false);
+        if (ev.type === "drop" && ev.paths.length > 0) {
+          feedbackNativeDropRef.current?.(ev.paths);
+        }
+        return;
+      }
       if (ev.type === "over") {
         setIsDraggingFile(true);
         dropEffectOverlayRef.current?.setHover(true, ev.position);
@@ -2291,14 +2308,14 @@ export const App: React.FC = () => {
       Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
     const onDragEnter = (e: DragEvent) => {
-      if (!isFileDrag(e)) return;
+      if (!isFileDrag(e) || feedbackOpenRef.current) return;
       e.preventDefault();
       dragDepth += 1;
       setIsDraggingFile(true);
       dropEffectOverlayRef.current?.setHover(true, { x: e.clientX, y: e.clientY });
     };
     const onDragOver = (e: DragEvent) => {
-      if (!isFileDrag(e)) return;
+      if (!isFileDrag(e) || feedbackOpenRef.current) return;
       e.preventDefault();
       dropEffectOverlayRef.current?.setHover(true, { x: e.clientX, y: e.clientY });
     };
@@ -5132,6 +5149,7 @@ export const App: React.FC = () => {
         }}
         strictOfflineMode={strictOfflineMode}
         onSubmit={handleSubmitFeedback}
+        onRegisterNativeDrop={handleRegisterFeedbackNativeDrop}
         onOpenSecuritySettings={() => {
           setFeedbackOpen(false);
           setSettingsTab("security");
