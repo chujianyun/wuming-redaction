@@ -162,12 +162,80 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.71 -->
+        <article class="release-entry is-latest" id="v0.3.71">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.71">v0.3.71</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-27">2026-12-27</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.71"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">仿真替换的号码更不容易撞上真号</h2>
+            <p class="release-summary">车牌、证件、电话和账号换了新写法，和真实号码相同的可能更小。</p>
+
+            <div class="change-group">
+              <span class="change-label">改进</span>
+              <ul class="change-list">
+                <li>车牌、身份证、护照、信用代码、座机、400 电话的仿真号码换了写法，例如车牌写成「京AX0001X」。</li>
+                <li>仿真银行卡号会避开格式有效的卡号。</li>
+                <li>微信号、QQ 号等账号统一写成「示例账号01」。</li>
+                <li>已脱敏的文件再脱敏一次，仿真号码不会再变。</li>
+                <li>以前导出的脱敏稿和钥匙仍可正常还原。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li>号码很多时，仿真号码可能多出一位或带上「-2」。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.71_macos-arm64.dmg"
+                download="wuming-redaction_0.3.71_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.71_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.71_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.71_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.71_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.70 -->
-        <article class="release-entry is-latest" id="v0.3.70">
+        <article class="release-entry" id="v0.3.70">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.70">v0.3.70</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-27">2026-12-27</time>
             <a
@@ -202,10 +270,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.70_macos-arm64.dmg"
                 download="wuming-redaction_0.3.70_macos-arm64.dmg"
               >
@@ -213,7 +280,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.70_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.70_windows-x64-setup.exe"
               >
@@ -221,7 +287,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.70_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.70_windows-arm64-setup.exe"
               >
