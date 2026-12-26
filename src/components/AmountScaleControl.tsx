@@ -202,7 +202,9 @@ export const AmountScaleControl: React.FC<AmountScaleControlProps> = ({
           <span>→</span>
           <code className="scaled tabular-nums">{scaledSample}</code>
           {variant === "settings" && (
-            <span className="scale-popover-whitebox-restore">（还原回原值）</span>
+            <span className="scale-popover-whitebox-restore">
+              （还原时返回原值 <code className="restored tabular-nums">{sampleOrig}</code>）
+            </span>
           )}
         </div>
         {showWhiteboxNote && (

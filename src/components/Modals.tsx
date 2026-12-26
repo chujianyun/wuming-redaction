@@ -28,8 +28,10 @@ import {
   ThemeMode,
   UpdateStatus,
   exportExt,
+  formatFidelityBadgeInfo,
   isOfficeExt,
   isValidCustomTagCode,
+  resolveDocFormatFidelity,
 } from "../types";
 import { buildReleaseNotesUrl } from "../api";
 import {
@@ -1158,7 +1160,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">脱敏输出模式</div>
                     <div className="setting-desc">
-                      「占位符」抗 AI 改写最强；「仿真替换」用离线零冲突替身提升 AI 阅读自然度且可无损还原；「不可逆掩码」专供对外公示或截图分享。
+                      「仿真替换」用离线零冲突替身保留上下文自然度并可无损还原；「占位符」抗 AI 改写最强；「不可逆掩码」专供对外公示或截图分享。
+                    </div>
+                    <div
+                      className="setting-mode-compare-hint"
+                      data-testid="redaction-mode-compare-hint"
+                    >
+                      选型建议：AI 润色/总结优先选「仿真替换」 · 严格核对/防 AI 改标选「占位符」 · 对外公示选「不可逆掩码」
                     </div>
                   </div>
                   <select
@@ -1167,8 +1175,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     value={redactionMode}
                     onChange={(e) => onChangeRedactionMode(e.target.value as RedactionMode)}
                   >
-                    <option value="placeholder">占位符（推荐）</option>
-                    <option value="synthetic">仿真替换（可逆）</option>
+                    <option value="synthetic">仿真替换（推荐 · AI 阅读自然可逆）</option>
+                    <option value="placeholder">占位符（抗 AI 改写最强）</option>
                     <option value="mask">不可逆掩码（对外披露）</option>
                   </select>
                 </div>
@@ -1265,42 +1273,48 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="keep-entity-suffix-setting">
                   <div>
-                    <div className="setting-title">保留后缀（后缀不脱）</div>
+                    <div className="setting-title">保留前后缀（通用前后缀不脱）</div>
                     <div className="setting-desc">
-                      默认开启，同时作用于「占位符」与「仿真替换」两种可逆模式（「不可逆掩码」下禁用）。开启后保留机构、行政级别、小区/楼宇、日期量词、文号「号」及职务称谓等通用类型尾词，便于外部 AI 准确理解语境；关闭后进入强隐匿模式（占位符为纯编号，仿真替换为无行业特征中性替身）。证件、电话、银行卡、密钥、网址及纯人名绝不保留任何字符。
+                      默认开启，同时作用于「占位符」与「仿真替换」两种可逆模式（「不可逆掩码」下禁用）。开启后，仿真模式保留法定机构前缀（如「中国共产党」）以及行业、机构、行政级别、小区/楼宇、日期量词、文号「号」与职务称谓等通用后缀，占位符模式保留通用类型后缀，便于外部 AI 准确理解语境；关闭后切入强隐匿全脱。人名姓氏、地名、证件、电话、银行卡、密钥与网址绝不保留任何原字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
                       data-testid="keep-entity-suffix-whitebox"
                     >
-                      <span>示例：清河市妇幼保健院 · 团山路198号龙和小区 · 陈局长 →</span>
+                      <span>示例：中国共产党清河市委办公室 · 星河健康保险股份有限公司东岚分公司 · 龙和小区 · 陈局长 →</span>
                       {redactionMode === "mask" ? (
                         <>
-                          <span className="setting-whitebox-tok">清河****健院</span>
-                          <span className="setting-whitebox-tok">团山****小区</span>
+                          <span className="setting-whitebox-tok">中国****公室</span>
+                          <span className="setting-whitebox-tok">星河****公司</span>
+                          <span className="setting-whitebox-tok">龙和****小区</span>
                           <span className="setting-whitebox-tok">陈*长</span>
                           <span>（不可逆掩码模式下自动禁用）</span>
                         </>
                       ) : redactionMode === "synthetic" ? (
                         keepEntitySuffix ? (
                           <>
-                            <span className="setting-whitebox-tok">雪松妇幼保健院</span>
-                            <span className="setting-whitebox-tok">青松路101号云溪小区</span>
+                            <span className="setting-whitebox-tok">中国共产党明湖市委办公室</span>
+                            <span className="setting-whitebox-tok">启明健康保险股份有限公司晨露分公司</span>
+                            <span className="setting-whitebox-tok">云溪小区</span>
                             <span className="setting-whitebox-tok">陶局长</span>
-                            <span>（仿真保语义且 100% 可逆）</span>
+                            <span>（仿真保留通用前后缀且 100% 可逆）</span>
                           </>
                         ) : (
                           <>
                             <span className="setting-whitebox-tok">雪松单位</span>
+                            <span className="setting-whitebox-tok">启明单位</span>
                             <span className="setting-whitebox-tok">青松路101号</span>
                             <span className="setting-whitebox-tok">陶安澜</span>
-                            <span>（仿真强隐匿，不暴露机构/小区/职务类型）</span>
+                            <span>（仿真强隐匿，不暴露机构/行业/职务类型）</span>
                           </>
                         )
                       ) : keepEntitySuffix ? (
                         <>
                           <span className="setting-whitebox-tok">
-                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}妇幼保健院
+                            {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}市委办公室
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企02】" : "〔企02〕"}健康保险股份有限公司分公司
                           </span>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【址01】" : "〔址01〕"}小区
@@ -1314,6 +1328,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         <>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          </span>
+                          <span className="setting-whitebox-tok">
+                            {placeholderStyle === "lenticular" ? "【企02】" : "〔企02〕"}
                           </span>
                           <span className="setting-whitebox-tok">
                             {placeholderStyle === "lenticular" ? "【址01】" : "〔址01〕"}
@@ -2311,6 +2328,10 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
           >
             {selectedFilenameState.map((row) => {
               const isEditing = editingDocId === row.doc.id;
+              const fidelityBadge = formatFidelityBadgeInfo(
+                resolveDocFormatFidelity(row.doc),
+                row.targetExt
+              );
               return (
                 <div key={row.doc.id} className="dict-row" data-testid={`export-file-row-${row.doc.id}`}>
                   {isEditing ? (
@@ -2355,6 +2376,13 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                         <div className="export-file-name-line" data-testid={`export-output-name-${row.doc.id}`}>
                           <span>
                             {renderTokenizedStem(row.effectiveStem)}_已脱敏.{row.targetExt}
+                          </span>
+                          <span
+                            className={`fidelity-badge fidelity-${fidelityBadge.tone}`}
+                            data-testid={`export-fidelity-badge-${row.doc.id}`}
+                            title={fidelityBadge.title}
+                          >
+                            {fidelityBadge.label}
                           </span>
                           {row.isCustom && <span className="export-custom-badge">已手动改名</span>}
                         </div>

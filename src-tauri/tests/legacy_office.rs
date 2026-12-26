@@ -187,3 +187,22 @@ fn exported_csv_opens_in_excel_without_garbled_text() {
         "姓名,手机\n〔人01〕,〔话01〕\n"
     );
 }
+
+#[test]
+fn builtin_doc_converter_preserves_table_structure_as_w_tbl() {
+    use std::io::Read;
+    let file = convert_with(&fixture("legacy.doc"), LegacyKind::Doc, Converter::BuiltIn).unwrap();
+    let f = std::fs::File::open(&file.path).unwrap();
+    let mut zip = zip::ZipArchive::new(f).unwrap();
+    let mut xml = String::new();
+    zip.by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+
+    assert!(
+        xml.contains("<w:tbl>") && xml.contains("<w:tr>") && xml.contains("<w:tc>"),
+        "BuiltIn .doc converter must reconstruct OOXML <w:tbl> instead of flattening tables to tabs: {xml}"
+    );
+    assert!(xml.contains("张伟") && xml.contains("4850.5 万元"), "table cell values missing: {xml}");
+}

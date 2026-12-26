@@ -131,6 +131,8 @@ pub struct LoadedFile {
     pub path: String,
     pub content: String,
     pub warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_fidelity: Option<String>,
 }
 
 pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
@@ -145,9 +147,10 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         .unwrap_or("txt")
         .to_lowercase();
 
-    let (content, warning) = match ext.as_str() {
+    let (content, warning, format_fidelity) = match ext.as_str() {
         "doc" | "wps" => {
             let file = convert_legacy(path, LegacyKind::Doc)?;
+            let fidelity = file.converter.fidelity(LegacyKind::Doc);
             let base_warn = file.converter.warning(LegacyKind::Doc, &ext);
             let img_count = docx::count_docx_images(&file.path);
             let warn = if img_count > 0 {
@@ -161,22 +164,28 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             } else {
                 base_warn
             };
-            (docx::read_docx_text(&file.path)?, warn)
+            (docx::read_docx_text(&file.path)?, warn, fidelity)
         }
         "xls" | "et" => {
             let file = convert_legacy(path, LegacyKind::Xls)?;
-            (xlsx::read_xlsx_text(&file.path)?, file.converter.warning(LegacyKind::Xls, &ext))
+            let fidelity = file.converter.fidelity(LegacyKind::Xls);
+            (
+                xlsx::read_xlsx_text(&file.path)?,
+                file.converter.warning(LegacyKind::Xls, &ext),
+                fidelity,
+            )
         }
         "ppt" | "dps" => {
             let file = convert_legacy(path, LegacyKind::Ppt)?;
+            let fidelity = file.converter.fidelity(LegacyKind::Ppt);
             let base_warn = file.converter.warning(LegacyKind::Ppt, &ext);
             let warn = match base_warn {
                 Some(w) => format!("幻灯片里图片/截图内的文字不会做打码处理；{w}"),
                 None => "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into(),
             };
-            (pptx::read_pptx_text(&file.path)?, Some(warn))
+            (pptx::read_pptx_text(&file.path)?, Some(warn), fidelity)
         }
-        "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None),
+        "txt" | "md" | "markdown" | "csv" => (txt::read_text_with_fallback(path)?, None, "plain_text"),
         "docx" => {
             let img_count = docx::count_docx_images(path);
             let warn = if img_count > 0 {
@@ -186,16 +195,18 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             } else {
                 None
             };
-            (docx::read_docx_text(path)?, warn)
+            (docx::read_docx_text(path)?, warn, "exact_xml")
         }
-        "xlsx" => (xlsx::read_xlsx_text(path)?, None),
+        "xlsx" => (xlsx::read_xlsx_text(path)?, None, "exact_xml"),
         "pptx" => (
             pptx::read_pptx_text(path)?,
             Some("仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。".into()),
+            "exact_xml",
         ),
         "pdf" => (
             pdf::read_pdf_text(path)?,
             Some("文字版 PDF 脱敏后将导出为 .md 供 AI 使用，不覆盖原 PDF 排版。".into()),
+            "plain_text",
         ),
         other => {
             return Err(format!("暂不支持的文件格式: .{other}"));
@@ -208,6 +219,7 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         path: path.to_string_lossy().to_string(),
         content,
         warning,
+        format_fidelity: Some(format_fidelity.to_string()),
     })
 }
 

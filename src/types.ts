@@ -601,6 +601,69 @@ export function exportExt(ext: string): string {
   return { pdf: "md", doc: "docx", wps: "docx", xls: "xlsx", et: "xlsx", ppt: "pptx", dps: "pptx" }[ext] ?? ext;
 }
 
+export type FormatFidelity =
+  | "exact_xml"
+  | "converted_full"
+  | "degraded_table_only"
+  | "plain_text";
+
+export interface OriginalOfficeSnapshot {
+  name: string;
+  ext: string;
+  sourcePath: string;
+  content: string;
+  warning?: string;
+  formatFidelity?: FormatFidelity;
+}
+
+export function resolveDocFormatFidelity(doc: {
+  ext: string;
+  sourcePath?: string;
+  formatFidelity?: FormatFidelity;
+  warning?: string;
+}): FormatFidelity {
+  if (doc.formatFidelity) return doc.formatFidelity;
+  if (!doc.sourcePath || !isOfficeExt(doc.ext)) return "plain_text";
+  if (doc.ext === "docx" || doc.ext === "xlsx" || doc.ext === "pptx") return "exact_xml";
+  if (doc.warning && (doc.warning.includes("不保留") || doc.warning.includes("只保留"))) {
+    return "degraded_table_only";
+  }
+  return "converted_full";
+}
+
+export function formatFidelityBadgeInfo(
+  fidelity: FormatFidelity,
+  ext: string
+): { label: string; tone: "exact" | "warn" | "plain"; title: string } {
+  const outExt = exportExt(ext);
+  switch (fidelity) {
+    case "exact_xml":
+      return {
+        label: outExt === "docx" ? "原格式 XML · 保留表格" : `原格式 .${outExt}`,
+        tone: "exact",
+        title: `导出时按原 .${outExt} XML 结构就地替换，完整保留表格、样式、页眉页脚与版式`,
+      };
+    case "converted_full":
+      return {
+        label: `旧版转 .${outExt} · 保留表格`,
+        tone: "exact",
+        title: `已通过本机 Office / WPS / LibreOffice 转换，导出 .${outExt} 保留表格与样式`,
+      };
+    case "degraded_table_only":
+      return {
+        label: `转 .${outExt} · 基础表格`,
+        tone: "warn",
+        title: `内置兼容转换：导出 .${outExt} 保留文字与基础表格，复杂样式与图片建议先另存为 .${outExt}`,
+      };
+    default:
+      return {
+        label: `纯文本 .${outExt}`,
+        tone: "plain",
+        title: `导出为纯文本 .${outExt}，不含 Word 表格与排版样式`,
+      };
+  }
+}
+
 export interface QueueDoc {
   id: string;
   name: string;
@@ -609,6 +672,8 @@ export interface QueueDoc {
   selected: boolean;
   content: string;
   warning?: string;
+  formatFidelity?: FormatFidelity;
+  originalOfficeSnapshot?: OriginalOfficeSnapshot;
 }
 
 export interface RestoreDoc {
@@ -618,6 +683,9 @@ export interface RestoreDoc {
   sourcePath?: string;
   aiText: string;
   fuzzyConfirmed: boolean;
+  warning?: string;
+  formatFidelity?: FormatFidelity;
+  originalOfficeSnapshot?: OriginalOfficeSnapshot;
 }
 
 export interface LoadedFile {
@@ -626,4 +694,5 @@ export interface LoadedFile {
   path: string;
   content: string;
   warning?: string | null;
+  formatFidelity?: FormatFidelity | null;
 }

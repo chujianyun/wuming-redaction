@@ -5,6 +5,299 @@
 //! Strictly mirrored in `src/utils/entitySuffix.ts`.
 
 use crate::domain::EntityCategory;
+use std::borrow::Cow;
+
+/// Generic statutory/industry modifiers preserved before corporate legal shells (longest-first).
+/// Deliberately contains only public industry descriptors (never proprietary brand names).
+/// Mirrored 1:1 in `src/utils/entitySuffix.ts`.
+pub const ORG_INDUSTRY_CORES: &[&str] = &[
+    // 6 chars
+    "农村商业银行",
+    // 5 chars
+    "房地产开发",
+    // 4 chars
+    "商业银行",
+    "发展银行",
+    "村镇银行",
+    "保险代理",
+    "保险经纪",
+    "人寿保险",
+    "财产保险",
+    "健康保险",
+    "养老保险",
+    "信用保险",
+    "基金管理",
+    "资产管理",
+    "融资租赁",
+    "金融控股",
+    "金融科技",
+    "小额贷款",
+    "生物医药",
+    "医疗器械",
+    "健康管理",
+    "人工智能",
+    "信息科技",
+    "信息技术",
+    "网络科技",
+    "数据科技",
+    "电子科技",
+    "数字科技",
+    "智能科技",
+    "机电科技",
+    "建筑工程",
+    "建设工程",
+    "市政工程",
+    "工程咨询",
+    "工程技术",
+    "物业管理",
+    "轨道交通",
+    "文化传媒",
+    "教育科技",
+    "精密制造",
+    "智能制造",
+    "装备制造",
+    "管理咨询",
+    // 3 chars
+    "再保险",
+    "房地产",
+    "新能源",
+    "供应链",
+    "新材料",
+    "互联网",
+    "半导体",
+    "微电子",
+    "云计算",
+    "大数据",
+    // 2 chars
+    "银行",
+    "保险",
+    "证券",
+    "期货",
+    "信托",
+    "基金",
+    "金控",
+    "担保",
+    "医药",
+    "药业",
+    "制药",
+    "医疗",
+    "软件",
+    "科技",
+    "建工",
+    "建筑",
+    "建设",
+    "置业",
+    "物业",
+    "装饰",
+    "工程",
+    "电力",
+    "电网",
+    "能源",
+    "燃气",
+    "水务",
+    "热力",
+    "石油",
+    "石化",
+    "环保",
+    "环境",
+    "航空",
+    "航运",
+    "港务",
+    "铁路",
+    "地铁",
+    "通信",
+    "电信",
+    "物流",
+    "快递",
+    "交通",
+    "传媒",
+    "影视",
+    "出版",
+    "广告",
+    "旅游",
+    "文旅",
+    "酒店",
+    "教育",
+    "机械",
+    "化工",
+    "钢铁",
+    "矿业",
+    "农业",
+    "食品",
+    "乳业",
+    "酒业",
+    "茶业",
+    "咨询",
+    "商贸",
+    "贸易",
+    "实业",
+    "投资",
+    "控股",
+    "发展",
+    "服务",
+    "设计",
+    "设备",
+    "管理",
+];
+
+/// Statutory corporate / financial / professional legal shells: `(shell, inherently_typed, can_have_branch)`.
+/// Sorted strictly longest-first. Mirrored 1:1 in `src/utils/entitySuffix.ts`.
+pub const LEGAL_ORG_SHELLS: &[(&str, bool, bool)] = &[
+    // 7 chars
+    ("资产评估事务所", true, false),
+    // 6 chars
+    ("股份有限公司", false, true),
+    ("有限责任公司", false, true),
+    ("集团有限公司", false, true),
+    ("会计师事务所", true, false),
+    ("税务师事务所", true, false),
+    ("农村商业银行", true, true),
+    // 5 chars
+    ("律师事务所", true, false),
+    // 4 chars
+    ("股份公司", false, true),
+    ("集团公司", false, true),
+    ("有限公司", false, true),
+    ("合伙企业", false, false),
+    ("商业银行", true, true),
+    ("发展银行", true, true),
+    ("村镇银行", true, true),
+    ("连锁药房", true, false),
+    // 3 chars
+    ("大药房", true, false),
+    ("事务所", true, false),
+    ("制药厂", true, false),
+    // 2 chars
+    ("银行", true, true),
+    ("集团", false, false),
+    ("公司", false, true),
+    ("药房", true, false),
+    ("药店", true, false),
+];
+
+/// Branch / sub-unit tails attached after a corporate parent shell (longest-first).
+/// Mirrored 1:1 in `src/utils/entitySuffix.ts`.
+pub const BRANCH_TAIL_SUFFIXES: &[&str] = &[
+    "中心支公司",
+    "分公司",
+    "支公司",
+    "营业部",
+    "办事处",
+    "中心支行",
+    "分行",
+    "支行",
+];
+
+/// Orthogonal 3-slot decomposition of a corporate/financial/professional organization:
+/// `<brand_stem> + [industry] + <legal_shell> + [branch_qualifier + branch_suffix]`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorporateOrgParts<'a> {
+    pub brand_stem: &'a str,
+    pub industry: Option<&'static str>,
+    pub legal_shell: &'static str,
+    pub branch_qualifier: &'a str,
+    pub branch_suffix: Option<&'static str>,
+    pub use_neutral_brand: bool,
+}
+
+/// Extracts the longest trailing generic industry modifier leaving `>= 2` Han/char stem so the
+/// real proprietary brand name is never leaked (e.g. `健康保险有限公司` falls back to `保险`
+/// so `健康` stays inside the redacted stem).
+pub fn extract_corporate_industry(before_shell: &str) -> (&str, Option<&'static str>) {
+    for &ind in ORG_INDUSTRY_CORES {
+        if let Some(stem) = before_shell.strip_suffix(ind) {
+            if stem.chars().count() >= 2 {
+                return (stem, Some(ind));
+            }
+        }
+    }
+    (before_shell, None)
+}
+
+pub fn decompose_corporate_org(orig: &str) -> Option<CorporateOrgParts<'_>> {
+    let trimmed = orig.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // 1. Check branch / sub-unit corporate or bank org first (e.g. `中国人民健康保险股份有限公司云南分公司`,
+    //    `招商银行杭州西湖支行`, `中信证券股份有限公司昆明营业部`).
+    if let Some((before_branch, branch_suffix)) = BRANCH_TAIL_SUFFIXES
+        .iter()
+        .find_map(|&suf| trimmed.strip_suffix(suf).map(|rest| (rest, suf)))
+    {
+        let mut best: Option<(usize, &'static str, bool, &str, &str)> = None;
+        for &(shell, inherently_typed, can_branch) in LEGAL_ORG_SHELLS {
+            if !can_branch {
+                continue;
+            }
+            if let Some(pos) = before_branch.rfind(shell) {
+                let parent_before_shell = &before_branch[..pos];
+                let qual = &before_branch[pos + shell.len()..];
+                if parent_before_shell.chars().count() >= 2 && qual.chars().count() <= 10 {
+                    let cand_end = pos + shell.len();
+                    let replace = match best {
+                        None => true,
+                        Some((best_end, best_shell, _, _, _)) => {
+                            cand_end > best_end
+                                || (cand_end == best_end && shell.len() > best_shell.len())
+                        }
+                    };
+                    if replace {
+                        best = Some((cand_end, shell, inherently_typed, parent_before_shell, qual));
+                    }
+                }
+            }
+        }
+        // Also support `XX证券<地域>营业部` where `证券` serves directly as parent anchor.
+        if best.is_none() && branch_suffix == "营业部" {
+            if let Some(pos) = before_branch.rfind("证券") {
+                let parent_before = &before_branch[..pos];
+                let qual = &before_branch[pos + "证券".len()..];
+                if parent_before.chars().count() >= 2 && qual.chars().count() <= 10 {
+                    return Some(CorporateOrgParts {
+                        brand_stem: parent_before,
+                        industry: None,
+                        legal_shell: "证券",
+                        branch_qualifier: qual,
+                        branch_suffix: Some(branch_suffix),
+                        use_neutral_brand: true,
+                    });
+                }
+            }
+        }
+        if let Some((_, legal_shell, inherently_typed, parent_before_shell, qual)) = best {
+            let (brand_stem, industry) = extract_corporate_industry(parent_before_shell);
+            return Some(CorporateOrgParts {
+                brand_stem,
+                industry,
+                legal_shell,
+                branch_qualifier: qual,
+                branch_suffix: Some(branch_suffix),
+                use_neutral_brand: industry.is_some() || inherently_typed,
+            });
+        }
+    }
+
+    // 2. Non-branch corporate / bank / professional firm org.
+    for &(shell, inherently_typed, _) in LEGAL_ORG_SHELLS {
+        if let Some(parent_before_shell) = trimmed.strip_suffix(shell) {
+            if parent_before_shell.chars().count() >= 2 {
+                let (brand_stem, industry) = extract_corporate_industry(parent_before_shell);
+                return Some(CorporateOrgParts {
+                    brand_stem,
+                    industry,
+                    legal_shell: shell,
+                    branch_qualifier: "",
+                    branch_suffix: None,
+                    use_neutral_brand: industry.is_some() || inherently_typed,
+                });
+            }
+        }
+    }
+
+    None
+}
 
 const KEPT_ORG_SUFFIXES: &[&str] = &[
     // 18 chars
@@ -419,7 +712,7 @@ fn extract_specialty_hospital_suffix(trimmed: &str) -> Option<&str> {
 
 /// Returns the generic type suffix to keep after a standard placeholder token, or `None` if the
 /// whole entity should stay redacted. Never retains sensitive identifiers or bare person names.
-pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -> Option<&'a str> {
+pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -> Option<Cow<'a, str>> {
     let trimmed = orig.trim();
     if trimmed.is_empty() {
         return None;
@@ -427,15 +720,33 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
 
     match category {
         EntityCategory::Org => {
+            if let Some(corp) = decompose_corporate_org(trimmed) {
+                if let Some(branch) = corp.branch_suffix {
+                    if let Some(ind) = corp.industry {
+                        return Some(Cow::Owned(format!("{ind}{branch}")));
+                    }
+                    if matches!(
+                        corp.legal_shell,
+                        "银行" | "商业银行" | "农村商业银行" | "发展银行" | "村镇银行" | "证券"
+                    ) {
+                        return Some(Cow::Owned(format!("{}{branch}", corp.legal_shell)));
+                    }
+                    return Some(Cow::Borrowed(branch));
+                }
+                if let Some(ind) = corp.industry {
+                    return Some(Cow::Owned(format!("{ind}{}", corp.legal_shell)));
+                }
+                return Some(Cow::Borrowed(corp.legal_shell));
+            }
             for &suf in KEPT_ORG_SUFFIXES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
                         if suf == "医院" {
                             if let Some(spec) = extract_specialty_hospital_suffix(trimmed) {
-                                return Some(spec);
+                                return Some(Cow::Borrowed(spec));
                             }
                         }
-                        return Some(suf);
+                        return Some(Cow::Borrowed(suf));
                     }
                 }
             }
@@ -447,7 +758,7 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
             for &suf in &["年", "月", "日", "号"] {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
-                        return Some(suf);
+                        return Some(Cow::Borrowed(suf));
                     }
                 }
             }
@@ -456,7 +767,7 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
         EntityCategory::DocNo => {
             if let Some(stem) = trimmed.strip_suffix("号") {
                 if stem.chars().count() >= 3 {
-                    return Some("号");
+                    return Some(Cow::Borrowed("号"));
                 }
             }
             None
@@ -465,7 +776,7 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
             for &suf in KEPT_REGION_SUFFIXES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
-                        return Some(suf);
+                        return Some(Cow::Borrowed(suf));
                     }
                 }
             }
@@ -475,7 +786,7 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
             for &suf in KEPT_ADDRESS_SUFFIXES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 2 {
-                        return Some(suf);
+                        return Some(Cow::Borrowed(suf));
                     }
                 }
             }
@@ -487,7 +798,7 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
             for &suf in KEPT_PERSON_TITLES {
                 if let Some(stem) = trimmed.strip_suffix(suf) {
                     if stem.chars().count() >= 1 && stem.chars().all(is_han) {
-                        return Some(suf);
+                        return Some(Cow::Borrowed(suf));
                     }
                 }
             }
@@ -530,133 +841,161 @@ mod tests {
     #[test]
     fn extracts_allowed_suffixes_and_protects_bare_names_and_secrets() {
         assert_eq!(
-            extract_kept_entity_suffix("华东能源集团有限公司", EntityCategory::Org),
-            Some("公司")
+            extract_kept_entity_suffix("华东能源集团有限公司", EntityCategory::Org).as_deref(),
+            Some("能源集团有限公司")
         );
         assert_eq!(
-            extract_kept_entity_suffix("永定镇卫生院", EntityCategory::Org),
+            extract_kept_entity_suffix("中国人民健康保险股份有限公司云南分公司", EntityCategory::Org).as_deref(),
+            Some("健康保险分公司")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("华润医药有限公司", EntityCategory::Org).as_deref(),
+            Some("医药有限公司")
+        );
+        assert_eq!(
+            extract_kept_entity_suffix("永定镇卫生院", EntityCategory::Org).as_deref(),
             Some("卫生院")
         );
         assert_eq!(
-            extract_kept_entity_suffix("楚雄州人民医院", EntityCategory::Org),
+            extract_kept_entity_suffix("楚雄州人民医院", EntityCategory::Org).as_deref(),
             Some("人民医院")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会办公室", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会办公室", EntityCategory::Org).as_deref(),
             Some("办公室")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会组织部", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会组织部", EntityCategory::Org).as_deref(),
             Some("组织部")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会宣传部", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会宣传部", EntityCategory::Org).as_deref(),
             Some("宣传部")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会统一战线工作部", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会统一战线工作部", EntityCategory::Org).as_deref(),
             Some("统一战线工作部")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会政法委员会", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会政法委员会", EntityCategory::Org).as_deref(),
             Some("政法委员会")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会政策研究室", EntityCategory::Org),
+            extract_kept_entity_suffix("中国共产党楚雄彝族自治州委员会政策研究室", EntityCategory::Org).as_deref(),
             Some("政策研究室")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中共楚雄州委网信办", EntityCategory::Org),
+            extract_kept_entity_suffix("中共楚雄州委网信办", EntityCategory::Org).as_deref(),
             Some("网信办")
         );
         assert_eq!(
-            extract_kept_entity_suffix("中共楚雄州委编办", EntityCategory::Org),
+            extract_kept_entity_suffix("中共楚雄州委编办", EntityCategory::Org).as_deref(),
             Some("编办")
         );
         assert_eq!(
-            extract_kept_entity_suffix("楚雄州中医医院", EntityCategory::Org),
+            extract_kept_entity_suffix("楚雄州中医医院", EntityCategory::Org).as_deref(),
             Some("中医医院")
         );
         assert_eq!(
-            extract_kept_entity_suffix("楚雄州精神病医院", EntityCategory::Org),
+            extract_kept_entity_suffix("楚雄州精神病医院", EntityCategory::Org).as_deref(),
             Some("精神病医院")
         );
         assert_eq!(
-            extract_kept_entity_suffix("永定镇人民政府办公室", EntityCategory::Org),
+            extract_kept_entity_suffix("永定镇人民政府办公室", EntityCategory::Org).as_deref(),
             Some("人民政府办公室")
         );
         assert_eq!(
-            extract_kept_entity_suffix("大把关村委会", EntityCategory::Org),
+            extract_kept_entity_suffix("大把关村委会", EntityCategory::Org).as_deref(),
             Some("村委会")
         );
         assert_eq!(
-            extract_kept_entity_suffix("维的乡财政所", EntityCategory::Org),
+            extract_kept_entity_suffix("维的乡财政所", EntityCategory::Org).as_deref(),
             Some("财政所")
         );
         assert_eq!(
-            extract_kept_entity_suffix("2026年", EntityCategory::Date),
+            extract_kept_entity_suffix("2026年", EntityCategory::Date).as_deref(),
             Some("年")
         );
         assert_eq!(
-            extract_kept_entity_suffix("2026年3月", EntityCategory::Date),
+            extract_kept_entity_suffix("2026年3月", EntityCategory::Date).as_deref(),
             Some("月")
         );
         assert_eq!(
-            extract_kept_entity_suffix("2026年12月14日", EntityCategory::Date),
+            extract_kept_entity_suffix("2026年12月14日", EntityCategory::Date).as_deref(),
             Some("日")
         );
         assert_eq!(
-            extract_kept_entity_suffix("2026-12-14", EntityCategory::Date),
+            extract_kept_entity_suffix("2026-12-14", EntityCategory::Date).as_deref(),
             None
         );
         assert_eq!(
-            extract_kept_entity_suffix("楚办字〔2019〕28号", EntityCategory::DocNo),
+            extract_kept_entity_suffix("楚办字〔2019〕28号", EntityCategory::DocNo).as_deref(),
             Some("号")
         );
         assert_eq!(
-            extract_kept_entity_suffix("彝海街道小河口社区", EntityCategory::Region),
+            extract_kept_entity_suffix("彝海街道小河口社区", EntityCategory::Region).as_deref(),
             Some("社区")
         );
         assert_eq!(
-            extract_kept_entity_suffix("大洋市彝海街道团山路198号龙和小区", EntityCategory::Address),
+            extract_kept_entity_suffix("大洋市彝海街道团山路198号龙和小区", EntityCategory::Address).as_deref(),
             Some("小区")
         );
         assert_eq!(
-            extract_kept_entity_suffix("龙和小区", EntityCategory::Address),
+            extract_kept_entity_suffix("龙和小区", EntityCategory::Address).as_deref(),
             Some("小区")
         );
         assert_eq!(
-            extract_kept_entity_suffix("翠湖花园", EntityCategory::Address),
+            extract_kept_entity_suffix("翠湖花园", EntityCategory::Address).as_deref(),
             Some("花园")
         );
         assert_eq!(
-            extract_kept_entity_suffix("星光大厦", EntityCategory::Address),
+            extract_kept_entity_suffix("星光大厦", EntityCategory::Address).as_deref(),
             Some("大厦")
         );
         assert_eq!(
-            extract_kept_entity_suffix("文三路388号", EntityCategory::Address),
+            extract_kept_entity_suffix("文三路388号", EntityCategory::Address).as_deref(),
             None
         );
         assert_eq!(
-            extract_kept_entity_suffix("翠湖花园3栋2单元501室", EntityCategory::Address),
+            extract_kept_entity_suffix("翠湖花园3栋2单元501室", EntityCategory::Address).as_deref(),
             None
         );
         assert_eq!(
-            extract_kept_entity_suffix("陈经理", EntityCategory::Person),
+            extract_kept_entity_suffix("陈经理", EntityCategory::Person).as_deref(),
             Some("经理")
         );
         assert_eq!(
-            extract_kept_entity_suffix("王志强", EntityCategory::Person),
+            extract_kept_entity_suffix("王志强", EntityCategory::Person).as_deref(),
             None
         );
         assert_eq!(
-            extract_kept_entity_suffix("13800138000", EntityCategory::Phone),
+            extract_kept_entity_suffix("13800138000", EntityCategory::Phone).as_deref(),
             None
         );
         assert_eq!(
-            extract_kept_entity_suffix("https://example.com", EntityCategory::Url),
+            extract_kept_entity_suffix("https://example.com", EntityCategory::Url).as_deref(),
             None
         );
+    }
+
+    #[test]
+    fn corporate_tables_are_strictly_longest_first_and_unique() {
+        let mut seen_ind = std::collections::HashSet::new();
+        let mut prev_len = usize::MAX;
+        for &ind in ORG_INDUSTRY_CORES {
+            let len = ind.chars().count();
+            assert!(len <= prev_len, "ORG_INDUSTRY_CORES out of order: {ind}");
+            assert!(seen_ind.insert(ind), "duplicate industry core: {ind}");
+            prev_len = len;
+        }
+        let mut seen_shell = std::collections::HashSet::new();
+        let mut prev_shell = usize::MAX;
+        for &(shell, _, _) in LEGAL_ORG_SHELLS {
+            let len = shell.chars().count();
+            assert!(len <= prev_shell, "LEGAL_ORG_SHELLS out of order: {shell}");
+            assert!(seen_shell.insert(shell), "duplicate legal shell: {shell}");
+            prev_shell = len;
+        }
     }
 
     #[test]

@@ -2018,6 +2018,8 @@ export const App: React.FC = () => {
         name: `${demoStem}_已脱敏.${exportExt(d.ext)}`,
         ext: d.ext,
         sourcePath: d.sourcePath,
+        warning: d.warning,
+        formatFidelity: d.formatFidelity,
         aiText,
         fuzzyConfirmed: false,
       };
@@ -2034,7 +2036,19 @@ export const App: React.FC = () => {
   };
 
   const ingestLoadedFilesToRedact = useCallback(
-    (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
+    (
+      loaded: Array<{
+        ok?: {
+          name: string;
+          ext: string;
+          path: string;
+          content: string;
+          warning?: string | null;
+          formatFidelity?: "exact_xml" | "converted_full" | "degraded_table_only" | "plain_text" | null;
+        };
+        err?: string;
+      }>
+    ) => {
       const added: QueueDoc[] = [];
       const errors: string[] = [];
       for (const item of loaded) {
@@ -2050,6 +2064,7 @@ export const App: React.FC = () => {
             selected: !hasSecret,
             content: item.ok.content,
             warning: item.ok.warning ?? undefined,
+            formatFidelity: item.ok.formatFidelity ?? undefined,
           });
         }
       }
@@ -2072,7 +2087,19 @@ export const App: React.FC = () => {
   );
 
   const ingestLoadedFilesToRestore = useCallback(
-    (loaded: Array<{ ok?: { name: string; ext: string; path: string; content: string; warning?: string | null }; err?: string }>) => {
+    (
+      loaded: Array<{
+        ok?: {
+          name: string;
+          ext: string;
+          path: string;
+          content: string;
+          warning?: string | null;
+          formatFidelity?: "exact_xml" | "converted_full" | "degraded_table_only" | "plain_text" | null;
+        };
+        err?: string;
+      }>
+    ) => {
       const added: RestoreDoc[] = [];
       const errors: string[] = [];
       for (const item of loaded) {
@@ -2084,6 +2111,8 @@ export const App: React.FC = () => {
             name: item.ok.name,
             ext: item.ok.ext,
             sourcePath: item.ok.path,
+            warning: item.ok.warning ?? undefined,
+            formatFidelity: item.ok.formatFidelity ?? undefined,
             aiText: item.ok.content,
             fuzzyConfirmed: false,
           });
@@ -2549,15 +2578,117 @@ export const App: React.FC = () => {
           const nextName = /\.[^.]+$/.test(d.name)
             ? d.name.replace(/\.[^.]+$/, "_纯文本副本.txt")
             : `${d.name}_纯文本副本.txt`;
+          const snapshot =
+            d.sourcePath && !d.originalOfficeSnapshot
+              ? {
+                  name: d.name,
+                  ext: d.ext,
+                  sourcePath: d.sourcePath,
+                  content: d.content,
+                  warning: d.warning,
+                  formatFidelity: d.formatFidelity,
+                }
+              : d.originalOfficeSnapshot;
           return {
             ...d,
             name: nextName,
             ext: "txt",
             sourcePath: undefined,
+            formatFidelity: "plain_text",
+            originalOfficeSnapshot: snapshot,
           };
         })
       );
-      showToast("已转为纯文本副本，现在可自由编辑（导出时将输出为 .txt 纯文本）");
+      showToast("已转为纯文本副本，现在可自由编辑（导出将为 .txt；可随时点击上方「恢复原格式」撤回）");
+    },
+    [showToast]
+  );
+
+  const handleRestoreOfficeFormat = useCallback(
+    (id: string) => {
+      let restoredExt = "";
+      setDocs((prev) =>
+        prev.map((d) => {
+          if (d.id !== id || !d.originalOfficeSnapshot) return d;
+          const snap = d.originalOfficeSnapshot;
+          restoredExt = snap.ext;
+          return {
+            ...d,
+            name: snap.name,
+            ext: snap.ext,
+            sourcePath: snap.sourcePath,
+            content: snap.content,
+            warning: snap.warning,
+            formatFidelity: snap.formatFidelity,
+            originalOfficeSnapshot: undefined,
+          };
+        })
+      );
+      if (restoredExt) {
+        showToast(`已恢复原格式 (.${restoredExt})，导出时将按原 XML 保留表格与排版`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleConvertRestoreOfficeToPlainText = useCallback(
+    (id: string) => {
+      setRestoreDocs((prev) =>
+        prev.map((d) => {
+          if (d.id !== id) return d;
+          const nextName = /\.[^.]+$/.test(d.name)
+            ? d.name.replace(/\.[^.]+$/, "_纯文本副本.txt")
+            : `${d.name}_纯文本副本.txt`;
+          const snapshot =
+            d.sourcePath && !d.originalOfficeSnapshot
+              ? {
+                  name: d.name,
+                  ext: d.ext,
+                  sourcePath: d.sourcePath,
+                  content: d.aiText,
+                  warning: d.warning,
+                  formatFidelity: d.formatFidelity,
+                }
+              : d.originalOfficeSnapshot;
+          return {
+            ...d,
+            name: nextName,
+            ext: "txt",
+            sourcePath: undefined,
+            formatFidelity: "plain_text",
+            originalOfficeSnapshot: snapshot,
+          };
+        })
+      );
+      showToast("已转为纯文本副本，现在可编辑待还原文本（导出将为 .txt；可随时恢复原格式）");
+    },
+    [showToast]
+  );
+
+  const handleRestoreRestoreOfficeFormat = useCallback(
+    (id: string) => {
+      let restoredExt = "";
+      setRestoreDocs((prev) =>
+        prev.map((d) => {
+          if (d.id !== id || !d.originalOfficeSnapshot) return d;
+          const snap = d.originalOfficeSnapshot;
+          restoredExt = snap.ext;
+          return {
+            ...d,
+            name: snap.name,
+            ext: snap.ext,
+            sourcePath: snap.sourcePath,
+            aiText: snap.content,
+            warning: snap.warning,
+            formatFidelity: snap.formatFidelity,
+            originalOfficeSnapshot: undefined,
+            fuzzyConfirmed: false,
+          };
+        })
+      );
+      if (restoredExt) {
+        showToast(`已恢复原格式 (.${restoredExt})，导出还原终稿时将保留表格与排版`);
+      }
     },
     [showToast]
   );
@@ -3993,8 +4124,8 @@ export const App: React.FC = () => {
             });
             showToast(
               enabled
-                ? "已开启保留后缀（占位符与仿真替换均保留通用类型后缀，仍支持 100% 无损还原）"
-                : "已关闭保留后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务后缀）"
+                ? "已开启保留前后缀（仿真模式保留通用前后缀，占位符保留类型后缀，仍支持 100% 无损还原）"
+                : "已关闭保留前后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务特征）"
             );
           }}
           onOpenModelSettings={() => {
@@ -4033,6 +4164,7 @@ export const App: React.FC = () => {
             setDismissedSecrets((prev) => ({ ...prev, [id]: false }));
           }}
           onConvertOfficeToPlainText={handleConvertOfficeToPlainText}
+          onRestoreOfficeFormat={handleRestoreOfficeFormat}
           onDismissSecret={(id) => setDismissedSecrets((prev) => ({ ...prev, [id]: true }))}
           onSelectToken={setSelectedMapping}
           onIgnoreTokenOnce={(term) => {
@@ -4155,6 +4287,8 @@ export const App: React.FC = () => {
               prev.map((d) => (d.id === id ? { ...d, aiText, fuzzyConfirmed: false } : d))
             )
           }
+          onConvertRestoreOfficeToPlainText={handleConvertRestoreOfficeToPlainText}
+          onRestoreRestoreOfficeFormat={handleRestoreRestoreOfficeFormat}
           onConfirmCurrentFuzzy={() => {
             if (!activeRestoreId) return;
             setRestoreDocs((prev) =>
@@ -4653,8 +4787,8 @@ export const App: React.FC = () => {
           });
           showToast(
             enabled
-              ? "已开启保留后缀（占位符与仿真替换均保留通用类型后缀，仍支持 100% 无损还原）"
-              : "已关闭保留后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务后缀）"
+              ? "已开启保留前后缀（仿真模式保留通用前后缀，占位符保留类型后缀，仍支持 100% 无损还原）"
+              : "已关闭保留前后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务特征）"
           );
         }}
         onToggleLinkAliasTokens={(enabled) => {

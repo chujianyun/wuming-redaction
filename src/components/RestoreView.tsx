@@ -1,6 +1,16 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
-import { DocRestoreResult, DropEffectStyle, MappingEntry, RestoreDoc, WmapCandidate } from "../types";
+import {
+  DocRestoreResult,
+  DropEffectStyle,
+  MappingEntry,
+  RestoreDoc,
+  WmapCandidate,
+  exportExt,
+  formatFidelityBadgeInfo,
+  isOfficeExt,
+  resolveDocFormatFidelity,
+} from "../types";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
 
@@ -28,6 +38,8 @@ interface RestoreViewProps {
   onAddBlankRestoreDoc: (initialText?: string) => void;
   onRemoveRestoreDoc: (id: string) => void;
   onUpdateAiText: (id: string, text: string) => void;
+  onConvertRestoreOfficeToPlainText?: (id: string) => void;
+  onRestoreRestoreOfficeFormat?: (id: string) => void;
   onConfirmCurrentFuzzy: () => void;
   onConfirmAllFuzzy: () => void;
   onResetDemoDocs: () => void;
@@ -58,6 +70,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onAddBlankRestoreDoc,
   onRemoveRestoreDoc,
   onUpdateAiText,
+  onConvertRestoreOfficeToPlainText,
+  onRestoreRestoreOfficeFormat,
   onConfirmCurrentFuzzy,
   onConfirmAllFuzzy,
   onResetDemoDocs,
@@ -77,6 +91,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   }, []);
   const activeDoc = restoreDocs.find((d) => d.id === activeRestoreId) ?? null;
   const activeRes = activeDoc ? restoreResultsMap[activeDoc.id] : undefined;
+  const isReadOnlyOffice = Boolean(activeDoc?.sourcePath && isOfficeExt(activeDoc.ext));
+  const [pendingPlainTextDocId, setPendingPlainTextDocId] = useState<string | null>(null);
+  const pendingPlainTextDoc = pendingPlainTextDocId
+    ? restoreDocs.find((d) => d.id === pendingPlainTextDocId) ?? null
+    : null;
+  const officeRestoreCount = restoreDocs.filter((d) => Boolean(d.sourcePath && isOfficeExt(d.ext))).length;
 
   const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
   const restoredScrollerRef = useRef<HTMLDivElement>(null);
@@ -355,6 +375,11 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
                 const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
+                const showFidelity =
+                  Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
+                const fidelityBadge = showFidelity
+                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), exportExt(doc.ext))
+                  : null;
                 return (
                   <div
                     key={doc.id}
@@ -376,7 +401,16 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       )}
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
-                        <span>还原 {res?.exactCount ?? 0} 处</span>
+                        <span className="nowrap">还原 {res?.exactCount ?? 0} 处</span>
+                        {fidelityBadge && (
+                          <span
+                            className={`fidelity-badge fidelity-${fidelityBadge.tone}`}
+                            data-testid={`restore-fidelity-badge-${doc.id}`}
+                            title={fidelityBadge.title}
+                          >
+                            {fidelityBadge.label}
+                          </span>
+                        )}
                         {res && res.fuzzyCount > 0 && (
                           <span className="pill-fuzzy">{res.fuzzyCount} 疑似</span>
                         )}
@@ -409,6 +443,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 ? `已载入钥匙：${activeLoadedWmapPath.split(/[\\/]/).pop()}（${globalMappingCount} 条）`
                 : `已自动匹配共享映射表（${globalMappingCount} 条）`}
             </span>
+            {officeRestoreCount > 0 && (
+              <div className="restore-format-summary" data-testid="restore-format-summary">
+                <span className="fidelity-badge fidelity-exact">原格式保真</span>
+                <span>{officeRestoreCount} 份 Office 稿将按原 XML 保留表格与排版导出</span>
+              </div>
+            )}
             <button
               className="btn btn-primary"
               data-tour="restore-export"
@@ -425,18 +465,81 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <span className="pane-title">
               AI 返回稿 · {activeDoc ? activeDoc.name : "可直接粘贴文本"}
             </span>
-            <span className="pane-meta">支持粘贴或拖入还原</span>
+            <span className="pane-meta">
+              {isReadOnlyOffice ? "原格式只读 · 导出保留表格与排版" : "支持粘贴或拖入还原"}
+            </span>
           </div>
+          {activeDoc && isReadOnlyOffice && (() => {
+            const badge = formatFidelityBadgeInfo(
+              resolveDocFormatFidelity(activeDoc),
+              exportExt(activeDoc.ext)
+            );
+            return (
+              <div
+                className="office-readonly-bar"
+                data-testid="restore-office-readonly-bar"
+              >
+                <span className="office-readonly-bar-main">
+                  <span
+                    className={`fidelity-badge fidelity-${badge.tone}`}
+                    data-testid="restore-active-fidelity-badge"
+                    title={badge.title}
+                  >
+                    {badge.label}
+                  </span>
+                  <span>
+                    {activeDoc.warning ??
+                      "原格式文件默认只读，导出还原终稿时按原 XML 保留表格与排版回填原词（如需手改文本请先转为纯文本副本）"}
+                  </span>
+                </span>
+                {onConvertRestoreOfficeToPlainText && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="restore-convert-office-to-text-btn"
+                    title="仅当必须手改文本时使用；转换后将导出为 .txt（可随时恢复原格式）"
+                    onClick={() => setPendingPlainTextDocId(activeDoc.id)}
+                  >
+                    转为纯文本副本编辑
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+          {activeDoc && !isReadOnlyOffice && activeDoc.originalOfficeSnapshot && (
+            <div
+              className="office-readonly-bar is-plaintext-converted"
+              data-testid="restore-office-converted-plaintext-bar"
+            >
+              <span className="office-readonly-bar-main">
+                <span className="fidelity-badge fidelity-plain">已转纯文本 (.txt)</span>
+                <span>
+                  当前为纯文本可编辑副本，导出还原稿将为 .txt 且不保留原 .{activeDoc.originalOfficeSnapshot.ext} 表格与排版。
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                data-testid="restore-office-format-btn"
+                onClick={() => onRestoreRestoreOfficeFormat?.(activeDoc.id)}
+              >
+                恢复原格式 (.{activeDoc.originalOfficeSnapshot.ext})
+              </button>
+            </div>
+          )}
           <div className="pane-body">
             <textarea
               ref={aiTextareaRef}
-              className="editor-textarea"
+              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""}`}
               data-testid="restore-ai-textarea"
               placeholder="直接粘贴外部 AI 修改后的文本（空队列时粘贴将自动新建待还原稿），或在左侧拖入 AI 返回文档..."
               value={aiText}
+              readOnly={isReadOnlyOffice}
               onChange={(e) => {
                 if (activeDoc) {
-                  onUpdateAiText(activeDoc.id, e.target.value);
+                  if (!isReadOnlyOffice) {
+                    onUpdateAiText(activeDoc.id, e.target.value);
+                  }
                 } else if (e.target.value.length > 0) {
                   onAddBlankRestoreDoc(e.target.value);
                 }
@@ -561,6 +664,60 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           </div>
         </section>
       </div>
+
+      {pendingPlainTextDoc && (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingPlainTextDocId(null)}
+        >
+          <div
+            className="sheet confirm-format-sheet"
+            data-testid="restore-convert-office-confirm-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-header">
+              <span>转为纯文本副本编辑？</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setPendingPlainTextDocId(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="sheet-body">
+              <p className="confirm-format-desc">
+                文档 <strong>{pendingPlainTextDoc.name}</strong> 当前为原格式 Office 文档，直接导出将保留原有表格与排版（.{exportExt(pendingPlainTextDoc.ext)}）。
+              </p>
+              <p className="confirm-format-warn">
+                转为纯文本副本后，可以自由编辑左侧内容，但导出格式会变为 <strong>.txt 纯文本</strong>，原有的 Word 表格、字体和样式将不会保留。转换后可随时点击「恢复原格式」撤回。
+              </p>
+            </div>
+            <div className="sheet-footer">
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="restore-convert-office-cancel-btn"
+                onClick={() => setPendingPlainTextDocId(null)}
+              >
+                保持原格式（推荐）
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-testid="restore-convert-office-confirm-btn"
+                onClick={() => {
+                  const id = pendingPlainTextDoc.id;
+                  setPendingPlainTextDocId(null);
+                  onConvertRestoreOfficeToPlainText?.(id);
+                }}
+              >
+                确认转为纯文本 (.txt)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

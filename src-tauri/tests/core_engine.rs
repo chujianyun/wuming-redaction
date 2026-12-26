@@ -1346,11 +1346,11 @@ fn feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity() {
         .unwrap()
         .token;
     assert!(
-        branch_tok.contains("股份有限公司") && branch_tok.ends_with("分公司"),
-        "branch org synthetic token must keep parent+branch structure, got: {branch_tok}"
+        branch_tok.contains("健康保险股份有限公司") && branch_tok.ends_with("分公司"),
+        "branch org synthetic token must keep industry+parent+branch structure, got: {branch_tok}"
     );
     assert!(
-        !branch_tok.contains("中国") && !branch_tok.contains("健康保险") && !branch_tok.contains("云南"),
+        !branch_tok.contains("中国") && !branch_tok.contains("人民") && !branch_tok.contains("云南"),
         "branch org synthetic token leaked real segments: {branch_tok}"
     );
 
@@ -1586,4 +1586,217 @@ fn feedback_82_multilevel_address_and_grassroots_synthetic_fidelity() {
     let restored = restore_document("fb82-restore", &res.redacted_text, &out.global_mappings, false);
     assert_eq!(restored.restored_text, text, "lossless synthetic restore mismatch");
     assert_eq!(restored.unmatched_count, 0);
+}
+
+#[test]
+fn feedback_84_85_corporate_industry_fidelity_and_neutral_brand_pool() {
+    let text = concat!(
+        "总公司：中国人民健康保险股份有限公司\n",
+        "分支：到了中国人民健康保险股份有限公司云南分公司附近\n",
+        "寿险：中国人寿保险股份有限公司楚雄中心支公司\n",
+        "财险：中国平安财产保险股份有限公司\n",
+        "券商：中信证券股份有限公司昆明营业部\n",
+        "医药：华润医药有限公司\n",
+        "银行：招商银行杭州西湖支行、招商银行股份有限公司深圳分行\n",
+        "航空：中国东方航空股份有限公司云南分公司\n",
+        "建工：中铁建设集团有限公司上海分公司\n",
+        "隐私边界：健康保险有限公司与云启有限公司",
+    );
+
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let out = redact_batch(
+        &[DocInput {
+            id: "fb84-85".into(),
+            name: "行业测试.docx".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &cfg,
+        false,
+    );
+    let res = &out.results[0];
+    let map: std::collections::HashMap<&str, &str> = out
+        .global_mappings
+        .iter()
+        .map(|m| (m.orig.as_str(), m.token.as_str()))
+        .collect();
+
+    // No 4-char tech/manufacturing suffix words should bleed into industry-typed orgs
+    const TECH_BLEED: &[&str] = &[
+        "传感", "软件", "测绘", "环保", "物联", "数科", "智联", "华创", "生物", "精工", "装备", "光电",
+        "新能", "新材", "资管", "信安", "云帆", "智造", "慧通", "智汇", "数智", "精密", "科工", "咨询",
+    ];
+
+    let hq = *map.get("中国人民健康保险股份有限公司").expect("missing hq");
+    let branch = *map
+        .get("中国人民健康保险股份有限公司云南分公司")
+        .expect("missing branch");
+    assert!(
+        hq.ends_with("健康保险股份有限公司"),
+        "hq must preserve 健康保险股份有限公司, got: {hq}"
+    );
+    assert!(
+        branch.contains("健康保险股份有限公司") && branch.ends_with("分公司"),
+        "branch must preserve 健康保险股份有限公司 + 分公司, got: {branch}"
+    );
+    for leak in ["中国", "人民", "云南"] {
+        assert!(!hq.contains(leak), "hq leaked `{leak}`: {hq}");
+        assert!(!branch.contains(leak), "branch leaked `{leak}`: {branch}");
+    }
+    for bleed in TECH_BLEED {
+        assert!(!hq.contains(bleed), "hq bled tech word `{bleed}`: {hq}");
+        assert!(!branch.contains(bleed), "branch bled tech word `{bleed}`: {branch}");
+    }
+    // Parent HQ & branch in the same doc must share the exact same 2-char neutral brand
+    let hq_brand = hq.strip_suffix("健康保险股份有限公司").unwrap();
+    assert_eq!(hq_brand.chars().count(), 2, "expected 2-char neutral brand, got: {hq_brand}");
+    assert!(
+        branch.starts_with(hq),
+        "branch `{branch}` must co-refer with parent HQ `{hq}`"
+    );
+
+    let life = *map
+        .get("中国人寿保险股份有限公司楚雄中心支公司")
+        .expect("missing life insurance");
+    assert!(
+        life.contains("人寿保险股份有限公司") && life.ends_with("中心支公司"),
+        "life insurance lost industry/branch: {life}"
+    );
+    for bleed in TECH_BLEED {
+        assert!(!life.contains(bleed), "life bled `{bleed}`: {life}");
+    }
+
+    let prop = *map
+        .get("中国平安财产保险股份有限公司")
+        .expect("missing property insurance");
+    assert!(prop.ends_with("财产保险股份有限公司"), "prop={prop}");
+    assert!(!prop.contains("平安") && !prop.contains("中国"), "prop leaked: {prop}");
+
+    let sec = *map
+        .get("中信证券股份有限公司昆明营业部")
+        .expect("missing securities");
+    assert!(sec.contains("证券股份有限公司") && sec.ends_with("营业部"), "sec={sec}");
+    assert!(!sec.contains("中信") && !sec.contains("昆明"), "sec leaked: {sec}");
+
+    let pharma = *map.get("华润医药有限公司").expect("missing pharma");
+    assert!(pharma.ends_with("医药有限公司"), "pharma={pharma}");
+    assert_eq!(
+        pharma.strip_suffix("医药有限公司").unwrap().chars().count(),
+        2,
+        "pharma must use 2-char neutral brand without cross-industry bleed: {pharma}"
+    );
+    for bleed in TECH_BLEED {
+        assert!(!pharma.contains(bleed), "pharma bled `{bleed}`: {pharma}");
+    }
+
+    let bank = *map.get("招商银行杭州西湖支行").expect("missing bank");
+    assert!(bank.contains("银行") && bank.ends_with("支行"), "bank={bank}");
+    let bank_brand = bank.split_once("银行").unwrap().0;
+    assert_eq!(bank_brand.chars().count(), 2, "bank must use 2-char neutral brand: {bank}");
+
+    let bank_corp = *map
+        .get("招商银行股份有限公司深圳分行")
+        .expect("missing bank corp branch");
+    assert!(
+        bank_corp.contains("银行股份有限公司") && bank_corp.ends_with("分行"),
+        "bank_corp lost industry/branch: {bank_corp}"
+    );
+    assert!(!bank_corp.contains("招商") && !bank_corp.contains("深圳"), "bank_corp leaked: {bank_corp}");
+    for bleed in TECH_BLEED {
+        assert!(!bank_corp.contains(bleed), "bank_corp bled `{bleed}`: {bank_corp}");
+    }
+
+    let air = *map
+        .get("中国东方航空股份有限公司云南分公司")
+        .expect("missing airline");
+    assert!(air.contains("航空股份有限公司") && air.ends_with("分公司"), "air={air}");
+    for bleed in TECH_BLEED {
+        assert!(!air.contains(bleed), "air bled `{bleed}`: {air}");
+    }
+
+    let build = *map
+        .get("中铁建设集团有限公司上海分公司")
+        .expect("missing construction");
+    assert!(build.contains("建设集团有限公司") && build.ends_with("分公司"), "build={build}");
+    for bleed in TECH_BLEED {
+        assert!(!build.contains(bleed), "build bled `{bleed}`: {build}");
+    }
+
+    // Privacy guard: `健康保险有限公司` has only 2 chars before `保险有限公司`;
+    // keeping `健康保险` would leave 0 brand chars and leak `健康`. Must fall back to `保险有限公司`.
+    let guard = *map.get("健康保险有限公司").expect("missing privacy-guard org");
+    assert!(
+        guard.ends_with("保险有限公司") && !guard.contains("健康"),
+        "privacy guard failed on 健康保险有限公司 -> {guard}"
+    );
+
+    // Placeholder mode with keep_entity_suffix = true preserves industry core + shell/branch
+    let ph_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Placeholder,
+        keep_entity_suffix: true,
+        ..RuleConfig::default()
+    };
+    let ph_out = redact_batch(
+        &[DocInput {
+            id: "fb84-ph".into(),
+            name: "行业测试.docx".into(),
+            content: text.into(),
+        }],
+        &[],
+        &[],
+        &ph_cfg,
+        false,
+    );
+    let ph_map: std::collections::HashMap<&str, &str> = ph_out
+        .global_mappings
+        .iter()
+        .map(|m| (m.orig.as_str(), m.token.as_str()))
+        .collect();
+    assert!(
+        ph_map["中国人民健康保险股份有限公司云南分公司"].ends_with("健康保险分公司"),
+        "placeholder branch should keep industry+branch, got: {}",
+        ph_map["中国人民健康保险股份有限公司云南分公司"]
+    );
+    assert!(
+        ph_map["华润医药有限公司"].ends_with("医药有限公司"),
+        "placeholder pharma should keep 医药有限公司, got: {}",
+        ph_map["华润医药有限公司"]
+    );
+
+    // keep_entity_suffix = false hides all industry & shell
+    let strict_cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        keep_entity_suffix: false,
+        ..RuleConfig::default()
+    };
+    let strict_out = redact_batch(
+        &[DocInput {
+            id: "fb84-strict".into(),
+            name: "strict.txt".into(),
+            content: "中国人民健康保险股份有限公司云南分公司\n华润医药有限公司".into(),
+        }],
+        &[],
+        &[],
+        &strict_cfg,
+        false,
+    );
+    for m in &strict_out.global_mappings {
+        assert!(
+            m.token.ends_with("单位") && !m.token.contains("保险") && !m.token.contains("医药"),
+            "strict mode leaked industry: {} -> {}",
+            m.orig,
+            m.token
+        );
+    }
+
+    // Lossless restore roundtrip
+    let restored = restore_document("fb84-restore", &res.redacted_text, &out.global_mappings, false);
+    assert_eq!(restored.restored_text, text, "synthetic roundtrip mismatch");
+    let ph_restored = restore_document("fb84-ph-restore", &ph_out.results[0].redacted_text, &ph_out.global_mappings, false);
+    assert_eq!(ph_restored.restored_text, text, "placeholder roundtrip mismatch");
 }

@@ -145,7 +145,10 @@ fn can_attach_branch(prev_text: &str, branch_suffix: &str) -> bool {
                 || prev_text.ends_with("分行")
                 || prev_text.ends_with("支行")
         }
-        "中心支行" | "分行" | "支行" => prev_text.ends_with("银行"),
+        "中心支行" | "分行" | "支行" => {
+            prev_text.ends_with("银行")
+                || (prev_text.contains("银行") && prev_text.ends_with("公司"))
+        }
         _ => false,
     }
 }

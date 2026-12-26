@@ -8,6 +8,7 @@ use crate::redactor::public_org::parse_public_org_parts;
 use crate::redactor::regions::{
     canonical_region_atom_key, find_region_spans, split_region_atoms, RegionAtom, RegionRuleOptions,
 };
+use crate::redactor::suffix::{decompose_corporate_org, extract_corporate_industry};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -30,6 +31,18 @@ const ORG_BASE_POOL: &[&str] = &[
     "朗润新能", "博雅慧通", "睿行精工", "天工智汇", "青岚光电", "恒远物联",
     "明德资管", "盛华新材", "景行软件", "清源环保", "融通数智", "嘉禾生物",
     "泰和精密", "宏图测绘", "领航科工", "聚力装备", "卓远咨询", "信达传感",
+];
+
+/// Pure 2-character industry-neutral corporate brand stems (Feedback #84/#85).
+/// Used whenever the original enterprise carries an explicit industry core or inherently typed shell
+/// (e.g. `健康保险股份有限公司`, `医药有限公司`, `银行`) so fake tech words never cross-bleed.
+/// Strictly disjoint from `PUBLIC_ORG_BASE_POOL`, `REGION_BASE_POOL`, `ROAD_BASE_POOL`, and
+/// `ADDRESS_COMPOUND_BASE_POOL`. Mirrored 1:1 in `src/utils/synthetic.ts`.
+const NEUTRAL_CORP_BRAND_POOL: &[&str] = &[
+    "启明", "远景", "瀚海", "澄观", "锦程", "星耀", "朗润", "博雅",
+    "睿行", "天工", "青岚", "恒远", "明德", "盛华", "景行", "清源",
+    "融通", "嘉禾", "泰和", "宏图", "领航", "聚力", "卓远", "信达",
+    "瑞丰", "安泰", "华宇", "鸿达", "正和", "锦华", "鼎盛", "祥瑞",
 ];
 
 const PUBLIC_ORG_BASE_POOL: &[&str] = &[
@@ -958,76 +971,6 @@ fn detect_org_suffix<'a>(orig: &'a str) -> Option<(&'a str, OrgSuffixKind)> {
     None
 }
 
-/// Structural decomposition for branch / sub-unit enterprises & banks, e.g.
-/// `中国人民健康保险股份有限公司云南分公司` -> parent_suffix=`股份有限公司`, branch_qualifier=`云南`, branch_suffix=`分公司`;
-/// `光大银行昆明分行` -> parent_suffix=`银行`, branch_qualifier=`昆明`, branch_suffix=`分行`.
-struct BranchOrgParts<'a> {
-    parent_suffix: &'static str,
-    branch_qualifier: &'a str,
-    branch_suffix: &'static str,
-}
-
-const BRANCH_PARENT_SUFFIXES: &[&str] = &[
-    "股份有限公司",
-    "有限责任公司",
-    "集团有限公司",
-    "科技有限公司",
-    "有限公司",
-    "股份公司",
-    "集团公司",
-    "银行",
-];
-
-const BRANCH_TAIL_SUFFIXES: &[&str] = &[
-    "中心支公司",
-    "分公司",
-    "支公司",
-    "营业部",
-    "办事处",
-    "中心支行",
-    "分行",
-    "支行",
-];
-
-fn decompose_branch_org(orig: &str) -> Option<BranchOrgParts<'_>> {
-    let trimmed = orig.trim();
-    let (before_branch, branch_suffix) = BRANCH_TAIL_SUFFIXES.iter().find_map(|&suf| {
-        trimmed
-            .strip_suffix(suf)
-            .map(|rest| (rest, suf))
-    })?;
-
-    // Find the rightmost parent suffix inside `before_branch` with >= 2 chars parent stem
-    // and 0..=10 chars branch qualifier between parent suffix and branch suffix.
-    let mut best: Option<(usize, &'static str, &str)> = None;
-    for &p_suf in BRANCH_PARENT_SUFFIXES {
-        if let Some(pos) = before_branch.rfind(p_suf) {
-            let parent_stem = &before_branch[..pos];
-            let qual = &before_branch[pos + p_suf.len()..];
-            if parent_stem.chars().count() >= 2 && qual.chars().count() <= 10 {
-                let candidate_end = pos + p_suf.len();
-                let replace = match best {
-                    None => true,
-                    Some((best_end, best_suf, _)) => {
-                        candidate_end > best_end
-                            || (candidate_end == best_end && p_suf.len() > best_suf.len())
-                    }
-                };
-                if replace {
-                    best = Some((candidate_end, p_suf, qual));
-                }
-            }
-        }
-    }
-
-    let (_, parent_suffix, branch_qualifier) = best?;
-    Some(BranchOrgParts {
-        parent_suffix,
-        branch_qualifier,
-        branch_suffix,
-    })
-}
-
 fn detect_region_suffix(orig: &str) -> Option<&'static str> {
     let trimmed = orig.trim();
     for &suf in REGION_SUFFIXES {
@@ -1525,15 +1468,18 @@ pub struct SyntheticGenerator {
     date_offset_days: i32,
     counters: HashMap<EntityCategory, usize>,
     public_org_counter: usize,
+    neutral_corp_counter: usize,
     address_compound_counter: usize,
     road_counter: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
+    corporate_brand_bases: HashMap<String, String>,
     region_atom_bases: HashMap<String, String>,
     road_bases: HashMap<String, String>,
     address_compound_bases: HashMap<String, String>,
     grassroots_bases: HashMap<String, String>,
     used_org_bases: HashSet<String>,
+    used_neutral_corp_brands: HashSet<String>,
     used_public_org_bases: HashSet<String>,
     used_region_bases: HashSet<String>,
     used_road_bases: HashSet<String>,
@@ -1550,15 +1496,18 @@ impl SyntheticGenerator {
             date_offset_days,
             counters: HashMap::new(),
             public_org_counter: 0,
+            neutral_corp_counter: 0,
             address_compound_counter: 0,
             road_counter: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
+            corporate_brand_bases: HashMap::new(),
             region_atom_bases: HashMap::new(),
             road_bases: HashMap::new(),
             address_compound_bases: HashMap::new(),
             grassroots_bases: HashMap::new(),
             used_org_bases: HashSet::new(),
+            used_neutral_corp_brands: HashSet::new(),
             used_public_org_bases: HashSet::new(),
             used_region_bases: HashSet::new(),
             used_road_bases: HashSet::new(),
@@ -1627,6 +1576,46 @@ impl SyntheticGenerator {
                 picked
             }
         };
+        if let Some(gid) = group_id {
+            self.group_org_base.insert(gid, chosen.clone());
+        }
+        chosen
+    }
+
+    fn pick_neutral_corp_brand(&mut self, group_id: Option<usize>, coref_key: &str) -> String {
+        if let Some(gid) = group_id {
+            if let Some(base) = self.group_org_base.get(&gid) {
+                return base.clone();
+            }
+        }
+        if !coref_key.is_empty() {
+            if let Some(existing) = self.corporate_brand_bases.get(coref_key) {
+                let b = existing.clone();
+                if let Some(gid) = group_id {
+                    self.group_org_base.insert(gid, b.clone());
+                }
+                return b;
+            }
+        }
+        self.neutral_corp_counter += 1;
+        let n = self.neutral_corp_counter;
+        let start = (self.seed as usize) % NEUTRAL_CORP_BRAND_POOL.len();
+        let mut chosen = String::new();
+        for attempt in 0..NEUTRAL_CORP_BRAND_POOL.len() {
+            let cand = NEUTRAL_CORP_BRAND_POOL[(start + n - 1 + attempt) % NEUTRAL_CORP_BRAND_POOL.len()];
+            if !self.corpus_haystack.contains(cand) && !self.used_neutral_corp_brands.contains(cand) {
+                chosen = cand.to_string();
+                break;
+            }
+        }
+        if chosen.is_empty() {
+            chosen = format!("示例商{:02}", n);
+        }
+        self.used_neutral_corp_brands.insert(chosen.clone());
+        if !coref_key.is_empty() {
+            self.corporate_brand_bases
+                .insert(coref_key.to_string(), chosen.clone());
+        }
         if let Some(gid) = group_id {
             self.group_org_base.insert(gid, chosen.clone());
         }
@@ -1909,19 +1898,29 @@ impl SyntheticGenerator {
                             decomposed.prefix, region_part, disambig, decomposed.suffix
                         )
                     }
-                } else if let Some(branch) = decompose_branch_org(orig) {
-                    let parent_base = self.pick_org_base(alias_group_id, OrgSuffixKind::Corporate);
-                    let qual_part = if branch.branch_qualifier.is_empty() {
-                        String::new()
-                    } else if let Some(atoms) = split_region_atoms(branch.branch_qualifier) {
-                        self.render_region_atoms(&atoms)
+                } else if let Some(corp) = decompose_corporate_org(orig) {
+                    let coref_key = format!("{}::{}", corp.brand_stem, corp.industry.unwrap_or(""));
+                    let parent_base = if corp.use_neutral_brand {
+                        self.pick_neutral_corp_brand(alias_group_id, &coref_key)
                     } else {
-                        self.get_or_pick_region_atom_base(branch.branch_qualifier)
+                        self.pick_org_base(alias_group_id, OrgSuffixKind::Corporate)
                     };
-                    format!(
-                        "{}{}{}{}",
-                        parent_base, branch.parent_suffix, qual_part, branch.branch_suffix
-                    )
+                    let industry_part = corp.industry.unwrap_or("");
+                    if let Some(branch_suf) = corp.branch_suffix {
+                        let qual_part = if corp.branch_qualifier.is_empty() {
+                            String::new()
+                        } else if let Some(atoms) = split_region_atoms(corp.branch_qualifier) {
+                            self.render_region_atoms(&atoms)
+                        } else {
+                            self.get_or_pick_region_atom_base(corp.branch_qualifier)
+                        };
+                        format!(
+                            "{parent_base}{industry_part}{}{qual_part}{branch_suf}",
+                            corp.legal_shell
+                        )
+                    } else {
+                        format!("{parent_base}{industry_part}{}", corp.legal_shell)
+                    }
                 } else if alias_group_id.is_none() {
                     let detected = detect_org_suffix(orig);
                     let kind = detected.map(|(_, k)| k).unwrap_or(OrgSuffixKind::Corporate);
@@ -1939,6 +1938,13 @@ impl SyntheticGenerator {
                     if alias_slot > 0 {
                         if let Some((suf, _)) = detected {
                             format!("{base}{suf}")
+                        } else if base.chars().count() == 2 {
+                            // Alias of an industry-typed neutral-brand org (e.g. `华东能源` for `华东能源集团有限公司`)
+                            if let (_, Some(ind)) = extract_corporate_industry(orig.trim()) {
+                                format!("{base}{ind}")
+                            } else {
+                                base
+                            }
                         } else if orig.chars().count() <= 2 {
                             base.chars().take(2).collect()
                         } else {
@@ -2676,17 +2682,38 @@ mod tests {
         let t1 = gen.generate("星河信息科技有限公司", EntityCategory::Org, None, 0);
         assert!(t1.ends_with("信息科技有限公司"), "expected longest suffix: {t1}");
         let base1 = t1.strip_suffix("信息科技有限公司").unwrap();
-        assert!(ORG_BASE_POOL.contains(&base1), "unexpected corp base: {base1}");
+        assert!(
+            NEUTRAL_CORP_BRAND_POOL.contains(&base1),
+            "industry-typed corp must use neutral 2-char brand pool, got: {base1}"
+        );
 
         let t2 = gen.generate("华东能源集团有限公司", EntityCategory::Org, Some(1), 0);
         let t2_alias = gen.generate("华东能源", EntityCategory::Org, Some(1), 1);
-        assert!(t2.ends_with("集团有限公司"), "expected 集团有限公司: {t2}");
+        assert!(t2.ends_with("能源集团有限公司"), "expected 能源集团有限公司: {t2}");
         let base2 = t2.strip_suffix("集团有限公司").unwrap();
-        assert_eq!(t2_alias, base2, "alias must share corporate base: {t2} vs {t2_alias}");
+        assert_eq!(t2_alias, base2, "alias must share corporate brand+industry: {t2} vs {t2_alias}");
 
         let t3 = gen.generate("字节跳动", EntityCategory::Org, None, 0);
         assert!(!t3.ends_with("公司"), "must not fabricate 公司 for unmatched org: {t3}");
         assert!(ORG_BASE_POOL.contains(&t3.as_str()), "unmatched org base: {t3}");
+    }
+
+    #[test]
+    fn neutral_corp_brand_pool_is_unique_2char_and_disjoint_from_other_pools() {
+        assert_eq!(NEUTRAL_CORP_BRAND_POOL.len(), 32);
+        let set: HashSet<&str> = NEUTRAL_CORP_BRAND_POOL.iter().copied().collect();
+        assert_eq!(set.len(), NEUTRAL_CORP_BRAND_POOL.len());
+        for &b in NEUTRAL_CORP_BRAND_POOL {
+            assert_eq!(b.chars().count(), 2, "neutral brand must be 2 chars: {b}");
+            for &other in PUBLIC_ORG_BASE_POOL
+                .iter()
+                .chain(REGION_BASE_POOL.iter())
+                .chain(ROAD_BASE_POOL.iter())
+                .chain(ADDRESS_COMPOUND_BASE_POOL.iter())
+            {
+                assert_ne!(b, other, "neutral brand `{b}` collides with other pool");
+            }
+        }
     }
 
     #[test]

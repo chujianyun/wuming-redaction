@@ -17,8 +17,11 @@ import {
   RuleConfig,
   RuleKey,
   SESSION_TEMP_CODE,
+  exportExt,
+  formatFidelityBadgeInfo,
   isOfficeExt,
   isPresentationExt,
+  resolveDocFormatFidelity,
 } from "../types";
 import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
@@ -100,6 +103,7 @@ interface RedactViewProps {
   onClearQueue: () => void;
   onUpdateDocContent: (id: string, content: string) => void;
   onConvertOfficeToPlainText: (id: string) => void;
+  onRestoreOfficeFormat?: (id: string) => void;
   onDismissSecret: (id: string) => void;
   onSelectToken: (entry: MappingEntry | null) => void;
   onIgnoreTokenOnce: (term: string) => void;
@@ -191,6 +195,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onClearQueue,
   onUpdateDocContent,
   onConvertOfficeToPlainText,
+  onRestoreOfficeFormat,
   onDismissSecret,
   onSelectToken,
   onIgnoreTokenOnce,
@@ -228,6 +233,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
     }
   }, []);
   const sourcePaneRef = useRef<HTMLElement>(null);
+  const [pendingPlainTextDocId, setPendingPlainTextDocId] = useState<string | null>(null);
+  const pendingPlainTextDoc = pendingPlainTextDocId
+    ? docs.find((d) => d.id === pendingPlainTextDocId) ?? null
+    : null;
   const previewPaneRef = useRef<HTMLElement>(null);
   const previewSurfaceRef = useRef<HTMLDivElement>(null);
   const previewScrollerRef = useRef<HTMLDivElement>(null);
@@ -1016,6 +1025,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 const hitCount = res ? res.mappings.length : 0;
                 const hasSecret = res && res.secretHits.length > 0;
                 const suspectCount = countSuspects(res?.segments, reviewedTerms);
+                const showFidelity =
+                  Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
+                const fidelityBadge = showFidelity
+                  ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), exportExt(doc.ext))
+                  : null;
                 return (
                   <div
                     key={doc.id}
@@ -1035,6 +1049,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
                         <span className="nowrap">{hitCount} 处</span>
+                        {fidelityBadge && (
+                          <span
+                            className={`fidelity-badge fidelity-${fidelityBadge.tone}`}
+                            data-testid={`queue-fidelity-badge-${doc.id}`}
+                            title={fidelityBadge.title}
+                          >
+                            {fidelityBadge.label}
+                          </span>
+                        )}
                         {suspectCount > 0 && (
                           <span className="pill-suspect tabular-nums">{suspectCount} 待确认</span>
                         )}
@@ -1094,6 +1117,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
           {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (() => {
             const hasImageNotice =
               isPresentationExt(activeDoc.ext) || Boolean(activeDoc.warning?.includes("图片"));
+            const badge = formatFidelityBadgeInfo(
+              resolveDocFormatFidelity(activeDoc),
+              exportExt(activeDoc.ext)
+            );
             return (
               <div
                 className={`office-readonly-bar ${hasImageNotice ? "is-ppt-notice" : ""}`}
@@ -1105,18 +1132,28 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     : "office-readonly-bar"
                 }
               >
-                <span>
-                  {activeDoc.warning ??
-                    (isPresentationExt(activeDoc.ext)
-                      ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
-                      : "原格式文件默认只读，导出时直接按原 XML 结构安全替换")}
+                <span className="office-readonly-bar-main">
+                  <span
+                    className={`fidelity-badge fidelity-${badge.tone}`}
+                    data-testid="active-office-fidelity-badge"
+                    title={badge.title}
+                  >
+                    {badge.label}
+                  </span>
+                  <span>
+                    {activeDoc.warning ??
+                      (isPresentationExt(activeDoc.ext)
+                        ? "仅处理幻灯片可选中文字，幻灯片里图片/截图内的文字不会做打码处理；导出时按原 XML 结构安全替换。"
+                        : "原格式文件默认只读，导出时直接按原 XML 保留表格与排版安全替换")}
+                  </span>
                 </span>
                 {isReadOnlyOffice && (
                   <button
                     type="button"
                     className="btn btn-sm"
                     data-testid="convert-office-to-text-btn"
-                    onClick={() => onConvertOfficeToPlainText(activeDoc.id)}
+                    title="仅当必须手改原文时使用；转换后将导出为 .txt（可随时恢复原格式）"
+                    onClick={() => setPendingPlainTextDocId(activeDoc.id)}
                   >
                     转为纯文本副本编辑
                   </button>
@@ -1124,6 +1161,27 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </div>
             );
           })()}
+          {activeDoc && !isReadOnlyOffice && activeDoc.originalOfficeSnapshot && (
+            <div
+              className="office-readonly-bar is-plaintext-converted"
+              data-testid="office-converted-plaintext-bar"
+            >
+              <span className="office-readonly-bar-main">
+                <span className="fidelity-badge fidelity-plain">已转纯文本 (.txt)</span>
+                <span>
+                  当前为纯文本可编辑副本，导出将为 .txt 且不保留原 .{activeDoc.originalOfficeSnapshot.ext} 表格与排版。
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                data-testid="restore-office-format-btn"
+                onClick={() => onRestoreOfficeFormat?.(activeDoc.id)}
+              >
+                恢复原格式 (.{activeDoc.originalOfficeSnapshot.ext})
+              </button>
+            </div>
+          )}
           <div className="pane-body">
             {activeDoc && activeRes && (
               <SourceBackdrop
@@ -1402,7 +1460,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 rules.keepEntitySuffix && rules.redactionMode !== "mask" ? "active" : ""
               }`}
               data-testid="keep-suffix-label"
-              title="同时作用于占位符与仿真替换模式（仅不可逆掩码下禁用）：开启后保留机构、行政级别、小区/楼宇、日期量词、文号及职务称谓后缀；关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
+              title="同时作用于占位符与仿真替换模式（仅不可逆掩码下禁用）：开启后，仿真模式保留法定机构前缀（如「中国共产党」）及行业/机构/行政级别/小区楼宇/职务等通用后缀，占位符模式保留通用类型后缀；人名姓氏、地名、证件号绝不保留。关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
             >
               <input
                 type="checkbox"
@@ -1411,7 +1469,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 checked={rules.keepEntitySuffix && rules.redactionMode !== "mask"}
                 onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
               />
-              <span>保留后缀</span>
+              <span>保留前后缀</span>
             </label>
 
             <div
@@ -2229,6 +2287,60 @@ export const RedactView: React.FC<RedactViewProps> = ({
             }
           }}
         />
+      )}
+
+      {pendingPlainTextDoc && (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingPlainTextDocId(null)}
+        >
+          <div
+            className="sheet confirm-format-sheet"
+            data-testid="convert-office-confirm-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-header">
+              <span>转为纯文本副本编辑？</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setPendingPlainTextDocId(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="sheet-body">
+              <p className="confirm-format-desc">
+                文档 <strong>{pendingPlainTextDoc.name}</strong> 当前为原格式 Office 文档，直接导出将保留原有表格与排版（.{exportExt(pendingPlainTextDoc.ext)}）。
+              </p>
+              <p className="confirm-format-warn">
+                转为纯文本副本后，可自由编辑左侧原文，但导出格式会变为 <strong>.txt 纯文本</strong>，原有的 Word 表格、字体和样式将不会保留。转换后可随时点击上方「恢复原格式」撤回。
+              </p>
+            </div>
+            <div className="sheet-footer">
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="convert-office-cancel-btn"
+                onClick={() => setPendingPlainTextDocId(null)}
+              >
+                保持原格式（推荐）
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-testid="convert-office-confirm-btn"
+                onClick={() => {
+                  const id = pendingPlainTextDoc.id;
+                  setPendingPlainTextDocId(null);
+                  onConvertOfficeToPlainText(id);
+                }}
+              >
+                确认转为纯文本 (.txt)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
