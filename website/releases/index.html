@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.67</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.68</span>
         </a>
 
         <button
@@ -162,12 +162,73 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.68 -->
+        <article class="release-entry is-latest" id="v0.3.68">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.68">v0.3.68</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-26">2026-12-26</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.68"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">内置纯 Rust MS-DOC 结构引擎根治复杂合并表格破表，升级 Windows 双位宽 COM 与转换白盒详情</h2>
+            <p class="release-summary">
+              响应 2026-12-26 用户实测反馈（#89）：针对 Windows + 免费版 WPS 个人版无 COM 环境下旧版 <code>.doc</code> 审计底稿/公文变列合并表格破框、拆行与丢居中问题，新增零依赖纯 Rust MS-DOC 二进制 FKP 结构引擎；同步加固 Windows 64/32 位双位宽 COM 调度，并在工作区新增克制的「转换详情」白盒说明与脱敏诊断透传。
+            </p>
+
+            <div class="change-group">
+              <span class="change-label">核心升级与问题修复</span>
+              <ul class="change-list">
+                <li><strong>内置纯 Rust MS-DOC 原生二进制结构引擎（#89）</strong>：直接解析 OLE2 <code>FIB → PlcfBtePapx/Chpx → PapxFkp/ChpxFkp</code>（含 <code>sprmPHugePapx</code> 溢出 <code>Data</code> 流），通过 <code>sprmPFInTable</code>/<code>sprmPFTtp</code> 与 <code>sprmTDefTable</code> 区间并集算法确定性重建 <code>&lt;w:tblGrid&gt;</code>、<code>&lt;w:gridSpan&gt;</code>、<code>&lt;w:vMerge&gt;</code> 与单元格内多段落 <code>&lt;w:p&gt;</code>，彻底根治「2 列/4 列混排签名栏拆行」「跨全表合并单格 20+ 段落破出外框」「空单元格错当行尾」；同步还原居中/右对齐、标题加粗与字号，将页眉页脚分离至独立 <code>header1.xml</code>/<code>footer1.xml</code>（杜绝页码掉入正文），并新增 RTF/HTML/Word 2003 XML 伪 <code>.doc</code> 清晰识别提示，零包体膨胀。</li>
+                <li><strong>Windows COM 双位宽加固与注册表预检（#89）</strong>：调用 COM 前先通过 Win32 注册表预检避开无 Office/WPS 机器无效冷启动；64 位 PowerShell 遇类未注册或类型库错配时自动回退 32 位 <code>SysWOW64</code> PowerShell 适配国内 32 位 WPS；统一采用 <code>-EncodedCommand</code>（UTF-16LE）与 UTF-8 输出编码，为 <code>Documents.Open</code> 等增加 3 级参数回退与单实例防误关保护，并扩展 <code>find_soffice</code> 探测 <code>PATH</code> 与注册表。</li>
+                <li><strong>克制白盒「转换详情」与脱敏诊断透明化（#89）</strong>：细分 <code>内置结构重建 · 保留合并表格</code> 保真徽章，修复旧版提示条误判图片警示样式；在 40px 只读条内提供「转换详情」轻量白盒 Popover，清晰展示本机引擎探测链路、保留要素与 2 步 WPS 另存 <code>.docx</code> 指引；用户主动提交问题反馈时自动附带零文件名/零正文的脱敏转换诊断元数据。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.68_macos-arm64.dmg"
+                download="wuming-redaction_0.3.68_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.68_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.68_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.68_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.68_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.67 -->
-        <article class="release-entry is-latest" id="v0.3.67">
+        <article class="release-entry" id="v0.3.67">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.67">v0.3.67</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-26">2026-12-26</time>
             <a
@@ -195,10 +256,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_macos-arm64.dmg"
                 download="wuming-redaction_0.3.67_macos-arm64.dmg"
               >
@@ -206,7 +266,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.67_windows-x64-setup.exe"
               >
@@ -214,7 +273,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.67_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.67_windows-arm64-setup.exe"
               >

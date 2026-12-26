@@ -116,8 +116,8 @@ try {
   // 5. 添加 2 份合法文档，再尝试第 3 份被拦截；未勾选隐私确认禁止提交，勾选后以 multipart/form-data 提交
   await dialog.locator("textarea").fill("请排查表格列宽转换问题，附带已脱敏复现样例。");
   await docInput.setInputFiles([docxFile, txtFile]);
-  assert.equal(await dialog.getByTestId("feedback-doc-item").count(), 2);
   await dialog.getByTestId("feedback-doc-privacy-card").waitFor();
+  assert.equal(await dialog.getByTestId("feedback-doc-item").count(), 2);
 
   const submitBtn = dialog.getByRole("button", { name: "提交", exact: true });
   assert.equal(await submitBtn.isDisabled(), true, "未勾选隐私确认前应禁用提交按钮");
