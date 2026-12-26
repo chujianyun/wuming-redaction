@@ -3,6 +3,7 @@ use crate::redactor::addresses::find_address_spans;
 use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dates::{find_date_spans, DateRuleOptions};
 use crate::redactor::doc_no::find_doc_no_spans;
+use crate::redactor::fake_numbers::is_own_fake;
 use crate::redactor::regions::{find_region_spans, RegionRuleOptions};
 use crate::redactor::urls::{find_url_and_domain_spans, UrlRuleOptions};
 use regex::Regex;
@@ -708,6 +709,8 @@ pub fn find_regex_spans_with_region_merge(
         ));
     }
 
+    // Redacting an already redacted text again must not change it.
+    spans.retain(|s| !is_own_fake(s.category, &s.text));
     spans
 }
 

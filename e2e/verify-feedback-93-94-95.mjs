@@ -1,5 +1,5 @@
 // Feedback 94 / 95 (browser side).
-// 94: the preview generator returns the same fake mobile numbers as Rust (`fixtures-phone-cases.json`).
+// 94: the preview generator returns the same fake mobile numbers as Rust (`fixtures-fake-number-cases.json`).
 // 95: every legacy-import dialog is short, keeps the facts that affect the user's files, and fits
 //     1283x809 in light and dark. Also covers the status bar, its details and the settings row.
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 const PORT = Number(process.env.E2E_PORT || 1499);
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const phoneCases = JSON.parse(fs.readFileSync(path.resolve("e2e/fixtures-phone-cases.json"), "utf8"));
+const phoneCases = JSON.parse(fs.readFileSync(path.resolve("e2e/fixtures-fake-number-cases.json"), "utf8")).filter((c) => c.category === "phone");
 
 const DIR = "C:\\Users\\demo\\Desktop\\";
 const legacy = (name, fidelity, converter = "builtin_fallback") => {
