@@ -1156,29 +1156,136 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
             {tab === "rules" && (
               <>
-                <div className="setting-row" data-testid="redaction-mode-setting">
-                  <div>
+                <div
+                  className="setting-row setting-row-stacked"
+                  data-testid="redaction-mode-setting"
+                >
+                  <div className="setting-row-head setting-row-head-center">
                     <div className="setting-title">脱敏输出模式</div>
-                    <div className="setting-desc">
-                      「仿真替换」用离线零冲突替身保留上下文自然度并可无损还原；「占位符」抗 AI 改写最强；「不可逆掩码」专供对外公示或截图分享。
-                    </div>
-                    <div
-                      className="setting-mode-compare-hint"
-                      data-testid="redaction-mode-compare-hint"
+                    <span
+                      className={redactionMode === "mask" ? "pill-warn" : "pill-ok"}
+                      data-testid="redaction-mode-reversibility-badge"
                     >
-                      选型建议：AI 润色/总结优先选「仿真替换」 · 严格核对/防 AI 改标选「占位符」 · 对外公示选「不可逆掩码」
-                    </div>
+                      {redactionMode === "mask"
+                        ? "不可逆 · 不生成 .wmap"
+                        : "支持 100% 无损还原"}
+                    </span>
                   </div>
-                  <select
-                    className="select"
-                    data-testid="settings-redaction-mode-select"
-                    value={redactionMode}
-                    onChange={(e) => onChangeRedactionMode(e.target.value as RedactionMode)}
+
+                  <div
+                    className="redaction-mode-grid"
+                    role="radiogroup"
+                    aria-label="脱敏输出模式"
+                    data-testid="settings-redaction-mode-cards"
                   >
-                    <option value="synthetic">仿真替换（推荐 · AI 阅读自然可逆）</option>
-                    <option value="placeholder">占位符（抗 AI 改写最强）</option>
-                    <option value="mask">不可逆掩码（对外披露）</option>
-                  </select>
+                    <label
+                      className={`redaction-mode-card mode-synthetic ${
+                        redactionMode === "synthetic" ? "selected" : ""
+                      }`}
+                      data-testid="settings-redaction-mode-card-synthetic"
+                    >
+                      <div className="redaction-mode-card-head">
+                        <span className="redaction-mode-card-title">
+                          <input
+                            type="radio"
+                            name="settingsRedactionMode"
+                            checked={redactionMode === "synthetic"}
+                            onChange={() => onChangeRedactionMode("synthetic")}
+                          />
+                          <span>仿真替换</span>
+                        </span>
+                        <span className="redaction-mode-rec-badge">推荐</span>
+                      </div>
+                      <div className="redaction-mode-card-desc">
+                        离线零冲突替身，保留自然语境并可无损还原。
+                      </div>
+                      <div className="redaction-mode-card-scene">适合：AI 润色 / 总结</div>
+                    </label>
+
+                    <label
+                      className={`redaction-mode-card ${
+                        redactionMode === "placeholder" ? "selected" : ""
+                      }`}
+                      data-testid="settings-redaction-mode-card-placeholder"
+                    >
+                      <div className="redaction-mode-card-head">
+                        <span className="redaction-mode-card-title">
+                          <input
+                            type="radio"
+                            name="settingsRedactionMode"
+                            checked={redactionMode === "placeholder"}
+                            onChange={() => onChangeRedactionMode("placeholder")}
+                          />
+                          <span>占位符</span>
+                        </span>
+                      </div>
+                      <div className="redaction-mode-card-desc">
+                        标准编号标记，抗 AI 改写最强，精准无损还原。
+                      </div>
+                      <div className="redaction-mode-card-scene">适合：严格核对 / 防改写</div>
+                    </label>
+
+                    <label
+                      className={`redaction-mode-card mode-mask ${
+                        redactionMode === "mask" ? "selected" : ""
+                      }`}
+                      data-testid="settings-redaction-mode-card-mask"
+                    >
+                      <div className="redaction-mode-card-head">
+                        <span className="redaction-mode-card-title">
+                          <input
+                            type="radio"
+                            name="settingsRedactionMode"
+                            checked={redactionMode === "mask"}
+                            onChange={() => onChangeRedactionMode("mask")}
+                          />
+                          <span>不可逆掩码</span>
+                        </span>
+                      </div>
+                      <div className="redaction-mode-card-desc">
+                        星号遮蔽原文，不生成 .wmap 还原钥匙。
+                      </div>
+                      <div className="redaction-mode-card-scene">适合：对外公示 / 截图</div>
+                    </label>
+                  </div>
+
+                  <div
+                    className="setting-whitebox-example"
+                    data-testid="redaction-mode-whitebox-example"
+                  >
+                    <span>示例：张伟明 · 星河科技有限公司 · 13812345678 →</span>
+                    {redactionMode === "synthetic" ? (
+                      <>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-syn">林致远</span>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-syn">
+                          {keepEntitySuffix ? "启明科技有限公司" : "启明单位"}
+                        </span>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-syn">13987654210</span>
+                        <span>（离线零冲突替身 · 100% 无损还原）</span>
+                      </>
+                    ) : redactionMode === "placeholder" ? (
+                      <>
+                        <span className="setting-whitebox-tok">
+                          {placeholderStyle === "lenticular" ? "【人01】" : "〔人01〕"}
+                        </span>
+                        <span className="setting-whitebox-tok">
+                          {placeholderStyle === "lenticular" ? "【企01】" : "〔企01〕"}
+                          {keepEntitySuffix ? "公司" : ""}
+                        </span>
+                        <span className="setting-whitebox-tok">
+                          {placeholderStyle === "lenticular" ? "【号01】" : "〔号01〕"}
+                        </span>
+                        <span>（编号强锚定 · 抗 AI 改写最强）</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-mask">张*明</span>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-mask">星河****公司</span>
+                        <span className="setting-whitebox-tok setting-whitebox-tok-mask">138****5678</span>
+                        <span>（不可逆星号遮蔽 · 不生成 .wmap 钥匙）</span>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 <div className="setting-row" data-testid="amount-scale-setting">
@@ -1352,9 +1459,24 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   />
                 </div>
 
-                <div className="setting-row">
+                <div
+                  className={`setting-row ${
+                    redactionMode !== "placeholder" ? "setting-row-context-muted" : ""
+                  }`}
+                  data-testid="placeholder-style-setting"
+                >
                   <div>
-                    <div className="setting-title">占位符括号样式</div>
+                    <div className="setting-title setting-title-inline">
+                      <span>占位符括号样式</span>
+                      {redactionMode !== "placeholder" && (
+                        <span
+                          className="setting-context-pill"
+                          data-testid="placeholder-style-context-hint"
+                        >
+                          仅占位符模式生效
+                        </span>
+                      )}
+                    </div>
                     <div className="setting-desc">
                       默认六角括号抗 AI 改写能力更强，可按使用习惯切换方头括号。
                     </div>
@@ -1369,7 +1491,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </select>
                 </div>
 
-                <div className="setting-row setting-row-stack" data-testid="custom-tags-section">
+                <div className="setting-row setting-row-stacked" data-testid="custom-tags-section">
                   <div>
                     <div className="setting-title">自定义脱敏标签</div>
                     <div className="setting-desc">

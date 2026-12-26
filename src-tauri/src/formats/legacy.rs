@@ -72,7 +72,7 @@ pub enum Converter {
     AlreadyModern,
     LibreOffice,
     #[cfg(target_os = "windows")]
-    MsWordCom,
+    MsOfficeCom,
     #[cfg(target_os = "windows")]
     WpsCom,
     #[cfg(target_os = "macos")]
@@ -87,7 +87,7 @@ impl Converter {
             (Self::AlreadyModern, _) => "exact_xml",
             (Self::LibreOffice, _) => "converted_full",
             #[cfg(target_os = "windows")]
-            (Self::MsWordCom | Self::WpsCom, _) => "converted_full",
+            (Self::MsOfficeCom | Self::WpsCom, _) => "converted_full",
             #[cfg(target_os = "macos")]
             (Self::TextUtil, _) => "degraded_table_only",
             (Self::BuiltIn, LegacyKind::Doc) => "degraded_table_only",
@@ -104,8 +104,13 @@ impl Converter {
                 return Some(format!(".{old} 脱敏后将导出为 .{new}（已保留完整表格与排版）。"));
             }
             #[cfg(target_os = "windows")]
-            (Self::MsWordCom, _) => {
-                return Some(format!(".{old} 已通过本机 Word 转换，脱敏后将导出为 .{new}（完整保留表格与样式）。"));
+            (Self::MsOfficeCom, _) => {
+                let app_name = match kind {
+                    LegacyKind::Doc => "Word",
+                    LegacyKind::Xls => "Excel",
+                    LegacyKind::Ppt => "PowerPoint",
+                };
+                return Some(format!(".{old} 已通过本机 {app_name} 转换，脱敏后将导出为 .{new}（完整保留表格与样式）。"));
             }
             #[cfg(target_os = "windows")]
             (Self::WpsCom, _) => {
@@ -123,10 +128,46 @@ impl Converter {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CacheKey {
+    path: PathBuf,
+    len: u64,
+    mtime_nanos: u128,
+}
+
+struct CachedConversion {
+    converter: Converter,
+    bytes: Vec<u8>,
+}
+
+const MAX_CACHED_CONVERSION_BYTES: usize = 16 * 1024 * 1024;
+const MAX_CACHED_CONVERSION_ENTRIES: usize = 32;
+
 static USED_CONVERTERS: LazyLock<Mutex<HashMap<PathBuf, Converter>>> =
     LazyLock::new(Default::default);
 
+static CONVERSION_CACHE: LazyLock<Mutex<HashMap<CacheKey, CachedConversion>>> =
+    LazyLock::new(Default::default);
+
+fn file_cache_key(src: &Path) -> Option<CacheKey> {
+    let meta = fs::metadata(src).ok()?;
+    let mtime_nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some(CacheKey {
+        path: src.to_path_buf(),
+        len: meta.len(),
+        mtime_nanos,
+    })
+}
+
 pub fn clear_used_converters() -> usize {
+    if let Ok(mut cache) = CONVERSION_CACHE.lock() {
+        cache.clear();
+    }
     USED_CONVERTERS
         .lock()
         .map(|mut guard| {
@@ -145,6 +186,25 @@ pub struct ConvertedFile {
 }
 
 pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, String> {
+    let cache_key = file_cache_key(src);
+    if let Some(ref key) = cache_key {
+        if let Ok(cache) = CONVERSION_CACHE.lock() {
+            if let Some(hit) = cache.get(key) {
+                let dir = tempfile::Builder::new()
+                    .prefix("wuming-redaction-")
+                    .tempdir()
+                    .map_err(|e| format!("创建临时目录失败: {e}"))?;
+                let path = dir.path().join(format!("converted.{}", kind.target_ext()));
+                fs::write(&path, &hit.bytes).map_err(|e| format!("写入转换缓存副本失败: {e}"))?;
+                return Ok(ConvertedFile {
+                    _dir: dir,
+                    path,
+                    converter: hit.converter,
+                });
+            }
+        }
+    }
+
     let remembered = USED_CONVERTERS.lock().unwrap().get(src).copied();
     let candidates = match remembered {
         Some(converter) => vec![converter],
@@ -159,6 +219,24 @@ pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, Str
                     .lock()
                     .unwrap()
                     .insert(src.to_path_buf(), converter);
+                if let Some(key) = cache_key {
+                    if let Ok(bytes) = fs::read(&converted.path) {
+                        if bytes.len() <= MAX_CACHED_CONVERSION_BYTES {
+                            if let Ok(mut cache) = CONVERSION_CACHE.lock() {
+                                if cache.len() >= MAX_CACHED_CONVERSION_ENTRIES {
+                                    cache.clear();
+                                }
+                                cache.insert(
+                                    key,
+                                    CachedConversion {
+                                        converter,
+                                        bytes,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
                 return Ok(converted);
             }
             Err(e) => last_error = e,
@@ -192,8 +270,8 @@ fn candidates_for(src: &Path, kind: LegacyKind) -> Result<Vec<Converter>, String
         list.push(Converter::LibreOffice);
     }
     #[cfg(target_os = "windows")]
-    if kind == LegacyKind::Doc {
-        list.push(Converter::MsWordCom);
+    {
+        list.push(Converter::MsOfficeCom);
         list.push(Converter::WpsCom);
     }
     #[cfg(target_os = "macos")]
@@ -220,10 +298,12 @@ pub fn convert_with(
         }
         Converter::LibreOffice => convert_with_libreoffice(src, kind, dir.path())?,
         #[cfg(target_os = "windows")]
-        Converter::MsWordCom => convert_doc_with_windows_com(src, &path, &["Word.Application"])?,
+        Converter::MsOfficeCom => {
+            convert_with_windows_com(src, kind, dir.path(), &path, windows_com_prog_ids(kind, false))?
+        }
         #[cfg(target_os = "windows")]
         Converter::WpsCom => {
-            convert_doc_with_windows_com(src, &path, &["Kwps.Application", "WPS.Application"])?
+            convert_with_windows_com(src, kind, dir.path(), &path, windows_com_prog_ids(kind, true))?
         }
         #[cfg(target_os = "macos")]
         Converter::TextUtil => {
@@ -305,40 +385,116 @@ fn convert_with_libreoffice(src: &Path, kind: LegacyKind, dir: &Path) -> Result<
     run_with_timeout(cmd)
 }
 
-#[cfg(target_os = "windows")]
-fn convert_doc_with_windows_com(
-    src: &Path,
-    out_docx: &Path,
-    prog_ids: &[&str],
-) -> Result<(), String> {
-    // Pass paths through env vars to avoid PowerShell quoting/injection issues with Unicode or `$`.
+/// ProgIDs tried for native Windows Office / WPS COM automation.
+pub fn windows_com_prog_ids(kind: LegacyKind, wps: bool) -> &'static [&'static str] {
+    match (kind, wps) {
+        (LegacyKind::Doc, false) => &["Word.Application"],
+        (LegacyKind::Doc, true) => &["Kwps.Application", "WPS.Application"],
+        (LegacyKind::Xls, false) => &["Excel.Application"],
+        (LegacyKind::Xls, true) => &["Ket.Application", "ET.Application"],
+        (LegacyKind::Ppt, false) => &["PowerPoint.Application"],
+        (LegacyKind::Ppt, true) => &["Kwpp.Application", "WPP.Application"],
+    }
+}
+
+/// Builds the headless PowerShell COM conversion script for Windows Office / WPS.
+/// Kept platform-independent (no `#[cfg]`) so macOS/Linux unit tests always validate it against
+/// PowerShell read-only automatic variables (such as `$PID`) and save/cleanup contracts.
+pub fn build_windows_com_script(kind: LegacyKind, prog_ids: &[&str]) -> String {
     let prog_array = prog_ids
         .iter()
         .map(|p| format!("'{p}'"))
         .collect::<Vec<_>>()
         .join(",");
-    let script = format!(
-        concat!(
-            "$ErrorActionPreference='Stop';",
-            "$inPath=$env:WR_COM_IN; $outPath=$env:WR_COM_OUT;",
-            "$app=$null; $doc=$null;",
-            "foreach($pid in @({prog_array})){{",
-            "  try {{ $app = New-Object -ComObject $pid; break }} catch {{ $app = $null }}",
-            "}}",
-            "if(-not $app){{ exit 2 }}",
-            "try {{",
-            "  try {{ $app.Visible = $false }} catch {{}}",
-            "  try {{ $app.DisplayAlerts = 0 }} catch {{}}",
-            "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
-            "  $doc = $app.Documents.Open($inPath, $false, $true, $false);",
-            "  try {{ $doc.SaveAs2([ref]$outPath, [ref]12) }} catch {{ $doc.SaveAs([ref]$outPath, [ref]12) }}",
-            "}} finally {{",
-            "  if($doc){{ try {{ $doc.Close($false) }} catch {{}} }}",
-            "  if($app){{ try {{ $app.Quit() }} catch {{}} }}",
-            "}}"
+    match kind {
+        LegacyKind::Doc => format!(
+            concat!(
+                "$ErrorActionPreference='Stop';",
+                "$inPath=$env:WR_COM_IN; $outPath=$env:WR_COM_OUT;",
+                "$app=$null; $doc=$null;",
+                "foreach($progId in @({prog_array})){{",
+                "  try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }}",
+                "}}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $app.Visible = $false }} catch {{}}",
+                "  try {{ $app.DisplayAlerts = 0 }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  $doc = $app.Documents.Open($inPath, $false, $true, $false, '');",
+                "  try {{ $doc.SaveAs2($outPath, 12) }} catch {{",
+                "    try {{ $doc.SaveAs($outPath, 12) }} catch {{",
+                "      try {{ $doc.SaveAs2([ref]$outPath, [ref]12) }} catch {{ $doc.SaveAs([ref]$outPath, [ref]12) }}",
+                "    }}",
+                "  }}",
+                "}} finally {{",
+                "  if($doc){{ try {{ $doc.Close(0) }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($doc) }} catch {{}} }}",
+                "  if($app){{ try {{ $app.Quit(0) }} catch {{ try {{ $app.Quit() }} catch {{}} }}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}};",
+                "if(-not (Test-Path -LiteralPath $outPath) -or (Get-Item -LiteralPath $outPath).Length -eq 0){{ exit 3 }}"
+            ),
+            prog_array = prog_array
         ),
-        prog_array = prog_array
-    );
+        LegacyKind::Xls => format!(
+            concat!(
+                "$ErrorActionPreference='Stop';",
+                "$inPath=$env:WR_COM_IN; $outPath=$env:WR_COM_OUT;",
+                "$app=$null; $wb=$null;",
+                "foreach($progId in @({prog_array})){{",
+                "  try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }}",
+                "}}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $app.Visible = $false }} catch {{}}",
+                "  try {{ $app.DisplayAlerts = $false }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  $wb = $app.Workbooks.Open($inPath, 0, $true, 5, '');",
+                "  try {{ $wb.SaveAs($outPath, 51) }} catch {{ $wb.SaveAs([ref]$outPath, [ref]51) }}",
+                "}} finally {{",
+                "  if($wb){{ try {{ $wb.Close($false) }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }} catch {{}} }}",
+                "  if($app){{ try {{ $app.Quit() }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}};",
+                "if(-not (Test-Path -LiteralPath $outPath) -or (Get-Item -LiteralPath $outPath).Length -eq 0){{ exit 3 }}"
+            ),
+            prog_array = prog_array
+        ),
+        LegacyKind::Ppt => format!(
+            concat!(
+                "$ErrorActionPreference='Stop';",
+                "$inPath=$env:WR_COM_IN; $outPath=$env:WR_COM_OUT;",
+                "$app=$null; $pres=$null;",
+                "foreach($progId in @({prog_array})){{",
+                "  try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }}",
+                "}}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $app.DisplayAlerts = 1 }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  $pres = $app.Presentations.Open($inPath, -1, 0, 0);",
+                "  try {{ $pres.SaveAs($outPath, 24) }} catch {{ $pres.SaveAs([ref]$outPath, [ref]24) }}",
+                "}} finally {{",
+                "  if($pres){{ try {{ $pres.Close() }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($pres) }} catch {{}} }}",
+                "  if($app){{ try {{ $app.Quit() }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}};",
+                "if(-not (Test-Path -LiteralPath $outPath) -or (Get-Item -LiteralPath $outPath).Length -eq 0){{ exit 3 }}"
+            ),
+            prog_array = prog_array
+        ),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn convert_with_windows_com(
+    src: &Path,
+    kind: LegacyKind,
+    dir: &Path,
+    out_path: &Path,
+    prog_ids: &[&str],
+) -> Result<(), String> {
+    // Copy to a temporary ASCII-named file first so files currently open in Word/WPS/Excel
+    // never trigger file-in-use lock prompts or path-encoding issues.
+    let tmp_in = dir.join(format!("input.{}", kind.ext()));
+    fs::copy(src, &tmp_in).map_err(|e| format!("复制待转换文件失败: {e}"))?;
+    let script = build_windows_com_script(kind, prog_ids);
     let mut cmd = Command::new("powershell.exe");
     cmd.args([
         "-NoProfile",
@@ -350,8 +506,8 @@ fn convert_doc_with_windows_com(
         "-Command",
         &script,
     ])
-    .env("WR_COM_IN", src)
-    .env("WR_COM_OUT", out_docx);
+    .env("WR_COM_IN", &tmp_in)
+    .env("WR_COM_OUT", out_path);
     run_with_timeout(cmd)
 }
 
@@ -365,20 +521,44 @@ fn run_with_timeout(mut cmd: Command) -> Result<(), String> {
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("启动文件转换失败: {e}"))?;
+    let stderr_handle = child.stderr.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = pipe.by_ref().take(4096).read_to_end(&mut buf);
+            String::from_utf8_lossy(&buf).trim().to_string()
+        })
+    });
     let started = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(_)) => return Err("文件转换失败".into()),
+            Ok(Some(status)) if status.success() => {
+                if let Some(h) = stderr_handle {
+                    let _ = h.join();
+                }
+                return Ok(());
+            }
+            Ok(Some(status)) => {
+                let stderr_msg = stderr_handle
+                    .and_then(|h| h.join().ok())
+                    .unwrap_or_default();
+                let snippet: String = stderr_msg.chars().take(240).collect();
+                if snippet.is_empty() {
+                    return Err(format!("文件转换失败 (exit={:?})", status.code()));
+                }
+                return Err(format!("文件转换失败 (exit={:?}): {snippet}", status.code()));
+            }
             Ok(None) if started.elapsed() < CONVERT_TIMEOUT => {
                 std::thread::sleep(Duration::from_millis(30));
             }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(h) = stderr_handle {
+                    let _ = h.join();
+                }
                 return Err("文件转换超时，请用 Office / WPS 另存为新格式后导入。".into());
             }
         }
@@ -503,21 +683,62 @@ enum DocBlock {
     Table(Vec<Vec<String>>),
 }
 
+/// Lookahead helper: counts how many `\u{07}`-terminated cells appear before the next `\u{07}\u{07}`
+/// row-end boundary (stopping at an un-tabled `\r`/`\u{0C}` if no `\u{07}` precedes it).
+fn peek_cells_until_double_bell(chars: &[char], start: usize) -> Option<usize> {
+    let mut idx = start;
+    let mut cells = 0usize;
+    let mut fields: Vec<bool> = Vec::new();
+    while idx < chars.len() {
+        let c = chars[idx];
+        idx += 1;
+        match c {
+            '\u{13}' => fields.push(true),
+            '\u{14}' => {
+                if let Some(last) = fields.last_mut() {
+                    *last = false;
+                }
+            }
+            '\u{15}' => {
+                fields.pop();
+            }
+            _ if fields.contains(&true) => {}
+            '\r' | '\u{0C}' => {
+                if cells == 0 {
+                    return None;
+                }
+            }
+            '\u{07}' => {
+                cells += 1;
+                if chars.get(idx) == Some(&'\u{07}') {
+                    return Some(cells);
+                }
+            }
+            _ => {}
+        }
+    }
+    if cells > 0 { Some(cells) } else { None }
+}
+
 fn parse_doc_blocks(units: &[u16]) -> Vec<DocBlock> {
     let chars: Vec<char> = char::decode_utf16(units.iter().copied())
         .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
         .collect();
     let mut blocks: Vec<DocBlock> = Vec::new();
     let mut pending_rows: Vec<Vec<String>> = Vec::new();
+    let mut expected_cols: Option<usize> = None;
     let mut current_row: Vec<String> = Vec::new();
     let mut current = String::new();
     // One entry per open field; true while inside its hidden instruction part.
     let mut fields: Vec<bool> = Vec::new();
 
-    let flush_table = |pending_rows: &mut Vec<Vec<String>>, blocks: &mut Vec<DocBlock>| {
+    let flush_table = |pending_rows: &mut Vec<Vec<String>>,
+                       expected_cols: &mut Option<usize>,
+                       blocks: &mut Vec<DocBlock>| {
         if !pending_rows.is_empty() {
             blocks.push(DocBlock::Table(std::mem::take(pending_rows)));
         }
+        *expected_cols = None;
     };
 
     let mut i = 0;
@@ -537,21 +758,71 @@ fn parse_doc_blocks(units: &[u16]) -> Vec<DocBlock> {
             _ if fields.contains(&true) => {}
             '\r' | '\u{0C}' => {
                 if !current_row.is_empty() {
-                    // Paragraph break inside a table cell.
+                    // Paragraph break inside a table cell (col >= 1).
+                    current.push('\n');
+                } else if !pending_rows.is_empty()
+                    && expected_cols.is_some_and(|exp| {
+                        exp >= 2 && peek_cells_until_double_bell(&chars, i) == Some(exp)
+                    })
+                {
+                    // Paragraph break inside the first cell (col 0) of a continuing table row.
                     current.push('\n');
                 } else {
-                    flush_table(&mut pending_rows, &mut blocks);
+                    flush_table(&mut pending_rows, &mut expected_cols, &mut blocks);
                     blocks.push(DocBlock::Paragraph(std::mem::take(&mut current)));
                 }
             }
-            // Cell mark; a second one right after it closes the table row.
+            // Cell mark (`\u{07}`). A run of consecutive `\u{07}` may represent empty cells plus
+            // the row-terminating mark (TTP). Use `expected_cols` and lookahead so empty middle or
+            // trailing cells never prematurely split a row or create phantom rows.
             '\u{07}' => {
-                if chars.get(i) == Some(&'\u{07}') {
+                let mut bell_run = 1usize;
+                while chars.get(i) == Some(&'\u{07}') {
+                    bell_run += 1;
                     i += 1;
-                    current_row.push(std::mem::take(&mut current));
-                    pending_rows.push(std::mem::take(&mut current_row));
-                } else {
-                    current_row.push(std::mem::take(&mut current));
+                }
+                // First `\u{07}` always closes the active cell.
+                current_row.push(std::mem::take(&mut current));
+                let mut rem = bell_run - 1;
+
+                while rem > 0 {
+                    match expected_cols {
+                        Some(exp) => {
+                            if current_row.len() >= exp {
+                                // Row reached expected column count -> consume row-end (TTP) mark.
+                                rem -= 1;
+                                pending_rows.push(std::mem::take(&mut current_row));
+                            } else if rem > 1 {
+                                // Multiple bells left while row is still short -> empty cell.
+                                rem -= 1;
+                                current_row.push(String::new());
+                            } else {
+                                // Exactly 1 bell left while `current_row.len() < exp`:
+                                // distinguish an empty middle cell from a merged-row terminator.
+                                let next_cells = peek_cells_until_double_bell(&chars, i).unwrap_or(0);
+                                if next_cells > 0 && current_row.len() + 1 + next_cells == exp {
+                                    rem -= 1;
+                                    current_row.push(String::new());
+                                } else {
+                                    rem -= 1;
+                                    pending_rows.push(std::mem::take(&mut current_row));
+                                }
+                            }
+                        }
+                        None => {
+                            if rem > 1 {
+                                // First row ending with empty trailing cell(s) before TTP mark.
+                                rem -= 1;
+                                current_row.push(String::new());
+                            } else {
+                                // Last bell closes the first row and establishes `expected_cols`.
+                                rem -= 1;
+                                let finished = std::mem::take(&mut current_row);
+                                expected_cols = Some(finished.len().max(1));
+                                pending_rows.push(finished);
+                            }
+                        }
+                    }
                 }
             }
             '\u{0B}' => current.push('\n'),
@@ -562,10 +833,12 @@ fn parse_doc_blocks(units: &[u16]) -> Vec<DocBlock> {
         }
     }
     if !current_row.is_empty() {
-        current_row.push(std::mem::take(&mut current));
+        if !current.is_empty() {
+            current_row.push(std::mem::take(&mut current));
+        }
         pending_rows.push(current_row);
     }
-    flush_table(&mut pending_rows, &mut blocks);
+    flush_table(&mut pending_rows, &mut expected_cols, &mut blocks);
     if !current.is_empty() {
         blocks.push(DocBlock::Paragraph(current));
     }
@@ -608,6 +881,71 @@ fn append_paragraph_xml(body: &mut String, paragraph: &str) {
     body.push_str("</w:p>");
 }
 
+// Standard A4 portrait page geometry in twips (1 inch = 1440 dxa).
+const A4_PAGE_WIDTH_DXA: u32 = 11906;
+const A4_PAGE_HEIGHT_DXA: u32 = 16838;
+const A4_MARGIN_DXA: u32 = 1440;
+const A4_CONTENT_WIDTH_DXA: u32 = A4_PAGE_WIDTH_DXA - A4_MARGIN_DXA * 2; // 9026 dxa
+const MIN_TABLE_COL_DXA: u32 = 1200;
+
+fn visual_line_width(s: &str) -> usize {
+    s.split('\n')
+        .map(|line| {
+            line.chars()
+                .map(|c| if c.is_ascii() { 1 } else { 2 })
+                .sum::<usize>()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// Allocates ECMA-376 column widths (in dxa) summing exactly to `total_dxa`, weighted by each
+/// column's visual content width with a floor of `MIN_TABLE_COL_DXA` so CJK headers never wrap
+/// into 1-character vertical strips.
+fn compute_weighted_column_widths(rows: &[Vec<String>], max_cols: usize, total_dxa: u32) -> Vec<u32> {
+    if max_cols <= 1 {
+        return vec![total_dxa];
+    }
+    let min_col = MIN_TABLE_COL_DXA.min(total_dxa / max_cols as u32);
+    let distributable = total_dxa.saturating_sub(min_col * max_cols as u32);
+
+    let weights: Vec<f64> = (0..max_cols)
+        .map(|col_idx| {
+            let max_vis = rows
+                .iter()
+                .filter_map(|r| r.get(col_idx))
+                .map(|cell| visual_line_width(cell.trim()))
+                .max()
+                .unwrap_or(0)
+                .clamp(4, 80);
+            (max_vis as f64).powf(0.85)
+        })
+        .collect();
+    let weight_sum: f64 = weights.iter().sum::<f64>().max(1.0);
+
+    let mut widths: Vec<u32> = weights
+        .iter()
+        .map(|w| min_col + ((distributable as f64) * (*w / weight_sum)).round() as u32)
+        .collect();
+
+    let sum: u32 = widths.iter().sum();
+    if sum != total_dxa {
+        // Adjust the widest column so total equals `total_dxa` exactly.
+        let target_idx = widths
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, &w)| w)
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        if sum < total_dxa {
+            widths[target_idx] += total_dxa - sum;
+        } else {
+            widths[target_idx] = widths[target_idx].saturating_sub(sum - total_dxa);
+        }
+    }
+    widths
+}
+
 fn write_structured_docx(path: &Path, blocks: &[DocBlock]) -> Result<(), String> {
     let mut body = String::new();
     for blk in blocks {
@@ -615,21 +953,38 @@ fn write_structured_docx(path: &Path, blocks: &[DocBlock]) -> Result<(), String>
             DocBlock::Paragraph(p) => append_paragraph_xml(&mut body, p),
             DocBlock::Table(rows) => {
                 let max_cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
-                body.push_str(
-                    "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>\
-                     <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     <w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"BFBFBF\"/>\
-                     </w:tblBorders></w:tblPr>",
-                );
+                let col_widths = compute_weighted_column_widths(rows, max_cols, A4_CONTENT_WIDTH_DXA);
+                body.push_str(&format!(
+                    "<w:tbl><w:tblPr>\
+                     <w:tblW w:w=\"{A4_CONTENT_WIDTH_DXA}\" w:type=\"dxa\"/>\
+                     <w:tblLayout w:type=\"fixed\"/>\
+                     <w:tblBorders>\
+                     <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     <w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     <w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"595959\"/>\
+                     </w:tblBorders>\
+                     <w:tblCellMar>\
+                     <w:top w:w=\"80\" w:type=\"dxa\"/>\
+                     <w:left w:w=\"108\" w:type=\"dxa\"/>\
+                     <w:bottom w:w=\"80\" w:type=\"dxa\"/>\
+                     <w:right w:w=\"108\" w:type=\"dxa\"/>\
+                     </w:tblCellMar>\
+                     </w:tblPr><w:tblGrid>"
+                ));
+                for &w in &col_widths {
+                    body.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
+                }
+                body.push_str("</w:tblGrid>");
                 for row in rows {
                     body.push_str("<w:tr>");
-                    for col_idx in 0..max_cols {
+                    for (col_idx, &col_w) in col_widths.iter().enumerate() {
                         let cell = row.get(col_idx).map(|s| s.as_str()).unwrap_or("");
-                        body.push_str("<w:tc>");
+                        body.push_str(&format!(
+                            "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr>"
+                        ));
                         append_paragraph_xml(&mut body, cell);
                         body.push_str("</w:tc>");
                     }
@@ -641,7 +996,13 @@ fn write_structured_docx(path: &Path, blocks: &[DocBlock]) -> Result<(), String>
     }
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
-<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}<w:sectPr/></w:body></w:document>"
+<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
+<w:body>{body}\
+<w:sectPr>\
+<w:pgSz w:w=\"{A4_PAGE_WIDTH_DXA}\" w:h=\"{A4_PAGE_HEIGHT_DXA}\"/>\
+<w:pgMar w:top=\"{A4_MARGIN_DXA}\" w:right=\"{A4_MARGIN_DXA}\" w:bottom=\"{A4_MARGIN_DXA}\" w:left=\"{A4_MARGIN_DXA}\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>\
+</w:sectPr>\
+</w:body></w:document>"
     );
     write_package(
         path,

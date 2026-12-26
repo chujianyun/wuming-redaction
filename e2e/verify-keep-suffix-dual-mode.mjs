@@ -196,8 +196,8 @@ try {
   const maskWb = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
   assert.ok(maskWb.includes("不可逆掩码"), `expected mask whitebox hint: ${maskWb}`);
 
-  // 在设置页切换到拟真模式，验证开关解禁与白盒切换
-  await page.getByTestId("settings-redaction-mode-select").selectOption("synthetic");
+  // 在设置页切换到仿真替换模式，验证开关解禁与白盒切换
+  await page.getByTestId("settings-redaction-mode-card-synthetic").click();
   await page.waitForTimeout(200);
   assert.equal(await settingsToggle.isDisabled(), false, "settings toggle enabled in synthetic mode");
   const synOffWb = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
