@@ -846,12 +846,12 @@ fn redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models()
 
     let dict = parse_dict_dsl("星河科技 => 企", &HashSet::new());
     let docs = vec![
-        DocInput {
+        DocInput { table_fields: None,
             id: "d1".into(),
             name: "报告1.docx".into(),
             content: "联系人：李明华，张三丰在杭州市星河科技负责天穹计划，手机13812345678。".into(),
         },
-        DocInput {
+        DocInput { table_fields: None,
             id: "d2".into(),
             name: "报告2.docx".into(),
             content: "欧阳锋代表昆仑实验室与张三丰对接。".into(),
@@ -980,7 +980,7 @@ fn redact_batch_with_models_degrades_gracefully_with_warnings_on_corrupt_or_inco
     fs::write(lfm25_dir.join("model.onnx"), b"corrupt-onnx-bytes").unwrap();
 
     let dict = parse_dict_dsl("星河科技 => 企", &HashSet::new());
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "通知.docx".into(),
         content: "联系人：李明华，所属单位星河科技，电话13812345678，对接欧阳锋。".into(),

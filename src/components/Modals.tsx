@@ -2467,14 +2467,6 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
           {pendingTotal > 0 && (
             <div className="suspect-notice" data-testid="export-suspect-notice">
               <span>还有 {pendingTotal} 处待确认，直接导出会保留原文。</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="export-review-btn"
-                onClick={() => onReviewDoc(pending.find((p) => p.count > 0)!.id)}
-              >
-                去确认
-              </button>
             </div>
           )}
 
@@ -2712,7 +2704,8 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
             去批量还原演示
           </button>
           <button
-            className="btn btn-primary"
+            className={`btn${pendingTotal > 0 ? "" : " btn-primary"}`}
+            data-testid="export-confirm-btn"
             disabled={redactionMode !== "mask" && alsoWmap && passphrase.trim().length === 0}
             onClick={() =>
               onConfirmExport(
@@ -2722,8 +2715,18 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
               )
             }
           >
-            立即导出
+            {pendingTotal > 0 ? "保留原文并导出" : "立即导出"}
           </button>
+          {pendingTotal > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="export-review-btn"
+              onClick={() => onReviewDoc(pending.find((p) => p.count > 0)!.id)}
+            >
+              去确认
+            </button>
+          )}
         </div>
       </div>
     </div>

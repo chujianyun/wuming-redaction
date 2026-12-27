@@ -5,6 +5,8 @@ use crate::formats::docx::{
     strip_thumbnail_relationship,
 };
 use crate::formats::{exif, links, xlsx, OfficeTransformOptions, OfficeTransformStats};
+use crate::formats::docx;
+use crate::redactor::table_fields::TableField;
 use quick_xml::events::{BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -266,6 +268,12 @@ fn is_short_slide_number(s: &str) -> bool {
 }
 
 pub fn read_pptx_text(path: &Path) -> Result<String, String> {
+    read_pptx_content(path).map(|(text, _)| text)
+}
+
+/// Text plus the labelled values of its tables.
+pub fn read_pptx_content(path: &Path) -> Result<(String, Vec<TableField>), String> {
+    let mut fields = Vec::new();
     let file = File::open(path).map_err(|e| format!("打开 PPTX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 PPTX 失败: {e}"))?;
 
@@ -317,6 +325,7 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
             .read_to_string(&mut xml)
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
         link_texts.extend(links::collect_link_texts(&xml)?);
+        fields.extend(docx::table_fields_in_xml(&xml)?);
         let paragraphs = extract_drawingml_paragraphs(&xml)?;
         if !paragraphs.is_empty() {
             let num = part_number(name);
@@ -410,7 +419,8 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
         let mut entry = archive.by_name(name).map_err(|e| e.to_string())?;
         let mut buf = Vec::new();
         if entry.read_to_end(&mut buf).is_ok() {
-            if let Ok(embedded_text) = xlsx::read_xlsx_bytes_text(&buf) {
+            if let Ok((embedded_text, embedded_fields)) = xlsx::read_xlsx_bytes_text(&buf) {
+                fields.extend(embedded_fields);
                 let trimmed = embedded_text.trim();
                 if !trimmed.is_empty() {
                     blocks.push(format!("内嵌图表源表：\n{trimmed}"));
@@ -434,7 +444,7 @@ pub fn read_pptx_text(path: &Path) -> Result<String, String> {
         blocks.push(hidden.join("\n"));
     }
 
-    Ok(blocks.join("\n\n"))
+    Ok((blocks.join("\n\n"), fields))
 }
 
 enum ParagraphItem {

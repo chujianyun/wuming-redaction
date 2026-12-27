@@ -372,7 +372,7 @@ mod tests {
 
         assert_eq!(serialize_dict_dsl(&groups), raw);
 
-        let doc = DocInput {
+        let doc = DocInput { table_fields: None,
             id: "d1".to_string(),
             name: "test.txt".to_string(),
             content: "本次涉及绝密代号X、核心合同号与普通术语。".to_string(),
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn sensitive_dict_term_matches_embedded_digit_code() {
-        let doc = DocInput {
+        let doc = DocInput { table_fields: None,
             id: "d1".to_string(),
             name: "doc.txt".to_string(),
             content: "文号[2026]05710001，数量13200件。".to_string(),

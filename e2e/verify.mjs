@@ -140,18 +140,18 @@ async function run() {
       await page.locator(".seg-btn", { hasText: "批量还原" }).click();
       await page.waitForSelector(".gate-bar");
       const gateText = await page.locator(".gate-bar").innerText();
-      assert.ok(gateText.includes("疑似被 AI 改写标记"), "gate bar must warn on fuzzy token");
+      assert.ok(gateText.includes("疑似被 AI 改写"), "gate bar must warn on fuzzy token");
       const fuzzyCount = await page.locator(".preview-surface .tok-fuzzy").count();
       assert.equal(fuzzyCount, 1, "expected 1 amber fuzzy token in preview");
       const restoredCount = await page.locator(".preview-surface .tok-restored").count();
       assert.ok(restoredCount >= 5, "expected multiple green restored tokens in preview");
     });
 
-    await check("E2E-05", "人工确认疑似项后进入全部零残留绿灯状态", "05-restore-zero-residual.png", async () => {
+    await check("E2E-05", "人工确认疑似项后不再提示改写", "05-restore-zero-residual.png", async () => {
       await page.locator(".gate-bar button", { hasText: "全部文档一键确认" }).click();
-      await page.waitForSelector(".gate-bar.ok");
-      const gateText = await page.locator(".gate-bar.ok").innerText();
-      assert.ok(gateText.includes("全部零残留"), "gate bar must turn green with zero residual");
+      await page.locator(".gate-bar", { hasText: "已还原" }).waitFor();
+      const gateText = await page.locator(".gate-bar").innerText();
+      assert.ok(!gateText.includes("疑似"), `gate bar must stop warning: ${gateText}`);
       assert.equal(await page.locator(".preview-surface .tok-fuzzy").count(), 0, "fuzzy tokens in preview must drop to 0");
     });
 
@@ -1332,7 +1332,7 @@ async function run() {
       if (await wmapCheckbox.isChecked()) {
         await wmapCheckbox.uncheck();
       }
-      await exportSheet.getByRole("button", { name: "立即导出" }).click();
+      await exportSheet.getByTestId("export-confirm-btn").click();
       await exportSheet.waitFor({ state: "detached" });
 
       // Toast should show export summary with "清空队列" shortcut

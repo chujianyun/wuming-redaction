@@ -3,13 +3,15 @@
 //! outputs from disk, and verifies that none of the redacted sensitive originals remain anywhere in
 //! text nodes, link targets, metadata, or embedded objects.
 
-use crate::domain::{EntityCategory, ExportAuditSummary, FileAuditResult, MappingEntry, ResidualFinding};
-use crate::formats::OfficeTransformStats;
+use crate::domain::{EntityCategory, ExportAuditSummary, FileAuditResult, MappingEntry, ResidualFinding, RuleConfig};
+use crate::formats::{load_document, OfficeTransformStats};
+use crate::redactor::engine::mapped_ranges;
+use crate::redactor::table_fields::{whole_cell_only, whole_cells};
 use crate::redactor::model_import::current_utc_iso8601;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
@@ -46,14 +48,21 @@ fn should_audit_entry(entry: &MappingEntry, whitelist: &HashSet<String>) -> bool
 struct AuditMatcher {
     ac: Option<AhoCorasick>,
     entries: Vec<(String, String, EntityCategory)>,
+    /// Values redacted only where they fill a whole cell, so only that counts as left behind.
+    whole: HashMap<String, String>,
 }
 
 impl AuditMatcher {
     fn build(mappings: &[MappingEntry], whitelist: &HashSet<String>) -> Self {
         let mut seen = HashSet::new();
         let mut entries = Vec::new();
+        let mut whole = HashMap::new();
         for m in mappings {
             if !should_audit_entry(m, whitelist) {
+                continue;
+            }
+            if whole_cell_only(m) {
+                whole.insert(m.orig.trim().to_string(), m.token.clone());
                 continue;
             }
             let orig = m.orig.trim().to_string();
@@ -70,7 +79,7 @@ impl AuditMatcher {
                 .build(&needles)
                 .ok()
         };
-        Self { ac, entries }
+        Self { ac, entries, whole }
     }
 
     fn scan_text(
@@ -80,18 +89,35 @@ impl AuditMatcher {
         text: &str,
         findings: &mut BTreeMap<(String, String), ResidualFinding>,
     ) {
+        let mut found = |orig: &str, token: &str| {
+            findings
+                .entry((part_path.to_string(), orig.to_string()))
+                .and_modify(|f| f.count += 1)
+                .or_insert_with(|| ResidualFinding {
+                    file_name: file_name.to_string(),
+                    part_path: part_path.to_string(),
+                    token: token.to_string(),
+                    orig: orig.to_string(),
+                    count: 1,
+                });
+        };
+        if !self.whole.is_empty() {
+            for cell in whole_cells(text, file_name.to_ascii_lowercase().ends_with(".csv")) {
+                if let Some(token) = self.whole.get(&text[cell.clone()]) {
+                    found(&text[cell], token);
+                }
+            }
+        }
         let Some(ac) = &self.ac else {
             return;
         };
-        if text.is_empty() {
-            return;
-        }
         for m in ac.find_iter(text) {
             let (orig, token, cat) = &self.entries[m.pattern().as_usize()];
             // Guard ASCII identifier boundaries so e.g. `10.0.0.1` doesn't falsely match `10.0.0.12`.
             if matches!(
                 cat,
                 EntityCategory::Phone
+                    | EntityCategory::Account
                     | EntityCategory::IdCard
                     | EntityCategory::BankCard
                     | EntityCategory::CreditCode
@@ -111,17 +137,7 @@ impl AuditMatcher {
                     continue;
                 }
             }
-            let key = (part_path.to_string(), orig.clone());
-            findings
-                .entry(key)
-                .and_modify(|f| f.count += 1)
-                .or_insert_with(|| ResidualFinding {
-                    file_name: file_name.to_string(),
-                    part_path: part_path.to_string(),
-                    token: token.clone(),
-                    orig: orig.clone(),
-                    count: 1,
-                });
+            found(orig, token);
         }
     }
 }
@@ -147,7 +163,7 @@ fn extract_auditable_xml_strings(xml: &str) -> String {
     let mut reader = Reader::from_str(xml);
     let mut out = String::with_capacity(xml.len() / 2);
     let mut container_depth = 0usize;
-    let is_container = |ln: &[u8]| matches!(ln, b"p" | b"si" | b"is" | b"text" | b"del" | b"tr" | b"row");
+    let is_container = |ln: &[u8]| matches!(ln, b"p" | b"si" | b"is" | b"text" | b"del" | b"tr" | b"row" | b"c");
     loop {
         match reader.read_event() {
             Ok(ref ev @ (Event::Start(ref s) | Event::Empty(ref s))) => {
@@ -388,6 +404,45 @@ pub fn audit_exported_file(
         unhandled_image_count: stats.embedded_image_count,
         residuals: findings.into_values().collect(),
     }
+}
+
+/// Amounts like `4850` are too short to search for on their own, so the exported file is read again
+/// and checked with the rules that found them.
+pub fn audit_short_numbers(
+    output_path: &Path,
+    mappings: &[MappingEntry],
+    rules: &RuleConfig,
+    whitelist: &HashSet<String>,
+) -> Vec<ResidualFinding> {
+    let short: Vec<MappingEntry> = mappings
+        .iter()
+        .filter(|m| {
+            matches!(m.category, EntityCategory::Amount | EntityCategory::Date)
+                && is_short_numeric_only(&m.orig)
+        })
+        .cloned()
+        .collect();
+    if short.is_empty() {
+        return Vec::new();
+    }
+    // An unreadable file is already reported by `audit_exported_file`.
+    let Ok(file) = load_document(output_path) else {
+        return Vec::new();
+    };
+    let mut found: BTreeMap<String, ResidualFinding> = BTreeMap::new();
+    for (_, entry) in mapped_ranges(&file.content, &short, rules, whitelist) {
+        found
+            .entry(entry.orig.clone())
+            .and_modify(|f| f.count += 1)
+            .or_insert_with(|| ResidualFinding {
+                file_name: file.name.clone(),
+                part_path: "正文".to_string(),
+                token: entry.token.clone(),
+                orig: entry.orig.clone(),
+                count: 1,
+            });
+    }
+    found.into_values().collect()
 }
 
 pub fn build_export_audit_summary(files: Vec<FileAuditResult>) -> ExportAuditSummary {

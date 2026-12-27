@@ -89,7 +89,7 @@ try {
   if (await wmapCb.isChecked()) {
     await wmapCb.uncheck();
   }
-  await exportSheet.getByRole("button", { name: "立即导出" }).click();
+  await exportSheet.getByTestId("export-confirm-btn").click();
   await exportSheet.waitFor({ state: "detached" });
 
   // 验证导出后不落盘明文历史（localStorage 中无 mapping_history）

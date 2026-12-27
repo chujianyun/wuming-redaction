@@ -6,8 +6,9 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { version as appVersion } from "../package.json";
 import { DEFAULT_MODELS } from "./seedData";
 import { findAddressRanges, mergeAdjacentRegionAddressSpans } from "./utils/addressRules";
-import { findContactExtraRanges } from "./utils/contactRules";
+import { findContactExtraRanges, findSocialAccountRanges } from "./utils/contactRules";
 import { isOwnFake } from "./utils/fakeNumbers";
+import { buildTableValues } from "./utils/tableFieldRules";
 import { findDateRanges } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
@@ -73,6 +74,7 @@ import {
   ImportedDepartmentConfig,
   LoadedDictionaryProfile,
   LoadedFile,
+  TableField,
   MappingEntry,
   MappingHistoryStats,
   MatchSource,
@@ -145,7 +147,7 @@ export function serializeDictDsl(groups: DictGroup[]): string {
 }
 
 function browserFallbackRedactBatch(
-  docs: Array<{ id: string; name: string; content: string }>,
+  docs: Array<{ id: string; name: string; content: string; tableFields?: TableField[] }>,
   whitelist: string[],
   dictRaw: string,
   autoDictTerms: string[],
@@ -323,6 +325,10 @@ function browserFallbackRedactBatch(
     return entry;
   };
 
+  const tableValuesIn = buildTableValues(docs, rules, wl, isOwnFake, (text) =>
+    findSocialAccountRanges(text, wl, rules.email).map((r) => r.text)
+  );
+
   const results: DocRedactionResult[] = docs.map((doc) => {
     type Cand = {
       start: number;
@@ -335,7 +341,9 @@ function browserFallbackRedactBatch(
     };
     const cands: Cand[] = [];
 
-    const suspects = findSuspectRanges(doc.content, rules, wl);
+    const tableValues = tableValuesIn(doc);
+    for (const r of tableValues.redact) cands.push({ ...r, source: "regex" });
+    const suspects = [...findSuspectRanges(doc.content, rules, wl), ...tableValues.suspects];
 
     for (const { term, category, customCode } of dictEntries) {
       let pos = 0;
@@ -1427,7 +1435,7 @@ function browserFallbackRestoreBatch(
 }
 
 export async function redactBatchApi(params: {
-  docs: Array<{ id: string; name: string; content: string }>;
+  docs: Array<{ id: string; name: string; content: string; tableFields?: TableField[] }>;
   whitelist: string[];
   dictRaw: string;
   autoDictTerms: string[];
@@ -2795,6 +2803,11 @@ export async function getExportDirInfoApi(): Promise<ExportDirInfo> {
     sharedDir: DEFAULT_BROWSER_SAVE_AS_DIR,
     isCustom: Boolean(custom),
   };
+}
+
+/** Reads the export folder, so macOS may show a permission prompt: never call it during startup. */
+export async function getLatestBatchDirApi(): Promise<string | null> {
+  return isTauriRuntime() ? invoke<string | null>("cmd_get_latest_batch_dir") : null;
 }
 
 const BROWSER_MOCK_STORAGE_STATS_KEY = "wuming_redaction_mock_storage_stats_v1";

@@ -1,4 +1,5 @@
 use crate::domain::{EntityCategory, MatchSource, Span};
+use crate::redactor::place_guard::{judge_place, PlaceName};
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use regex::Regex;
 use std::collections::HashSet;
@@ -342,6 +343,26 @@ pub fn find_region_spans(
     options: RegionRuleOptions,
     whitelist: &HashSet<String>,
 ) -> Vec<Span> {
+    scan_regions(text, options, whitelist, &mut Vec::new())
+}
+
+/// `建设镇`: may be a town or just "build a town", so the user decides.
+pub fn find_unclear_regions(
+    text: &str,
+    options: RegionRuleOptions,
+    whitelist: &HashSet<String>,
+) -> Vec<(usize, usize)> {
+    let mut unclear = Vec::new();
+    scan_regions(text, options, whitelist, &mut unclear);
+    unclear
+}
+
+fn scan_regions(
+    text: &str,
+    options: RegionRuleOptions,
+    whitelist: &HashSet<String>,
+    unclear: &mut Vec<(usize, usize)>,
+) -> Vec<Span> {
     if !options.admin && !options.town {
         return Vec::new();
     }
@@ -517,6 +538,12 @@ pub fn find_region_spans(
 
             let body_end = start + raw_stem.len();
             start = trim_region_lead(text, start, body_end);
+            if suf != "盟" {
+                match judge_place(&text[start..body_end], suf, next, false) {
+                    PlaceName::Named(offset) => start += offset,
+                    PlaceName::None | PlaceName::Unclear => continue,
+                }
+            }
             let stem_chars = text[start..body_end].chars().count();
             let val = &text[start..end];
             if !(2..=4).contains(&stem_chars)
@@ -593,7 +620,21 @@ pub fn find_region_spans(
             }
 
             let body_end = start + raw_stem.len();
+            let after_superior = claimed.iter().any(|&(_, ce)| ce == start);
             start = trim_region_lead(text, start, body_end);
+            if matches!(suf, "乡" | "镇") {
+                match judge_place(&text[start..body_end], suf, next, after_superior) {
+                    PlaceName::Named(offset) => start += offset,
+                    PlaceName::None => continue,
+                    PlaceName::Unclear => {
+                        let val = &text[start..end];
+                        if !whitelist.contains(val) && !inside_whitelist(start, end, &wl_ranges) {
+                            unclear.push((start, end));
+                        }
+                        continue;
+                    }
+                }
+            }
             let stem_chars = text[start..body_end].chars().count();
             let val = &text[start..end];
             let valid_len = if suf == "民族乡"

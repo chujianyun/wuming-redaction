@@ -2,6 +2,7 @@
 // `e2e/fixtures-suspect-cases.json` is checked against both.
 
 import { isGenericAfterVerb } from "./generalOrgRules";
+import { findUnclearRegions } from "./regionRules";
 import type { EntityCategory, RuleConfig } from "../types";
 import { anyContact, ruleAllows } from "./ruleSwitches";
 
@@ -351,6 +352,11 @@ export function findSuspectRanges(
         push(m.index, m.index + name.length, "person", "像人名");
       }
     }
+  }
+
+  if (rules.regionTown) {
+    const options = { admin: true, town: true, mergeAdjacent: false };
+    for (const [s, e] of findUnclearRegions(text, options, whitelist)) push(s, e, "region", "可能是地名");
   }
 
   if (rules.amount) {

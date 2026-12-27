@@ -709,6 +709,20 @@ pub fn find_regex_spans_with_region_merge(
         ));
     }
 
+    // `4850 | 万元`: the number belongs to its own cell.
+    for s in spans.iter_mut().filter(|s| s.category == EntityCategory::Amount && s.text.contains('\t')) {
+        let mut at = s.start;
+        let piece = s.text.split('\t').find_map(|piece| {
+            let start = at + piece.len() - piece.trim_start().len();
+            at += piece.len() + 1;
+            let piece = piece.trim();
+            piece.contains(|c: char| c.is_ascii_digit()).then(|| (start, piece.to_string()))
+        });
+        if let Some((start, piece)) = piece {
+            (s.start, s.end, s.text) = (start, start + piece.len(), piece);
+        }
+    }
+
     // Redacting an already redacted text again must not change it.
     spans.retain(|s| !is_own_fake(s.category, &s.text));
     spans

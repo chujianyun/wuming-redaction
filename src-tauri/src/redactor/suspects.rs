@@ -5,6 +5,7 @@
 //! browser preview; `e2e/fixtures-suspect-cases.json` is checked against both.
 
 use crate::domain::{EntityCategory, RuleConfig};
+use crate::redactor::regions::{find_unclear_regions, RegionRuleOptions};
 use crate::redactor::rules::{is_valid_luhn, is_valid_uscc, looks_like_cn_id_card};
 use regex::Regex;
 use std::collections::HashSet;
@@ -147,7 +148,7 @@ fn trim_lead(
     cut
 }
 
-fn category_for_label(label: &str) -> EntityCategory {
+pub(crate) fn category_for_label(label: &str) -> EntityCategory {
     match label {
         "银行账号" | "银行账户" | "开户账号" | "账号" | "帐号" | "账户" | "银行卡号" | "卡号" => {
             EntityCategory::BankCard
@@ -431,6 +432,13 @@ pub fn find_suspect_spans(
             {
                 push(name.start(), name.end(), EntityCategory::Person, "像人名");
             }
+        }
+    }
+
+    if config.region_town {
+        let options = RegionRuleOptions { admin: true, town: true, merge_adjacent: false };
+        for (start, end) in find_unclear_regions(text, options, whitelist) {
+            push(start, end, EntityCategory::Region, "可能是地名");
         }
     }
 

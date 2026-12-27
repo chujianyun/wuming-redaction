@@ -145,7 +145,7 @@ fn docx_hardening_redacts_embedded_xlsx_charts_customxml_docvars_exif_and_passes
     assert!(text.contains("内嵌表格："));
 
     let rules = RuleConfig::default();
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "d1".into(),
         name: "contract.docx".into(),
         content: text,
@@ -245,7 +245,7 @@ fn pptx_hardening_redacts_embedded_xlsx_masters_app_titles_counts_images_and_pas
 
     let text = read_pptx_text(&src).unwrap();
     let rules = RuleConfig::default();
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "p1".into(),
         name: "deck.pptx".into(),
         content: text,

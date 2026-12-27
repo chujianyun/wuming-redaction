@@ -15,7 +15,7 @@ use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes}
 fn whitelist_blocks_dict_and_regex_matches() {
     let whitelist = vec!["国务院".into(), "国资委".into(), "国家发改委".into()];
     let dict = parse_dict_dsl("国务院 | 华东能源集团有限公司 | 华东能源 => 企", &HashSet::new());
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "请示.docx".into(),
         content: "根据国务院及国资委部署，华东能源集团有限公司与华东能源推进项目。".into(),
@@ -34,7 +34,7 @@ fn whitelist_blocks_dict_and_regex_matches() {
 #[test]
 fn aho_corasick_longest_match_beats_shorter_alias() {
     let dict = parse_dict_dsl("华东能源 | 华东能源集团有限公司 => 企", &HashSet::new());
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "合同.docx".into(),
         content: "甲方：华东能源集团有限公司，简称华东能源。".into(),
@@ -71,7 +71,7 @@ fn deterministic_checksums_and_amount_unit_preservation() {
     assert!(is_valid_uscc("91310000MA1FL3B26F"));
     assert!(!is_valid_uscc("91310000MA1FL3B26A"));
 
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "台账.xlsx".into(),
         content: "预算总额4850.5万元，文号华东能发〔2026〕18号，手机13812345678，身份证11010519491231002X，卡号6222020200012345670，信用代码91310000MA1FL3B26F，邮箱zhang@corp.cn，密钥sk-prod-9876543210abcd，内网10.24.8.15及oa.hz.internal。".into(),
@@ -96,12 +96,12 @@ fn deterministic_checksums_and_amount_unit_preservation() {
 fn cross_doc_shared_mapping_and_secret_marker_detection() {
     let dict = parse_dict_dsl("海湾二期风电项目 => 项", &HashSet::new());
     let docs = vec![
-        DocInput {
+        DocInput { table_fields: None,
             id: "d1".into(),
             name: "请示.docx".into(),
             content: "海湾二期风电项目拟追加投资。".into(),
         },
-        DocInput {
+        DocInput { table_fields: None,
             id: "d2".into(),
             name: "纪要.docx".into(),
             content: "【内部资料】海湾二期风电项目属于工作秘密范畴。".into(),
@@ -160,7 +160,7 @@ fn lenticular_placeholder_style_round_trips() {
     let dict = parse_dict_dsl("华东能源 => 企", &HashSet::new());
     let mut cfg = RuleConfig::default();
     cfg.placeholder_style = PlaceholderStyle::Lenticular;
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "test.txt".into(),
         content: "华东能源汇报材料".into(),
@@ -214,7 +214,7 @@ fn quick_clipboard_redact_restore_roundtrip_and_layer_hit_stats() {
     let dict = parse_dict_dsl("华东能源集团有限公司 => 企", &HashSet::new());
     let clipboard_input =
         "请华东能源集团有限公司联系人：王建国，手机 13800138000，核对预算 500万元。";
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "clip_1".into(),
         name: "剪贴板速脱.txt".into(),
         content: clipboard_input.into(),
@@ -242,7 +242,7 @@ fn every_number_in_a_column_is_redacted() {
     let phones: Vec<String> = (1..=6).map(|i| format!("1380000000{i}")).collect();
     for separator in ["\n", ",", " ", "\t"] {
         let text = phones.join(separator);
-        let docs = [DocInput { id: "d".into(), name: "a.txt".into(), content: text }];
+        let docs = [DocInput { table_fields: None, id: "d".into(), name: "a.txt".into(), content: text }];
         let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
         assert_eq!(out.global_mappings.len(), 6, "{}", out.results[0].redacted_text);
     }
@@ -250,7 +250,7 @@ fn every_number_in_a_column_is_redacted() {
 
 #[test]
 fn id_numbers_with_a_wrong_check_digit_are_redacted_and_marked_for_review() {
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "d".into(),
         name: "a.txt".into(),
         content: "11010519491231002X\n110105194912310021\n订单 202612140000000021".into(),
@@ -263,7 +263,7 @@ fn id_numbers_with_a_wrong_check_digit_are_redacted_and_marked_for_review() {
 
 #[test]
 fn bank_cards_with_bad_luhn_on_common_prefix_are_redacted_with_review_and_clean_boundaries() {
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "d".into(),
         name: "cards.txt".into(),
         content: "6222020200012345670\n6222021234567890\n订单 order_6222020200012345671_bak\n推文 1873649201837465920".into(),
@@ -287,7 +287,7 @@ fn baijiaxing_single_and_compound_surnames_work_in_labels_and_tables() {
         "| 2 | 倪妮 | 市场部 |\n",
         "| 3 | 测试A | 临时 |\n",
     );
-    let docs = [DocInput { id: "d".into(), name: "names.md".into(), content: content.into() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "names.md".into(), content: content.into() }];
     let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), true);
     let redacted = &out.results[0].redacted_text;
     for name in ["欧阳修", "戚继光", "窦娥", "司马光", "倪妮"] {
@@ -303,7 +303,7 @@ fn url_and_domain_rules_redact_cleanly_and_round_trip() {
         "官网（www.cxz.gov.cn/zwgk），裸域 oa.chuxiong.gov.cn，内网 git.finance.corp，",
         "邮箱 cxysg@126.com，文件 config.json、main.rs，版本 v0.3.31。"
     );
-    let docs = [DocInput { id: "d".into(), name: "urls.txt".into(), content: content.into() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "urls.txt".into(), content: content.into() }];
     let out = redact_batch(&docs, &[], &[], &RuleConfig::default(), false);
     let redacted = &out.results[0].redacted_text;
     assert_eq!(
@@ -329,7 +329,7 @@ fn url_and_domain_rules_redact_cleanly_and_round_trip() {
 fn region_and_domain_tags_are_distinct() {
     let dict = parse_dict_dsl("云南省 | 云南 => 区\n大理州 => 区\n内部系统 => 域", &HashSet::new());
     let content = "涉事地域为云南省大理州，内部查证入口为 oa.cxz.gov.cn。";
-    let docs = [DocInput { id: "d".into(), name: "region.txt".into(), content: content.into() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "region.txt".into(), content: content.into() }];
     // Default (`region_merge_adjacent = true`): adjacent descending dict regions merge into one `区` token.
     let pure_cfg = RuleConfig { keep_entity_suffix: false, ..RuleConfig::default() };
     let out = redact_batch(&docs, &[], &dict, &pure_cfg, false);
@@ -369,7 +369,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
         "昆明市关度区\n",
         "云南省楚雄彝族自治州永仁县莲池乡"
     );
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "fb33".into(),
         name: "云南省楚雄彝族自治州永仁县莲池乡测试文稿.docx".into(),
         content: content.into(),
@@ -409,7 +409,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
 
     // 2. Partial dict in a 4-level chain (only `云南省` and `永仁县` in dict; `楚雄彝族自治州` and `莲池乡` via regex).
     let partial_dict = parse_dict_dsl("云南省 => 区\n永仁县 => 区", &HashSet::new());
-    let partial_docs = [DocInput {
+    let partial_docs = [DocInput { table_fields: None,
         id: "partial".into(),
         name: "partial.txt".into(),
         content: "云南省楚雄彝族自治州永仁县莲池乡".into(),
@@ -433,7 +433,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
         "F: 永仁县南华县\n",
         "G: 昆明市、官渡区"
     );
-    let adv_docs = [DocInput { id: "adv".into(), name: "adv.txt".into(), content: adv_content.into() }];
+    let adv_docs = [DocInput { table_fields: None, id: "adv".into(), name: "adv.txt".into(), content: adv_content.into() }];
     let adv_out = redact_batch(&adv_docs, &[], &adv_dict, &cfg, false);
     let adv_lines: Vec<&str> = adv_out.results[0].redacted_text.lines().collect();
     // A: compound L1..L2 (`云南省昆明市`) + L3 (`官渡区`) -> single merged token!
@@ -453,7 +453,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
 
     // 4. Org protection: `云南省昆明市人民政府` with Org `昆明市人民政府` in dict must NOT corrupt Org.
     let org_dict = parse_dict_dsl("昆明市人民政府 => 企", &HashSet::new());
-    let org_docs = [DocInput {
+    let org_docs = [DocInput { table_fields: None,
         id: "org".into(),
         name: "org.txt".into(),
         content: "云南省昆明市人民政府".into(),
@@ -463,7 +463,7 @@ fn feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains() {
 
     // 5. Whitelist gap: whitelisted middle region must NOT be merged across.
     let wl = vec!["永仁县".to_string()];
-    let wl_docs = [DocInput {
+    let wl_docs = [DocInput { table_fields: None,
         id: "wl".into(),
         name: "wl.txt".into(),
         content: "楚雄彝族自治州永仁县莲池乡".into(),
@@ -480,7 +480,7 @@ fn license_plates_and_social_accounts_redact_and_round_trip() {
         "抖音昵称：“快乐小王”，抖音号：dy_88201；用户名：张小三，登录名：admin_hz01。\n",
         "未填项：微信昵称：无，抖音昵称：暂无。"
     );
-    let docs = [DocInput { id: "d".into(), name: "contacts.txt".into(), content: content.into() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "contacts.txt".into(), content: content.into() }];
     let cfg = RuleConfig {
         region_merge_org_suffix: false,
         keep_entity_suffix: false,
@@ -545,7 +545,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         "云南省楚雄彝族自治州永仁县莲池乡\n",
         "云南省楚雄彝族自治州永仁县莲池乡人民政府"
     );
-    let docs = [DocInput {
+    let docs = [DocInput { table_fields: None,
         id: "fb34".into(),
         name: "云南省楚雄彝族自治州永仁县莲池乡人民政府汇报.docx".into(),
         content: content.into(),
@@ -603,7 +603,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         ..RuleConfig::default()
     };
     let leaf_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "leaf".into(),
             name: "leaf.txt".into(),
             content: "云南省楚雄彝族自治州永仁县莲池乡人民政府".into(),
@@ -646,7 +646,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
         "J: 永仁县、政府"
     );
     let b_out = redact_batch(
-        &[DocInput { id: "b".into(), name: "b.txt".into(), content: b_content.into() }],
+        &[DocInput { table_fields: None, id: "b".into(), name: "b.txt".into(), content: b_content.into() }],
         &[],
         &b_dict,
         &on_cfg,
@@ -667,7 +667,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
     // 6. Whitelist protects full org, while bare-suffix whitelist only protects standalone suffix.
     let wl_full = vec!["北京市人民政府".to_string()];
     let wl_out = redact_batch(
-        &[DocInput { id: "w1".into(), name: "w1.txt".into(), content: "北京市人民政府".into() }],
+        &[DocInput { table_fields: None, id: "w1".into(), name: "w1.txt".into(), content: "北京市人民政府".into() }],
         &wl_full,
         &[],
         &on_cfg,
@@ -677,7 +677,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
 
     let wl_suf = vec!["人民政府".to_string()];
     let wl_suf_out = redact_batch(
-        &[DocInput { id: "w2".into(), name: "w2.txt".into(), content: "北京市人民政府".into() }],
+        &[DocInput { table_fields: None, id: "w2".into(), name: "w2.txt".into(), content: "北京市人民政府".into() }],
         &wl_suf,
         &[],
         &on_cfg,
@@ -687,7 +687,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
 
     let wl_mid = vec!["永仁县".to_string()];
     let wl_mid_out = redact_batch(
-        &[DocInput { id: "w3".into(), name: "w3.txt".into(), content: "楚雄彝族自治州永仁县莲池乡人民政府".into() }],
+        &[DocInput { table_fields: None, id: "w3".into(), name: "w3.txt".into(), content: "楚雄彝族自治州永仁县莲池乡人民政府".into() }],
         &wl_mid,
         &dict,
         &on_cfg,
@@ -697,7 +697,7 @@ fn feedback_34_region_org_suffix_merge_and_boundaries() {
 
     // 7. Custom tag `城` alone followed by `人民政府` must NOT merge.
     let custom_out = redact_batch(
-        &[DocInput { id: "c".into(), name: "c.txt".into(), content: "昆明市人民政府".into() }],
+        &[DocInput { table_fields: None, id: "c".into(), name: "c.txt".into(), content: "昆明市人民政府".into() }],
         &[],
         &parse_dict_dsl("昆明市 => 城", &HashSet::new()),
         &on_cfg,
@@ -739,7 +739,7 @@ fn test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge() {
     );
 
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb35-36".into(),
             name: "fb35-36.txt".into(),
             content: text.into(),
@@ -774,7 +774,7 @@ fn test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge() {
     // When `审计局 => 企` is NOT shadowed by whitelist, adjacent dict Org suffix is absorbed cleanly!
     let clean_wl: Vec<String> = ["发改委", "国资委"].into_iter().map(String::from).collect();
     let out_absorbed = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb35-abs".into(),
             name: "fb35-abs.txt".into(),
             content: "丽江市宁蒗彝族自治县审计局、丽江市宁蒗彝族自治县财政局、请审计局协助".into(),
@@ -839,7 +839,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         "中国共产党楚雄市龙川镇委员会\n",
         "中共楚雄市龙川镇党委"
     );
-    let fb42_docs = [DocInput {
+    let fb42_docs = [DocInput { table_fields: None,
         id: "fb42".into(),
         name: "中共云南省委宣传部汇报材料.docx".into(),
         content: fb42_content.into(),
@@ -939,7 +939,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         "散落裸地名：云南省楚雄彝族自治州永仁县莲池乡和楚雄州均不脱敏。"
     );
     let decoupled_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "decoupled".into(),
             name: "decoupled.txt".into(),
             content: all_19_and_sectors.into(),
@@ -984,7 +984,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         "9. 老乡党聚会活动"
     );
     let guard_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "guard".into(),
             name: "guard.txt".into(),
             content: guard_content.into(),
@@ -1012,7 +1012,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
         .collect();
     let sym_text = "中国共产党云南省委员会宣传部、中共楚雄州委宣传部；中国共产党领导下请宣传部和办公室落实。";
     let sym_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "sym".into(),
             name: "sym.txt".into(),
             content: sym_text.into(),
@@ -1032,7 +1032,7 @@ fn feedback_42_43_universal_public_org_engine_and_docx_export() {
     let nested_dict = parse_dict_dsl("云南省 => 区\n中国共产党 => 企", &HashSet::new());
     let nested_doc = "中国共产党云南省委员会宣传部在云南省开展调研，贯彻中国共产党工作要求。";
     let nested_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "docx".into(),
             name: "docx.docx".into(),
             content: nested_doc.into(),
@@ -1138,7 +1138,7 @@ fn gov_org_suffixes_half_word_fix_brackets_and_guards_end_to_end() {
     );
 
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "gov".into(),
             name: "gov.txt".into(),
             content: text.into(),
@@ -1195,7 +1195,7 @@ fn feedback_71_synthetic_party_committee_pipeline_and_lossless_restore() {
         "楚雄州委编办\n",
     );
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb71".into(),
             name: "fb71.txt".into(),
             content: text.into(),
@@ -1286,7 +1286,7 @@ fn feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity() {
         ..RuleConfig::default()
     };
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb78".into(),
             name: "测试文稿.docx".into(),
             content: text.into(),
@@ -1369,7 +1369,7 @@ fn feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity() {
         ..RuleConfig::default()
     };
     let ph_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb78-ph".into(),
             name: "测试文稿.docx".into(),
             content: text.into(),
@@ -1424,7 +1424,7 @@ fn feedback_82_multilevel_address_and_grassroots_synthetic_fidelity() {
         ..RuleConfig::default()
     };
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb82".into(),
             name: "测试文稿.docx".into(),
             content: text.into(),
@@ -1560,7 +1560,7 @@ fn feedback_82_multilevel_address_and_grassroots_synthetic_fidelity() {
         ..RuleConfig::default()
     };
     let strict_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb82-strict".into(),
             name: "strict.txt".into(),
             content: "永仁县永定镇电子村委会\n大洋市彝海街道团山路198号龙和小区".into(),
@@ -1609,7 +1609,7 @@ fn feedback_84_85_corporate_industry_fidelity_and_neutral_brand_pool() {
         ..RuleConfig::default()
     };
     let out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb84-85".into(),
             name: "行业测试.docx".into(),
             content: text.into(),
@@ -1742,7 +1742,7 @@ fn feedback_84_85_corporate_industry_fidelity_and_neutral_brand_pool() {
         ..RuleConfig::default()
     };
     let ph_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb84-ph".into(),
             name: "行业测试.docx".into(),
             content: text.into(),
@@ -1775,7 +1775,7 @@ fn feedback_84_85_corporate_industry_fidelity_and_neutral_brand_pool() {
         ..RuleConfig::default()
     };
     let strict_out = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "fb84-strict".into(),
             name: "strict.txt".into(),
             content: "中国人民健康保险股份有限公司云南分公司\n华润医药有限公司".into(),

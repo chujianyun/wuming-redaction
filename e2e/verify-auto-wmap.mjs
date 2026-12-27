@@ -118,7 +118,7 @@ async function run() {
     });
 
     // 2. Confirm export -> creates per-batch folder & .wmap record
-    await page.locator('.sheet button:has-text("立即导出")').click();
+    await page.locator('[data-testid="export-confirm-btn"]').click();
     await page.locator(".sheet").waitFor({ state: "hidden" });
     await page.waitForTimeout(300);
 
@@ -193,7 +193,7 @@ async function run() {
 
     await matchBar.waitFor({ state: "hidden", timeout: 3000 });
     const gateText = await page.locator(".gate-bar").innerText();
-    assert.ok(gateText.includes("已精准还原 2 处"), `Expected 2 exact restores, got: ${gateText}`);
+    assert.ok(gateText.includes("已还原 2 处"), `Expected 2 exact restores, got: ${gateText}`);
 
     const footerText = await page.locator(".queue-footer-stack").innerText();
     assert.ok(

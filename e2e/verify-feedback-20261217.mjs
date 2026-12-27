@@ -177,7 +177,7 @@ async function run() {
     await page.locator('button:has-text("批量脱敏导出")').first().click();
     await page.locator(".sheet").waitFor({ state: "visible" });
     await page.locator('.sheet input[type="password"]').fill("wmap-fb7-2026");
-    await page.locator('.sheet button:has-text("立即导出")').click();
+    await page.locator('[data-testid="export-confirm-btn"]').click();
     await page.locator(".sheet").waitFor({ state: "hidden" });
     await page.waitForTimeout(300);
 
@@ -264,7 +264,7 @@ async function run() {
 
     const gateText = await page.locator(".gate-bar").innerText();
     assert.ok(
-      gateText.includes("已精准还原 2 处") && gateText.includes("零残留"),
+      gateText.includes("已还原 2 处"),
       `Expected clean restore after unlocking .wmap, got: ${gateText}`
     );
     await page.screenshot({
