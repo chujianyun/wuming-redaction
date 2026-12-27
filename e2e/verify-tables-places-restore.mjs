@@ -66,17 +66,17 @@ try {
   await page.locator(".queue-item").filter({ hasText: ".txt" }).first().click();
 
   await step("泛称不动、歧义待确认、真名脱敏", async () => {
-    for (const text of ["建成县医院", "建设市级医院", "改造乡级卫生院", "优化县级医院布局", "推动建成县医院", "筹建县中医院", "新建省级医院和市级医院"]) {
+    for (const text of ["建成县医院", "建设市级医院", "改造乡级卫生院", "优化县级医院布局", "推动建成县医院", "筹建县中医院", "新建省级医院和市级医院", "今年计划建成县医院", "我县今年建成县中医院", "力争三年内建成县级医院"]) {
       await load(text);
       assert.equal((await preview.innerText()).trim(), text);
       assert.equal(await hints.count(), 0, text);
     }
-    for (const text of ["建设镇卫生院", "建设乡政府"]) {
+    for (const text of ["建设镇卫生院", "建设乡政府", "计划建设镇卫生院"]) {
       await load(text);
       assert.equal((await preview.innerText()).trim(), text);
       assert.equal(await hints.count(), 1, text);
     }
-    for (const [text, name] of [["前往成县医院", "成县"], ["改造云岭市医院", "云岭"], ["新建永定镇卫生院", "永定"], ["成县建设镇卫生院", "建设"]]) {
+    for (const [text, name] of [["前往成县医院", "成县"], ["改造云岭市医院", "云岭"], ["新建永定镇卫生院", "永定"], ["成县建设镇卫生院", "建设"], ["今年计划改造云岭市医院", "云岭"], ["云岭服务区医院", "云岭"], ["云岭市新建县医院", "云岭"], ["云岭建设镇卫生院", "云岭"]]) {
       await load(text);
       assert.ok(!(await preview.innerText()).includes(name), text);
     }

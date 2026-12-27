@@ -23,7 +23,7 @@
 //! Strictly mirrored 1:1 in `src/utils/generalOrgRules.ts`.
 
 use crate::domain::{EntityCategory, MatchSource, Span};
-use crate::redactor::place_guard::{is_level_only, strip_actions};
+use crate::redactor::place_guard::{ends_with_verb_and_level, is_level_only, strip_actions};
 use crate::redactor::regions::find_whitelist_ranges;
 use regex::Regex;
 use std::collections::HashSet;
@@ -78,7 +78,8 @@ const GENERIC_ORG_PREFIXES: &[&str] = &[
 /// off a specific name.
 pub(crate) fn is_generic_after_verb(body: &str) -> bool {
     let rest = strip_actions(body);
-    rest.len() < body.len()
+    ends_with_verb_and_level(body)
+        || rest.len() < body.len()
         && (rest.is_empty()
             || is_level_only(rest)
             || GENERIC_ORGS.contains(&rest)

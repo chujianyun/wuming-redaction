@@ -1,7 +1,7 @@
 // 1:1 TypeScript mirror of `src-tauri/src/redactor/general_org.rs` (Feedback #78).
 // Deterministic L2 general enterprise & industry institution recognizer.
 
-import { isLevelOnly, stripActions } from "./placeGuard";
+import { endsWithVerbAndLevel, isLevelOnly, stripActions } from "./placeGuard";
 import type { EntityCategory, MatchSource } from "../types";
 import type { MergeableSpan } from "./regionRules";
 
@@ -48,11 +48,12 @@ const GENERIC_ORG_PREFIXES = [
 export function isGenericAfterVerb(body: string): boolean {
   const rest = stripActions(body);
   return (
-    rest !== body &&
-    (!rest ||
-      isLevelOnly(rest) ||
-      GENERIC_ORGS.has(rest) ||
-      GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p)))
+    endsWithVerbAndLevel(body) ||
+    (rest !== body &&
+      (!rest ||
+        isLevelOnly(rest) ||
+        GENERIC_ORGS.has(rest) ||
+        GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p))))
   );
 }
 

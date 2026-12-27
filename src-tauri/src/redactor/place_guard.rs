@@ -9,10 +9,16 @@ pub const ACTION_WORDS: &[&str] = &[
     "服务", "管理",
 ];
 
+/// Words that lead into those verbs: `今年计划建成`.
+const LEAD_WORDS: &[&str] = &[
+    "已", "正在", "拟", "今年", "明年", "计划", "继续", "同步", "加快", "全面", "进一步", "积极",
+    "尽快", "我省", "我市", "我县",
+];
+
 /// `已建成云岭` -> `云岭`; `推动建成` -> ``.
 pub fn strip_actions(stem: &str) -> &str {
     let mut rest = stem;
-    while let Some(next) = ["已", "正在", "拟"]
+    while let Some(next) = LEAD_WORDS
         .iter()
         .chain(ACTION_WORDS)
         .find_map(|word| rest.strip_prefix(word))
@@ -39,6 +45,13 @@ pub fn judge_place(stem: &str, suffix: &str, next: Option<char>, after_superior:
         return PlaceName::None;
     }
     let rest = strip_actions(stem);
+    // `年内建成县`: other words come first, but the verb still sits right before the kind of place.
+    if !rest.is_empty()
+        && matches!(suffix, "市" | "县")
+        && ACTION_WORDS.iter().any(|word| stem.ends_with(word))
+    {
+        return PlaceName::None;
+    }
     if rest.len() == stem.len() {
         return PlaceName::Named(0);
     }
@@ -66,6 +79,20 @@ pub fn is_level_only(rest: &str) -> bool {
         tail.strip_prefix('级').unwrap_or(tail),
         "" | "中" | "中医" | "人民" | "中心" | "妇幼" | "综合" | "公立" | "重点" | "第一人民" | "第二人民"
     )
+}
+
+/// `力争三年内建成县级` before `医院`: the last verb is followed only by a level. A bare `区`, `镇`, `乡`
+/// or `村` does not count, since `云岭服务区医院` and `云岭建设镇卫生院` are names.
+pub fn ends_with_verb_and_level(body: &str) -> bool {
+    ACTION_WORDS.iter().any(|word| {
+        body.rfind(word).is_some_and(|at| {
+            let rest = &body[at + word.len()..];
+            // `云岭市新建县医院` already names a place.
+            !body[..at].contains(['省', '市', '州', '县', '区', '乡', '镇', '村'])
+                && is_level_only(rest)
+                && (rest.chars().nth(1) == Some('级') || rest.starts_with(['省', '市', '州', '县']))
+        })
+    })
 }
 
 #[cfg(test)]

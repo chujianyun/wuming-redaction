@@ -215,13 +215,13 @@ fn job_titles_are_hints_and_ambiguous_surnames_stay_redacted_for_review() {
 fn a_verb_before_a_kind_of_place_is_not_a_place_name() {
     let run = |text: &str| run(text, &[], &RuleConfig::default(), true);
     let mut failures = Vec::new();
-    for text in "建成县医院 建设市级医院 改造乡级卫生院 新建县医院 扩建县医院 改建市医院 新建市级医院 扩建乡级卫生院 筹建县中医院 改造镇级卫生院 完善市级平台 整合乡级资源 优化县级医院布局 已建成县医院三所 推动建成县医院 规范市级财政 健全县级公立医院 新增乡级网点 搬迁县医院 保障县级财力 建成县级医院".split(' ') {
+    for text in "建成县医院 建设市级医院 改造乡级卫生院 新建县医院 扩建县医院 改建市医院 新建市级医院 扩建乡级卫生院 筹建县中医院 改造镇级卫生院 完善市级平台 整合乡级资源 优化县级医院布局 已建成县医院三所 推动建成县医院 规范市级财政 健全县级公立医院 新增乡级网点 搬迁县医院 保障县级财力 建成县级医院 今年计划建成县医院 计划新建市医院 我县今年建成县中医院 明年继续扩建乡级卫生院 力争三年内建成县级医院 各地陆续改造县人民医院".split(' ') {
         let res = run(text);
         if res.redacted_text != text || !suspects(&res).is_empty() {
             failures.push(format!("泛称 {text} -> {} {:?}", res.redacted_text, suspects(&res)));
         }
     }
-    for text in "建设镇卫生院 新建镇卫生院 建设乡政府 兴建乡卫生院".split(' ') {
+    for text in "建设镇卫生院 新建镇卫生院 建设乡政府 兴建乡卫生院 计划建设镇卫生院".split(' ') {
         let res = run(text);
         if res.redacted_text != text || suspects(&res).len() != 1 {
             failures.push(format!("歧义 {text} -> {} {:?}", res.redacted_text, suspects(&res)));
@@ -233,6 +233,8 @@ fn a_verb_before_a_kind_of_place_is_not_a_place_name() {
         ("改则县人民医院", "改则"), ("沛县医院", "沛县"), ("和平县医院", "和平"), ("云岭市医院", "云岭"),
         ("永定镇卫生院", "永定"), ("团结乡卫生院", "团结"), ("建新镇卫生院", "建新"), ("改造云岭市医院", "云岭"),
         ("建成栋川镇卫生院", "栋川"), ("新建永定镇卫生院", "永定"), ("成县建设镇卫生院", "建设"),
+        ("今年计划改造云岭市医院", "云岭"), ("云岭服务区医院", "云岭"), ("云岭建设医院", "云岭"),
+        ("云岭市新建县医院", "云岭"), ("云岭建设镇卫生院", "云岭"),
     ] {
         let res = run(text);
         if res.redacted_text.contains(name) {
