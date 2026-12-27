@@ -8,6 +8,7 @@ import { DEFAULT_MODELS } from "./seedData";
 import { findAddressRanges, mergeAdjacentRegionAddressSpans } from "./utils/addressRules";
 import { findContactExtraRanges, findSocialAccountRanges } from "./utils/contactRules";
 import { isOwnFake } from "./utils/fakeNumbers";
+import { PHONE_PATTERNS, phonesIn } from "./utils/phoneRules";
 import { buildTableValues } from "./utils/tableFieldRules";
 import { findDateRanges } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
@@ -326,7 +327,8 @@ function browserFallbackRedactBatch(
   };
 
   const tableValuesIn = buildTableValues(docs, rules, wl, isOwnFake, (text) =>
-    findSocialAccountRanges(text, wl, rules.email).map((r) => r.text)
+    findSocialAccountRanges(text, wl, rules.email).map((r) => r.text),
+    (text) => (rules.phone ? phonesIn(text, wl) : [])
   );
 
   const results: DocRedactionResult[] = docs.map((doc) => {
@@ -429,23 +431,7 @@ function browserFallbackRedactBatch(
     };
 
     if (rules.phone) {
-      addRegex(/(?:^|[^0-9])(?:(?:\+|00)86)?(1[3-9]\d{9})(?=[^0-9]|$)/g, "phone", 1);
-      addRegex(/(?:^|[^0-9])(1[3-9]\d(?:-\d{4}-\d{4}| \d{4} \d{4}))(?=[^0-9]|$)/g, "phone", 1);
-      addRegex(
-        /(?:^|[^0-9])((?:(?:010|02\d|0[3-9]\d{2})-|\((?:010|02\d|0[3-9]\d{2})\)[ \t]*|（(?:010|02\d|0[3-9]\d{2})）[ \t]*)\d{7,8}(?:-\d{1,4})?|[48]00-\d{3}-\d{4})(?=[^0-9]|$)/g,
-        "phone",
-        1
-      );
-      addRegex(
-        /(?:电话号码|联系电话|办公电话|咨询电话|值班电话|监督电话|举报电话|投诉电话|预约电话|服务电话|业务电话|热线电话|固定电话|座机号码|座机电话|座机|固话|传真号码|传真电话|传真|热线|电话)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?=[^0-9]|$)/g,
-        "phone",
-        1
-      );
-      addRegex(
-        /(?:^|[^A-Za-z])(?:tel|telephone|phone|fax)[ \t]*(?:[：:=为][ \t]*|[ \t]+)((?:(?:010|02\d)[ \t-]?\d{8}(?:-\d{1,4})?|0[3-9]\d{2}[ \t-]?\d{7,8}(?:-\d{1,4})?|[48]00[ \t-]?\d{3}[ \t-]?\d{4}))(?=[^0-9]|$)/gi,
-        "phone",
-        1
-      );
+      for (const re of PHONE_PATTERNS) addRegex(re, "phone", 1);
     }
     if (rules.idCard) {
       addRegex(/(?:^|[^0-9A-Za-z])([1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?=[^0-9A-Za-z]|$)/g, "id_card", 1, undefined, (v) => (validIdCard(v) ? undefined : 0.8));
@@ -1146,7 +1132,7 @@ const EN_LABEL_TO_CN_CODE: Record<string, string> = {
 };
 
 function parseCanonicalPlaceholder(inner: string): string | null {
-  const m = /^([\u4e00-\u9fa5])(\d{1,4})([a-zA-Z]{0,2})$/.exec(inner.replace(/\s+/g, ""));
+  const m = /^([\u4e00-\u9fa5])(\d{1,7})([a-zA-Z]{0,2})$/.exec(inner.replace(/\s+/g, ""));
   if (!m) return null;
   return `${m[1]}:${Number(m[2])}:${m[3].toLowerCase()}`;
 }
@@ -1177,9 +1163,9 @@ function hasCleanRestoreBoundary(text: string, start: number, end: number, token
 function browserFallbackRestoreBatch(
   docs: Array<{ docId: string; aiText: string; mappings: MappingEntry[]; fuzzyConfirmed: boolean }>
 ): DocRestoreResult[] {
-  const cnRe = /([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/g;
+  const cnRe = /([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/g;
   const enRe =
-    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
+    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
 
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
@@ -1699,7 +1685,7 @@ interface BrowserMockWmapRecord {
 /** Mirrors `extract_normalized_tokens` in `restore.rs` for Chinese placeholders. */
 function extractBrowserDocTokens(text: string): string[] {
   const re =
-    /[〔【[(（]\s*[*_`~]{0,3}\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*[*_`~]{0,3}\s*[〕】\])）]/g;
+    /[〔【[(（]\s*[*_`~]{0,3}\s*([\u4e00-\u9fa5])\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*[*_`~]{0,3}\s*[〕】\])）]/g;
   return Array.from(
     new Set(
       Array.from(

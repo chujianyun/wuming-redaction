@@ -407,6 +407,19 @@ pub fn find_regex_spans(
     find_regex_spans_with_region_merge(text, config, whitelist, config.region_merge_adjacent)
 }
 
+pub fn find_phone_spans(text: &str, config: &RuleConfig, whitelist: &HashSet<String>) -> Vec<Span> {
+    let r = rules();
+    let mut spans = Vec::new();
+    if config.phone {
+        push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_mobile_sep, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_landline, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_phone_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+        push_capture_spans(&r.cn_phone_en_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
+    }
+    spans
+}
+
 /// Runs regex/built-in rules with explicit control over whether adjacent regions are merged at the
 /// regex layer. The main redaction engine passes `false` here so overlap resolution operates on
 /// atomic regions (preventing Dict/Org collisions from dropping adjacent Regex regions) and then
@@ -420,13 +433,7 @@ pub fn find_regex_spans_with_region_merge(
     let r = rules();
     let mut spans = Vec::new();
 
-    if config.phone {
-        push_capture_spans(&r.cn_mobile, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-        push_capture_spans(&r.cn_mobile_sep, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-        push_capture_spans(&r.cn_landline, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-        push_capture_spans(&r.cn_phone_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-        push_capture_spans(&r.cn_phone_en_labelled, text, 1, EntityCategory::Phone, whitelist, |_| true, &mut spans);
-    }
+    spans.extend(find_phone_spans(text, config, whitelist));
     if config.id_card {
         let ids = spans.len();
         push_capture_spans(&r.cn_id, text, 1, EntityCategory::IdCard, whitelist, |_| true, &mut spans);

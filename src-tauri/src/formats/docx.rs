@@ -1,6 +1,6 @@
 use crate::domain::HiddenMetadataItem;
 use crate::formats::{exif, links, pptx, xlsx, OfficeTransformOptions, OfficeTransformStats};
-use crate::redactor::table_fields::{fields_in_grid, TableField};
+use crate::redactor::table_fields::{fields_in_grid, fill_merged_labels, TableField};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -227,6 +227,16 @@ struct OpenTable {
     /// Paragraphs of the open cell, one per line.
     cell: Option<String>,
     span: usize,
+    /// The open cell continues the one above it.
+    covered: bool,
+    /// Open vertical merges: column -> (first row, last row).
+    merges: Vec<(usize, usize, usize)>,
+}
+
+fn attr_is(tag: &BytesStart<'_>, name: &[u8], values: &[&str]) -> bool {
+    tag.attributes().flatten().any(|a| {
+        local_name(a.key.as_ref()) == name && a.unescape_value().is_ok_and(|v| values.contains(&v.as_ref()))
+    })
 }
 
 /// Labelled values in the `<w:tbl>` / `<a:tbl>` tables of a part, nested tables included.
@@ -251,7 +261,9 @@ pub(crate) fn table_fields_in_xml(xml: &str) -> Result<Vec<TableField>, String> 
                     b"tc" if is_start => {
                         table.cell = Some(String::new());
                         table.span = 1;
+                        table.covered = attr_is(s, b"vMerge", &["1", "true"]);
                     }
+                    b"vMerge" => table.covered = !attr_is(s, b"val", &["restart"]),
                     // PowerPoint writes the covered cells out, Word does not.
                     b"gridSpan" => {
                         table.span = s
@@ -286,14 +298,23 @@ pub(crate) fn table_fields_in_xml(xml: &str) -> Result<Vec<TableField>, String> 
                 b"tc" => {
                     if let Some(table) = open.last_mut() {
                         let cell = table.cell.take().unwrap_or_default();
+                        let at = table.rows.len().saturating_sub(1);
                         if let Some(row) = table.rows.last_mut() {
+                            let col = row.len();
+                            if table.covered && at > 0 {
+                                match table.merges.iter_mut().find(|m| m.1 == col && m.2 + 1 == at) {
+                                    Some(merge) => merge.2 = at,
+                                    None => table.merges.push((at - 1, col, at)),
+                                }
+                            }
                             row.push(cell);
                             row.extend((1..table.span).map(|_| String::new()));
                         }
                     }
                 }
                 b"tbl" => {
-                    if let Some(table) = open.pop() {
+                    if let Some(mut table) = open.pop() {
+                        fill_merged_labels(&mut table.rows, &table.merges);
                         fields.extend(fields_in_grid(&table.rows));
                     }
                 }
@@ -312,7 +333,7 @@ enum ParagraphItem {
 
 /// Computes minimal disjoint edit hunks `(old_byte_start, old_byte_end, new_slice)` using Myers
 /// O((N+M)D) diff on characters, capped at `MAX_D` to stay fast on huge paragraphs.
-fn compute_char_edit_hunks<'a>(old: &str, new: &'a str) -> Vec<(usize, usize, &'a str)> {
+pub(crate) fn compute_char_edit_hunks<'a>(old: &str, new: &'a str) -> Vec<(usize, usize, &'a str)> {
     const MAX_D: usize = 512;
 
     let old_chars: Vec<(usize, char)> = old.char_indices().collect();

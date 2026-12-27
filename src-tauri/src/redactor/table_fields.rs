@@ -156,20 +156,46 @@ fn digits(v: &str) -> usize {
     v.bytes().filter(u8::is_ascii_digit).count()
 }
 
+/// Where one cell may hold several values: `62881234、62887755`.
+fn is_separator(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '、' | '，' | ',' | '；' | ';' | '/' | '|' | '（' | '）' | '(' | ')')
+}
+
+fn pieces(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_separator).filter(|p| !p.is_empty())
+}
+
+/// A lone value, or a longer note that holds one (`62881234（行政部）`), which only the user can cut.
 pub fn judge(label: &str, value: &str) -> Option<Judged> {
+    judge_one(label, value).or_else(|| {
+        let has_kind = !matches!(label_kind(label)?, LabelKind::Nickname | LabelKind::Unsure(EntityCategory::Secret));
+        if !has_kind || value.chars().count() > 40 {
+            return None;
+        }
+        pieces(value)
+            .filter(|p| digits(p) > 0)
+            .find_map(|p| judge_one(label, p).filter(|j| !(j.certain && links_inline(p))))
+            .map(|j| Judged { certain: false, ..j })
+    })
+}
+
+fn judge_one(label: &str, value: &str) -> Option<Judged> {
     let v = value.trim();
     let kind = label_kind(label)?;
     if v.is_empty() || is_empty_value(v) || is_field_name(v) {
         return None;
     }
     let p = patterns();
+    // `0.4567` and `2026-03-01` are figures and dates.
+    let account = p.account.is_match(v)
+        && (v.bytes().all(|b| b.is_ascii_digit()) || v.bytes().any(|b| b.is_ascii_alphabetic()));
     let (category, fits, certain) = match kind {
-        LabelKind::Account => (EntityCategory::Account, p.account.is_match(v), true),
+        LabelKind::Account => (EntityCategory::Account, account, true),
         LabelKind::BareAccount => {
             let mixed = digits(v) > 0 && digits(v) < v.len();
             // `QQ：` is written like a field, not like a channel name.
             let colon = label.trim_end().ends_with(['：', ':']);
-            (EntityCategory::Account, p.account.is_match(v), mixed || colon)
+            (EntityCategory::Account, account, mixed || colon)
         }
         LabelKind::Nickname => {
             let plain_number = v.bytes().all(|b| b.is_ascii_digit() || b == b'.');
@@ -205,6 +231,10 @@ pub fn allowed(label: &str, judged: Judged, config: &RuleConfig) -> bool {
 pub fn scan_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<GridHit> {
     let mut hits = Vec::new();
     let mut headers: Vec<(usize, String)> = Vec::new();
+    // No values seen below `headers` yet, so the next label row belongs to the same header.
+    let mut headers_open = false;
+    // Labels of the row above whose cell may span further rows: (label column, value column, label).
+    let mut spanning: Vec<(usize, usize, String)> = Vec::new();
     for (r, row) in rows.iter().enumerate() {
         let filled: Vec<(usize, &str)> = row
             .iter()
@@ -214,6 +244,7 @@ pub fn scan_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<GridHit> {
             .collect();
         let mut taken: Vec<usize> = Vec::new();
         let mut labels: Vec<(usize, String)> = Vec::new();
+        let mut next_spanning = Vec::new();
         for (i, &(c, cell)) in filled.iter().enumerate() {
             if label_kind(cell).is_none() {
                 continue;
@@ -223,22 +254,43 @@ pub fn scan_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<GridHit> {
                 continue;
             }
             if let Some(&(vc, value)) = filled.get(i + 1) {
-                if fitting_lines(cell, value).next().is_some() {
+                if fitting(cell, value) {
                     hits.push(GridHit { row: r, col: vc, label: cell.to_string() });
                     taken.push(vc);
+                    // Almost any text looks like a nickname, so those need a real merged cell.
+                    if label_kind(cell) != Some(LabelKind::Nickname) {
+                        next_spanning.push((c, vc, cell.to_string()));
+                    }
                 }
             }
         }
+        for (lc, vc, label) in spanning {
+            let Some(at) = filled.iter().position(|(c, _)| *c == vc) else { continue };
+            let label_open = !filled.iter().any(|(c, _)| (lc..vc).contains(c));
+            if label_open && !taken.contains(&vc) && fitting(&label, filled[at].1) {
+                hits.push(GridHit { row: r, col: vc, label: label.clone() });
+                taken.push(vc);
+                next_spanning.push((lc, vc, label));
+            }
+        }
+        spanning = next_spanning;
         if !labels.is_empty() && taken.is_empty() {
-            headers = labels;
+            if headers_open {
+                headers.retain(|(hc, _)| !filled.iter().any(|(c, _)| c == hc));
+                headers.extend(labels);
+            } else {
+                headers = labels;
+            }
+            headers_open = true;
             continue;
         }
+        headers_open &= filled.is_empty();
         for (c, label) in &headers {
             if taken.contains(c) {
                 continue;
             }
             if let Some(&(_, value)) = filled.iter().find(|(fc, _)| fc == c) {
-                if fitting_lines(label, value).next().is_some() {
+                if fitting(label, value) {
                     hits.push(GridHit { row: r, col: *c, label: label.clone() });
                 }
             }
@@ -247,15 +299,79 @@ pub fn scan_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<GridHit> {
     hits
 }
 
-fn fitting_lines<'a>(label: &'a str, cell: &'a str) -> impl Iterator<Item = &'a str> + 'a {
-    cell.split('\n').map(str::trim).filter(move |line| judge(label, line).is_some())
+fn fitting(label: &str, cell: &str) -> bool {
+    !cell_values(label, cell).is_empty()
+}
+
+/// The values one cell holds: each line, or each of the numbers written on it.
+fn cell_values<'a>(label: &str, cell: &'a str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    for line in cell.split('\n').map(str::trim).filter(|l| !l.is_empty()) {
+        let nickname = label_kind(label) == Some(LabelKind::Nickname);
+        if !nickname {
+            let parts: Vec<&str> = pieces(line).collect();
+            if parts.len() > 1 && parts.iter().all(|p| judge_one(label, p).is_some()) {
+                out.extend(parts);
+                continue;
+            }
+            if judge_one(label, line).is_none() {
+                out.extend(parts.into_iter().filter(|p| {
+                    links_inline(p) && judge_one(label, p).is_some_and(|j| j.certain)
+                }));
+            }
+        }
+        if judge(label, line).is_some() {
+            out.push(line);
+        }
+    }
+    out
+}
+
+/// Repeats a label down the rows its merged cell covers. `merges` are (row, column, last row).
+pub fn fill_merged_labels(rows: &mut [Vec<String>], merges: &[(usize, usize, usize)]) {
+    for &(row, col, last) in merges {
+        let Some(label) = rows.get(row).and_then(|r| r.get(col)).filter(|c| label_kind(c).is_some()).cloned() else {
+            continue;
+        };
+        for covered in rows.iter_mut().take(last + 1).skip(row + 1) {
+            if let Some(cell) = covered.get_mut(col).filter(|c| c.trim().is_empty()) {
+                *cell = label.clone();
+            }
+        }
+    }
+}
+
+/// The parts of `cell` that are known values: all of it, or every piece between separators.
+pub fn known_parts(text: &str, cell: Range<usize>, known: &dyn Fn(&str) -> bool) -> Vec<Range<usize>> {
+    if known(&text[cell.clone()]) {
+        return vec![cell];
+    }
+    let mut spans: Vec<Range<usize>> = Vec::new();
+    for piece in pieces(&text[cell.clone()]) {
+        let start = piece.as_ptr() as usize - text.as_ptr() as usize;
+        spans.push(start..start + piece.len());
+    }
+    if spans.len() < 2 || spans.len() > 32 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < spans.len() {
+        // Longest first, so a nickname with a space in it stays whole.
+        let Some(j) = (i..spans.len()).rev().find(|&j| known(&text[spans[i].start..spans[j].end])) else {
+            return Vec::new();
+        };
+        out.push(spans[i].start..spans[j].end);
+        i = j + 1;
+    }
+    out
 }
 
 /// The labelled values of one table, each listed once.
 pub fn fields_in_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<TableField> {
     let mut out = Vec::new();
     for hit in scan_grid(rows) {
-        for value in fitting_lines(&hit.label, rows[hit.row][hit.col].as_ref()) {
+        for value in cell_values(&hit.label, rows[hit.row][hit.col].as_ref()) {
             let field = TableField { label: hit.label.trim().to_string(), value: value.to_string() };
             if !out.contains(&field) {
                 out.push(field);
@@ -427,6 +543,16 @@ mod tests {
         for case in cases["untouched"].as_array().unwrap() {
             let got = fields_in_grid(&grid(case));
             if !got.is_empty() {
+                failures.push(format!("{case} -> {got:?}"));
+            }
+        }
+        for case in cases["grids"].as_array().unwrap() {
+            let got: Vec<String> = fields_in_grid(&grid(&case[0])).into_iter().map(|f| f.value).collect();
+            let mut got = got;
+            got.sort();
+            let mut want: Vec<&str> = case[1].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+            want.sort();
+            if got != want {
                 failures.push(format!("{case} -> {got:?}"));
             }
         }

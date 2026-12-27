@@ -1,8 +1,8 @@
 use crate::domain::{DocRestoreResult, MappingEntry, RestoreSegment};
 use crate::redactor::suffix::split_suffixed_placeholder;
-use aho_corasick::{AhoCorasickBuilder, MatchKind};
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use regex::Regex;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// Returns `true` when `token` looks like a proportionally scaled amount (e.g. `63万元`, `RMB630`, `€315`, `1,200.50`).
@@ -25,7 +25,7 @@ fn bracketed_cn_scanner() -> &'static Regex {
     static SCANNER: OnceLock<Regex> = OnceLock::new();
     SCANNER.get_or_init(|| {
         Regex::new(
-            r"([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+            r"([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
         )
         .unwrap()
     })
@@ -36,7 +36,7 @@ fn bracketed_en_scanner() -> &'static Regex {
     static SCANNER: OnceLock<Regex> = OnceLock::new();
     SCANNER.get_or_init(|| {
         Regex::new(
-            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,4})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
         )
         .unwrap()
     })
@@ -212,12 +212,31 @@ pub fn restore_document(
     mappings: &[MappingEntry],
     fuzzy_confirmed: bool,
 ) -> DocRestoreResult {
+    Restorer::new(mappings).restore(doc_id, ai_text, fuzzy_confirmed)
+}
+
+/// The key, indexed once: a workbook is restored cell by cell.
+pub struct Restorer<'a> {
+    canonical_map: HashMap<CanonicalPlaceholder, (&'a MappingEntry, Option<&'a str>)>,
+    bare_needles: Vec<String>,
+    bare_entries: Vec<(&'a MappingEntry, Option<&'a str>)>,
+    bare_ac: Option<AhoCorasick>,
+    literal_needles: Vec<&'a str>,
+    literal_entries: Vec<&'a MappingEntry>,
+    literal_ac: Option<AhoCorasick>,
+    synthetic_mode: bool,
+}
+
+impl<'a> Restorer<'a> {
+pub fn new(mappings: &'a [MappingEntry]) -> Self {
+    let mut seen: HashSet<String> = HashSet::new();
     let mut canonical_map: HashMap<CanonicalPlaceholder, (&MappingEntry, Option<&str>)> =
         HashMap::new();
     let mut bare_needles: Vec<String> = Vec::new();
     let mut bare_entries: Vec<(&MappingEntry, Option<&str>)> = Vec::new();
     let mut literal_needles: Vec<&str> = Vec::new();
     let mut literal_entries: Vec<&MappingEntry> = Vec::new();
+    let mut literal_seen: HashSet<&str> = HashSet::new();
 
     for entry in mappings {
         if is_standard_placeholder_token(&entry.token) {
@@ -225,7 +244,7 @@ pub fn restore_document(
             if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
                 canonical_map.entry(canon).or_insert((entry, None));
             }
-            if !stripped.is_empty() && !bare_needles.contains(&stripped) {
+            if !stripped.is_empty() && seen.insert(stripped.clone()) {
                 bare_needles.push(stripped);
                 bare_entries.push((entry, None));
             }
@@ -236,12 +255,12 @@ pub fn restore_document(
                     .entry(canon)
                     .or_insert((entry, Some(kept_suffix)));
             }
-            if !stripped.is_empty() && !bare_needles.contains(&stripped) {
+            if !stripped.is_empty() && seen.insert(stripped.clone()) {
                 bare_needles.push(stripped);
                 bare_entries.push((entry, Some(kept_suffix)));
             }
         } else if !entry.token.trim().is_empty() {
-            if !literal_needles.contains(&entry.token.as_str()) {
+            if literal_seen.insert(entry.token.as_str()) {
                 literal_needles.push(entry.token.as_str());
                 literal_entries.push(entry);
             }
@@ -258,6 +277,18 @@ pub fn restore_document(
                 && !is_scaled_amount_token(t)
         });
 
+    let build = |needles: &[&str]| {
+        (!needles.is_empty())
+            .then(|| AhoCorasickBuilder::new().match_kind(MatchKind::LeftmostLongest).build(needles).ok())
+            .flatten()
+    };
+    let bare_ac = build(&bare_needles.iter().map(String::as_str).collect::<Vec<_>>());
+    let literal_ac = build(&literal_needles);
+    Self { canonical_map, bare_needles, bare_entries, bare_ac, literal_needles, literal_entries, literal_ac, synthetic_mode }
+}
+
+pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> DocRestoreResult {
+    let Self { canonical_map, bare_needles, bare_entries, bare_ac, literal_needles, literal_entries, literal_ac, synthetic_mode } = self;
     let mut candidates: Vec<CandidateMatch<'_>> = Vec::new();
 
     // 1. Bracketed Chinese placeholder matches (exact + Markdown + stripped zero + alias suffix + bracket variants)
@@ -428,11 +459,8 @@ pub fn restore_document(
     }
 
     // 3. Bare / bracket-stripped placeholders (ONLY for tokens actually present in loaded mappings)
-    if !bare_needles.is_empty() {
-        if let Ok(ac) = AhoCorasickBuilder::new()
-            .match_kind(MatchKind::LeftmostLongest)
-            .build(&bare_needles)
-        {
+    {
+        if let Some(ac) = bare_ac {
             for m in ac.find_iter(ai_text) {
                 let needle = &bare_needles[m.pattern().as_usize()];
                 let (entry, kept_suffix_opt) = bare_entries[m.pattern().as_usize()];
@@ -456,11 +484,8 @@ pub fn restore_document(
     }
 
     // 4. Literal synthetic tokens and proportionally scaled numeric tokens
-    if !literal_needles.is_empty() {
-        if let Ok(ac) = AhoCorasickBuilder::new()
-            .match_kind(MatchKind::LeftmostLongest)
-            .build(&literal_needles)
-        {
+    {
+        if let Some(ac) = literal_ac {
             for m in ac.find_iter(ai_text) {
                 let needle = literal_needles[m.pattern().as_usize()];
                 let entry = literal_entries[m.pattern().as_usize()];
@@ -485,16 +510,13 @@ pub fn restore_document(
             .then_with(|| a.start.cmp(&b.start))
     });
 
-    let mut accepted: Vec<CandidateMatch<'_>> = Vec::new();
+    // Accepted matches never overlap, so only the nearest one on the left can reach into a new one.
+    let mut accepted: BTreeMap<usize, CandidateMatch<'_>> = BTreeMap::new();
     for cand in candidates {
-        if !accepted
-            .iter()
-            .any(|a| cand.start < a.end && a.start < cand.end)
-        {
-            accepted.push(cand);
+        if accepted.range(..cand.end).next_back().is_none_or(|(_, a)| a.end <= cand.start) {
+            accepted.insert(cand.start, cand);
         }
     }
-    accepted.sort_by_key(|c| c.start);
 
     let mut segments = Vec::new();
     let mut restored_text = String::with_capacity(ai_text.len());
@@ -503,7 +525,7 @@ pub fn restore_document(
     let mut unmatched_count = 0usize;
     let mut cursor = 0usize;
 
-    for m in accepted {
+    for m in accepted.into_values() {
         if m.start > cursor {
             let plain = &ai_text[cursor..m.start];
             restored_text.push_str(plain);
@@ -568,8 +590,9 @@ pub fn restore_document(
         exact_count,
         fuzzy_count,
         unmatched_count,
-        synthetic_mode,
+        synthetic_mode: *synthetic_mode,
     }
+}
 }
 
 pub fn zero_residual_gate_passes(results: &[DocRestoreResult]) -> bool {

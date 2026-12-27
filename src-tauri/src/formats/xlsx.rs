@@ -1,11 +1,11 @@
 use crate::domain::HiddenMetadataItem;
 use crate::formats::docx::{
-    compute_run_preserving_replacements, extract_xml_tag_values, is_docx_thumbnail_part,
+    compute_char_edit_hunks, compute_run_preserving_replacements, extract_xml_tag_values, is_docx_thumbnail_part,
     scrub_app_properties_xml, scrub_core_properties_xml, scrub_custom_properties_xml,
     strip_thumbnail_relationship,
 };
 use crate::redactor::engine::RowMappings;
-use crate::redactor::table_fields::{fields_in_grid, scan_grid, TableField};
+use crate::redactor::table_fields::{fields_in_grid, fill_merged_labels, scan_grid, TableField};
 use crate::formats::{exif, links, pptx, OfficeTransformOptions, OfficeTransformStats};
 use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
@@ -711,7 +711,44 @@ fn extract_formula_literals_from_xml(xml: &str, tag: &[u8]) -> Result<Vec<String
     }
 }
 
+/// A sheet's non-empty rows.
+#[derive(Default)]
+struct SheetRows {
+    rows: Vec<Vec<SheetCell>>,
+    /// Sheet row number of each entry in `rows`.
+    numbers: Vec<usize>,
+    /// Merged areas over several rows: (first row number, column, last row number).
+    merges: Vec<(usize, usize, usize)>,
+}
+
+fn parse_merge(area: &str) -> Option<(usize, usize, usize)> {
+    let (from, to) = area.split_once(':')?;
+    let row = |r: &str| r.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<usize>().ok();
+    let (first, last) = (row(from)?, row(to)?);
+    (last > first).then_some((first, parse_cell_col_index(from)?, last))
+}
+
+/// The preview shows line breaks inside a cell as spaces. Replace what the preview replaced, and keep
+/// the breaks everywhere else.
+fn transform_cell_text(text: &str, transform_fn: &dyn Fn(&str) -> String) -> String {
+    let flat = text.replace(['\t', '\r', '\n'], " ");
+    if flat == text {
+        return transform_fn(text);
+    }
+    let new = transform_fn(&flat);
+    let mut out = String::with_capacity(new.len());
+    let mut at = 0;
+    for (start, end, piece) in compute_char_edit_hunks(&flat, &new) {
+        out.push_str(&text[at..start]);
+        out.push_str(piece);
+        at = end;
+    }
+    out + &text[at..]
+}
+
 struct SheetCell {
+    /// Text with its line breaks.
+    raw: String,
     /// Position among the non-empty `<c>` elements of the sheet.
     ordinal: usize,
     col: usize,
@@ -734,9 +771,10 @@ fn read_sheet_cells(
     xml: &str,
     shared_strings: &[String],
     styles: &StyleFormats,
-) -> Result<Vec<Vec<SheetCell>>, String> {
+) -> Result<SheetRows, String> {
     let mut reader = Reader::from_str(xml);
-    let mut rows = Vec::new();
+    let mut sheet = SheetRows::default();
+    let mut row_number = 0usize;
     let mut row: Vec<SheetCell> = Vec::new();
     let mut cell_type = String::new();
     let mut cell_style = String::new();
@@ -747,7 +785,9 @@ fn read_sheet_cells(
     loop {
         match reader.read_event() {
             Ok(Event::Start(s)) => match local_name(s.name().as_ref()) {
+                b"mergeCell" => sheet.merges.extend(parse_merge(&attr_value(&s, b"ref"))),
                 b"row" => {
+                    row_number = attr_value(&s, b"r").parse().unwrap_or(row_number + 1);
                     row.clear();
                     next_col = 0;
                 }
@@ -764,6 +804,9 @@ fn read_sheet_cells(
                 b"v" => in_v = true,
                 _ => {}
             },
+            Ok(Event::Empty(s)) if local_name(s.name().as_ref()) == b"mergeCell" => {
+                sheet.merges.extend(parse_merge(&attr_value(&s, b"ref")));
+            }
             Ok(Event::Text(t)) if in_t || in_v => {
                 if let Ok(u) = t.unescape() {
                     if in_t { &mut inline } else { &mut value }.push_str(&u);
@@ -791,6 +834,7 @@ fn read_sheet_cells(
                             ordinal: count - 1,
                             col,
                             text: text.replace(['\t', '\r', '\n'], " "),
+                            raw: text,
                             shared,
                             plain_number,
                         });
@@ -798,12 +842,13 @@ fn read_sheet_cells(
                 }
                 b"row" => {
                     if !row.is_empty() {
-                        rows.push(std::mem::take(&mut row));
+                        sheet.rows.push(std::mem::take(&mut row));
+                        sheet.numbers.push(row_number);
                     }
                 }
                 _ => {}
             },
-            Ok(Event::Eof) => return Ok(rows),
+            Ok(Event::Eof) => return Ok(sheet),
             Err(e) => return Err(format!("解析 XLSX XML 失败: {e}")),
             _ => {}
         }
@@ -821,20 +866,30 @@ fn is_money_sign(text: &str) -> bool {
 }
 
 /// Labelled values of a sheet. Ordinary numbers that nothing explains are dropped from `rows`.
-fn explain_cells(rows: &mut Vec<Vec<SheetCell>>) -> Vec<TableField> {
+fn explain_cells(sheet: &mut SheetRows) -> Vec<TableField> {
+    let SheetRows { rows, numbers, merges } = sheet;
     let mut cols: Vec<usize> = rows.iter().flatten().map(|c| c.col).collect();
     cols.sort_unstable();
     cols.dedup();
-    let grid: Vec<Vec<&str>> = rows
+    let mut grid: Vec<Vec<String>> = rows
         .iter()
         .map(|row| {
-            let mut line = vec![""; cols.len()];
+            let mut line = vec![String::new(); cols.len()];
             for cell in row {
-                line[cols.binary_search(&cell.col).unwrap()] = &cell.text;
+                line[cols.binary_search(&cell.col).unwrap()] = cell.raw.clone();
             }
             line
         })
         .collect();
+    let merges: Vec<_> = merges
+        .iter()
+        .filter_map(|&(first, col, last)| {
+            let row = numbers.binary_search(&first).ok()?;
+            let end = numbers.partition_point(|&n| n <= last);
+            Some((row, cols.binary_search(&col).ok()?, end - 1))
+        })
+        .collect();
+    fill_merged_labels(&mut grid, &merges);
     let fields = fields_in_grid(&grid);
     let hits: HashSet<(usize, usize)> =
         scan_grid(&grid).into_iter().map(|h| (h.row, cols[h.col])).collect();
@@ -893,10 +948,10 @@ fn plan_sheets<R: Read + Seek>(
             .map_err(|e| e.to_string())?
             .read_to_string(&mut xml)
             .map_err(|e| format!("读取 {name} 失败: {e}"))?;
-        let mut rows = read_sheet_cells(&xml, &shared_strings, styles)?;
-        explain_cells(&mut rows);
+        let mut sheet = read_sheet_cells(&xml, &shared_strings, styles)?;
+        explain_cells(&mut sheet);
         let mut plan = SheetPlan::default();
-        for row in &rows {
+        for row in &sheet.rows {
             let mut changed: HashMap<usize, String> = row_mappings
                 .map(|m| m.replace(&aligned_row(row)).into_iter().collect())
                 .unwrap_or_default();
@@ -1023,14 +1078,14 @@ fn read_xlsx_archive_text<R: Read + Seek>(
                     }
                 }
             } else if is_xlsx_sheet_part(&name) {
-                let mut rows = read_sheet_cells(&xml, &shared_strings, &styles)?;
-                for idx in rows.iter().flatten().filter_map(|c| c.shared) {
+                let mut sheet = read_sheet_cells(&xml, &shared_strings, &styles)?;
+                for idx in sheet.rows.iter().flatten().filter_map(|c| c.shared) {
                     if let Some(used) = used_shared.get_mut(idx) {
                         *used = true;
                     }
                 }
-                fields.extend(explain_cells(&mut rows));
-                lines.extend(rows.iter().map(|row| aligned_row(row).join("\t")));
+                fields.extend(explain_cells(&mut sheet));
+                lines.extend(sheet.rows.iter().map(|row| aligned_row(row).join("\t")));
                 for hf in extract_header_footer_texts(&xml) {
                     extra_lines.push(format!("页眉页脚：{hf}"));
                 }
@@ -1640,6 +1695,35 @@ fn flush_xlsx_container(
     Ok(())
 }
 
+/// Marks the text that took the place of an ordinary number, so that restoring gives a number back.
+/// `default` is what a missing attribute means, and spreadsheet programs never write it.
+const FORMER_NUMBER: (&str, &str) = ("xml:space", "default");
+
+fn is_former_number(ev: &Event) -> bool {
+    matches!(ev, Event::Start(s) if local_name(s.name().as_ref()) == b"t" && attr_value(s, b"space") == FORMER_NUMBER.1)
+}
+
+fn write_number_cell(
+    cell: &BytesStart<'_>,
+    number: &str,
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+) -> Result<(), String> {
+    let name = String::from_utf8_lossy(cell.name().as_ref()).into_owned();
+    let value = format!("{}v", &name[..name.len() - 1]);
+    let mut start = BytesStart::new(name.as_str());
+    start.extend_attributes(cell.attributes().flatten().filter(|a| a.key.as_ref() != b"t"));
+    for ev in [
+        Event::Start(start),
+        Event::Start(BytesStart::new(value.as_str())),
+        Event::Text(BytesText::new(number)),
+        Event::End(BytesEnd::new(value.as_str())),
+        Event::End(BytesEnd::new(name.as_str())),
+    ] {
+        writer.write_event(ev).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Writes one `<c>` cell. A redacted number/date/currency cell becomes a text cell; a formula keeps
 /// its `<f>` and updates its stored result and string literals.
 fn flush_xlsx_cell(
@@ -1670,6 +1754,16 @@ fn flush_xlsx_cell(
     }
     let fmt = styles.kind_for_style_attr(&attr_value(cell, b"s"));
     let cell_type = attr_value(cell, b"t");
+    if cell_type == "inlineStr" && events.iter().any(is_former_number) {
+        let text: String = events
+            .iter()
+            .filter_map(|ev| if let Event::Text(t) = ev { t.unescape().ok() } else { None })
+            .collect();
+        let restored = transform_fn(&text);
+        if restored != text && plain_number_text("n", &restored).is_some() {
+            return write_number_cell(cell, &restored, writer);
+        }
+    }
     let planned = plan.cells.get(&ordinal);
     if let (Some(text), true) = (planned, value.is_empty()) {
         return flush_xlsx_container(events, &|_| text.clone(), writer, true);
@@ -1701,7 +1795,11 @@ fn flush_xlsx_cell(
                 in_v = true;
                 let tags: &[&str] = if is_result { &["v"] } else { &["is", "t"] };
                 for tag in tags {
-                    write(Event::Start(BytesStart::new(format!("{prefix}{tag}"))))?;
+                    let mut open = BytesStart::new(format!("{prefix}{tag}"));
+                    if *tag == "t" && plan.numbers.contains(&ordinal) {
+                        open.push_attribute(FORMER_NUMBER);
+                    }
+                    write(Event::Start(open))?;
                 }
                 write(Event::Text(BytesText::new(&new_text)))?;
                 for tag in tags.iter().rev() {
@@ -1779,6 +1877,7 @@ fn transform_xlsx_xml_with_context(
     let mut in_formula = false;
     let mut in_header_footer = false;
     let mut hf_buf = String::new();
+    let cell_fn = |text: &str| transform_cell_text(text, transform_fn);
 
     loop {
         let ev = match reader.read_event() {
@@ -1824,7 +1923,7 @@ fn transform_xlsx_xml_with_context(
                 if tag == b"c" {
                     flush_xlsx_cell(
                         &container_events,
-                        transform_fn,
+                        &cell_fn,
                         styles,
                         plan,
                         cell_count,
@@ -1838,7 +1937,7 @@ fn transform_xlsx_xml_with_context(
                     string_count += usize::from(tag == b"si");
                     flush_xlsx_container(
                         &container_events,
-                        transform_fn,
+                        if tag == b"si" { &cell_fn } else { transform_fn },
                         &mut writer,
                         tag != b"p",
                     )?;

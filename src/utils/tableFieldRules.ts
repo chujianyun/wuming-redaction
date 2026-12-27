@@ -48,15 +48,34 @@ function isFieldName(raw: string): boolean {
   return labelKind(raw) !== undefined || (name.length <= 8 && FIELD_WORD.test(name));
 }
 
-export function judgeField(
+/** Where one cell may hold several values: `62881234、62887755`. */
+const SEPARATOR = /[\s、，,；;/|（）()]+/;
+const pieces = (text: string) => text.split(SEPARATOR).filter(Boolean);
+
+type Judged = { category: EntityCategory; certain: boolean };
+
+/** A lone value, or a longer note that holds one (`62881234（行政部）`), which only the user can cut. */
+export function judgeField(label: string, value: string): Judged | null {
+  const one = judgeOne(label, value);
+  const kind = labelKind(label);
+  if (one || !kind || kind === "nickname" || kind === "unsureSecret" || [...value].length > 40) return one;
+  for (const piece of pieces(value)) {
+    const judged = digits(piece) > 0 ? judgeOne(label, piece) : null;
+    if (judged && !(judged.certain && linksInline(piece))) return { ...judged, certain: false };
+  }
+  return null;
+}
+
+function judgeOne(
   label: string,
   value: string
-): { category: EntityCategory; certain: boolean } | null {
+): Judged | null {
   const v = value.trim();
   const kind = labelKind(label);
   if (!kind || !v || EMPTY.has(v.toLowerCase()) || !/[\p{L}\p{N}]/u.test(v) || isFieldName(v)) return null;
   const n = digits(v);
-  const account = /^[A-Za-z0-9][A-Za-z0-9_.@-]{4,31}$/.test(v);
+  // `0.4567` and `2026-03-01` are figures and dates.
+  const account = /^[A-Za-z0-9][A-Za-z0-9_.@-]{4,31}$/.test(v) && (/^[0-9]+$/.test(v) || /[A-Za-z]/.test(v));
   const bank = /^[0-9](?:[ -]?[0-9]){8,29}$/.test(v);
   const code = n > 0 && /^[A-Za-z0-9][A-Za-z0-9_/-]{4,29}$/.test(v);
   const pick = (fits: boolean, category: EntityCategory, certain: boolean) =>
@@ -100,35 +119,84 @@ export function fieldAllowed(label: string, category: EntityCategory, rules: Rul
   return ruleAllows(rules, category);
 }
 
-const fittingLines = (label: string, cell: string) =>
-  cell.split("\n").map((s) => s.trim()).filter((line) => judgeField(label, line));
+/** The values one cell holds: each line, or each of the numbers written on it. */
+function cellValues(label: string, cell: string): string[] {
+  const nickname = labelKind(label) === "nickname";
+  return cell.split("\n").map((s) => s.trim()).filter(Boolean).flatMap((line) => {
+    const parts = nickname ? [] : pieces(line);
+    if (parts.length > 1 && parts.every((p) => judgeOne(label, p))) return parts;
+    const out = nickname || judgeOne(label, line)
+      ? []
+      : parts.filter((p) => linksInline(p) && judgeOne(label, p)?.certain);
+    return judgeField(label, line) ? [...out, line] : out;
+  });
+}
+
+/** The parts of a cell that are known values: all of it, or every piece between separators. */
+function knownParts(text: string, [start, end]: Cell, known: (v: string) => boolean): Cell[] {
+  if (known(text.slice(start, end))) return [[start, end]];
+  const spans = [...text.slice(start, end).matchAll(/[^\s、，,；;/|（）()]+/g)].map(
+    (m): Cell => [start + m.index, start + m.index + m[0].length]
+  );
+  if (spans.length < 2 || spans.length > 32) return [];
+  const out: Cell[] = [];
+  for (let i = 0; i < spans.length; ) {
+    // Longest first, so a nickname with a space in it stays whole.
+    let j = spans.length - 1;
+    while (j >= i && !known(text.slice(spans[i][0], spans[j][1]))) j -= 1;
+    if (j < i) return [];
+    out.push([spans[i][0], spans[j][1]]);
+    i = j + 1;
+  }
+  return out;
+}
 
 /** Labelled values of one table: right of the label first, then the column below it. */
 export function fieldsInGrid(rows: string[][]): TableField[] {
   const out: TableField[] = [];
   const add = (label: string, cell: string) => {
-    for (const value of fittingLines(label, cell)) {
+    for (const value of cellValues(label, cell)) {
       const name = label.trim();
       if (!out.some((f) => f.label === name && f.value === value)) out.push({ label: name, value });
     }
   };
   let headers: Array<[number, string]> = [];
+  // No values seen below `headers` yet, so the next label row belongs to the same header.
+  let headersOpen = false;
+  // Labels of the row above whose cell may span further rows: label column, value column, label.
+  let spanning: Array<[number, number, string]> = [];
   for (const row of rows) {
     const filled = row.map((c, i) => [i, c.trim()] as [number, string]).filter(([, c]) => c);
     const taken = new Set<number>();
     const labels: Array<[number, string]> = [];
+    const nextSpanning: typeof spanning = [];
     filled.forEach(([col, cell], i) => {
       if (!labelKind(cell)) return;
       labels.push([col, cell]);
       const next = filled[i + 1];
-      if (!next || headers.some(([c]) => c === col) || fittingLines(cell, next[1]).length === 0) return;
+      if (!next || headers.some(([c]) => c === col) || cellValues(cell, next[1]).length === 0) return;
       add(cell, next[1]);
       taken.add(next[0]);
+      // Almost any text looks like a nickname, so those need a real merged cell.
+      if (labelKind(cell) !== "nickname") nextSpanning.push([col, next[0], cell]);
     });
+    for (const [lc, vc, label] of spanning) {
+      const value = filled.find(([c]) => c === vc);
+      if (!value || taken.has(vc) || filled.some(([c]) => c >= lc && c < vc)) continue;
+      if (cellValues(label, value[1]).length === 0) continue;
+      add(label, value[1]);
+      taken.add(vc);
+      nextSpanning.push([lc, vc, label]);
+    }
+    spanning = nextSpanning;
     if (labels.length > 0 && taken.size === 0) {
-      headers = labels;
+      headers = headersOpen
+        ? [...headers.filter(([hc]) => !filled.some(([c]) => c === hc)), ...labels]
+        : labels;
+      headersOpen = true;
       continue;
     }
+    headersOpen = headersOpen && filled.length === 0;
     for (const [col, label] of headers) {
       const value = filled.find(([c]) => c === col);
       if (value && !taken.has(col)) add(label, value[1]);
@@ -236,7 +304,8 @@ export function buildTableValues(
   rules: RuleConfig,
   whitelist: ReadonlySet<string>,
   isOwnFake: (category: EntityCategory, value: string) => boolean,
-  accountsIn: (text: string) => string[]
+  accountsIn: (text: string) => string[],
+  phonesIn: (text: string) => string[]
 ) {
   const certain = new Map<string, EntityCategory>();
   const unsure = new Map<string, { category: EntityCategory; reason: string }>();
@@ -253,6 +322,7 @@ export function buildTableValues(
     if (rules.socialAccount) {
       for (const value of accountsIn(doc.content)) if (!certain.has(value)) certain.set(value, "account");
     }
+    for (const value of phonesIn(doc.content)) if (!certain.has(value)) certain.set(value, "phone");
   }
   for (const [value, category] of certain) if (isOwnFake(category, value)) certain.delete(value);
   const inline = [...certain.keys()].filter(linksInline).sort((a, b) => b.length - a.length);
@@ -261,12 +331,18 @@ export function buildTableValues(
     const redact: TableRange[] = [];
     const suspects: Array<TableRange & { reason: string }> = [];
     if (certain.size === 0 && unsure.size === 0) return { redact, suspects };
-    for (const [start, end] of rowsOf(doc).flat()) {
-      const text = doc.content.slice(start, end);
-      const category = certain.get(text);
-      const maybe = unsure.get(text);
-      if (category) redact.push({ start, end, text, category });
-      else if (maybe) suspects.push({ start, end, text, ...maybe });
+    for (const cell of rowsOf(doc).flat()) {
+      const sure = knownParts(doc.content, cell, (v) => certain.has(v));
+      for (const [start, end] of sure) {
+        const text = doc.content.slice(start, end);
+        redact.push({ start, end, text, category: certain.get(text)! });
+      }
+      if (sure.length > 0) continue;
+      for (const [start, end] of knownParts(doc.content, cell, (v) => certain.has(v) || unsure.has(v))) {
+        const text = doc.content.slice(start, end);
+        const maybe = unsure.get(text);
+        if (maybe) suspects.push({ start, end, text, ...maybe });
+      }
     }
     const word = (c: string | undefined) => c !== undefined && /[A-Za-z0-9]/.test(c);
     for (const text of inline) {

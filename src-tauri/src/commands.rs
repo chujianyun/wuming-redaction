@@ -35,7 +35,7 @@ use crate::redactor::dictionary::{
     ImportedDepartmentConfig,
 };
 use crate::redactor::engine::{
-    apply_mappings_safely, clear_onnx_doc_cache, redact_batch_with_models, RowMappings,
+    clear_onnx_doc_cache, redact_batch_with_models, MappingIndex, RowMappings,
 };
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
@@ -47,7 +47,7 @@ use crate::redactor::model_downloader::{
 };
 use crate::redactor::model_import::import_model_package_with_catalog;
 use crate::redactor::session_registry::ModelSessionRegistry;
-use crate::restore::{restore_document, zero_residual_gate_passes};
+use crate::restore::{restore_document, Restorer, zero_residual_gate_passes};
 use crate::settings::{
     load_dictionary_profile, load_settings, save_dictionary_profile, save_settings,
 };
@@ -607,9 +607,8 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
 
     // Context-aware single-pass replacer: prevents bare amount numbers (e.g. "100" from "100万元")
     // from corrupting unrelated numbers like "100%", "1000", or "第100条" in DOCX/XLSX XML.
-    let replacer = |text: &str| -> String {
-        apply_mappings_safely(text, &req.mappings, &active_rules, &whitelist_set)
-    };
+    let index = MappingIndex::new(&req.mappings, &active_rules, &whitelist_set);
+    let replacer = |text: &str| -> String { index.apply(text) };
 
     let effective_stems: Vec<String> = req
         .items
@@ -628,7 +627,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
 
-    let row_mappings = RowMappings::new(&req.mappings, &active_rules, &whitelist_set);
+    let row_mappings = RowMappings::new(&index);
     let transform_opts = OfficeTransformOptions {
         row_mappings: Some(&row_mappings),
         ..OfficeTransformOptions::for_redaction(scrub_metadata)
@@ -746,13 +745,13 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
     };
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
+    let restorer = Restorer::new(&req.mappings);
     let mut exported_paths = Vec::new();
     for (item, res) in req.items.iter().zip(results.iter()) {
         let target_ext = export_ext(&item.ext);
-        let mappings_ref = &req.mappings;
         let confirmed = item.fuzzy_confirmed;
         let restore_fn = |chunk: &str| -> String {
-            restore_document(&item.doc_id, chunk, mappings_ref, confirmed).restored_text
+            restorer.restore(&item.doc_id, chunk, confirmed).restored_text
         };
         let restored_stem = resolve_restored_output_stem(&item.name, &restore_fn);
         let out_path = unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext);
@@ -2057,7 +2056,7 @@ mod tests {
         assert_eq!(out.global_mappings.len(), 1);
         assert_eq!(out.global_mappings[0].orig, "远航资本");
 
-        let replacer = |s: &str| apply_mappings_safely(s, &out.global_mappings, &RuleConfig::default(), &HashSet::new());
+        let replacer = |s: &str| crate::redactor::engine::apply_mappings_safely(s, &out.global_mappings, &RuleConfig::default(), &HashSet::new());
         assert_eq!(
             resolve_redacted_output_stem("远航资本_保密协议.docx", None, true, &replacer),
             "〔企01〕_保密协议"
