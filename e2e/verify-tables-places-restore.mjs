@@ -51,7 +51,7 @@ try {
           [["部门", l, "备注"], ["采购部", v, "正常"]], [["部门", l], ["", ""], ["采购部", v]], [["姓名", "陈岚", l, v]],
         ];
         layouts.forEach((rows, i) => {
-          const got = fieldsInGrid(rows);
+          const got = fieldsInGrid(rows).filter((f) => f.label !== "姓名");
           const certain = want === "auto" || (i === 1 && ["微信", "QQ"].includes(l));
           if (got.length !== 1 || got[0].value !== v || judgeField(got[0].label, v).certain !== certain) bad.push([l, v, i, got]);
         });

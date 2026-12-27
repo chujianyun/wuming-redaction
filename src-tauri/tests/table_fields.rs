@@ -385,6 +385,38 @@ fn several_numbers_in_one_cell_are_replaced_in_every_format() {
 }
 
 #[test]
+fn names_under_a_name_label_are_replaced_in_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut failures = Vec::new();
+    for ext in ["xlsx", "docx", "pptx", "csv", "md"] {
+        for table in [
+            rows(&[&["姓名", "部门", "备注"], &["陈岚", "安保部", "由陈岚负责"], &["王 伟", "项目部", "正常"], &["周明远（行政部）", "", ""]]),
+            rows(&[&["联系人", "陈岚", "由陈岚负责"], &["负责人", "王 伟", ""], &["经办人：", "周明远", ""]]),
+        ] {
+            let path = dir.path().join(format!("in.{ext}"));
+            write_table(&path, &table);
+            let o = run(&path, &RuleConfig::default());
+            let preview = &o.out.results[0].redacted_text;
+            for v in ["陈岚", "王 伟", "周明远"] {
+                if preview.contains(v) || o.exported_raw.contains(v) || !o.passed {
+                    failures.push(format!("{ext} {v}: preview={} export={} audit={}", preview.contains(v), o.exported_raw.contains(v), o.passed));
+                }
+            }
+            for kept in ["安保部", "项目部", "行政部", "正常"].iter().filter(|k| table.iter().flatten().any(|c| c.contains(**k))) {
+                if !preview.contains(kept) {
+                    failures.push(format!("{ext}: lost {kept}"));
+                }
+            }
+            let off = run(&path, &RuleConfig { person: false, ..RuleConfig::default() });
+            if !off.out.results[0].redacted_text.contains("陈岚") {
+                failures.push(format!("{ext}: replaced with the switch off"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn more_than_9999_tokens_of_one_kind_are_restored() {
     let content: String = (0..10_050).map(|i| format!("微信号：wx_user{i:05}x\n")).collect();
     let doc = DocInput { id: "d".into(), name: "d.txt".into(), content: content.clone(), table_fields: None };
@@ -453,4 +485,15 @@ fn probe() {
             if !restored { println!("-- back\n{}", load_document(&back).unwrap().content); }
         }
     }
+}
+
+#[test]
+fn a_contract_number_equal_to_a_phone_stays() {
+    let text = "电话号码 08883152688\n合同编号 08883152688（不应被误脱敏）\n合同编号\t08883152688\n";
+    let doc = DocInput { id: "d".into(), name: "d.txt".into(), content: text.into(), table_fields: None };
+    let out = redact_batch(&[doc], &[], &[], &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+    assert!(!redacted.contains("电话号码 08883152688"), "{redacted}");
+    assert!(redacted.contains("合同编号 08883152688（"), "{redacted}");
+    assert!(redacted.contains("合同编号\t08883152688"), "{redacted}");
 }

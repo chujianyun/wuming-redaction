@@ -23,7 +23,7 @@ use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suffix::extract_kept_entity_suffix;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use crate::redactor::table_fields::{
-    allowed, fields_in_text, judge, known_parts, links_inline, normalize_label, whole_cell_only, whole_cells, TableField,
+    allowed, fields_in_text, judge, known_parts, normalize_label, replaced_anywhere, whole_cell_only, whole_cells, TableField,
 };
 use crate::redactor::synthetic::{
     choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
@@ -270,6 +270,8 @@ fn is_csv(name: &str) -> bool {
 struct TableValues {
     certain: HashMap<String, EntityCategory>,
     unsure: HashMap<String, (EntityCategory, String)>,
+    /// Phones found in the text. They only explain the pieces of a cell; alone, the same digits may be a contract number.
+    phones: HashSet<String>,
     inline: Vec<String>,
     inline_ac: Option<AhoCorasick>,
 }
@@ -306,11 +308,13 @@ impl TableValues {
                 }
             }
             for span in find_phone_spans(&doc.content, config, whitelist) {
-                out.certain.entry(span.text).or_insert(span.category);
+                if !is_own_fake(EntityCategory::Phone, &span.text) {
+                    out.phones.insert(span.text);
+                }
             }
         }
         out.certain.retain(|value, category| !is_own_fake(*category, value));
-        out.inline = out.certain.keys().filter(|v| links_inline(v)).cloned().collect();
+        out.inline = out.certain.iter().filter(|(v, c)| replaced_anywhere(**c, v)).map(|(v, _)| v.clone()).collect();
         out.inline.sort();
         if !out.inline.is_empty() {
             out.inline_ac = AhoCorasickBuilder::new()
@@ -337,14 +341,17 @@ impl TableValues {
             confidence: None,
         };
         for cell in whole_cells(text, is_csv(&doc.name)) {
-            let sure = known_parts(text, cell.clone(), &|v| self.certain.contains_key(v));
+            let whole = &text[cell.clone()];
+            let certain = |v: &str| self.certain.contains_key(v) || (v != whole && self.phones.contains(v));
+            let sure = known_parts(text, cell.clone(), &certain);
             for part in &sure {
-                spans.push(span(part.clone(), self.certain[&text[part.clone()]]));
+                let category = self.certain.get(&text[part.clone()]).copied();
+                spans.push(span(part.clone(), category.unwrap_or(EntityCategory::Phone)));
             }
             if !sure.is_empty() {
                 continue;
             }
-            let known = |v: &str| self.certain.contains_key(v) || self.unsure.contains_key(v);
+            let known = |v: &str| certain(v) || self.unsure.contains_key(v);
             for part in known_parts(text, cell, &known) {
                 if let Some((category, reason)) = self.unsure.get(&text[part.clone()]) {
                     suspects.push(SuspectSpan {

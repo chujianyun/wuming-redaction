@@ -9,6 +9,7 @@
 //! Mirrored by `src/utils/tableFieldRules.ts`; `e2e/fixtures-table-fields.json` checks both.
 
 use crate::domain::{EntityCategory, MappingEntry, MatchSource, RuleConfig};
+use crate::redactor::surnames::{is_baijiaxing_person_name, is_person_column_header};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -33,6 +34,7 @@ enum LabelKind {
     IdCard,
     Passport,
     Tax,
+    Person,
     Unsure(EntityCategory),
 }
 
@@ -131,6 +133,7 @@ fn label_kind(raw: &str) -> Option<LabelKind> {
         l if p.id_label.is_match(l) => LabelKind::IdCard,
         l if p.passport_label.is_match(l) => LabelKind::Passport,
         l if p.tax_label.is_match(l) => LabelKind::Tax,
+        l if is_person_column_header(l) => LabelKind::Person,
         _ => return None,
     };
     Some(kind)
@@ -150,6 +153,15 @@ fn is_empty_value(v: &str) -> bool {
     ];
     let lower = v.to_ascii_lowercase();
     EMPTY.contains(&lower.as_str()) || !v.chars().any(char::is_alphanumeric)
+}
+
+/// `陈岚`, `王 伟`; not `安保部` or `安全员`, which also start with a surname.
+fn is_person_name(v: &str) -> bool {
+    let parts: Vec<&str> = v.split_whitespace().collect();
+    let spaced = parts.len() > 1 && parts.iter().all(|p| p.chars().count() == 1);
+    (parts.len() == 1 || spaced)
+        && is_baijiaxing_person_name(&parts.concat())
+        && !v.ends_with(['部', '局', '处', '科', '室', '组', '厅', '司', '员', '队', '班'])
 }
 
 fn digits(v: &str) -> usize {
@@ -209,6 +221,7 @@ fn judge_one(label: &str, value: &str) -> Option<Judged> {
         LabelKind::IdCard => (EntityCategory::IdCard, p.id.is_match(v), true),
         LabelKind::Passport => (EntityCategory::IdCard, p.passport.is_match(v), true),
         LabelKind::Tax => (EntityCategory::CreditCode, p.tax.is_match(v) && digits(v) >= 6, true),
+        LabelKind::Person => (EntityCategory::Person, is_person_name(v), true),
         LabelKind::Unsure(EntityCategory::Secret) => {
             (EntityCategory::Secret, p.secret.is_match(v) && digits(v) > 0, false)
         }
@@ -316,7 +329,7 @@ fn cell_values<'a>(label: &str, cell: &'a str) -> Vec<&'a str> {
             }
             if judge_one(label, line).is_none() {
                 out.extend(parts.into_iter().filter(|p| {
-                    links_inline(p) && judge_one(label, p).is_some_and(|j| j.certain)
+                    judge_one(label, p).is_some_and(|j| j.certain && replaced_anywhere(j.category, p))
                 }));
             }
         }
@@ -488,6 +501,11 @@ pub fn links_inline(value: &str) -> bool {
     code && ((has_letter && digits(value) > 0 && value.len() >= 6) || digits(value) >= 9)
 }
 
+/// Values replaced wherever they appear: distinctive codes, and people named under a name label.
+pub fn replaced_anywhere(category: EntityCategory, value: &str) -> bool {
+    category == EntityCategory::Person || links_inline(value)
+}
+
 /// Rule-detected values too short or too ordinary to be replaced inside other text.
 pub fn whole_cell_only(entry: &MappingEntry) -> bool {
     entry.source == MatchSource::Regex
@@ -530,7 +548,8 @@ mod tests {
                 vec![vec![s("姓名"), s("陈岚"), s(l), s(v)]],
             ];
             for (i, rows) in layouts.iter().enumerate() {
-                let got = fields_in_grid(rows);
+                let mut got = fields_in_grid(rows);
+                got.retain(|f| f.label != "姓名");
                 let certain = certain || (i == 1 && matches!(l, "微信" | "QQ"));
                 let ok = got.len() == 1
                     && got[0].value == v

@@ -2,9 +2,10 @@
 // `e2e/fixtures-table-fields.json` checks both.
 import type { EntityCategory, RuleConfig, TableField } from "../types";
 import { anyContact, ruleAllows } from "./ruleSwitches";
+import { isPersonLabel, isPersonName } from "./surnames";
 
 type Kind =
-  | "account" | "bareAccount" | "nickname" | "bank" | "card" | "phone" | "id" | "passport" | "tax"
+  | "account" | "bareAccount" | "nickname" | "bank" | "card" | "phone" | "id" | "passport" | "tax" | "person"
   | "unsureNumber" | "unsureId" | "unsureTerm" | "unsureSecret";
 
 const full = (s: string) => new RegExp(`^(?:${s})$`);
@@ -38,7 +39,8 @@ export function normalizeLabel(raw: string): string {
 
 function labelKind(raw: string): Kind | undefined {
   const label = normalizeLabel(raw);
-  return label ? LABELS.find(([, re]) => re.test(label))?.[0] : undefined;
+  if (!label) return undefined;
+  return LABELS.find(([, re]) => re.test(label))?.[0] ?? (isPersonLabel(label) ? "person" : undefined);
 }
 
 const digits = (v: string) => v.replace(/[^0-9]/g, "").length;
@@ -100,6 +102,8 @@ function judgeOne(
       return pick(/^[A-Za-z]{0,2}[0-9]{7,10}$/.test(v), "id_card", true);
     case "tax":
       return pick(n >= 6 && /^[0-9A-Z]{15,20}$/.test(v), "credit_code", true);
+    case "person":
+      return pick(isPersonName(v), "person", true);
     case "unsureSecret":
       return pick(n > 0 && /^[A-Za-z0-9!@#$%^&*_+=.~-]{5,64}$/.test(v), "secret", false);
     case "unsureNumber":
@@ -127,7 +131,10 @@ function cellValues(label: string, cell: string): string[] {
     if (parts.length > 1 && parts.every((p) => judgeOne(label, p))) return parts;
     const out = nickname || judgeOne(label, line)
       ? []
-      : parts.filter((p) => linksInline(p) && judgeOne(label, p)?.certain);
+      : parts.filter((p) => {
+        const judged = judgeOne(label, p);
+        return judged?.certain && replacedAnywhere(judged.category, p);
+      });
     return judgeField(label, line) ? [...out, line] : out;
   });
 }
@@ -285,6 +292,9 @@ function linksInline(v: string): boolean {
   return /^[A-Za-z0-9_.@-]+$/.test(v) && ((/[A-Za-z]/.test(v) && n > 0 && v.length >= 6) || n >= 9);
 }
 
+/** Values replaced wherever they appear: distinctive codes, and people named under a name label. */
+const replacedAnywhere = (category: EntityCategory, v: string) => category === "person" || linksInline(v);
+
 interface Doc {
   name: string;
   content: string;
@@ -309,6 +319,8 @@ export function buildTableValues(
 ) {
   const certain = new Map<string, EntityCategory>();
   const unsure = new Map<string, { category: EntityCategory; reason: string }>();
+  // Phones found in the text only explain the pieces of a cell; alone, the same digits may be a contract number.
+  const phones = new Set<string>();
   for (const doc of docs) {
     for (const { label, value } of doc.tableFields ?? fieldsInText(doc)) {
       const judged = judgeField(label, value);
@@ -322,23 +334,25 @@ export function buildTableValues(
     if (rules.socialAccount) {
       for (const value of accountsIn(doc.content)) if (!certain.has(value)) certain.set(value, "account");
     }
-    for (const value of phonesIn(doc.content)) if (!certain.has(value)) certain.set(value, "phone");
+    for (const value of phonesIn(doc.content)) if (!isOwnFake("phone", value)) phones.add(value);
   }
   for (const [value, category] of certain) if (isOwnFake(category, value)) certain.delete(value);
-  const inline = [...certain.keys()].filter(linksInline).sort((a, b) => b.length - a.length);
+  const inline = [...certain.keys()].filter((v) => replacedAnywhere(certain.get(v)!, v)).sort((a, b) => b.length - a.length);
 
   return (doc: Doc): { redact: TableRange[]; suspects: Array<TableRange & { reason: string }> } => {
     const redact: TableRange[] = [];
     const suspects: Array<TableRange & { reason: string }> = [];
     if (certain.size === 0 && unsure.size === 0) return { redact, suspects };
     for (const cell of rowsOf(doc).flat()) {
-      const sure = knownParts(doc.content, cell, (v) => certain.has(v));
+      const whole = doc.content.slice(...cell);
+      const isCertain = (v: string) => certain.has(v) || (v !== whole && phones.has(v));
+      const sure = knownParts(doc.content, cell, isCertain);
       for (const [start, end] of sure) {
         const text = doc.content.slice(start, end);
-        redact.push({ start, end, text, category: certain.get(text)! });
+        redact.push({ start, end, text, category: certain.get(text) ?? "phone" });
       }
       if (sure.length > 0) continue;
-      for (const [start, end] of knownParts(doc.content, cell, (v) => certain.has(v) || unsure.has(v))) {
+      for (const [start, end] of knownParts(doc.content, cell, (v) => isCertain(v) || unsure.has(v))) {
         const text = doc.content.slice(start, end);
         const maybe = unsure.get(text);
         if (maybe) suspects.push({ start, end, text, ...maybe });
