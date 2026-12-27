@@ -9,10 +9,10 @@ use wuming_redaction_lib::domain::{
 };
 use wuming_redaction_lib::formats::audit::{audit_exported_file, audit_short_numbers};
 use wuming_redaction_lib::formats::{
-    export_document_with_full_options, load_document, OfficeTransformOptions,
+    export_document_with_full_options, export_ext, load_document, OfficeTransformOptions,
 };
-use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch, RowMappings};
-use wuming_redaction_lib::restore::restore_document;
+use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch, MappingIndex, RowMappings};
+use wuming_redaction_lib::restore::{restore_document, Restorer};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
@@ -112,13 +112,14 @@ fn run(path: &Path, rules: &RuleConfig) -> Outcome {
     let out = redact_batch(&[input], &[], &[], rules, true);
     let m = &out.global_mappings;
     let ext = path.extension().unwrap().to_str().unwrap();
-    let exported = path.with_file_name(format!("out.{ext}"));
-    let row_mappings = RowMappings::new(m, rules, &none);
+    let exported = path.with_file_name(format!("out.{}", export_ext(ext)));
+    let index = MappingIndex::new(m, rules, &none);
+    let row_mappings = RowMappings::new(&index);
     let stats = export_document_with_full_options(
         Some(path),
         ext,
         &out.results[0].redacted_text,
-        &|s: &str| apply_mappings_safely(s, m, rules, &none),
+        &|s: &str| index.apply(s),
         &exported,
         OfficeTransformOptions {
             row_mappings: Some(&row_mappings),
@@ -314,4 +315,185 @@ fn switches_whitelist_and_dictionary_still_decide() {
     };
     let res = redact_batch(&doc(table), &[], &[group], &RuleConfig::default(), false);
     assert!(!res.results[0].redacted_text.contains("A20231"));
+}
+
+/// Saved by LibreOffice: a two-row header, merged cells, hidden rows, columns and sheets, formulas,
+/// number formats and a comment.
+#[test]
+fn files_saved_by_an_office_suite_keep_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = [
+        "wx_chen8866", "wx_zhou7712", "wxguo_5521", "62881234", "62887755", "62889900", "284719365", "391827465",
+        "475839201", "dy_776201", "dy_551020", "dy_910233", "山川湖海", "听雨楼主", "北岸青舟", "wx_lin3390",
+        "010-62883344", "南山竹影", "西窗剪烛", "东篱采菊", "562718394", "wx_song4471", "62885566", "wx_he2093",
+        "62886677", "1230.5",
+    ];
+    let mut failures = Vec::new();
+    for (name, copy) in [("table_fields.xlsx", "a.xlsx"), ("table_fields.xls", "a.xls"), ("table_fields.xls", "a.et"), ("table_fields.docx", "a.docx"), ("table_fields.doc", "a.doc")] {
+        let path = dir.path().join(copy);
+        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name), &path).unwrap();
+        let source = load_document(&path).unwrap();
+        let o = run(&path, &RuleConfig::default());
+        let preview = &o.out.results[0].redacted_text;
+        for s in secrets {
+            if preview.contains(s) || o.exported_raw.contains(s) {
+                failures.push(format!("{copy} {s}: preview={} export={}", preview.contains(s), o.exported_raw.contains(s)));
+            }
+        }
+        if &load_document(&o.exported).unwrap().content != preview || !o.passed {
+            failures.push(format!("{copy}: preview, export and audit differ"));
+        }
+        let back = o.exported.with_file_name(format!("back.{}", o.exported.extension().unwrap().to_str().unwrap()));
+        let m = &o.out.global_mappings;
+        export_document_with_full_options(Some(&o.exported), back.extension().unwrap().to_str().unwrap(), "",
+            &|s: &str| restore_document("d", s, m, false).restored_text, &back, OfficeTransformOptions::for_restoration()).unwrap();
+        if load_document(&back).unwrap().content != source.content {
+            failures.push(format!("{copy}: not restored"));
+        }
+        if name.ends_with(".xlsx") {
+            for kept in ["SUM(H4:H6)", "SUM(B2:B3)", "0.4567", "0.5433", "<v>120</v>", "hidden=\"true\"", "state=\"hidden\"", "F4:G4"] {
+                if !o.exported_raw.contains(kept) {
+                    failures.push(format!("{copy}: lost {kept}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn several_numbers_in_one_cell_are_replaced_in_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut failures = Vec::new();
+    for ext in ["xlsx", "docx", "pptx", "csv", "md"] {
+        let breaks: &[&str] = if matches!(ext, "xlsx") { &["、", " / ", "\n"] } else { &["、", " / "] };
+        for sep in breaks {
+            for (label, a, b) in [("联系电话", "62881234", "62887755"), ("微信号", "wx_chen8866", "wx_zhou7712"), ("昵称", "山川湖海", "听雨楼主")] {
+                let path = dir.path().join(format!("in.{ext}"));
+                write_table(&path, &rows(&[&["部门", label, "备注"], &["采购部", &format!("{a}{sep}{b}"), "正常"]]));
+                let o = run(&path, &RuleConfig::default());
+                let preview = &o.out.results[0].redacted_text;
+                for v in [a, b] {
+                    if preview.contains(v) || o.exported_raw.contains(v) || !o.passed {
+                        failures.push(format!("{ext} {sep:?} {v}: preview={} export={} audit={}", preview.contains(v), o.exported_raw.contains(v), o.passed));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn names_under_a_name_label_are_replaced_in_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut failures = Vec::new();
+    for ext in ["xlsx", "docx", "pptx", "csv", "md"] {
+        for table in [
+            rows(&[&["姓名", "部门", "备注"], &["陈岚", "安保部", "由陈岚负责"], &["王 伟", "项目部", "正常"], &["周明远（行政部）", "", ""]]),
+            rows(&[&["联系人", "陈岚", "由陈岚负责"], &["负责人", "王 伟", ""], &["经办人：", "周明远", ""]]),
+        ] {
+            let path = dir.path().join(format!("in.{ext}"));
+            write_table(&path, &table);
+            let o = run(&path, &RuleConfig::default());
+            let preview = &o.out.results[0].redacted_text;
+            for v in ["陈岚", "王 伟", "周明远"] {
+                if preview.contains(v) || o.exported_raw.contains(v) || !o.passed {
+                    failures.push(format!("{ext} {v}: preview={} export={} audit={}", preview.contains(v), o.exported_raw.contains(v), o.passed));
+                }
+            }
+            for kept in ["安保部", "项目部", "行政部", "正常"].iter().filter(|k| table.iter().flatten().any(|c| c.contains(**k))) {
+                if !preview.contains(kept) {
+                    failures.push(format!("{ext}: lost {kept}"));
+                }
+            }
+            let off = run(&path, &RuleConfig { person: false, ..RuleConfig::default() });
+            if !off.out.results[0].redacted_text.contains("陈岚") {
+                failures.push(format!("{ext}: replaced with the switch off"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn more_than_9999_tokens_of_one_kind_are_restored() {
+    let content: String = (0..10_050).map(|i| format!("微信号：wx_user{i:05}x\n")).collect();
+    let doc = DocInput { id: "d".into(), name: "d.txt".into(), content: content.clone(), table_fields: None };
+    let out = redact_batch(&[doc], &[], &[], &RuleConfig::default(), false);
+    assert!(!out.results[0].redacted_text.contains("wx_user"));
+    let back = restore_document("d", &out.results[0].redacted_text, &out.global_mappings, false);
+    assert!(back.restored_text == content && back.unmatched_count == 0);
+}
+
+#[test]
+fn restored_numbers_are_numbers_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("in.xlsx");
+    write_table(&path, &rows(&[&["电话", "#62881234"], &["传真", "62887755"], &["合同额", "#1230.5", "万元"]]));
+    let o = run(&path, &RuleConfig::default());
+    let back = path.with_file_name("back.xlsx");
+    let m = &o.out.global_mappings;
+    export_document_with_full_options(Some(&o.exported), "xlsx", "",
+        &|s: &str| restore_document("d", s, m, false).restored_text, &back, OfficeTransformOptions::for_restoration()).unwrap();
+    let raw = raw_text(&back);
+    assert!(raw.contains("<c r=\"B1\"><v>62881234</v></c>") && raw.contains("<c r=\"B3\"><v>1230.5</v></c>"), "{raw}");
+    assert!(raw.contains("<t xml:space=\"preserve\">62887755</t>"), "{raw}");
+}
+
+/// Runs real files through the whole flow: `PROBE_FILES=a.xlsx:b.doc cargo test ... -- --ignored probe`.
+#[test]
+#[ignore]
+fn probe() {
+    for f in std::env::var("PROBE_FILES").unwrap().split(':') {
+        let path = PathBuf::from(f);
+        let t = std::time::Instant::now();
+        let src = load_document(&path).unwrap();
+        let t_load = t.elapsed();
+        let none = HashSet::new();
+        let rules = RuleConfig::default();
+        let input = DocInput { id: "d".into(), name: src.name.clone(), content: src.content.clone(), table_fields: src.table_fields.clone() };
+        let out = redact_batch(&[input], &[], &[], &rules, true);
+        let t_red = t.elapsed();
+        let m = &out.global_mappings;
+        let index = MappingIndex::new(m, &rules, &none);
+        let rm = RowMappings::new(&index);
+        let ext = path.extension().unwrap().to_str().unwrap();
+        let tag = path.file_name().unwrap().to_str().unwrap();
+        let target = wuming_redaction_lib::formats::export_ext(ext);
+        let exported = path.parent().unwrap().join(format!("../out/{tag}.out.{target}"));
+        std::fs::create_dir_all(exported.parent().unwrap()).unwrap();
+        let stats = export_document_with_full_options(Some(&path), ext, &out.results[0].redacted_text,
+            &|s: &str| index.apply(s), &exported,
+            OfficeTransformOptions { row_mappings: Some(&rm), ..OfficeTransformOptions::for_redaction(true) }).unwrap();
+        let t_exp = t.elapsed();
+        let a = audit_exported_file(&exported, m, &none, stats);
+        let b = audit_short_numbers(&exported, m, &rules, &none);
+        let t_audit = t.elapsed();
+        let restorer = Restorer::new(m);
+        let back = exported.with_file_name(format!("{tag}.back.{target}"));
+        export_document_with_full_options(Some(&exported), target, "",
+            &|s: &str| restorer.restore("d", s, false).restored_text, &back, OfficeTransformOptions::for_restoration()).unwrap();
+        let t_back = t.elapsed();
+        let again = load_document(&exported).unwrap().content;
+        let same = again == out.results[0].redacted_text;
+        let restored = load_document(&back).unwrap().content == src.content;
+        println!("== {tag}: preview==export {same} restored {restored} residuals {} / {} mappings {} | load {t_load:?} redact {t_red:?} export {t_exp:?} audit {t_audit:?} restore {t_back:?}", a.residuals.len(), b.len(), m.len());
+        if src.content.len() < 20000 {
+            println!("-- preview\n{}", out.results[0].redacted_text);
+            if !same { println!("-- export\n{again}"); }
+            if !restored { println!("-- back\n{}", load_document(&back).unwrap().content); }
+        }
+    }
+}
+
+#[test]
+fn a_contract_number_equal_to_a_phone_stays() {
+    let text = "电话号码 08883152688\n合同编号 08883152688（不应被误脱敏）\n合同编号\t08883152688\n";
+    let doc = DocInput { id: "d".into(), name: "d.txt".into(), content: text.into(), table_fields: None };
+    let out = redact_batch(&[doc], &[], &[], &RuleConfig::default(), false);
+    let redacted = &out.results[0].redacted_text;
+    assert!(!redacted.contains("电话号码 08883152688"), "{redacted}");
+    assert!(redacted.contains("合同编号 08883152688（"), "{redacted}");
+    assert!(redacted.contains("合同编号\t08883152688"), "{redacted}");
 }

@@ -16,13 +16,14 @@ use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::public_org::resolve_public_org_spans;
 use crate::redactor::regions::merge_adjacent_region_spans;
 use crate::redactor::rules::{
+    find_phone_spans,
     detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
 };
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suffix::extract_kept_entity_suffix;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
 use crate::redactor::table_fields::{
-    allowed, fields_in_text, judge, links_inline, normalize_label, whole_cell_only, whole_cells, TableField,
+    allowed, fields_in_text, judge, known_parts, normalize_label, replaced_anywhere, whole_cell_only, whole_cells, TableField,
 };
 use crate::redactor::synthetic::{
     choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
@@ -269,6 +270,8 @@ fn is_csv(name: &str) -> bool {
 struct TableValues {
     certain: HashMap<String, EntityCategory>,
     unsure: HashMap<String, (EntityCategory, String)>,
+    /// Phones found in the text. They only explain the pieces of a cell; alone, the same digits may be a contract number.
+    phones: HashSet<String>,
     inline: Vec<String>,
     inline_ac: Option<AhoCorasick>,
 }
@@ -304,9 +307,14 @@ impl TableValues {
                     out.certain.entry(span.text).or_insert(span.category);
                 }
             }
+            for span in find_phone_spans(&doc.content, config, whitelist) {
+                if !is_own_fake(EntityCategory::Phone, &span.text) {
+                    out.phones.insert(span.text);
+                }
+            }
         }
         out.certain.retain(|value, category| !is_own_fake(*category, value));
-        out.inline = out.certain.keys().filter(|v| links_inline(v)).cloned().collect();
+        out.inline = out.certain.iter().filter(|(v, c)| replaced_anywhere(**c, v)).map(|(v, _)| v.clone()).collect();
         out.inline.sort();
         if !out.inline.is_empty() {
             out.inline_ac = AhoCorasickBuilder::new()
@@ -333,17 +341,27 @@ impl TableValues {
             confidence: None,
         };
         for cell in whole_cells(text, is_csv(&doc.name)) {
-            let value = &text[cell.clone()];
-            if let Some(&category) = self.certain.get(value) {
-                spans.push(span(cell, category));
-            } else if let Some((category, reason)) = self.unsure.get(value) {
-                suspects.push(SuspectSpan {
-                    start: cell.start,
-                    end: cell.end,
-                    text: value.to_string(),
-                    category: *category,
-                    reason: reason.clone(),
-                });
+            let whole = &text[cell.clone()];
+            let certain = |v: &str| self.certain.contains_key(v) || (v != whole && self.phones.contains(v));
+            let sure = known_parts(text, cell.clone(), &certain);
+            for part in &sure {
+                let category = self.certain.get(&text[part.clone()]).copied();
+                spans.push(span(part.clone(), category.unwrap_or(EntityCategory::Phone)));
+            }
+            if !sure.is_empty() {
+                continue;
+            }
+            let known = |v: &str| certain(v) || self.unsure.contains_key(v);
+            for part in known_parts(text, cell, &known) {
+                if let Some((category, reason)) = self.unsure.get(&text[part.clone()]) {
+                    suspects.push(SuspectSpan {
+                        start: part.start,
+                        end: part.end,
+                        text: text[part].to_string(),
+                        category: *category,
+                        reason: reason.clone(),
+                    });
+                }
             }
         }
         if let Some(ac) = &self.inline_ac {
@@ -1082,34 +1100,62 @@ pub fn apply_mappings_safely(
     rules: &RuleConfig,
     whitelist: &HashSet<String>,
 ) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0usize;
-    for (range, entry) in mapped_ranges(text, mappings, rules, whitelist) {
-        out.push_str(&text[cursor..range.start]);
-        out.push_str(&entry.token);
-        cursor = range.end;
-    }
-    out.push_str(&text[cursor..]);
-    out
+    MappingIndex::new(mappings, rules, whitelist).apply(text)
 }
 
-/// Where `mappings` apply in `text`, in order and without overlaps.
-pub fn mapped_ranges<'a>(
-    text: &str,
-    mappings: &'a [MappingEntry],
-    rules: &RuleConfig,
-    whitelist: &HashSet<String>,
-) -> Vec<(Range<usize>, &'a MappingEntry)> {
-    if text.is_empty() || mappings.is_empty() {
+/// The mappings, indexed once: a workbook is exported cell by cell.
+#[derive(Debug)]
+pub struct MappingIndex<'a> {
+    rules: &'a RuleConfig,
+    whitelist: &'a HashSet<String>,
+    token_by_orig: HashMap<&'a str, &'a MappingEntry>,
+    literal_entries: Vec<&'a MappingEntry>,
+    literal_ac: Option<AhoCorasick>,
+}
+
+impl<'a> MappingIndex<'a> {
+    pub fn new(mappings: &'a [MappingEntry], rules: &'a RuleConfig, whitelist: &'a HashSet<String>) -> Self {
+        let mut token_by_orig: HashMap<&str, &MappingEntry> = HashMap::with_capacity(mappings.len());
+        let mut needles: Vec<&str> = Vec::new();
+        let mut literal_entries: Vec<&MappingEntry> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        for entry in mappings {
+            if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
+                continue;
+            }
+            token_by_orig.entry(entry.orig.as_str()).or_insert(entry);
+            let contextual = matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
+                && entry.source == MatchSource::Regex;
+            if !contextual && !whole_cell_only(entry) && seen.insert(entry.orig.as_str()) {
+                needles.push(entry.orig.as_str());
+                literal_entries.push(entry);
+            }
+        }
+        let literal_ac = (!needles.is_empty())
+            .then(|| AhoCorasickBuilder::new().match_kind(MatchKind::LeftmostLongest).build(&needles).ok())
+            .flatten();
+        Self { rules, whitelist, token_by_orig, literal_entries, literal_ac }
+    }
+
+    pub fn apply(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut cursor = 0usize;
+        for (range, entry) in self.ranges(text) {
+            out.push_str(&text[cursor..range.start]);
+            out.push_str(&entry.token);
+            cursor = range.end;
+        }
+        out.push_str(&text[cursor..]);
+        out
+    }
+
+/// Where the mappings apply in `text`, in order and without overlaps.
+pub fn ranges(&self, text: &str) -> Vec<(Range<usize>, &'a MappingEntry)> {
+    let Self { rules, whitelist, token_by_orig, literal_entries, literal_ac } = self;
+    if text.is_empty() {
         return Vec::new();
     }
 
-    let mut token_by_orig: HashMap<&str, &MappingEntry> = HashMap::with_capacity(mappings.len());
-    for entry in mappings {
-        if !entry.orig.is_empty() && !whitelist.contains(&entry.orig) {
-            token_by_orig.entry(entry.orig.as_str()).or_insert(entry);
-        }
-    }
     if token_by_orig.is_empty() {
         return Vec::new();
     }
@@ -1132,31 +1178,16 @@ pub fn mapped_ranges<'a>(
     }
 
     // 2. Remaining literal spans via leftmost-longest Aho-Corasick.
-    let mut literal_needles: Vec<&str> = Vec::new();
-    let mut literal_entries: Vec<&MappingEntry> = Vec::new();
-    for entry in mappings {
-        if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
-            continue;
-        }
-        if matches!(
-            entry.category,
-            EntityCategory::Amount | EntityCategory::Date
-        ) && entry.source == MatchSource::Regex
-            || whole_cell_only(entry)
-        {
-            continue;
-        }
-        if !literal_needles.contains(&entry.orig.as_str()) {
-            literal_needles.push(entry.orig.as_str());
-            literal_entries.push(entry);
-        }
-    }
-
     for cell in whole_cells(text, false) {
-        if let Some(entry) = token_by_orig.get(&text[cell.clone()]).filter(|e| whole_cell_only(e)) {
+        let from_rules = |v: &str| token_by_orig.get(v).is_some_and(|e| e.source == MatchSource::Regex);
+        for part in known_parts(text, cell, &from_rules) {
+            let entry = token_by_orig[&text[part.clone()]];
+            if !whole_cell_only(entry) {
+                continue;
+            }
             candidates.push(Span {
-                start: cell.start,
-                end: cell.end,
+                start: part.start,
+                end: part.end,
                 text: entry.orig.clone(),
                 category: entry.category,
                 custom_code: None,
@@ -1166,11 +1197,8 @@ pub fn mapped_ranges<'a>(
         }
     }
 
-    if !literal_needles.is_empty() {
-        if let Ok(ac) = AhoCorasickBuilder::new()
-            .match_kind(MatchKind::LeftmostLongest)
-            .build(&literal_needles)
-        {
+    {
+        if let Some(ac) = literal_ac {
             let mut pos = 0usize;
             while pos < text.len() {
                 let Some(m) = ac.find(aho_corasick::Input::new(text).span(pos..text.len())) else {
@@ -1248,31 +1276,27 @@ pub fn mapped_ranges<'a>(
         .filter_map(|s| token_by_orig.get(s.text.as_str()).map(|&entry| (s.start..s.end, entry)))
         .collect()
 }
+}
 
 /// Redacts numbers that only a neighbouring cell gives away (`4850 | 万元`), the way the preview did.
 #[derive(Debug)]
 pub struct RowMappings<'a> {
-    mappings: &'a [MappingEntry],
-    rules: &'a RuleConfig,
-    whitelist: &'a HashSet<String>,
+    index: &'a MappingIndex<'a>,
     contextual: HashSet<&'a str>,
 }
 
 impl<'a> RowMappings<'a> {
-    pub fn new(
-        mappings: &'a [MappingEntry],
-        rules: &'a RuleConfig,
-        whitelist: &'a HashSet<String>,
-    ) -> Self {
-        let contextual = mappings
-            .iter()
+    pub fn new(index: &'a MappingIndex<'a>) -> Self {
+        let contextual = index
+            .token_by_orig
+            .values()
             .filter(|m| {
                 m.source == MatchSource::Regex
                     && matches!(m.category, EntityCategory::Amount | EntityCategory::Date)
             })
             .map(|m| m.orig.as_str())
             .collect();
-        Self { mappings, rules, whitelist, contextual }
+        Self { index, contextual }
     }
 
     /// `cells` are the texts of one row. Returns the new text of each cell that must change.
@@ -1280,7 +1304,7 @@ impl<'a> RowMappings<'a> {
         if !cells.iter().any(|c| self.contextual.contains(c.trim())) {
             return Vec::new();
         }
-        let ranges = mapped_ranges(&cells.join("\t"), self.mappings, self.rules, self.whitelist);
+        let ranges = self.index.ranges(&cells.join("\t"));
         let mut out = Vec::new();
         let mut start = 0;
         for (i, cell) in cells.iter().enumerate() {

@@ -51,12 +51,16 @@ try {
           [["部门", l, "备注"], ["采购部", v, "正常"]], [["部门", l], ["", ""], ["采购部", v]], [["姓名", "陈岚", l, v]],
         ];
         layouts.forEach((rows, i) => {
-          const got = fieldsInGrid(rows);
+          const got = fieldsInGrid(rows).filter((f) => f.label !== "姓名");
           const certain = want === "auto" || (i === 1 && ["微信", "QQ"].includes(l));
           if (got.length !== 1 || got[0].value !== v || judgeField(got[0].label, v).certain !== certain) bad.push([l, v, i, got]);
         });
       }
       for (const rows of cases.untouched) if (fieldsInGrid(rows).length) bad.push([rows, fieldsInGrid(rows)]);
+      for (const [rows, want] of cases.grids) {
+        const got = fieldsInGrid(rows).map((f) => f.value).sort();
+        if (JSON.stringify(got) !== JSON.stringify([...want].sort())) bad.push([rows, got]);
+      }
       return bad;
     }, tableCases);
     assert.deepEqual(failures, []);
@@ -90,6 +94,14 @@ try {
     for (const v of ["0048213377", "A20231", "无", "见附件"]) assert.ok(text.includes(v), v);
     assert.deepEqual(await hints.allInnerTexts(), ["0048213377", "A20231"]);
   }, "01-table.png");
+
+  await step("两行表头、一格多个号码、占比和日期", async () => {
+    await load("| 姓名 | 联系方式 | | 昵称 |\n| --- | --- | --- | --- |\n| | 微信号 | 联系电话 | |\n| 陈岚 | wx_chen8866 | 62881234、62887755 | 山川湖海 |\n| 周明 | wx_zhou7712 | 62889900（行政部） | 听雨楼主 |\n\n| 渠道 | 微信 | 抖音号 |\n| --- | --- | --- |\n| 占比 | 0.4567 | 0.5433 |\n| 上线 | 2026-03-01 | 2026-03-15 |\n\n值班电话：010-62881234");
+    const text = await preview.innerText();
+    for (const v of ["wx_chen8866", "wx_zhou7712", "62881234", "62887755", "山川湖海", "听雨楼主"]) assert.ok(!text.includes(v), `${v}\n${text}`);
+    for (const v of ["、", "0.4567", "0.5433"]) assert.ok(text.includes(v), `${v}\n${text}`);
+    assert.ok((await hints.allInnerTexts()).includes("62889900（行政部）"));
+  }, "13-table-complex.png");
 
   await step("有待确认内容时，导出弹窗主按钮是「去确认」", async () => {
     await page.locator("button", { hasText: "批量脱敏导出" }).first().click();

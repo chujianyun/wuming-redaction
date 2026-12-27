@@ -5,8 +5,8 @@
 
 use crate::domain::{EntityCategory, ExportAuditSummary, FileAuditResult, MappingEntry, ResidualFinding, RuleConfig};
 use crate::formats::{load_document, OfficeTransformStats};
-use crate::redactor::engine::mapped_ranges;
-use crate::redactor::table_fields::{whole_cell_only, whole_cells};
+use crate::redactor::engine::MappingIndex;
+use crate::redactor::table_fields::{known_parts, whole_cell_only, whole_cells};
 use crate::redactor::model_import::current_utc_iso8601;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use quick_xml::events::Event;
@@ -103,8 +103,8 @@ impl AuditMatcher {
         };
         if !self.whole.is_empty() {
             for cell in whole_cells(text, file_name.to_ascii_lowercase().ends_with(".csv")) {
-                if let Some(token) = self.whole.get(&text[cell.clone()]) {
-                    found(&text[cell], token);
+                for part in known_parts(text, cell, &|v| self.whole.contains_key(v)) {
+                    found(&text[part.clone()], &self.whole[&text[part]]);
                 }
             }
         }
@@ -382,6 +382,16 @@ pub fn audit_exported_file(
         audit_errors += 1;
     }
 
+    // A value written over two lines of one cell only shows up in the text the user sees.
+    if ext == "xlsx" {
+        if let Ok(file) = load_document(output_path) {
+            let mut seen: BTreeMap<(String, String), ResidualFinding> = BTreeMap::new();
+            matcher.scan_text(&file_name, "表格内容", &file.content, &mut seen);
+            let reported: HashSet<String> = findings.values().map(|f| f.orig.clone()).collect();
+            findings.extend(seen.into_iter().filter(|(_, f)| !reported.contains(&f.orig)));
+        }
+    }
+
     if audit_errors > 0 && scanned_parts == 0 {
         findings.insert(
             ("无法读取或解析输出文件".to_string(), "文件完整性校验".to_string()),
@@ -430,7 +440,7 @@ pub fn audit_short_numbers(
         return Vec::new();
     };
     let mut found: BTreeMap<String, ResidualFinding> = BTreeMap::new();
-    for (_, entry) in mapped_ranges(&file.content, &short, rules, whitelist) {
+    for (_, entry) in MappingIndex::new(&short, rules, whitelist).ranges(&file.content) {
         found
             .entry(entry.orig.clone())
             .and_modify(|f| f.count += 1)

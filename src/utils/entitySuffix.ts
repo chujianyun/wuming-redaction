@@ -775,7 +775,7 @@ export function extractKeptEntitySuffix(orig: string, category: EntityCategory):
   }
 }
 
-const SUFFIXED_PLACEHOLDER_RE = /^([〔【][\u4e00-\u9fa5]\d{1,4}[a-zA-Z]{0,2}[〕】])(.+)$/;
+const SUFFIXED_PLACEHOLDER_RE = /^([〔【][\u4e00-\u9fa5]\d{1,7}[a-zA-Z]{0,2}[〕】])(.+)$/;
 
 export function splitSuffixedPlaceholder(token: string): [string, string] | null {
   const m = SUFFIXED_PLACEHOLDER_RE.exec(token.trim());
