@@ -111,7 +111,7 @@ const FULL = [
   { indicator: "5 / 9", chapter: "还原 1/4", tab: "restore", fragments: ["批量还原", "原词不会离开电脑"] },
   { indicator: "6 / 9", chapter: "还原 2/4", tab: "restore", fragments: ["导入 AI 返回稿", "口令"] },
   { indicator: "7 / 9", chapter: "还原 3/4", tab: "restore", fragments: ["智能召回"] },
-  { indicator: "8 / 9", chapter: "还原 4/4", tab: "restore", fragments: ["零残留"] },
+  { indicator: "8 / 9", chapter: "还原 4/4", tab: "restore", fragments: ["还有哪些没找到"] },
   { indicator: "9 / 9", chapter: "更多", tab: "redact", fragments: ["速还", "还原部分"] },
 ];
 
@@ -129,7 +129,7 @@ try {
       4: ["03-full-step5-switch-restore.png", "第 5 步：自动切到「批量还原」，章节标签变为绿色「还原 1/4」"],
       5: ["04-full-step6-restore-queue.png", "第 6 步：高亮待还原队列，讲导入 AI 返回稿与钥匙"],
       6: ["05-full-step7-restore-result.png", "第 7 步：高亮还原终稿，讲绿色回填与 AI 改写召回"],
-      7: ["06-full-step8-restore-export.png", "第 8 步：高亮「批量导出还原终稿」，讲零残留校验"],
+      7: ["06-full-step8-restore-export.png", "第 8 步：高亮「批量导出还原终稿」，讲还原结果提示"],
       8: ["07-full-step9-more.png", "第 9 步：回到脱敏页，高亮右上角剪贴板速脱 / 词库 / 帮助"] };
     for (let i = 0; i < FULL.length; i++) {
       await assertStep(page, FULL[i]);

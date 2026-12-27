@@ -4,7 +4,9 @@ use crate::domain::{
     OfflineModelInfo, RedactedSegment, RedactionMode, RuleConfig, Span,
 };
 use crate::redactor::addresses::merge_adjacent_region_address_spans;
+use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
+use crate::redactor::fake_numbers::is_own_fake;
 use crate::redactor::general_org::resolve_general_org_spans;
 use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
@@ -19,13 +21,17 @@ use crate::redactor::rules::{
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suffix::extract_kept_entity_suffix;
 use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
+use crate::redactor::table_fields::{
+    allowed, fields_in_text, judge, links_inline, normalize_label, whole_cell_only, whole_cells, TableField,
+};
 use crate::redactor::synthetic::{
     choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
 };
-use aho_corasick::{AhoCorasickBuilder, MatchKind};
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -251,6 +257,103 @@ fn push_unredacted(
         segments.push(RedactedSegment::Plain {
             text: content[cursor..end].to_string(),
         });
+    }
+}
+
+fn is_csv(name: &str) -> bool {
+    name.trim().to_ascii_lowercase().ends_with(".csv")
+}
+
+/// Labelled values from the tables of the whole batch.
+#[derive(Default)]
+struct TableValues {
+    certain: HashMap<String, EntityCategory>,
+    unsure: HashMap<String, (EntityCategory, String)>,
+    inline: Vec<String>,
+    inline_ac: Option<AhoCorasick>,
+}
+
+impl TableValues {
+    fn collect(docs: &[DocInput], config: &RuleConfig, whitelist: &HashSet<String>) -> Self {
+        let mut out = Self::default();
+        for doc in docs {
+            let from_text: Vec<TableField>;
+            let fields = match &doc.table_fields {
+                Some(fields) => fields,
+                None => {
+                    from_text = fields_in_text(&doc.content, is_csv(&doc.name));
+                    &from_text
+                }
+            };
+            for field in fields {
+                let Some(judged) = judge(&field.label, &field.value) else { continue };
+                if whitelist.contains(&field.value) || !allowed(&field.label, judged, config) {
+                    continue;
+                }
+                if judged.certain {
+                    out.certain.entry(field.value.clone()).or_insert(judged.category);
+                } else {
+                    out.unsure
+                        .entry(field.value.clone())
+                        .or_insert_with(|| (judged.category, format!("写在“{}”一栏", normalize_label(&field.label))));
+                }
+            }
+            if config.social_account {
+                let options = ContactExtraRuleOptions { license_plate: false, social_account: true };
+                for span in find_contact_extra_spans(&doc.content, options, whitelist, config.email) {
+                    out.certain.entry(span.text).or_insert(span.category);
+                }
+            }
+        }
+        out.certain.retain(|value, category| !is_own_fake(*category, value));
+        out.inline = out.certain.keys().filter(|v| links_inline(v)).cloned().collect();
+        out.inline.sort();
+        if !out.inline.is_empty() {
+            out.inline_ac = AhoCorasickBuilder::new()
+                .match_kind(MatchKind::LeftmostLongest)
+                .build(&out.inline)
+                .ok();
+        }
+        out
+    }
+
+    fn spans(&self, doc: &DocInput) -> (Vec<Span>, Vec<SuspectSpan>) {
+        let (mut spans, mut suspects) = (Vec::new(), Vec::new());
+        if self.certain.is_empty() && self.unsure.is_empty() {
+            return (spans, suspects);
+        }
+        let text = &doc.content;
+        let span = |r: Range<usize>, category| Span {
+            text: text[r.clone()].to_string(),
+            start: r.start,
+            end: r.end,
+            category,
+            custom_code: None,
+            source: MatchSource::Regex,
+            confidence: None,
+        };
+        for cell in whole_cells(text, is_csv(&doc.name)) {
+            let value = &text[cell.clone()];
+            if let Some(&category) = self.certain.get(value) {
+                spans.push(span(cell, category));
+            } else if let Some((category, reason)) = self.unsure.get(value) {
+                suspects.push(SuspectSpan {
+                    start: cell.start,
+                    end: cell.end,
+                    text: value.to_string(),
+                    category: *category,
+                    reason: reason.clone(),
+                });
+            }
+        }
+        if let Some(ac) = &self.inline_ac {
+            for m in ac.find_iter(text) {
+                if has_clean_ascii_boundary(text, m.start(), m.end()) {
+                    spans.push(span(m.range(), self.certain[&self.inline[m.pattern().as_usize()]]));
+                }
+            }
+        }
+        (spans, suspects)
     }
 }
 
@@ -630,6 +733,8 @@ fn redact_batch_internal(
     let mut global_discovered = Vec::new();
     let mut warned_inference_models: HashSet<String> = HashSet::new();
 
+    let table_values = TableValues::collect(docs, config, &whitelist_set);
+
     for doc in docs {
         let mut candidates = session_matcher.find_spans(&doc.content);
         let mut suspects = find_suspect_spans(&doc.content, config, &whitelist_set);
@@ -686,6 +791,9 @@ fn redact_batch_internal(
             &whitelist_set,
             false,
         ));
+        let (table_spans, table_suspects) = table_values.spans(doc);
+        candidates.extend(table_spans);
+        suspects.extend(table_suspects);
 
         let accepted = resolve_overlaps(candidates);
         let accepted = if config.region_merge_adjacent {
@@ -964,6 +1072,8 @@ fn has_clean_ascii_boundary(text: &str, start: usize, end: usize) -> bool {
 ///   them, because the rules did not recognise them in the first place.
 /// - `Date` entries found by the date rules follow the same principle, so `"1月1日"` never rewrites
 ///   the tail of `"11月1日"`. Dates the user added to the dictionary are still replaced literally.
+/// - Short or ordinary account values (a nickname, an 8-digit phone) are replaced only where they fill
+///   a whole cell or line, exactly like the preview.
 /// - Whitelisted terms are never replaced.
 /// - Single-pass emission eliminates chained replacement pollution.
 pub fn apply_mappings_safely(
@@ -972,8 +1082,26 @@ pub fn apply_mappings_safely(
     rules: &RuleConfig,
     whitelist: &HashSet<String>,
 ) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for (range, entry) in mapped_ranges(text, mappings, rules, whitelist) {
+        out.push_str(&text[cursor..range.start]);
+        out.push_str(&entry.token);
+        cursor = range.end;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+/// Where `mappings` apply in `text`, in order and without overlaps.
+pub fn mapped_ranges<'a>(
+    text: &str,
+    mappings: &'a [MappingEntry],
+    rules: &RuleConfig,
+    whitelist: &HashSet<String>,
+) -> Vec<(Range<usize>, &'a MappingEntry)> {
     if text.is_empty() || mappings.is_empty() {
-        return text.to_string();
+        return Vec::new();
     }
 
     let mut token_by_orig: HashMap<&str, &MappingEntry> = HashMap::with_capacity(mappings.len());
@@ -983,7 +1111,7 @@ pub fn apply_mappings_safely(
         }
     }
     if token_by_orig.is_empty() {
-        return text.to_string();
+        return Vec::new();
     }
 
     let mut candidates: Vec<Span> = Vec::new();
@@ -1012,14 +1140,29 @@ pub fn apply_mappings_safely(
         }
         if matches!(
             entry.category,
-            EntityCategory::Amount | EntityCategory::Date | EntityCategory::Account
+            EntityCategory::Amount | EntityCategory::Date
         ) && entry.source == MatchSource::Regex
+            || whole_cell_only(entry)
         {
             continue;
         }
         if !literal_needles.contains(&entry.orig.as_str()) {
             literal_needles.push(entry.orig.as_str());
             literal_entries.push(entry);
+        }
+    }
+
+    for cell in whole_cells(text, false) {
+        if let Some(entry) = token_by_orig.get(&text[cell.clone()]).filter(|e| whole_cell_only(e)) {
+            candidates.push(Span {
+                start: cell.start,
+                end: cell.end,
+                text: entry.orig.clone(),
+                category: entry.category,
+                custom_code: None,
+                source: entry.source,
+                confidence: entry.confidence,
+            });
         }
     }
 
@@ -1038,6 +1181,7 @@ pub fn apply_mappings_safely(
                 let needs_boundary = !from_dict && matches!(
                     entry.category,
                     EntityCategory::Phone
+                        | EntityCategory::Account
                         | EntityCategory::IdCard
                         | EntityCategory::BankCard
                         | EntityCategory::CreditCode
@@ -1076,7 +1220,7 @@ pub fn apply_mappings_safely(
     }
 
     if candidates.is_empty() {
-        return text.to_string();
+        return Vec::new();
     }
 
     // Inside `apply_mappings_safely`, every candidate corresponds to an already-allocated mapping.
@@ -1099,24 +1243,58 @@ pub fn apply_mappings_safely(
         });
     }
 
-    let accepted = resolve_overlaps(candidates);
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0usize;
-    for span in accepted {
-        if span.start > cursor {
-            out.push_str(&text[cursor..span.start]);
-        }
-        if let Some(entry) = token_by_orig.get(span.text.as_str()) {
-            out.push_str(&entry.token);
-        } else {
-            out.push_str(&text[span.start..span.end]);
-        }
-        cursor = span.end;
+    resolve_overlaps(candidates)
+        .into_iter()
+        .filter_map(|s| token_by_orig.get(s.text.as_str()).map(|&entry| (s.start..s.end, entry)))
+        .collect()
+}
+
+/// Redacts numbers that only a neighbouring cell gives away (`4850 | 万元`), the way the preview did.
+#[derive(Debug)]
+pub struct RowMappings<'a> {
+    mappings: &'a [MappingEntry],
+    rules: &'a RuleConfig,
+    whitelist: &'a HashSet<String>,
+    contextual: HashSet<&'a str>,
+}
+
+impl<'a> RowMappings<'a> {
+    pub fn new(
+        mappings: &'a [MappingEntry],
+        rules: &'a RuleConfig,
+        whitelist: &'a HashSet<String>,
+    ) -> Self {
+        let contextual = mappings
+            .iter()
+            .filter(|m| {
+                m.source == MatchSource::Regex
+                    && matches!(m.category, EntityCategory::Amount | EntityCategory::Date)
+            })
+            .map(|m| m.orig.as_str())
+            .collect();
+        Self { mappings, rules, whitelist, contextual }
     }
-    if cursor < text.len() {
-        out.push_str(&text[cursor..]);
+
+    /// `cells` are the texts of one row. Returns the new text of each cell that must change.
+    pub fn replace(&self, cells: &[String]) -> Vec<(usize, String)> {
+        if !cells.iter().any(|c| self.contextual.contains(c.trim())) {
+            return Vec::new();
+        }
+        let ranges = mapped_ranges(&cells.join("\t"), self.mappings, self.rules, self.whitelist);
+        let mut out = Vec::new();
+        let mut start = 0;
+        for (i, cell) in cells.iter().enumerate() {
+            let lead = start + cell.len() - cell.trim_start().len();
+            let whole = lead..lead + cell.trim().len();
+            if let Some((_, entry)) = ranges.iter().find(|(r, _)| *r == whole) {
+                if self.contextual.contains(entry.orig.as_str()) {
+                    out.push((i, entry.token.clone()));
+                }
+            }
+            start += cell.len() + 1;
+        }
+        out
     }
-    out
 }
 
 #[cfg(test)]
@@ -1126,7 +1304,7 @@ mod tests {
 
     #[test]
     fn session_temp_code_uses_separate_counter_from_dict_term() {
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "test.txt".into(),
             content: "昆明市10000元，涉及永久术语。".into(),
@@ -1183,7 +1361,7 @@ mod tests {
 
     #[test]
     fn auto_detected_amounts_and_dates_never_enter_discovered_terms() {
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "contract.txt".into(),
             content: "于2026年12月22日签订，合同金额3200万元，甲方张明远。".into(),
@@ -1215,7 +1393,7 @@ mod tests {
 
     #[test]
     fn keep_entity_suffix_preserves_full_orig_and_safe_office_export() {
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "memo.txt".into(),
             content: "华东能源集团有限公司2026年依据楚办字〔2019〕28号，会同永定镇卫生院及楚雄州人民医院办理，编号2026，联系人13800138000。".into(),
@@ -1264,7 +1442,7 @@ mod tests {
             "另据大洋市通报，居住在龙和小区，步行可达翠湖花园和星光大厦，龙和小区居委会协助登记。\n",
             "推进老旧小区改造，完善住宅小区、周边小区与本小区物业，打造空中花园、精神家园、人才公寓与数据中心。"
         );
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d64".into(),
             name: "大洋市彝海街道团山路198号龙和小区台账.docx".into(),
             content: content.into(),
@@ -1323,7 +1501,7 @@ mod tests {
         let mut split_cfg = config.clone();
         split_cfg.region_merge_adjacent = false;
         let split_out = redact_batch(
-            &[DocInput {
+            &[DocInput { table_fields: None,
                 id: "d64s".into(),
                 name: "s.txt".into(),
                 content: "大洋市彝海街道团山路198号龙和小区".into(),
@@ -1350,7 +1528,7 @@ mod tests {
     #[test]
     fn feedback_68_custom_amount_scale_reroll_and_historical_wmap_restore() {
         let content = "预算收入 4850.5万元，支出 2910.3万元，补助 10000元，配套 20000元。";
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d68".into(),
             name: "budget.docx".into(),
             content: content.into(),
@@ -1410,8 +1588,8 @@ mod tests {
         );
         let doc2 = "丽江市宁蒗彝族自治县财政局与大理州审计局联合印发通知。";
         let docs = vec![
-            DocInput { id: "d1".into(), name: "a.docx".into(), content: doc1.into() },
-            DocInput { id: "d2".into(), name: "b.docx".into(), content: doc2.into() },
+            DocInput { table_fields: None, id: "d1".into(), name: "a.docx".into(), content: doc1.into() },
+            DocInput { table_fields: None, id: "d2".into(), name: "b.docx".into(), content: doc2.into() },
         ];
 
         // Shared mapping ON: cross-document regional consistency + 100% lossless restore.

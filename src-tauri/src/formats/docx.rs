@@ -1,5 +1,6 @@
 use crate::domain::HiddenMetadataItem;
 use crate::formats::{exif, links, pptx, xlsx, OfficeTransformOptions, OfficeTransformStats};
+use crate::redactor::table_fields::{fields_in_grid, TableField};
 use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::fs::File;
@@ -153,6 +154,12 @@ fn extract_xml_paragraphs(xml: &str) -> Result<(Vec<String>, Vec<String>), Strin
 }
 
 pub fn read_docx_text(path: &Path) -> Result<String, String> {
+    read_docx_content(path).map(|(text, _)| text)
+}
+
+/// Text plus the labelled values of its tables.
+pub fn read_docx_content(path: &Path) -> Result<(String, Vec<TableField>), String> {
+    let mut fields = Vec::new();
     let file = File::open(path).map_err(|e| format!("打开 DOCX 失败: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("解压 DOCX 失败: {e}"))?;
 
@@ -166,7 +173,8 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
         if is_word_embedded_xlsx_part(&name) {
             let mut buf = Vec::new();
             if entry.read_to_end(&mut buf).is_ok() {
-                if let Ok(embedded_text) = xlsx::read_xlsx_bytes_text(&buf) {
+                if let Ok((embedded_text, embedded_fields)) = xlsx::read_xlsx_bytes_text(&buf) {
+                    fields.extend(embedded_fields);
                     let trimmed = embedded_text.trim();
                     if !trimmed.is_empty() {
                         extra_blocks.push(format!("内嵌表格：\n{trimmed}"));
@@ -197,6 +205,7 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
                 extra_blocks.push(format!("图示文字：\n{}", paras.join("\n")));
             }
         } else if !is_rels {
+            fields.extend(table_fields_in_xml(&xml)?);
             let (mut paragraphs, mut deleted) = extract_xml_paragraphs(&xml)?;
             all_paragraphs.append(&mut paragraphs);
             all_deleted.append(&mut deleted);
@@ -209,7 +218,91 @@ pub fn read_docx_text(path: &Path) -> Result<String, String> {
     all_paragraphs.extend(extra_blocks);
     let hidden = links::hidden_link_lines(&link_texts, &all_paragraphs.join("\n"));
     all_paragraphs.extend(hidden);
-    Ok(all_paragraphs.join("\n"))
+    Ok((all_paragraphs.join("\n"), fields))
+}
+
+#[derive(Default)]
+struct OpenTable {
+    rows: Vec<Vec<String>>,
+    /// Paragraphs of the open cell, one per line.
+    cell: Option<String>,
+    span: usize,
+}
+
+/// Labelled values in the `<w:tbl>` / `<a:tbl>` tables of a part, nested tables included.
+pub(crate) fn table_fields_in_xml(xml: &str) -> Result<Vec<TableField>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut open: Vec<OpenTable> = Vec::new();
+    let mut fields = Vec::new();
+    let mut in_t = false;
+    loop {
+        let event = reader.read_event().map_err(|e| format!("解析表格失败: {e}"))?;
+        match &event {
+            Event::Start(s) | Event::Empty(s) => {
+                let name = s.name();
+                let is_start = matches!(event, Event::Start(_));
+                let ln = local_name(name.as_ref());
+                if ln == b"tbl" && is_start {
+                    open.push(OpenTable::default());
+                }
+                let Some(table) = open.last_mut() else { continue };
+                match ln {
+                    b"tr" if is_start => table.rows.push(Vec::new()),
+                    b"tc" if is_start => {
+                        table.cell = Some(String::new());
+                        table.span = 1;
+                    }
+                    // PowerPoint writes the covered cells out, Word does not.
+                    b"gridSpan" => {
+                        table.span = s
+                            .attributes()
+                            .flatten()
+                            .find(|a| local_name(a.key.as_ref()) == b"val")
+                            .and_then(|a| a.unescape_value().ok()?.parse().ok())
+                            .unwrap_or(1)
+                            .clamp(1, 64);
+                    }
+                    b"br" | b"cr" | b"tab" => {
+                        if let Some(cell) = &mut table.cell {
+                            cell.push('\n');
+                        }
+                    }
+                    b"t" => in_t = is_start,
+                    _ => {}
+                }
+            }
+            Event::Text(t) if in_t => {
+                if let Some(cell) = open.last_mut().and_then(|table| table.cell.as_mut()) {
+                    cell.push_str(&t.unescape().map_err(|e| format!("XML 解码失败: {e}"))?);
+                }
+            }
+            Event::End(e) => match local_name(e.name().as_ref()) {
+                b"t" => in_t = false,
+                b"p" => {
+                    if let Some(cell) = open.last_mut().and_then(|table| table.cell.as_mut()) {
+                        cell.push('\n');
+                    }
+                }
+                b"tc" => {
+                    if let Some(table) = open.last_mut() {
+                        let cell = table.cell.take().unwrap_or_default();
+                        if let Some(row) = table.rows.last_mut() {
+                            row.push(cell);
+                            row.extend((1..table.span).map(|_| String::new()));
+                        }
+                    }
+                }
+                b"tbl" => {
+                    if let Some(table) = open.pop() {
+                        fields.extend(fields_in_grid(&table.rows));
+                    }
+                }
+                _ => {}
+            },
+            Event::Eof => return Ok(fields),
+            _ => {}
+        }
+    }
 }
 
 enum ParagraphItem {

@@ -143,7 +143,7 @@ fn txt_reader_falls_back_to_gb18030_for_legacy_windows_files() {
 
 #[test]
 fn apply_mappings_safely_never_corrupts_non_amount_numbers_in_office_export() {
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "contract.docx".into(),
         content: "本项目预算100万元，完成率100%，采购1000台设备，依据第100条执行。".into(),
@@ -554,7 +554,7 @@ fn terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file() {
         auto_added: false,
     })
     .collect();
-    let docs = [DocInput { id: "d".into(), name: "a.docx".into(), content: content.clone() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "a.docx".into(), content: content.clone() }];
     let out = redact_batch(&docs, &[], &confirmed, &rules, false);
 
     transform_docx_file(&src, &redacted, &|s| {
@@ -600,7 +600,7 @@ fn xlsx_redacts_numbers_stored_as_numbers_and_formula_results() {
     );
 
     let rules = RuleConfig::default();
-    let docs = [DocInput { id: "d".into(), name: "people.xlsx".into(), content: content.clone() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "people.xlsx".into(), content: content.clone() }];
     let res = redact_batch(&docs, &[], &[], &rules, false);
     let redact = |s: &str| apply_mappings_safely(s, &res.global_mappings, &rules, &Default::default());
     transform_xlsx_file(&src, &out, &redact).unwrap();
@@ -702,7 +702,7 @@ fn xlsx_redacts_person_name_column_with_baijiaxing_and_excel_rounded_bank_cards(
 
     let content = read_xlsx_text(&src).unwrap();
     let rules = RuleConfig::default();
-    let docs = [DocInput { id: "d".into(), name: "roster.xlsx".into(), content: content.clone() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "roster.xlsx".into(), content: content.clone() }];
     let res = redact_batch(&docs, &[], &[], &rules, true);
     let redacted = &res.results[0].redacted_text;
 
@@ -769,7 +769,7 @@ fn assert_links_round_trip(src: &std::path::Path, secrets: &[&str]) -> Vec<(Stri
         if is_word { (read_docx_text, transform_docx_file) } else { (read_xlsx_text, transform_xlsx_file) };
     let content = read(src).unwrap();
     let rules = RuleConfig::default();
-    let docs = [DocInput { id: "d".into(), name: "a".into(), content: content.clone() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "a".into(), content: content.clone() }];
     let out = redact_batch(&docs, &[], &[], &rules, false);
 
     let redacted = src.with_file_name("redacted.zip");
@@ -858,7 +858,7 @@ fn assert_hidden_text_round_trip(src: &std::path::Path, secrets: &[&str]) -> Vec
     ) = if is_word { (read_docx_text, transform_docx_file) } else { (read_xlsx_text, transform_xlsx_file) };
     let content = read(src).unwrap();
     let rules = RuleConfig::default();
-    let docs = [DocInput { id: "d".into(), name: "a".into(), content: content.clone() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "a".into(), content: content.clone() }];
     let out = redact_batch(&docs, &[], &[], &rules, true);
 
     let redacted = src.with_file_name("redacted.zip");
@@ -1208,7 +1208,7 @@ fn docx_table_redaction_and_restoration_preserves_w_tbl_structure() {
         ..RuleConfig::default()
     };
     let batch = redact_batch(
-        &[DocInput {
+        &[DocInput { table_fields: None,
             id: "tbl-1".into(),
             name: "with_table.docx".into(),
             content: extracted.clone(),

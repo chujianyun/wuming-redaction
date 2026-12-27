@@ -8,7 +8,7 @@ use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch
 use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
 
 fn doc(content: &str) -> Vec<DocInput> {
-    vec![DocInput {
+    vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "report.docx".into(),
         content: content.into(),

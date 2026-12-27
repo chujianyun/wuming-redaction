@@ -23,6 +23,7 @@
 //! Strictly mirrored 1:1 in `src/utils/generalOrgRules.ts`.
 
 use crate::domain::{EntityCategory, MatchSource, Span};
+use crate::redactor::place_guard::{ends_with_verb_and_level, is_level_only, strip_actions};
 use crate::redactor::regions::find_whitelist_ranges;
 use regex::Regex;
 use std::collections::HashSet;
@@ -73,21 +74,16 @@ const GENERIC_ORG_PREFIXES: &[&str] = &[
     "国家级", "乡级", "镇级", "村级",
 ];
 
-/// Verbs that commonly precede a kind of org (`建成县级医院`, `新建市医院`). Used only to see that
-/// what follows is generic; they are never cut off a specific name.
-const GENERIC_ORG_VERBS: &[&str] = &[
-    "建成", "建设", "新建", "改建", "扩建", "筹建", "创建", "打造", "改造", "推进", "支持", "设立",
-    "开办", "升级", "提升", "发展", "整合",
-];
-
+/// `建成县级`, `新建市`, `筹建县中`: a verb and a kind of org, so nothing is named. Verbs are never cut
+/// off a specific name.
 pub(crate) fn is_generic_after_verb(body: &str) -> bool {
-    GENERIC_ORG_VERBS.iter().any(|v| {
-        body.strip_prefix(v).is_some_and(|rest| {
-            matches!(rest, "省" | "市" | "州" | "县" | "区" | "乡" | "镇" | "村")
-                || GENERIC_ORGS.contains(&rest)
-                || GENERIC_ORG_PREFIXES.iter().any(|p| rest.starts_with(p))
-        })
-    })
+    let rest = strip_actions(body);
+    ends_with_verb_and_level(body)
+        || rest.len() < body.len()
+        && (rest.is_empty()
+            || is_level_only(rest)
+            || GENERIC_ORGS.contains(&rest)
+            || GENERIC_ORG_PREFIXES.iter().any(|p| rest.starts_with(p)))
 }
 
 struct GeneralOrgMatchers {

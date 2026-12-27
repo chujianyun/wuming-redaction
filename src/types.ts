@@ -558,7 +558,6 @@ export interface ExportDirInfo {
   effectiveDir: string;
   sharedDir: string;
   isCustom: boolean;
-  latestBatchDir?: string | null;
 }
 
 export interface ExportStorageStats {
@@ -744,6 +743,7 @@ export interface QueueDoc {
   sourcePath?: string;
   selected: boolean;
   content: string;
+  tableFields?: TableField[];
   warning?: string;
   formatFidelity?: FormatFidelity;
   conversionDiag?: ConversionDiagnostics;
@@ -763,6 +763,12 @@ export interface RestoreDoc {
   originalOfficeSnapshot?: OriginalOfficeSnapshot;
 }
 
+/** A labelled value found in a table, e.g. `微信号` + `wx_abc`. */
+export interface TableField {
+  label: string;
+  value: string;
+}
+
 export interface LoadedFile {
   name: string;
   ext: string;
@@ -771,4 +777,5 @@ export interface LoadedFile {
   warning?: string | null;
   formatFidelity?: FormatFidelity | null;
   conversionDiag?: ConversionDiagnostics | null;
+  tableFields?: TableField[] | null;
 }

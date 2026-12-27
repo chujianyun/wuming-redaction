@@ -817,6 +817,12 @@ textarea {
   color: var(--amber-ink);
 }
 
+.gate-bar.neutral {
+  background: var(--bg-subtle);
+  border-bottom-color: var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
 .gate-bar.ok {
   background: var(--green-bg);
   border-bottom-color: var(--green-border);
@@ -1188,6 +1194,7 @@ textarea {
 .pill-secret,
 .pill-fuzzy,
 .pill-unmatched,
+.pill-neutral,
 .pill-ok {
   font-size: 11px;
   padding: 1px 6px;
@@ -1210,6 +1217,11 @@ textarea {
 .pill-unmatched {
   background: var(--red-bg);
   color: var(--red-ink);
+}
+
+.pill-neutral {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
 }
 
 .pill-ok {

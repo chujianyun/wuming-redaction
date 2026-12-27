@@ -369,7 +369,7 @@ fn batch1_synthetic_org_bases_stay_unique_when_pool_hits_corpus() {
         redaction_mode: RedactionMode::Synthetic,
         ..RuleConfig::default()
     };
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "t.txt".into(),
         content: "启明智联来访，甲方星河科技有限公司与乙方华晟集团有限公司签约".into(),

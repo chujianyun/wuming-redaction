@@ -1,6 +1,7 @@
 // 1:1 TypeScript mirror of `src-tauri/src/redactor/general_org.rs` (Feedback #78).
 // Deterministic L2 general enterprise & industry institution recognizer.
 
+import { endsWithVerbAndLevel, isLevelOnly, stripActions } from "./placeGuard";
 import type { EntityCategory, MatchSource } from "../types";
 import type { MergeableSpan } from "./regionRules";
 
@@ -43,22 +44,17 @@ const GENERIC_ORG_PREFIXES = [
   "国家级", "乡级", "镇级", "村级",
 ];
 
-/** Mirrors `GENERIC_ORG_VERBS`: verbs before a kind of org, as in `建成县级医院`. */
-const GENERIC_ORG_VERBS = [
-  "建成", "建设", "新建", "改建", "扩建", "筹建", "创建", "打造", "改造", "推进", "支持", "设立",
-  "开办", "升级", "提升", "发展", "整合",
-];
-
+/** A verb and a kind of org, as in `建成县级医院`: nothing is named. */
 export function isGenericAfterVerb(body: string): boolean {
-  return GENERIC_ORG_VERBS.some((v) => {
-    if (!body.startsWith(v)) return false;
-    const rest = body.slice(v.length);
-    return (
-      /^[省市州县区乡镇村]$/.test(rest) ||
-      GENERIC_ORGS.has(rest) ||
-      GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p))
-    );
-  });
+  const rest = stripActions(body);
+  return (
+    endsWithVerbAndLevel(body) ||
+    (rest !== body &&
+      (!rest ||
+        isLevelOnly(rest) ||
+        GENERIC_ORGS.has(rest) ||
+        GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p))))
+  );
 }
 
 const GENERAL_ORG_SUFFIX_RE =

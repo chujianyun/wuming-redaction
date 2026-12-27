@@ -25,6 +25,7 @@ import {
   findWmapsInDirsApi,
   getAppVersionApi,
   getExportDirInfoApi,
+  getLatestBatchDirApi,
   getExportStorageStatsApi,
   getHardwareInfoApi,
   getMappingHistoryStatsApi,
@@ -82,6 +83,7 @@ import {
   uninstallModelApi,
   writeClipboardTextApi,
 } from "./api";
+import { restoreStatus } from "./utils/restoreStatus";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
@@ -273,9 +275,9 @@ const ONBOARDING_STEPS: AppTourStep[] = [
     chapter: "restore",
     tab: "restore",
     targetSelector: '[data-tour="restore-export"]',
-    title: "导出还原终稿，零残留再发",
+    title: "核对提示，再导出终稿",
     description:
-      "按原格式批量导出还原终稿。顶部校验条显示「全部零残留」再放心发稿；若还有未还原的标记，会提示导入对应批次的还原钥匙。",
+      "顶部会显示还原了多少处、还有哪些没找到。核对后按原格式批量导出。",
     preferredPlacement: "right",
   },
   {
@@ -1930,7 +1932,12 @@ export const App: React.FC = () => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
       redactBatchApi({
-      docs: docs.map((d) => ({ id: d.id, name: d.name, content: d.content })),
+      docs: docs.map((d) => ({
+        id: d.id,
+        name: d.name,
+        content: d.content,
+        tableFields: d.tableFields,
+      })),
       whitelist: effectiveWhitelistWithSession,
       dictRaw: effectiveDictRaw,
       autoDictTerms: Array.from(autoDictTerms),
@@ -2086,6 +2093,7 @@ export const App: React.FC = () => {
         sourcePath: item.path,
         selected: !hasSecret,
         content: item.content,
+        tableFields: item.tableFields ?? undefined,
         warning: item.warning ?? undefined,
         formatFidelity: item.formatFidelity ?? undefined,
         conversionDiag: item.conversionDiag ?? undefined,
@@ -2223,21 +2231,20 @@ export const App: React.FC = () => {
     [commitFilesToRestoreQueue, showToast]
   );
 
-  const resolveRestoreDefaultDir = useCallback((): string | undefined => {
-    const candidates = [
-      activeRestoreBatchDir,
-      lastExportBatchDir,
-      exportDirInfo.latestBatchDir,
-      exportDirInfo.effectiveDir,
-    ];
-    for (const raw of candidates) {
-      const trimmed = raw?.trim();
-      if (trimmed && !trimmed.startsWith("~")) {
-        return trimmed;
-      }
-    }
-    return undefined;
-  }, [activeRestoreBatchDir, lastExportBatchDir, exportDirInfo.latestBatchDir, exportDirInfo.effectiveDir]);
+  const resolveRestoreDefaultDir = useCallback(async (): Promise<string | undefined> => {
+    const usable = (raw?: string | null) => {
+      const dir = raw?.trim();
+      return dir && !dir.startsWith("~") ? dir : undefined;
+    };
+    const known = usable(activeRestoreBatchDir) ?? usable(lastExportBatchDir);
+    if (known) return known;
+    // The folder may be waiting for a permission prompt; choosing files must not wait for it.
+    const latest = await Promise.race([
+      getLatestBatchDirApi().catch(() => null),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1500)),
+    ]);
+    return usable(latest) ?? usable(exportDirInfo.effectiveDir);
+  }, [activeRestoreBatchDir, lastExportBatchDir, exportDirInfo.effectiveDir]);
 
   const buildDirectWmapCandidate = useCallback(
     (wmapPath: string, relationLabel = "手动选入"): WmapCandidate => {
@@ -2478,7 +2485,7 @@ export const App: React.FC = () => {
   const handleAddRestoreFiles = useCallback(async () => {
     const paths = await pickDocumentPaths({
       mode: "restore",
-      defaultPath: resolveRestoreDefaultDir(),
+      defaultPath: await resolveRestoreDefaultDir(),
     });
     if (paths.length === 0) return;
     await ingestRestorePaths(paths, false);
@@ -2487,7 +2494,7 @@ export const App: React.FC = () => {
   const handleAddRestoreFolder = useCallback(async () => {
     const paths = await pickFolderPaths({
       mode: "restore",
-      defaultPath: resolveRestoreDefaultDir(),
+      defaultPath: await resolveRestoreDefaultDir(),
     });
     if (paths.length === 0) return;
     await ingestRestorePaths(paths, true);
@@ -3286,7 +3293,6 @@ export const App: React.FC = () => {
       if (summary.batchDir) {
         setLastExportBatchDir(summary.batchDir);
       }
-      void getExportDirInfoApi().then(setExportDirInfo).catch(() => undefined);
       void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
       setExportOpen(false);
       const displayDir = summary.batchDir ?? summary.outputDir;
@@ -3402,7 +3408,7 @@ export const App: React.FC = () => {
         showToast(`已载入匹配钥匙：${target.fileName}（${loaded.length} 条）`);
         return;
       }
-      const loaded = await importWmapApi(passphrase, resolveRestoreDefaultDir());
+      const loaded = await importWmapApi(passphrase, await resolveRestoreDefaultDir());
       if (loaded) {
         setGlobalMappings(loaded.mappings);
         setActiveLoadedWmapPath(loaded.path);
@@ -3554,12 +3560,10 @@ export const App: React.FC = () => {
     [showToast]
   );
 
-  const totalFuzzyCount = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
-  const totalUnmatchedCount = Object.values(restoreResultsMap).reduce(
-    (s, r) => s + r.unmatchedCount,
-    0
+  const restoreState = useMemo(
+    () => restoreStatus(restoreDocs, restoreResultsMap, effectiveRestoreMappings),
+    [restoreDocs, restoreResultsMap, effectiveRestoreMappings]
   );
-  const restoreResultsPending = restoreDocs.some((d) => !restoreResultsMap[d.id]);
 
   const handleCopyRedactedRef = useRef(handleCopyRedacted);
   handleCopyRedactedRef.current = handleCopyRedacted;
@@ -3838,24 +3842,8 @@ export const App: React.FC = () => {
           >
             <span>批量还原</span>
             {restoreDocs.length > 0 && (
-              <span
-                className={`seg-badge ${
-                  restoreResultsPending
-                    ? ""
-                    : totalFuzzyCount > 0 || totalUnmatchedCount > 0
-                      ? "warn"
-                      : "ok"
-                }`}
-              >
-                {restoreResultsPending
-                  ? `${restoreDocs.length} 份`
-                  : totalFuzzyCount > 0 && totalUnmatchedCount > 0
-                    ? `${totalFuzzyCount + totalUnmatchedCount} 待处理`
-                    : totalFuzzyCount > 0
-                      ? `${totalFuzzyCount} 疑似`
-                      : totalUnmatchedCount > 0
-                        ? `${totalUnmatchedCount} 未匹配`
-                        : "零残留"}
+              <span className={`seg-badge ${restoreState.tone}`} data-testid="restore-tab-badge">
+                {restoreState.badge}
               </span>
             )}
           </button>
@@ -4368,6 +4356,7 @@ export const App: React.FC = () => {
           restoreDocs={restoreDocs}
           activeRestoreId={activeRestoreId}
           restoreResultsMap={restoreResultsMap}
+          status={restoreState}
           mappings={effectiveRestoreMappings}
           globalMappingCount={effectiveRestoreMappings.length}
           highlightRestored={highlightRestored}
@@ -4405,7 +4394,7 @@ export const App: React.FC = () => {
           }}
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
-            showToast("已确认全部文档疑似标记，达到零残留状态");
+            showToast("已确认全部文档疑似标记");
           }}
           onResetDemoDocs={() => {
             buildRestoreDemoFromSelected();

@@ -3,7 +3,7 @@ use wuming_redaction_lib::redactor::engine::redact_batch;
 use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
 
 fn redact_single(content: &str, whitelist: &[&str], config: &RuleConfig) -> (String, Vec<(String, String, EntityCategory)>) {
-    let docs = vec![DocInput {
+    let docs = vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "test.txt".into(),
         content: content.into(),
@@ -50,7 +50,7 @@ fn doc_no_matches_all_supported_official_document_number_formats() {
         assert_eq!(mappings[0].2, EntityCategory::DocNo);
 
         // Lossless restore roundtrip
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "test.txt".into(),
             content: input.clone(),
@@ -256,7 +256,7 @@ fn amount_whitelist_and_full_document_restore_roundtrip() {
             keep_amount_unit,
             ..RuleConfig::default()
         };
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "合同.docx".into(),
             content: text.into(),

@@ -1,3 +1,4 @@
+use crate::redactor::table_fields::TableField;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -519,6 +520,9 @@ pub struct DocInput {
     pub id: String,
     pub name: String,
     pub content: String,
+    /// Labelled values the reader found in tables. `None` for text that never was a table file.
+    #[serde(default)]
+    pub table_fields: Option<Vec<TableField>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

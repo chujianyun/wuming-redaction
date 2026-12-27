@@ -17,7 +17,7 @@ fn cases() -> DateCases {
 }
 
 fn doc(content: &str) -> Vec<DocInput> {
-    vec![DocInput {
+    vec![DocInput { table_fields: None,
         id: "d1".into(),
         name: "test.txt".into(),
         content: content.into(),

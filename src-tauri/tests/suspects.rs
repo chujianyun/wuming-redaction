@@ -13,7 +13,7 @@ use wuming_redaction_lib::redactor::hardware::ExecutionContext;
 use wuming_redaction_lib::redactor::session_registry::ModelSessionRegistry;
 
 fn doc(text: &str) -> Vec<DocInput> {
-    vec![DocInput { id: "d".into(), name: "d.txt".into(), content: text.into() }]
+    vec![DocInput { table_fields: None, id: "d".into(), name: "d.txt".into(), content: text.into() }]
 }
 
 fn suspects(res: &DocRedactionResult) -> Vec<(String, String)> {
@@ -125,7 +125,9 @@ fn shared_fixture_cases() {
         let addr_or_org_mappings: Vec<_> = res
             .mappings
             .iter()
-            .filter(|m| matches!(m.category, EntityCategory::Address | EntityCategory::Org))
+            .filter(|m| {
+                matches!(m.category, EntityCategory::Address | EntityCategory::Org | EntityCategory::Region)
+            })
             .collect();
         if !got.is_empty() || !addr_or_org_mappings.is_empty() {
             failures.push(format!(
@@ -207,4 +209,37 @@ fn job_titles_are_hints_and_ambiguous_surnames_stay_redacted_for_review() {
     assert_eq!(suspects(&res), vec![("高级经理".to_string(), "person".to_string())]);
     assert_eq!(res.redacted_text, "由高级经理审批，〔人01〕复核，〔人02〕归档");
     assert_eq!(res.layer_stats.low_confidence_count, 1);
+}
+
+#[test]
+fn a_verb_before_a_kind_of_place_is_not_a_place_name() {
+    let run = |text: &str| run(text, &[], &RuleConfig::default(), true);
+    let mut failures = Vec::new();
+    for text in "建成县医院 建设市级医院 改造乡级卫生院 新建县医院 扩建县医院 改建市医院 新建市级医院 扩建乡级卫生院 筹建县中医院 改造镇级卫生院 完善市级平台 整合乡级资源 优化县级医院布局 已建成县医院三所 推动建成县医院 规范市级财政 健全县级公立医院 新增乡级网点 搬迁县医院 保障县级财力 建成县级医院 今年计划建成县医院 计划新建市医院 我县今年建成县中医院 明年继续扩建乡级卫生院 力争三年内建成县级医院 各地陆续改造县人民医院".split(' ') {
+        let res = run(text);
+        if res.redacted_text != text || !suspects(&res).is_empty() {
+            failures.push(format!("泛称 {text} -> {} {:?}", res.redacted_text, suspects(&res)));
+        }
+    }
+    for text in "建设镇卫生院 新建镇卫生院 建设乡政府 兴建乡卫生院 计划建设镇卫生院".split(' ') {
+        let res = run(text);
+        if res.redacted_text != text || suspects(&res).len() != 1 {
+            failures.push(format!("歧义 {text} -> {} {:?}", res.redacted_text, suspects(&res)));
+        }
+    }
+    for (text, name) in [
+        ("甘肃省陇南市成县医院", "成县"), ("成县人民医院", "成县"), ("前往成县医院", "成县"), ("新乡市医院", "新乡"),
+        ("建德市第一人民医院", "建德"), ("建水县人民医院", "建水"), ("建昌县医院", "建昌"), ("建始县民族医院", "建始"),
+        ("改则县人民医院", "改则"), ("沛县医院", "沛县"), ("和平县医院", "和平"), ("云岭市医院", "云岭"),
+        ("永定镇卫生院", "永定"), ("团结乡卫生院", "团结"), ("建新镇卫生院", "建新"), ("改造云岭市医院", "云岭"),
+        ("建成栋川镇卫生院", "栋川"), ("新建永定镇卫生院", "永定"), ("成县建设镇卫生院", "建设"),
+        ("今年计划改造云岭市医院", "云岭"), ("云岭服务区医院", "云岭"), ("云岭建设医院", "云岭"),
+        ("云岭市新建县医院", "云岭"), ("云岭建设镇卫生院", "云岭"),
+    ] {
+        let res = run(text);
+        if res.redacted_text.contains(name) {
+            failures.push(format!("真名 {text} -> {}", res.redacted_text));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

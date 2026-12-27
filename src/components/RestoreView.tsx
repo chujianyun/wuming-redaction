@@ -16,11 +16,13 @@ import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
+import { RestoreStatus, restoreDocLabel } from "../utils/restoreStatus";
 
 interface RestoreViewProps {
   restoreDocs: RestoreDoc[];
   activeRestoreId: string | null;
   restoreResultsMap: Record<string, DocRestoreResult>;
+  status: RestoreStatus;
   mappings?: MappingEntry[];
   globalMappingCount: number;
   highlightRestored: boolean;
@@ -59,6 +61,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   restoreDocs,
   activeRestoreId,
   restoreResultsMap,
+  status,
   mappings = [],
   globalMappingCount,
   highlightRestored,
@@ -131,36 +134,24 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     docKey: activeRestoreId,
   });
 
-  let totalExact = 0;
-  let totalFuzzy = 0;
-  let totalUnmatched = 0;
-  let anySynthetic = false;
-  for (const d of restoreDocs) {
-    const r = restoreResultsMap[d.id];
-    if (r) {
-      totalExact += r.exactCount;
-      totalFuzzy += r.fuzzyCount;
-      totalUnmatched += r.unmatchedCount;
-      if (r.syntheticMode) anySynthetic = true;
-    }
-  }
   const activeFuzzyItems = useMemo(() => {
     if (!activeRes) return [];
     return activeRes.segments.filter(
       (s): s is Extract<typeof s, { kind: "fuzzy" }> => s.kind === "fuzzy"
     );
   }, [activeRes]);
+  const missingTitle =
+    status.missing.length > 0
+      ? `没找到：${status.missing.slice(0, 10).join("、")}${status.missing.length > 10 ? " 等" : ""}`
+      : undefined;
 
   return (
     <div className="main-area">
-      <div className={`gate-bar ${totalFuzzy === 0 && totalUnmatched === 0 ? "ok" : ""}`}>
-        {totalFuzzy > 0 ? (
-          <>
-            <span>
-              共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 发现 {totalFuzzy} 处疑似被 AI 改写标记
-              {totalUnmatched > 0 ? ` · 另有 ${totalUnmatched} 处未匹配标记` : ""}
-            </span>
-            <div className="gate-actions">
+      <div className={`gate-bar ${status.tone}`} data-testid="restore-status">
+        <span title={missingTitle}>{status.text}</span>
+        <div className="gate-actions">
+          {status.kind === "fuzzy" && (
+            <>
               {activeRes && activeRes.fuzzyCount > 0 && (
                 <button className="btn btn-sm" onClick={onConfirmCurrentFuzzy}>
                   确认当前文档疑似项
@@ -169,54 +160,26 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               <button className="btn btn-sm btn-primary" onClick={onConfirmAllFuzzy}>
                 全部文档一键确认
               </button>
-              <button
-                className="btn btn-sm"
-                onClick={onExportKey}
-                title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
-              >
-                单独备份还原钥匙 (.wmap)
-              </button>
-            </div>
-          </>
-        ) : totalUnmatched > 0 ? (
-          <>
-            <span>
-              {globalMappingCount === 0
-                ? `共 ${restoreDocs.length} 份文档：检测到 ${totalUnmatched} 处脱敏标记尚未还原（当前无还原映射）· 请先导入对应的 .wmap 还原钥匙`
-                : `共 ${restoreDocs.length} 份文档：已精准还原 ${totalExact} 处 · 另有 ${totalUnmatched} 处脱敏标记未在当前映射表中找到（可能来自其他批次）`}
-            </span>
-            <div className="gate-actions">
-              <button className="btn btn-sm btn-primary" onClick={onImportKey}>
-                导入还原钥匙 (.wmap)
-              </button>
-              {globalMappingCount > 0 && (
-                <button
-                  className="btn btn-sm"
-                  onClick={onExportKey}
-                  title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
-                >
-                  单独备份还原钥匙 (.wmap)
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <span>
-              {anySynthetic ? "【仿真还原模式】" : ""}
-              共 {restoreDocs.length} 份文档：已精准还原 {totalExact} 处 · 全部零残留 · 可放心批量发稿
-            </span>
-            <div className="gate-actions">
-              <button
-                className="btn btn-sm"
-                onClick={onExportKey}
-                title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份共用映射时使用"
-              >
-                单独备份还原钥匙 (.wmap)
-              </button>
-            </div>
-          </>
-        )}
+            </>
+          )}
+          {["no_key", "no_key_marks", "unmatched", "wrong_key"].includes(status.kind) && (
+            <button
+              className={`btn btn-sm ${status.tone === "warn" ? "btn-primary" : ""}`}
+              onClick={onImportKey}
+            >
+              导入钥匙
+            </button>
+          )}
+          {globalMappingCount > 0 && status.kind !== "wrong_key" && (
+            <button
+              className="btn btn-sm"
+              onClick={onExportKey}
+              title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份时使用"
+            >
+              单独备份还原钥匙 (.wmap)
+            </button>
+          )}
+        </div>
       </div>
 
       {matchedWmaps.length > 0 && matchedWmaps[0].path !== activeLoadedWmapPath && (
@@ -390,6 +353,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
+                const label = restoreDocLabel(res, globalMappingCount > 0);
                 const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
                 const showFidelity =
                   Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
@@ -433,8 +397,8 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                         {res && res.unmatchedCount > 0 && (
                           <span className="pill-unmatched">{res.unmatchedCount} 未匹配</span>
                         )}
-                        {(!res || (res.fuzzyCount === 0 && res.unmatchedCount === 0)) && (
-                          <span className="pill-ok">零残留</span>
+                        {label && (
+                          <span className={label.ok ? "pill-ok" : "pill-neutral"}>{label.text}</span>
                         )}
                       </div>
                     </div>
@@ -457,7 +421,9 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <span className="pane-meta" title={activeLoadedWmapPath ?? undefined}>
               {activeLoadedWmapPath
                 ? `已载入钥匙：${activeLoadedWmapPath.split(/[\\/]/).pop()}（${globalMappingCount} 条）`
-                : `已自动匹配共享映射表（${globalMappingCount} 条）`}
+                : globalMappingCount > 0
+                  ? `使用本次脱敏的对照表（${globalMappingCount} 条）`
+                  : "还没载入钥匙"}
             </span>
             {officeRestoreCount > 0 && (
               <div className="restore-format-summary" data-testid="restore-format-summary">
@@ -715,7 +681,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <div style={{ display: "flex", gap: 10, fontSize: 12.5 }}>
               <span className="tok-restored">已精准还原</span>
               <span className="tok-fuzzy">疑似被 AI 改写</span>
-              {totalUnmatched > 0 && <span className="tok-unmatched">未匹配标记</span>}
+              {(activeRes?.unmatchedCount ?? 0) > 0 && <span className="tok-unmatched">未匹配标记</span>}
             </div>
             <button
               className="btn btn-sm btn-primary"

@@ -7,7 +7,7 @@ use wuming_redaction_lib::redactor::dictionary::parse_dict_dsl;
 use wuming_redaction_lib::redactor::engine::{apply_mappings_safely, redact_batch};
 
 fn run_with(text: &str, dict: &[DictGroup], rules: &RuleConfig, model: bool) -> DocRedactionResult {
-    let docs = [DocInput { id: "d".into(), name: "d.txt".into(), content: text.into() }];
+    let docs = [DocInput { table_fields: None, id: "d".into(), name: "d.txt".into(), content: text.into() }];
     let mut out = redact_batch(&docs, &[], dict, rules, model);
     let exported = apply_mappings_safely(text, &out.global_mappings, rules, &HashSet::new());
     assert_eq!(exported, out.results[0].redacted_text, "export must match the preview");

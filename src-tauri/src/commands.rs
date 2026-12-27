@@ -11,7 +11,7 @@ use crate::feedback::{
     FEEDBACK_ENDPOINT,
 };
 use crate::formats::audit::{
-    audit_exported_file, build_export_audit_summary, format_audit_report_markdown,
+    audit_exported_file, audit_short_numbers, build_export_audit_summary, format_audit_report_markdown,
 };
 use crate::formats::legacy::clear_used_converters;
 use crate::formats::{
@@ -35,7 +35,7 @@ use crate::redactor::dictionary::{
     ImportedDepartmentConfig,
 };
 use crate::redactor::engine::{
-    apply_mappings_safely, clear_onnx_doc_cache, redact_batch_with_models,
+    apply_mappings_safely, clear_onnx_doc_cache, redact_batch_with_models, RowMappings,
 };
 use crate::redactor::hardware::{detect_hardware_acceleration, ExecutionContext};
 use crate::redactor::model_adapter::{
@@ -119,8 +119,6 @@ pub struct ExportDirInfo {
     pub effective_dir: String,
     pub shared_dir: String,
     pub is_custom: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub latest_batch_dir: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -630,7 +628,11 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
     let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
 
-    let transform_opts = OfficeTransformOptions::for_redaction(scrub_metadata);
+    let row_mappings = RowMappings::new(&req.mappings, &active_rules, &whitelist_set);
+    let transform_opts = OfficeTransformOptions {
+        row_mappings: Some(&row_mappings),
+        ..OfficeTransformOptions::for_redaction(scrub_metadata)
+    };
     let mut exported_paths = Vec::new();
     let mut audit_files = Vec::new();
     for (item, effective_stem) in req.items.iter().zip(effective_stems.iter()) {
@@ -645,12 +647,14 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
             transform_opts,
         )?;
         if run_audit {
-            audit_files.push(audit_exported_file(
+            let mut audit = audit_exported_file(&out_path, &req.mappings, &whitelist_set, stats);
+            audit.residuals.extend(audit_short_numbers(
                 &out_path,
                 &req.mappings,
+                &active_rules,
                 &whitelist_set,
-                stats,
             ));
+            audit_files.push(audit);
         }
         exported_paths.push(out_path.to_string_lossy().to_string());
     }
@@ -777,7 +781,7 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_wmap(
     mappings: Vec<MappingEntry>,
     passphrase: String,
@@ -880,7 +884,7 @@ pub fn cmd_burn_session() -> BurnSessionReport {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_audit_report(
     audit: ExportAuditSummary,
     target_dir: Option<String>,
@@ -904,7 +908,7 @@ pub fn cmd_export_audit_report(
     Ok(out_path.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_import_wmap(path: String, passphrase: String) -> Result<Vec<MappingEntry>, String> {
     let raw = fs::read_to_string(&path).map_err(|e| format!("读取 .wmap 失败: {e}"))?;
     decrypt_wmap(&raw, &passphrase).map_err(|e| e.to_string())
@@ -927,7 +931,7 @@ pub fn cmd_find_matching_wmaps(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_department_toml(
     whitelist: Vec<String>,
     dict_raw: String,
@@ -976,7 +980,7 @@ pub fn cmd_save_dictionary_profile(profile: DictionaryProfile) -> Result<(), Str
     save_dictionary_profile(&profile)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_import_department_toml(path: String) -> Result<ImportedDepartmentConfig, String> {
     load_department_toml_from_path(Path::new(&path))
 }
@@ -1123,21 +1127,26 @@ fn find_latest_batch_dir(export_root: &Path) -> Option<PathBuf> {
     best.map(|(p, _)| p)
 }
 
+/// Paths only: startup waits for this, so it must not touch the folder itself.
 #[tauri::command]
 pub fn cmd_get_export_dir_info() -> ExportDirInfo {
     let settings = load_settings().unwrap_or_default();
     let default_dir = default_export_dir();
     let (effective_dir, is_custom) = resolve_export_root_dir_from_settings(&settings);
     let save_as_dir = default_save_as_dir();
-    let latest_batch_dir = find_latest_batch_dir(&effective_dir)
-        .map(|p| p.to_string_lossy().to_string());
     ExportDirInfo {
         default_dir: default_dir.to_string_lossy().to_string(),
         effective_dir: effective_dir.to_string_lossy().to_string(),
         shared_dir: save_as_dir.to_string_lossy().to_string(),
         is_custom,
-        latest_batch_dir,
     }
+}
+
+/// Reads the export folder, which macOS may guard with a permission prompt, so it must neither run
+/// on the main thread nor during startup.
+#[tauri::command(async)]
+pub fn cmd_get_latest_batch_dir() -> Option<String> {
+    find_latest_batch_dir(&resolve_export_root_dir()).map(|p| p.to_string_lossy().to_string())
 }
 
 fn resolve_shared_export_target_path(
@@ -1392,14 +1401,14 @@ fn move_path_to_system_trash(path: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_get_export_storage_stats(older_than_days: Option<u32>) -> ExportStorageStats {
     let days = older_than_days.unwrap_or(30).max(1);
     let export_root = resolve_export_root_dir();
     collect_export_storage_stats_at(&export_root, days, std::time::SystemTime::now())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_cleanup_old_task_batches(older_than_days: Option<u32>) -> Result<CleanupOldBatchesResult, String> {
     let days = older_than_days.unwrap_or(30).max(1);
     let export_root = resolve_export_root_dir();
@@ -1700,7 +1709,7 @@ pub fn cmd_switch_profile(profile_id: String) -> Result<RedactionProfile, String
     Ok(profile)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_export_profile_json(
     profile_id: String,
     target_path: Option<String>,
@@ -1735,7 +1744,7 @@ pub fn cmd_export_profile_json(
     Ok(path.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cmd_import_profile_json(path: String) -> Result<RedactionProfile, String> {
     import_profile_from_file(Path::new(&path))
 }
@@ -2037,7 +2046,7 @@ mod tests {
         use crate::redactor::engine::redact_batch;
 
         let groups = parse_dict_dsl("星辰科技有限公司 | 星辰科技 => 企\n远航资本 => 企", &HashSet::new());
-        let docs = vec![DocInput {
+        let docs = vec![DocInput { table_fields: None,
             id: "d1".into(),
             name: "远航资本_保密协议.docx".into(),
             content: "甲方与乙方就合作事宜达成一致。".into(),

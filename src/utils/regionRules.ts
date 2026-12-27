@@ -1,3 +1,4 @@
+import { judgePlace } from "./placeGuard";
 import { CN_ADMIN_REGIONS_RAW } from "./cnRegionsData";
 
 export interface RegionRuleOptions {
@@ -290,10 +291,22 @@ const ADMIN_FALLBACK_RE = /[\u4e00-\u9fa5]{2,10}(?:市|县|盟)/g;
 const TOWN_RE = /[\u4e00-\u9fa5]{2,12}(?:街道办事处|民族乡|民族镇|街道|镇|乡|苏木)/g;
 const COMMUNITY_RE = /[\u4e00-\u9fa5]{2,12}社区/g;
 
-export function findRegionRanges(
+/** `建设镇`: may be a town or just "build a town", so the user decides. */
+export function findUnclearRegions(
   text: string,
   options: RegionRuleOptions,
   whitelist: ReadonlySet<string>
+): Array<[number, number]> {
+  const unclear: Array<[number, number]> = [];
+  findRegionRanges(text, options, whitelist, unclear);
+  return unclear;
+}
+
+export function findRegionRanges(
+  text: string,
+  options: RegionRuleOptions,
+  whitelist: ReadonlySet<string>,
+  unclear: Array<[number, number]> = []
 ): RegionRange[] {
   if (!options.admin && !options.town) return [];
 
@@ -421,6 +434,11 @@ export function findRegionRanges(
       if (suf === "盟" && next && LEAGUE_NEXT_BLOCKED.has(next)) continue;
       const bodyEnd = start + split[0].length;
       start = trimRegionLead(text, start, bodyEnd);
+      if (suf !== "盟") {
+        const offset = judgePlace(text.slice(start, bodyEnd), suf, next, false);
+        if (typeof offset !== "number") continue;
+        start += offset;
+      }
       const stemLen = bodyEnd - start;
       const val = text.slice(start, end);
       if (
@@ -463,7 +481,20 @@ export function findRegionRanges(
       }
       if (suf === "镇" && next && TOWN_NEXT_BLOCKED.has(next)) continue;
       const bodyEnd = start + split[0].length;
+      const afterSuperior = claimed.some(([, ce]) => ce === start);
       start = trimRegionLead(text, start, bodyEnd);
+      if (suf === "乡" || suf === "镇") {
+        const offset = judgePlace(text.slice(start, bodyEnd), suf, next, afterSuperior);
+        if (
+          offset === "unclear" &&
+          !whitelist.has(text.slice(start, end)) &&
+          !insideWhitelist(start, end, wlRanges)
+        ) {
+          unclear.push([start, end]);
+        }
+        if (typeof offset !== "number") continue;
+        start += offset;
+      }
       const stemLen = bodyEnd - start;
       const val = text.slice(start, end);
       const validLen =
