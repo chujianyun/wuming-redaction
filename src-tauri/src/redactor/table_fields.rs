@@ -263,9 +263,6 @@ pub fn scan_grid<S: AsRef<str>>(rows: &[Vec<S>]) -> Vec<GridHit> {
                 continue;
             }
             labels.push((c, cell.to_string()));
-            if headers.iter().any(|(hc, _)| *hc == c) {
-                continue;
-            }
             if let Some(&(vc, value)) = filled.get(i + 1) {
                 if fitting(cell, value) {
                     hits.push(GridHit { row: r, col: vc, label: cell.to_string() });

@@ -181,7 +181,7 @@ export function fieldsInGrid(rows: string[][]): TableField[] {
       if (!labelKind(cell)) return;
       labels.push([col, cell]);
       const next = filled[i + 1];
-      if (!next || headers.some(([c]) => c === col) || cellValues(cell, next[1]).length === 0) return;
+      if (!next || cellValues(cell, next[1]).length === 0) return;
       add(cell, next[1]);
       taken.add(next[0]);
       // Almost any text looks like a nickname, so those need a real merged cell.
