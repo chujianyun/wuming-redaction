@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.73</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.74</span>
         </a>
 
         <button
@@ -162,12 +162,85 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.74 -->
+        <article class="release-entry is-latest" id="v0.3.74">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.74">v0.3.74</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-27">2026-12-27</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.74"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">老版文件导入提速并支持一键转副本，仿真年份不再出现 -2，无“元”金额一步缩放</h2>
+            <p class="release-summary">集中解决用户近期反馈的三个高频问题：老版文件导入卡顿、仿真年份带 -2 后缀、以及未写“元”的金额无法一步按金额缩放脱敏。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>老版文件 3 选 1 导入弹窗</strong>：导入 .doc / .xls / .et / .wps 等老版文件时，新增「帮我转成新格式副本并导入」选项，支持实时进度条、随时取消，并可勾选把副本保存到原文件夹的「已转新格式」（原文件绝不改动）。若本机为 WPS 个人版等暂不支持自动转换的环境，会直接说明原因。</li>
+                <li><strong>待确认金额白盒预览与左右联动</strong>：点击左侧只读原文或右侧预览中未写“元”的黄线数字，会直接显示缩放后的脱敏预览（如 <code>39062.65 ×0.43 → 16796.94</code>）和「按金额脱敏」按钮，无需修改原稿。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>仿真替换年份不再出现「2026 年-2」</strong>：同一批文档内的年份、年月、完整日期、含空格年份、跨年区间、中文年份及紧凑日期统一安全平移，彻底告别 <code>-2</code> 后缀，同时保持连续年份间隔一致与可逆无损还原。</li>
+                <li><strong>划选未写“元”的数字按金额脱敏</strong>：在原文或预览中划选 <code>39062.65</code>、<code>12800.50</code> 等裸数字时，自动提示按金额缩放脱敏，不再误变成 <code>示例专词01</code>。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">改进</span>
+              <ul class="change-list">
+                <li><strong>老版文件拖入秒开</strong>：导入老版文档时不再在后台反复尝试阻塞操作，单次不可用自动跳过，并修复转换 .et / .wps / .dps 时扩展名被改写的问题。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_macos-arm64.dmg"
+                download="wuming-redaction_0.3.74_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.74_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.74_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.73 -->
-        <article class="release-entry is-latest" id="v0.3.73">
+        <article class="release-entry" id="v0.3.73">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.73">v0.3.73</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-27">2026-12-27</time>
             <a
@@ -210,7 +283,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"

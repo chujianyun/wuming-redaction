@@ -13,11 +13,15 @@ use crate::feedback::{
 use crate::formats::audit::{
     audit_exported_file, audit_short_numbers, build_export_audit_summary, format_audit_report_markdown,
 };
-use crate::formats::legacy::clear_used_converters;
+use crate::formats::legacy::{
+    batch_convert_legacy_copies, clear_used_converters, probe_legacy_converters,
+    BatchConvertOptions, BatchLegacyConvertResult, LegacyConverterCapability,
+};
 use crate::formats::{
     export_document_with_full_options, export_ext, inspect_document_metadata,
-    is_legacy_office_extension, load_document, open_directory_in_file_manager,
-    open_document_with_default_app, reveal_in_file_manager, LoadedFile, OfficeTransformOptions,
+    is_legacy_office_extension, load_document_fast,
+    open_directory_in_file_manager, open_document_with_default_app, reveal_in_file_manager,
+    LoadedFile, OfficeTransformOptions,
 };
 use crate::mapping_history::{
     clear_all_mapping_history, get_mapping_history_stats, match_mapping_history_with_policy,
@@ -351,7 +355,44 @@ pub(crate) fn format_load_error_with_path(path: &Path, err: String) -> String {
 }
 
 fn load_document_with_name_on_err(path: &Path) -> Result<LoadedFile, String> {
-    load_document(path).map_err(|err| format_load_error_with_path(path, err))
+    load_document_fast(path).map_err(|err| format_load_error_with_path(path, err))
+}
+
+pub const LEGACY_CONVERT_PROGRESS_EVENT: &str = "legacy-convert-progress";
+
+static LEGACY_CONVERT_CANCEL: std::sync::LazyLock<std::sync::Arc<std::sync::atomic::AtomicBool>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+
+#[tauri::command(async)]
+pub fn cmd_probe_legacy_converters() -> LegacyConverterCapability {
+    probe_legacy_converters()
+}
+
+#[tauri::command(async)]
+pub fn cmd_batch_convert_legacy(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+    save_copies_to_source_subfolder: Option<bool>,
+) -> BatchLegacyConvertResult {
+    let cancel = LEGACY_CONVERT_CANCEL.clone();
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    batch_convert_legacy_copies(
+        &path_bufs,
+        BatchConvertOptions {
+            save_copies_to_source_subfolder: save_copies_to_source_subfolder.unwrap_or(false),
+            allow_builtin_fallback: false,
+        },
+        cancel,
+        |progress| {
+            let _ = app.emit(LEGACY_CONVERT_PROGRESS_EVENT, &progress);
+        },
+    )
+}
+
+#[tauri::command]
+pub fn cmd_cancel_legacy_convert() {
+    LEGACY_CONVERT_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 // Converting legacy Office files takes seconds, so keep it off the main thread.

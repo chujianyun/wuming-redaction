@@ -42,7 +42,7 @@ import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUp
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
 import { AmountScaleControl } from "./AmountScaleControl";
-import { formatScaleFactor } from "../utils/synthetic";
+import { formatScaleFactor, scaleAmountText } from "../utils/synthetic";
 
 function formatProviderName(kind: ExecutionProviderKind): string {
   switch (kind) {
@@ -137,6 +137,7 @@ interface RedactViewProps {
   onOpenBatchExport: () => void;
   onOpenSourceFile?: (path: string) => void;
   onRevealSourceFile?: (path: string) => void;
+  onReadOnlyEditAttempt?: (sourcePath?: string, ext?: string) => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -230,6 +231,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenBatchExport,
   onOpenSourceFile,
   onRevealSourceFile,
+  onReadOnlyEditAttempt,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -705,6 +707,58 @@ export const RedactView: React.FC<RedactViewProps> = ({
       placement,
     });
   }, [closeSelectionPopover, onSelectToken]);
+
+  const readOnlyToastCooldownRef = useRef(0);
+
+  const handleSourceClick = useCallback(() => {
+    const textarea = sourceTextareaRef.current;
+    if (!textarea || !activeRes) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    if (start === null || end === null || start !== end) return;
+    let offset = 0;
+    for (let idx = 0; idx < activeRes.segments.length; idx += 1) {
+      const seg = activeRes.segments[idx];
+      const len = seg.kind === "token" ? seg.orig.length : seg.text.length;
+      if (start >= offset && start <= offset + len) {
+        if (seg.kind === "suspect" && !reviewedTerms.has(seg.text)) {
+          closeSelectionPopover();
+          onSelectToken(null);
+          setReviewing(false);
+          setInspectorAnchorSegIdx(idx);
+          setActiveSuspect({
+            text: seg.text,
+            category: seg.category,
+            reason: seg.reason,
+          });
+          const el = previewSurfaceRef.current?.querySelector<HTMLElement>(
+            `[data-seg-idx="${idx}"]`
+          );
+          el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+        break;
+      }
+      offset += len;
+    }
+  }, [activeRes, closeSelectionPopover, onSelectToken, reviewedTerms]);
+
+  const handleSourceKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (!isReadOnlyOffice || !onReadOnlyEditAttempt) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const isEditKey =
+        e.key.length === 1 ||
+        e.key === "Backspace" ||
+        e.key === "Delete" ||
+        e.key === "Enter";
+      if (!isEditKey) return;
+      const now = Date.now();
+      if (now - readOnlyToastCooldownRef.current < 4000) return;
+      readOnlyToastCooldownRef.current = now;
+      onReadOnlyEditAttempt(activeDoc?.sourcePath, activeDoc?.ext);
+    },
+    [activeDoc?.ext, activeDoc?.sourcePath, isReadOnlyOffice, onReadOnlyEditAttempt]
+  );
 
   const handleSourceSelection = useCallback(() => {
     const textarea = sourceTextareaRef.current;
@@ -1272,6 +1326,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 }
               }}
               onMouseUp={handleSourceSelection}
+              onClick={handleSourceClick}
+              onKeyDown={handleSourceKeyDown}
               onKeyUp={(e) => {
                 if (e.key === "Escape") {
                   closeSelectionPopover();
@@ -1396,8 +1452,18 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   role="note"
                 >
                   {selectionSessionHint === "date"
-                    ? "识别为日期 · 建议选择「仅本次」脱敏"
-                    : "识别为金额 · 建议选择「仅本次」脱敏"}
+                    ? "识别为日期 · 点「仅本次」按日期脱敏"
+                    : (() => {
+                        const scaled =
+                          rules.redactionMode !== "mask" &&
+                          rules.amountProportionalScale &&
+                          typeof amountScaleFactor === "number"
+                            ? scaleAmountText(selectionPopover.term, amountScaleFactor)
+                            : null;
+                        return scaled && typeof amountScaleFactor === "number"
+                          ? `按金额脱敏 · ×${formatScaleFactor(amountScaleFactor)} → ${scaled}（点「仅本次」）`
+                          : "识别为金额 · 点「仅本次」按金额脱敏";
+                      })()}
                 </div>
               )}
             </div>
@@ -1695,7 +1761,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         key={idx}
                         data-seg-idx={idx}
                         data-testid="suspect"
-                        title={`待确认：${seg.reason}`}
+                        title={
+                          seg.category === "amount"
+                            ? `${seg.reason}，点一下即可按金额脱敏`
+                            : `${seg.reason}，点一下决定是否脱敏`
+                        }
                         className={`suspect ${activeSuspect?.text === seg.text ? "selected" : ""}`}
                         onClick={(e) => {
                           // Dragging across a hint is still a text selection.
@@ -1906,8 +1976,18 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   role="note"
                 >
                   {selectionSessionHint === "date"
-                    ? "识别为日期 · 建议选择「仅本次」脱敏"
-                    : "识别为金额 · 建议选择「仅本次」脱敏"}
+                    ? "识别为日期 · 点「仅本次」按日期脱敏"
+                    : (() => {
+                        const scaled =
+                          rules.redactionMode !== "mask" &&
+                          rules.amountProportionalScale &&
+                          typeof amountScaleFactor === "number"
+                            ? scaleAmountText(selectionPopover.term, amountScaleFactor)
+                            : null;
+                        return scaled && typeof amountScaleFactor === "number"
+                          ? `按金额脱敏 · ×${formatScaleFactor(amountScaleFactor)} → ${scaled}（点「仅本次」）`
+                          : "识别为金额 · 点「仅本次」按金额脱敏";
+                      })()}
                 </div>
               )}
             </div>
@@ -1939,30 +2019,63 @@ export const RedactView: React.FC<RedactViewProps> = ({
               <div className="inspector-meta">{activeSuspect.reason}，当前未脱敏</div>
               {(activeSuspect.category === "amount" || activeSuspect.category === "date") ? (
                 <>
-                  <div className="inspector-session-tip" data-testid="suspect-session-tip">
-                    {activeSuspect.category === "date"
-                      ? "日期通常为一次性数据，默认仅本次脱敏，不写入永久词库。"
-                      : "金额通常为一次性数据，默认仅本次脱敏，不写入永久词库。"}
-                  </div>
+                  {(() => {
+                    const scaledPreview =
+                      activeSuspect.category === "amount" &&
+                      rules.redactionMode !== "mask" &&
+                      rules.amountProportionalScale &&
+                      typeof amountScaleFactor === "number"
+                        ? scaleAmountText(activeSuspect.text, amountScaleFactor)
+                        : null;
+                    if (scaledPreview && typeof amountScaleFactor === "number") {
+                      return (
+                        <div
+                          className="suspect-amount-whitebox tabular-nums"
+                          data-testid="suspect-amount-whitebox"
+                        >
+                          <span className="suspect-amount-whitebox-label">脱敏后</span>
+                          <span className="suspect-amount-whitebox-expr">
+                            {activeSuspect.text} ×{formatScaleFactor(amountScaleFactor)} →{" "}
+                            <strong>{scaledPreview}</strong>
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="inspector-session-tip" data-testid="suspect-session-tip">
+                        {activeSuspect.category === "date"
+                          ? "仅本次生效，不写入固定词库。"
+                          : "仅本次按金额脱敏，不写入固定词库。"}
+                      </div>
+                    );
+                  })()}
                   <div className="suspect-actions-grid" data-testid="suspect-primary-row">
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
                       data-testid="suspect-redact-btn"
-                      title="仅在当前会话内脱敏，关闭软件后不写入永久词库"
+                      title={
+                        activeSuspect.category === "amount"
+                          ? "无需改原稿，直接按金额脱敏（仅本次生效，还原时自动换回）"
+                          : "仅在当前会话内脱敏，关闭软件后不写入固定词库"
+                      }
                       onClick={() =>
                         decide(activeSuspect.text, () =>
                           onQuickSessionRedactTerm(activeSuspect.text, activeSuspect.category)
                         )
                       }
                     >
-                      仅本次脱敏
+                      {activeSuspect.category === "amount"
+                        ? "按金额脱敏"
+                        : activeSuspect.category === "date"
+                          ? "按日期脱敏"
+                          : "仅本次脱敏"}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
                       data-testid="suspect-add-dict-btn"
-                      title="打开词库添加框，如确需永久脱敏可手动加入词库"
+                      title="打开词库添加框，如确需固定脱敏可手动加入词库"
                       onClick={() =>
                         setAddDictDraft({
                           mode: "suspect",

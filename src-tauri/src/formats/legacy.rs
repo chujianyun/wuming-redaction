@@ -17,23 +17,26 @@ use base64::Engine as _;
 use calamine::{Data, Reader, Xls, XlsError};
 use encoding_rs::WINDOWS_1252;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{LazyLock, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const CONVERT_TIMEOUT: Duration = Duration::from_secs(60);
+#[cfg(target_os = "windows")]
+const COM_CONVERT_TIMEOUT: Duration = Duration::from_secs(18);
 const CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const ZIP_MAGIC: [u8; 4] = *b"PK\x03\x04";
 
 /// What the file holds, whichever application's extension it carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LegacyKind {
     Doc,
     Xls,
@@ -224,6 +227,44 @@ static USED_CONVERTERS: LazyLock<Mutex<HashMap<PathBuf, Converter>>> =
 static CONVERSION_CACHE: LazyLock<Mutex<HashMap<CacheKey, CachedConversion>>> =
     LazyLock::new(Default::default);
 
+/// Session-level negative cache (circuit breaker) for failed external COM engines so subsequent
+/// legacy files in the same session do not repeatedly cold-start failing PowerShell COM probes.
+static FAILED_ENGINES: LazyLock<Mutex<HashSet<(String, LegacyKind)>>> =
+    LazyLock::new(Default::default);
+
+pub fn is_engine_circuit_open(engine: &str, kind: LegacyKind) -> bool {
+    FAILED_ENGINES
+        .lock()
+        .map(|g| g.contains(&(engine.to_string(), kind)))
+        .unwrap_or(false)
+}
+
+pub fn record_engine_failure(engine: &str, kind: LegacyKind) {
+    if let Ok(mut g) = FAILED_ENGINES.lock() {
+        g.insert((engine.to_string(), kind));
+    }
+}
+
+pub fn clear_engine_circuits() {
+    if let Ok(mut g) = FAILED_ENGINES.lock() {
+        g.clear();
+    }
+}
+
+/// Preserves original WPS/Office extensions (`.et`, `.wps`, `.dps`, etc.) when copying into an
+/// ASCII temporary path for COM conversion, preventing WPS from misdetecting `.et` as `.xls`.
+pub fn com_temp_input_filename(src: &Path, kind: LegacyKind) -> String {
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .filter(|e| LegacyKind::from_ext(e.as_str()) == Some(kind));
+    match ext {
+        Some(e) => format!("input.{e}"),
+        None => format!("input.{}", kind.ext()),
+    }
+}
+
 fn file_cache_key(src: &Path) -> Option<CacheKey> {
     let meta = fs::metadata(src).ok()?;
     let mtime_nanos = meta
@@ -240,6 +281,7 @@ fn file_cache_key(src: &Path) -> Option<CacheKey> {
 }
 
 pub fn clear_used_converters() -> usize {
+    clear_engine_circuits();
     if let Ok(mut cache) = CONVERSION_CACHE.lock() {
         cache.clear();
     }
@@ -296,6 +338,21 @@ impl ConvertedFile {
 }
 
 pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, String> {
+    convert_legacy_with_mode(src, kind, false)
+}
+
+/// Fast non-blocking legacy loader for drag-in / queue import (feedback #96b):
+/// checks cache, `PK\x03\x04` (AlreadyModern), password protection, and pure-Rust `BuiltIn`
+/// without cold-starting external PowerShell/COM processes before the user confirms.
+pub fn convert_legacy_fast(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, String> {
+    convert_legacy_with_mode(src, kind, true)
+}
+
+fn convert_legacy_with_mode(
+    src: &Path,
+    kind: LegacyKind,
+    fast_builtin_only: bool,
+) -> Result<ConvertedFile, String> {
     let cache_key = file_cache_key(src);
     if let Some(ref key) = cache_key {
         if let Ok(cache) = CONVERSION_CACHE.lock() {
@@ -324,6 +381,7 @@ pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, Str
     let mut attempts: Vec<ConversionAttempt> = Vec::new();
     let candidates = match remembered {
         Some(converter) => vec![converter],
+        None if fast_builtin_only => fast_candidates_for(src, kind)?,
         None => candidates_for(src, kind, &mut attempts)?,
     };
 
@@ -366,6 +424,38 @@ pub fn convert_legacy(src: &Path, kind: LegacyKind) -> Result<ConvertedFile, Str
     Err(last_error)
 }
 
+fn fast_candidates_for(src: &Path, kind: LegacyKind) -> Result<Vec<Converter>, String> {
+    let mut magic = Vec::new();
+    File::open(src)
+        .and_then(|f| f.take(8).read_to_end(&mut magic))
+        .map_err(|e| format!("读取文件失败: {e}"))?;
+    if magic.starts_with(&ZIP_MAGIC) {
+        return Ok(vec![Converter::AlreadyModern]);
+    }
+    let is_pseudo_doc =
+        kind == LegacyKind::Doc && magic != CFB_MAGIC && detect_pseudo_doc_format(src).is_some();
+    if kind == LegacyKind::Doc && magic == CFB_MAGIC {
+        if let Ok(mut f) = File::open(src) {
+            if let Ok(comp) = cfb::CompoundFile::open(&mut f) {
+                if comp.exists("EncryptionInfo") || comp.exists("EncryptedPackage") {
+                    return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+                }
+            }
+        }
+        if is_word_binary_encrypted(src) {
+            return Err("文档设有打开密码，请先在 Word / WPS 中取消密码后再导入。".into());
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if kind == LegacyKind::Doc && is_pseudo_doc {
+            return Ok(vec![Converter::TextUtil, Converter::BuiltIn]);
+        }
+    }
+    let _ = is_pseudo_doc;
+    Ok(vec![Converter::BuiltIn])
+}
+
 fn candidates_for(
     src: &Path,
     kind: LegacyKind,
@@ -404,8 +494,26 @@ fn candidates_for(
     }
     #[cfg(target_os = "windows")]
     {
-        list.push(Converter::MsOfficeCom);
-        list.push(Converter::WpsCom);
+        if is_engine_circuit_open("ms_office_com", kind) {
+            attempts.push(ConversionAttempt {
+                engine: "ms_office_com".into(),
+                arch: None,
+                status: "skipped".into(),
+                code: Some("CIRCUIT_OPEN".into()),
+            });
+        } else {
+            list.push(Converter::MsOfficeCom);
+        }
+        if is_engine_circuit_open("wps_com", kind) {
+            attempts.push(ConversionAttempt {
+                engine: "wps_com".into(),
+                arch: None,
+                status: "skipped".into(),
+                code: Some("CIRCUIT_OPEN".into()),
+            });
+        } else {
+            list.push(Converter::WpsCom);
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -913,6 +1021,605 @@ pub fn build_windows_com_script(kind: LegacyKind, prog_ids: &[&str]) -> String {
     }
 }
 
+/// Single-instance PowerShell COM batch conversion script (feedback #96a / #96b).
+/// Reads a UTF-8 TSV manifest (`WR_COM_MANIFEST`, lines of `<inPath>\t<outPath>`), launches one
+/// Office/WPS COM instance, converts every pair read-only, emits `OK\t<idx>` or `ERR\t<idx>\t<msg>`,
+/// and quits the COM application once at the end.
+pub fn build_windows_batch_com_script(kind: LegacyKind, prog_ids: &[&str]) -> String {
+    let prog_array = prog_ids
+        .iter()
+        .map(|p| format!("'{p}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let utf8_prelude = concat!(
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false);",
+        "$ErrorActionPreference = 'Stop';"
+    );
+    match kind {
+        LegacyKind::Doc => format!(
+            concat!(
+                "{prelude}",
+                "$manifest=$env:WR_COM_MANIFEST;",
+                "$lines=Get-Content -LiteralPath $manifest -Encoding UTF8;",
+                "$app=$null; $hadOpen=0;",
+                "foreach($progId in @({prog_array})){{ try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }} }}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $hadOpen = [int]$app.Documents.Count }} catch {{ $hadOpen = 0 }}",
+                "  if($hadOpen -eq 0){{ try {{ $app.Visible = $false }} catch {{}} }}",
+                "  try {{ $app.DisplayAlerts = 0 }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  for($i=0; $i -lt $lines.Count; $i++){{",
+                "    $parts=$lines[$i] -split \"`t\"; if($parts.Count -lt 2){{ continue }}",
+                "    $inPath=$parts[0]; $outPath=$parts[1]; $doc=$null;",
+                "    try {{",
+                "      try {{ $doc = $app.Documents.Open($inPath, $false, $true, $false, '', '', $false, '', '', 0, 0, $false) }} catch {{ $doc = $app.Documents.Open($inPath, $false, $true) }}",
+                "      if(-not $doc){{ [Console]::Out.WriteLine(\"ERR`t$i`tOPEN_FAILED\"); continue }}",
+                "      try {{ $doc.SaveAs2([ref]$outPath, [ref]16) }} catch {{ $doc.SaveAs([ref]$outPath, [ref]16) }}",
+                "      [Console]::Out.WriteLine(\"OK`t$i\");",
+                "    }} catch {{",
+                "      [Console]::Out.WriteLine(\"ERR`t$i`t\" + $_.Exception.Message);",
+                "    }} finally {{",
+                "      if($doc){{ try {{ $doc.Close($false) }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($doc) }} catch {{}} }}",
+                "    }}",
+                "  }}",
+                "}} finally {{",
+                "  if($app){{ $rem=0; try {{ $rem=[int]$app.Documents.Count }} catch {{ $rem=0 }}; if($hadOpen -eq 0 -and $rem -eq 0){{ try {{ $app.Quit($false) }} catch {{}} }}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}}"
+            ),
+            prelude = utf8_prelude,
+            prog_array = prog_array
+        ),
+        LegacyKind::Xls => format!(
+            concat!(
+                "{prelude}",
+                "$manifest=$env:WR_COM_MANIFEST;",
+                "$lines=Get-Content -LiteralPath $manifest -Encoding UTF8;",
+                "$app=$null; $hadOpen=0;",
+                "foreach($progId in @({prog_array})){{ try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }} }}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $hadOpen = [int]$app.Workbooks.Count }} catch {{ $hadOpen = 0 }}",
+                "  if($hadOpen -eq 0){{ try {{ $app.Visible = $false }} catch {{}} }}",
+                "  try {{ $app.DisplayAlerts = $false }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  for($i=0; $i -lt $lines.Count; $i++){{",
+                "    $parts=$lines[$i] -split \"`t\"; if($parts.Count -lt 2){{ continue }}",
+                "    $inPath=$parts[0]; $outPath=$parts[1]; $wb=$null;",
+                "    try {{",
+                "      try {{ $wb = $app.Workbooks.Open($inPath, 0, $true, 5, '') }} catch {{ try {{ $wb = $app.Workbooks.Open($inPath, 0, $true) }} catch {{ $wb = $app.Workbooks.Open($inPath) }} }}",
+                "      if(-not $wb){{ [Console]::Out.WriteLine(\"ERR`t$i`tOPEN_FAILED\"); continue }}",
+                "      try {{ $wb.SaveAs($outPath, 51) }} catch {{ $wb.SaveAs([ref]$outPath, [ref]51) }}",
+                "      [Console]::Out.WriteLine(\"OK`t$i\");",
+                "    }} catch {{",
+                "      [Console]::Out.WriteLine(\"ERR`t$i`t\" + $_.Exception.Message);",
+                "    }} finally {{",
+                "      if($wb){{ try {{ $wb.Close($false) }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }} catch {{}} }}",
+                "    }}",
+                "  }}",
+                "}} finally {{",
+                "  if($app){{ $rem=0; try {{ $rem=[int]$app.Workbooks.Count }} catch {{ $rem=0 }}; if($hadOpen -eq 0 -and $rem -eq 0){{ try {{ $app.Quit() }} catch {{}} }}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}}"
+            ),
+            prelude = utf8_prelude,
+            prog_array = prog_array
+        ),
+        LegacyKind::Ppt => format!(
+            concat!(
+                "{prelude}",
+                "$manifest=$env:WR_COM_MANIFEST;",
+                "$lines=Get-Content -LiteralPath $manifest -Encoding UTF8;",
+                "$app=$null; $hadOpen=0;",
+                "foreach($progId in @({prog_array})){{ try {{ $app = New-Object -ComObject $progId; break }} catch {{ $app = $null }} }}",
+                "if(-not $app){{ exit 2 }}",
+                "try {{",
+                "  try {{ $hadOpen = [int]$app.Presentations.Count }} catch {{ $hadOpen = 0 }}",
+                "  try {{ $app.DisplayAlerts = 1 }} catch {{}}",
+                "  try {{ $app.AutomationSecurity = 3 }} catch {{}}",
+                "  for($i=0; $i -lt $lines.Count; $i++){{",
+                "    $parts=$lines[$i] -split \"`t\"; if($parts.Count -lt 2){{ continue }}",
+                "    $inPath=$parts[0]; $outPath=$parts[1]; $pres=$null;",
+                "    try {{",
+                "      try {{ $pres = $app.Presentations.Open($inPath, -1, 0, 0) }} catch {{ try {{ $pres = $app.Presentations.Open($inPath, -1) }} catch {{ $pres = $app.Presentations.Open($inPath) }} }}",
+                "      if(-not $pres){{ [Console]::Out.WriteLine(\"ERR`t$i`tOPEN_FAILED\"); continue }}",
+                "      try {{ $pres.SaveAs($outPath, 24) }} catch {{ $pres.SaveAs([ref]$outPath, [ref]24) }}",
+                "      [Console]::Out.WriteLine(\"OK`t$i\");",
+                "    }} catch {{",
+                "      [Console]::Out.WriteLine(\"ERR`t$i`t\" + $_.Exception.Message);",
+                "    }} finally {{",
+                "      if($pres){{ try {{ $pres.Close() }} catch {{}}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($pres) }} catch {{}} }}",
+                "    }}",
+                "  }}",
+                "}} finally {{",
+                "  if($app){{ $rem=0; try {{ $rem=[int]$app.Presentations.Count }} catch {{ $rem=0 }}; if($hadOpen -eq 0 -and $rem -eq 0){{ try {{ $app.Quit() }} catch {{}} }}; try {{ [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) }} catch {{}} }}",
+                "}}"
+            ),
+            prelude = utf8_prelude,
+            prog_array = prog_array
+        ),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyConverterCapability {
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_label: Option<String>,
+    #[serde(default)]
+    pub engines: Vec<String>,
+}
+
+/// Fast (<5ms) probe of locally available high-fidelity legacy converters without spawning
+/// external processes. Used to honestly enable or disable Option 3 in `LegacyImportSheet`.
+pub fn probe_legacy_converters() -> LegacyConverterCapability {
+    let mut engines: Vec<String> = Vec::new();
+    let mut labels: Vec<&'static str> = Vec::new();
+
+    if find_soffice().is_some() {
+        engines.push("libreoffice".into());
+        labels.push("LibreOffice");
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let office_ok = [LegacyKind::Doc, LegacyKind::Xls, LegacyKind::Ppt].iter().any(|&k| {
+            !is_engine_circuit_open("ms_office_com", k) && {
+                let (x64, x86) = probe_com_prog_ids_registry(windows_com_prog_ids(k, false));
+                x64 || x86
+            }
+        });
+        if office_ok {
+            engines.push("ms_office_com".into());
+            labels.push("Office");
+        }
+        let wps_ok = [LegacyKind::Doc, LegacyKind::Xls, LegacyKind::Ppt].iter().any(|&k| {
+            !is_engine_circuit_open("wps_com", k) && {
+                let (x64, x86) = probe_com_prog_ids_registry(windows_com_prog_ids(k, true));
+                x64 || x86
+            }
+        });
+        if wps_ok {
+            engines.push("wps_com".into());
+            labels.push("WPS");
+        }
+    }
+
+    let engine_label = if labels.is_empty() {
+        None
+    } else {
+        Some(labels.join(" / "))
+    };
+    LegacyConverterCapability {
+        available: !engines.is_empty(),
+        engine_label,
+        engines,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyConvertProgress {
+    pub current: usize,
+    pub total: usize,
+    pub file_name: String,
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BatchConvertOptions {
+    pub save_copies_to_source_subfolder: bool,
+    pub allow_builtin_fallback: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchConvertFailure {
+    pub source_path: String,
+    pub file_name: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchLegacyConvertResult {
+    pub loaded_files: Vec<crate::formats::LoadedFile>,
+    pub failed_files: Vec<BatchConvertFailure>,
+    pub saved_copy_paths: Vec<String>,
+    pub cancelled: bool,
+}
+
+fn unique_copy_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let first = dir.join(format!("{stem}.{ext}"));
+    if !first.exists() {
+        return first;
+    }
+    for n in 2..=9999 {
+        let cand = dir.join(format!("{stem} ({n}).{ext}"));
+        if !cand.exists() {
+            return cand;
+        }
+    }
+    dir.join(format!(
+        "{stem}_{}.{ext}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    ))
+}
+
+fn persistent_converted_batch_dir() -> Result<PathBuf, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir()
+        .join("wuming-redaction-converted")
+        .join(format!("batch-{}-{stamp}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|e| format!("创建副本目录失败: {e}"))?;
+    Ok(dir)
+}
+
+#[cfg(target_os = "windows")]
+fn run_windows_batch_com_group(
+    kind: LegacyKind,
+    items: &[(usize, PathBuf, PathBuf)],
+    engine_name: &str,
+    prog_ids: &[&str],
+) -> Result<Vec<bool>, String> {
+    if is_engine_circuit_open(engine_name, kind) {
+        return Err("CIRCUIT_OPEN".into());
+    }
+    let (has_x64, has_x86) = probe_com_prog_ids_registry(prog_ids);
+    if !has_x64 && !has_x86 {
+        record_engine_failure(engine_name, kind);
+        return Err("COM_NOT_REGISTERED".into());
+    }
+    let stage = tempfile::Builder::new()
+        .prefix("wuming-batch-com-")
+        .tempdir()
+        .map_err(|e| format!("创建批量转换目录失败: {e}"))?;
+    let mut manifest_lines = Vec::with_capacity(items.len());
+    let mut staged_outputs = Vec::with_capacity(items.len());
+    for (idx, (_, src, dst)) in items.iter().enumerate() {
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .filter(|e| LegacyKind::from_ext(e.as_str()) == Some(kind))
+            .unwrap_or_else(|| kind.ext().to_string());
+        let tmp_in = stage.path().join(format!("in_{idx}.{ext}"));
+        let tmp_out = stage.path().join(format!("out_{idx}.{}", kind.target_ext()));
+        fs::copy(src, &tmp_in).map_err(|e| format!("复制待转换文件失败: {e}"))?;
+        manifest_lines.push(format!("{}\t{}", tmp_in.display(), tmp_out.display()));
+        staged_outputs.push((tmp_out, dst.clone()));
+    }
+    let manifest_path = stage.path().join("manifest.tsv");
+    fs::write(&manifest_path, manifest_lines.join("\r\n"))
+        .map_err(|e| format!("写入转换清单失败: {e}"))?;
+
+    let script = build_windows_batch_com_script(kind, prog_ids);
+    let encoded = encode_powershell_utf16le_base64(&script);
+    let ps_exe = if has_x64 {
+        PathBuf::from("powershell.exe")
+    } else {
+        syswow64_powershell_path().unwrap_or_else(|| PathBuf::from("powershell.exe"))
+    };
+
+    let mut cmd = Command::new(&ps_exe);
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        &encoded,
+    ])
+    .env("WR_COM_MANIFEST", &manifest_path);
+
+    let batch_timeout = Duration::from_secs((20 + (items.len() as u64) * 15).min(300));
+    if let Err((code, stderr)) = run_with_timeout_limit(cmd, batch_timeout) {
+        let err_code = classify_com_error(code, &stderr);
+        if matches!(err_code, "COM_NOT_REGISTERED" | "COM_TYPE_LIB_ERROR" | "COM_TIMEOUT") {
+            record_engine_failure(engine_name, kind);
+        }
+        return Err(format!("批量转换失败 ({err_code}): {stderr}"));
+    }
+
+    let mut ok_flags = vec![false; items.len()];
+    for (i, (tmp_out, final_dst)) in staged_outputs.into_iter().enumerate() {
+        if tmp_out.is_file() && fs::metadata(&tmp_out).map(|m| m.len() > 0).unwrap_or(false) {
+            if let Some(parent) = final_dst.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if fs::copy(&tmp_out, &final_dst).is_ok() {
+                ok_flags[i] = true;
+            }
+        }
+    }
+    if ok_flags.iter().all(|&b| !b) {
+        record_engine_failure(engine_name, kind);
+        return Err("未能生成新格式副本".into());
+    }
+    Ok(ok_flags)
+}
+
+/// Converts a batch of legacy files into modern `.docx`/`.xlsx`/`.pptx` copies without ever
+/// modifying the original files, then loads the converted copies ready for immediate import.
+pub fn batch_convert_legacy_copies<F>(
+    paths: &[PathBuf],
+    opts: BatchConvertOptions,
+    cancel_flag: Arc<AtomicBool>,
+    mut on_progress: F,
+) -> BatchLegacyConvertResult
+where
+    F: FnMut(LegacyConvertProgress),
+{
+    let total = paths.len();
+    let mut loaded_files = Vec::new();
+    let mut failed_files = Vec::new();
+    let mut saved_copy_paths = Vec::new();
+
+    if total == 0 {
+        return BatchLegacyConvertResult {
+            loaded_files,
+            failed_files,
+            saved_copy_paths,
+            cancelled: false,
+        };
+    }
+
+    if cancel_flag.load(Ordering::Relaxed) {
+        return BatchLegacyConvertResult {
+            loaded_files,
+            failed_files,
+            saved_copy_paths,
+            cancelled: true,
+        };
+    }
+
+    let temp_batch_dir = if opts.save_copies_to_source_subfolder {
+        None
+    } else {
+        match persistent_converted_batch_dir() {
+            Ok(d) => Some(d),
+            Err(e) => {
+                for p in paths {
+                    failed_files.push(BatchConvertFailure {
+                        source_path: p.to_string_lossy().into_owned(),
+                        file_name: p
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("未命名文档")
+                            .to_string(),
+                        reason: e.clone(),
+                    });
+                }
+                return BatchLegacyConvertResult {
+                    loaded_files,
+                    failed_files,
+                    saved_copy_paths,
+                    cancelled: false,
+                };
+            }
+        }
+    };
+
+    // Prepare destination copy path per input file (never touching originals).
+    let mut destinations: Vec<Option<(LegacyKind, PathBuf)>> = Vec::with_capacity(total);
+    for p in paths {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let Some(kind) = LegacyKind::from_ext(&ext) else {
+            destinations.push(None);
+            continue;
+        };
+        let stem = p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("已转换文档");
+        let dst_dir = if opts.save_copies_to_source_subfolder {
+            let sub = p
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join("已转新格式");
+            if let Err(e) = fs::create_dir_all(&sub) {
+                failed_files.push(BatchConvertFailure {
+                    source_path: p.to_string_lossy().into_owned(),
+                    file_name: p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("未命名文档")
+                        .to_string(),
+                    reason: format!("创建副本文件夹失败: {e}"),
+                });
+                destinations.push(None);
+                continue;
+            }
+            sub
+        } else {
+            temp_batch_dir.clone().unwrap()
+        };
+        let dst = unique_copy_path(&dst_dir, stem, kind.target_ext());
+        destinations.push(Some((kind, dst)));
+    }
+
+    // On Windows, group by LegacyKind and attempt single-instance COM batch conversion first
+    // when LibreOffice is not installed (or as a fallback).
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+    let mut preconverted = vec![false; total];
+    #[cfg(target_os = "windows")]
+    if find_soffice().is_none() {
+        for kind in [LegacyKind::Doc, LegacyKind::Xls, LegacyKind::Ppt] {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return BatchLegacyConvertResult {
+                    loaded_files,
+                    failed_files,
+                    saved_copy_paths,
+                    cancelled: true,
+                };
+            }
+            let group: Vec<(usize, PathBuf, PathBuf)> = paths
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| {
+                    destinations[i]
+                        .as_ref()
+                        .filter(|(k, _)| *k == kind)
+                        .map(|(_, dst)| (i, p.clone(), dst.clone()))
+                })
+                .collect();
+            if group.is_empty() {
+                continue;
+            }
+            on_progress(LegacyConvertProgress {
+                current: 1,
+                total,
+                file_name: group[0]
+                    .1
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("老版文件")
+                    .to_string(),
+                done: false,
+            });
+            let mut flags = run_windows_batch_com_group(
+                kind,
+                &group,
+                "ms_office_com",
+                windows_com_prog_ids(kind, false),
+            );
+            if flags.is_err() {
+                flags = run_windows_batch_com_group(
+                    kind,
+                    &group,
+                    "wps_com",
+                    windows_com_prog_ids(kind, true),
+                );
+            }
+            if let Ok(ok_list) = flags {
+                for ((orig_idx, _, _), ok) in group.iter().zip(ok_list.into_iter()) {
+                    if ok {
+                        preconverted[*orig_idx] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    for (idx, src) in paths.iter().enumerate() {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return BatchLegacyConvertResult {
+                loaded_files,
+                failed_files,
+                saved_copy_paths,
+                cancelled: true,
+            };
+        }
+        let file_name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("未命名文档")
+            .to_string();
+        on_progress(LegacyConvertProgress {
+            current: idx + 1,
+            total,
+            file_name: file_name.clone(),
+            done: false,
+        });
+
+        let Some((kind, dst)) = destinations[idx].clone() else {
+            continue;
+        };
+
+        let mut converted_ok = preconverted[idx];
+        let mut last_err = String::new();
+
+        if !converted_ok {
+            // Check if file is already modern OOXML with old extension
+            let mut magic = Vec::new();
+            let is_zip = File::open(src)
+                .and_then(|f| f.take(4).read_to_end(&mut magic))
+                .is_ok()
+                && magic.starts_with(&ZIP_MAGIC);
+            if is_zip {
+                match fs::copy(src, &dst) {
+                    Ok(_) => converted_ok = true,
+                    Err(e) => last_err = format!("复制文件失败: {e}"),
+                }
+            }
+        }
+
+        if !converted_ok && find_soffice().is_some() {
+            match convert_with(src, kind, Converter::LibreOffice) {
+                Ok(tmp) => match fs::copy(&tmp.path, &dst) {
+                    Ok(_) => converted_ok = true,
+                    Err(e) => last_err = format!("保存新格式副本失败: {e}"),
+                },
+                Err(e) => last_err = e,
+            }
+        }
+
+        if !converted_ok && opts.allow_builtin_fallback {
+            match convert_with(src, kind, Converter::BuiltIn) {
+                Ok(tmp) => match fs::copy(&tmp.path, &dst) {
+                    Ok(_) => converted_ok = true,
+                    Err(e) => last_err = format!("保存新格式副本失败: {e}"),
+                },
+                Err(e) => last_err = e,
+            }
+        }
+
+        if !converted_ok {
+            failed_files.push(BatchConvertFailure {
+                source_path: src.to_string_lossy().into_owned(),
+                file_name,
+                reason: if last_err.is_empty() {
+                    "本机暂不支持自动转格式，请先用 WPS / Office 手动另存为新格式。".into()
+                } else {
+                    last_err
+                },
+            });
+            continue;
+        }
+
+        match crate::formats::load_document(&dst) {
+            Ok(loaded) => {
+                saved_copy_paths.push(dst.to_string_lossy().into_owned());
+                loaded_files.push(loaded);
+            }
+            Err(e) => {
+                failed_files.push(BatchConvertFailure {
+                    source_path: src.to_string_lossy().into_owned(),
+                    file_name,
+                    reason: format!("读取已转换副本失败: {e}"),
+                });
+            }
+        }
+    }
+
+    on_progress(LegacyConvertProgress {
+        current: total,
+        total,
+        file_name: String::new(),
+        done: true,
+    });
+
+    BatchLegacyConvertResult {
+        loaded_files,
+        failed_files,
+        saved_copy_paths,
+        cancelled: false,
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn probe_com_prog_ids_registry(prog_ids: &[&str]) -> (bool, bool) {
     use std::ffi::OsStr;
@@ -976,7 +1683,7 @@ fn run_powershell_com(
     ])
     .env("WR_COM_IN", tmp_in)
     .env("WR_COM_OUT", out_path);
-    run_with_timeout_raw(cmd)
+    run_with_timeout_limit(cmd, COM_CONVERT_TIMEOUT)
 }
 
 #[cfg(target_os = "windows")]
@@ -996,8 +1703,18 @@ fn convert_with_windows_com(
     prog_ids: &[&str],
     attempts: &mut Vec<ConversionAttempt>,
 ) -> Result<(), String> {
+    if is_engine_circuit_open(engine_name, kind) {
+        attempts.push(ConversionAttempt {
+            engine: engine_name.into(),
+            arch: None,
+            status: "skipped".into(),
+            code: Some("CIRCUIT_OPEN".into()),
+        });
+        return Err("已跳过本会话不可用组件 (CIRCUIT_OPEN)".into());
+    }
     let (has_x64, has_x86) = probe_com_prog_ids_registry(prog_ids);
     if !has_x64 && !has_x86 {
+        record_engine_failure(engine_name, kind);
         attempts.push(ConversionAttempt {
             engine: engine_name.into(),
             arch: Some("x64".into()),
@@ -1007,9 +1724,9 @@ fn convert_with_windows_com(
         return Err("未检测到本机 COM 转换组件 (COM_NOT_REGISTERED)".into());
     }
 
-    // Copy to a temporary ASCII-named file first so files currently open in Word/WPS/Excel
-    // never trigger file-in-use lock prompts or path-encoding issues.
-    let tmp_in = dir.join(format!("input.{}", kind.ext()));
+    // Copy to a temporary ASCII-named file first while preserving original `.et`/`.wps`/`.dps`
+    // extension so WPS/Office handles the format cleanly without file-in-use lock prompts.
+    let tmp_in = dir.join(com_temp_input_filename(src, kind));
     fs::copy(src, &tmp_in).map_err(|e| format!("复制待转换文件失败: {e}"))?;
     let script = build_windows_com_script(kind, prog_ids);
     let encoded = encode_powershell_utf16le_base64(&script);
@@ -1040,6 +1757,9 @@ fn convert_with_windows_com(
                 if should_retry_wow64_powershell(code, &stderr) && wow64_ps.is_some() {
                     should_try_wow64 = true;
                 } else {
+                    if matches!(err_code, "COM_NOT_REGISTERED" | "COM_TYPE_LIB_ERROR" | "COM_TIMEOUT") {
+                        record_engine_failure(engine_name, kind);
+                    }
                     return Err(format!("文件转换失败 ({err_code}): {stderr}"));
                 }
             }
@@ -1066,6 +1786,12 @@ fn convert_with_windows_com(
                     } else {
                         err_code
                     };
+                    if matches!(
+                        reported_code,
+                        "WOW64_RETRY_FAILED" | "COM_NOT_REGISTERED" | "COM_TYPE_LIB_ERROR" | "COM_TIMEOUT"
+                    ) {
+                        record_engine_failure(engine_name, kind);
+                    }
                     attempts.push(ConversionAttempt {
                         engine: engine_name.into(),
                         arch: Some("x86_wow64".into()),
@@ -1078,10 +1804,15 @@ fn convert_with_windows_com(
         }
     }
 
+    record_engine_failure(engine_name, kind);
     Err("文件转换失败 (COM_NOT_REGISTERED)".into())
 }
 
-fn run_with_timeout_raw(mut cmd: Command) -> Result<(), (Option<i32>, String)> {
+fn run_with_timeout_raw(cmd: Command) -> Result<(), (Option<i32>, String)> {
+    run_with_timeout_limit(cmd, CONVERT_TIMEOUT)
+}
+
+fn run_with_timeout_limit(mut cmd: Command, limit: Duration) -> Result<(), (Option<i32>, String)> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -1117,7 +1848,7 @@ fn run_with_timeout_raw(mut cmd: Command) -> Result<(), (Option<i32>, String)> {
                 let snippet: String = stderr_msg.chars().take(240).collect();
                 return Err((status.code(), snippet));
             }
-            Ok(None) if started.elapsed() < CONVERT_TIMEOUT => {
+            Ok(None) if started.elapsed() < limit => {
                 std::thread::sleep(Duration::from_millis(30));
             }
             _ => {

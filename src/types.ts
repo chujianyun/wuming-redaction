@@ -230,6 +230,32 @@ export interface DocRedactionResult {
   layerStats?: LayerHitStats;
 }
 
+export interface LegacyConverterCapability {
+  available: boolean;
+  engineLabel?: string | null;
+  engines: string[];
+}
+
+export interface LegacyConvertProgress {
+  current: number;
+  total: number;
+  fileName: string;
+  done: boolean;
+}
+
+export interface BatchConvertFailure {
+  sourcePath: string;
+  fileName: string;
+  reason: string;
+}
+
+export interface BatchLegacyConvertResult {
+  loadedFiles: LoadedFile[];
+  failedFiles: BatchConvertFailure[];
+  savedCopyPaths: string[];
+  cancelled: boolean;
+}
+
 export interface ActiveModelBackendInfo {
   modelId: string;
   activeProvider: ExecutionProviderKind;

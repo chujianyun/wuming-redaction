@@ -802,16 +802,17 @@ pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
     Some(out)
 }
 
+fn days_in_month(y: i32, m: u32) -> u32 {
+    let is_leap = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if is_leap { 29 } else { 28 },
+        _ => 30,
+    }
+}
+
 fn shift_calendar_date(year: i32, month: u32, day: u32, delta_days: i32) -> (i32, u32, u32) {
-    let is_leap = |y: i32| (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
-    let days_in_month = |y: i32, m: u32| -> u32 {
-        match m {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 => if is_leap(y) { 29 } else { 28 },
-            _ => 30,
-        }
-    };
     let mut y = year;
     let mut m = month.clamp(1, 12);
     let mut d = day.clamp(1, days_in_month(y, m)) as i32 + delta_days;
@@ -837,7 +838,9 @@ fn shift_calendar_date(year: i32, month: u32, day: u32, delta_days: i32) -> (i32
 
 fn date_ymd_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})([日号])$").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"^([0-9]{4})([ \t\u{3000}]*)年([ \t\u{3000}]*)([0-9]{1,2})([ \t\u{3000}]*)月([ \t\u{3000}]*)([0-9]{1,2})([ \t\u{3000}]*)([日号])$").unwrap()
+    })
 }
 
 fn date_ymd_sep_regex() -> &'static Regex {
@@ -845,9 +848,16 @@ fn date_ymd_sep_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^([0-9]{4})([-/.])([0-9]{1,2})([-/.])([0-9]{1,2})$").unwrap())
 }
 
+fn date_ymd_compact_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^((?:19|20)[0-9]{2})(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$").unwrap())
+}
+
 fn date_ym_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年([0-9]{1,2})月$").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"^([0-9]{4})([ \t\u{3000}]*)年([ \t\u{3000}]*)([0-9]{1,2}|元)([ \t\u{3000}]*)月$").unwrap()
+    })
 }
 
 fn date_ym_sep_regex() -> &'static Regex {
@@ -855,22 +865,220 @@ fn date_ym_sep_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^([0-9]{4})([-/.])([0-9]{1,2})$").unwrap())
 }
 
-fn date_y_cn_regex() -> &'static Regex {
+fn date_year_range_cn_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^([0-9]{4})年$").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"^([0-9]{4})([ \t\u{3000}]*[-—–~～至到]+[ \t\u{3000}]*)([0-9]{4})([ \t\u{3000}]*)年$").unwrap()
+    })
 }
 
-fn shift_synthetic_date(orig: &str, delta_days: i32) -> Option<String> {
+fn date_y_cn_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^([0-9]{4})([ \t\u{3000}]*)年$").unwrap())
+}
+
+fn date_y_cn_numeral_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^([一二][〇零○一二三四五六七八九]{3})([ \t\u{3000}]*)年$").unwrap())
+}
+
+fn date_md_cn_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"^([0-9]{1,2})([ \t\u{3000}]*)月([ \t\u{3000}]*)([0-9]{1,2})([ \t\u{3000}]*)([日号])$").unwrap()
+    })
+}
+
+fn corpus_cn_year_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"[一二][〇零○一二三四五六七八九]{3}[ \t\u{3000}]*年").unwrap())
+}
+
+fn embedded_four_digit_year_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(19[0-9]{2}|20[0-9]{2})").unwrap())
+}
+
+fn cn_digit_to_num(c: char) -> Option<i32> {
+    match c {
+        '〇' | '零' | '○' => Some(0),
+        '一' => Some(1),
+        '二' => Some(2),
+        '三' => Some(3),
+        '四' => Some(4),
+        '五' => Some(5),
+        '六' => Some(6),
+        '七' => Some(7),
+        '八' => Some(8),
+        '九' => Some(9),
+        _ => None,
+    }
+}
+
+fn parse_cn_year(s: &str) -> Option<(i32, char)> {
+    let mut val = 0i32;
+    let mut zero_char = '〇';
+    let mut count = 0usize;
+    for c in s.chars() {
+        if matches!(c, '〇' | '零' | '○') {
+            zero_char = c;
+        }
+        let d = cn_digit_to_num(c)?;
+        val = val * 10 + d;
+        count += 1;
+    }
+    if count == 4 && (1900..=2099).contains(&val) {
+        Some((val, zero_char))
+    } else {
+        None
+    }
+}
+
+fn format_cn_year(year: i32, zero_char: char) -> Option<String> {
+    if !(1000..=9999).contains(&year) {
+        return None;
+    }
+    let digits = [
+        zero_char, '一', '二', '三', '四', '五', '六', '七', '八', '九',
+    ];
+    let mut out = String::with_capacity(12);
+    for ch in format!("{year:04}").chars() {
+        let idx = ch.to_digit(10)? as usize;
+        out.push(digits[idx]);
+    }
+    Some(out)
+}
+
+fn extract_corpus_years(corpus: &str) -> HashSet<i32> {
+    let mut years = HashSet::new();
+    let bytes = corpus.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            let len = i - start;
+            if len == 4 {
+                if let Ok(y) = corpus[start..i].parse::<i32>() {
+                    if (1900..=2099).contains(&y) {
+                        years.insert(y);
+                    }
+                }
+            } else if len == 8 {
+                if let (Ok(y), Ok(m), Ok(d)) = (
+                    corpus[start..start + 4].parse::<i32>(),
+                    corpus[start + 4..start + 6].parse::<u32>(),
+                    corpus[start + 6..start + 8].parse::<u32>(),
+                ) {
+                    if (1900..=2099).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d) {
+                        years.insert(y);
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    for m in corpus_cn_year_regex().find_iter(corpus) {
+        let head: String = m.as_str().chars().take(4).collect();
+        if let Some((y, _)) = parse_cn_year(&head) {
+            years.insert(y);
+        }
+    }
+    years
+}
+
+fn choose_safe_year_shift(seed: u64, corpus_years: &HashSet<i32>) -> i32 {
+    const PRIMARY: [i32; 7] = [-3, -4, 3, -5, 4, -2, 5];
+    let rot = (seed as usize) % PRIMARY.len();
+    let mut candidates = Vec::with_capacity(88);
+    for i in 0..PRIMARY.len() {
+        candidates.push(PRIMARY[(rot + i) % PRIMARY.len()]);
+    }
+    candidates.push(2);
+    for mag in 6..=40 {
+        candidates.push(-mag);
+        candidates.push(mag);
+    }
+
+    if corpus_years.is_empty() {
+        return candidates[0];
+    }
+
+    // Pass 1: disjoint from corpus years and stay inside realistic modern range 2000..=2049.
+    for &delta in &candidates {
+        if corpus_years
+            .iter()
+            .all(|&y| !corpus_years.contains(&(y + delta)) && (2000..=2049).contains(&(y + delta)))
+        {
+            return delta;
+        }
+    }
+    // Pass 2: disjoint and inside 1950..=2099.
+    for &delta in &candidates {
+        if corpus_years
+            .iter()
+            .all(|&y| !corpus_years.contains(&(y + delta)) && (1950..=2099).contains(&(y + delta)))
+        {
+            return delta;
+        }
+    }
+    // Pass 3: guaranteed disjoint fallback.
+    for mag in 1..=200 {
+        for delta in [-mag, mag] {
+            if corpus_years.iter().all(|&y| !corpus_years.contains(&(y + delta))) {
+                return delta;
+            }
+        }
+    }
+    -3
+}
+
+fn date_step_for_attempt(attempt: usize) -> i32 {
+    if attempt == 0 {
+        0
+    } else {
+        let mag = ((attempt + 1) / 2) as i32;
+        if attempt % 2 == 1 {
+            mag
+        } else {
+            -mag
+        }
+    }
+}
+
+fn shift_year_month(year: i32, month: u32, delta_months: i32) -> (i32, u32) {
+    let total = year * 12 + (month.clamp(1, 12) as i32 - 1) + delta_months;
+    let ny = total.div_euclid(12);
+    let nm = (total.rem_euclid(12) + 1) as u32;
+    (ny, nm)
+}
+
+fn shift_synthetic_date_step(
+    orig: &str,
+    year_shift: i32,
+    delta_days: i32,
+    extra_step: i32,
+) -> Option<String> {
     if let Some(c) = date_ymd_cn_regex().captures(orig) {
         let y: i32 = c[1].parse().ok()?;
-        let m: u32 = c[2].parse().ok()?;
-        let d: u32 = c[3].parse().ok()?;
-        let suf = &c[4];
-        let (ny, nm, nd) = shift_calendar_date(y, m, d, delta_days);
-        let pad_m = c[2].len() == 2;
-        let pad_d = c[3].len() == 2;
+        let ws1 = &c[2];
+        let ws2 = &c[3];
+        let m: u32 = c[4].parse().ok()?;
+        let ws3 = &c[5];
+        let ws4 = &c[6];
+        let d: u32 = c[7].parse().ok()?;
+        let ws5 = &c[8];
+        let suf = &c[9];
+        let base_y = y + year_shift;
+        let clamped_d = d.clamp(1, days_in_month(base_y, m.clamp(1, 12)));
+        let (ny, nm, nd) = shift_calendar_date(base_y, m.clamp(1, 12), clamped_d, delta_days + extra_step);
+        let pad_m = c[4].len() == 2;
+        let pad_d = c[7].len() == 2;
         return Some(format!(
-            "{ny}年{}月{}{suf}",
+            "{ny}{ws1}年{ws2}{}{ws3}月{ws4}{}{ws5}{suf}",
             if pad_m { format!("{nm:02}") } else { nm.to_string() },
             if pad_d { format!("{nd:02}") } else { nd.to_string() },
         ));
@@ -881,7 +1089,9 @@ fn shift_synthetic_date(orig: &str, delta_days: i32) -> Option<String> {
         let m: u32 = c[3].parse().ok()?;
         let sep2 = &c[4];
         let d: u32 = c[5].parse().ok()?;
-        let (ny, nm, nd) = shift_calendar_date(y, m, d, delta_days);
+        let base_y = y + year_shift;
+        let clamped_d = d.clamp(1, days_in_month(base_y, m.clamp(1, 12)));
+        let (ny, nm, nd) = shift_calendar_date(base_y, m.clamp(1, 12), clamped_d, delta_days + extra_step);
         let pad_m = c[3].len() == 2;
         let pad_d = c[5].len() == 2;
         return Some(format!(
@@ -890,30 +1100,95 @@ fn shift_synthetic_date(orig: &str, delta_days: i32) -> Option<String> {
             if pad_d { format!("{nd:02}") } else { nd.to_string() },
         ));
     }
-    if let Some(c) = date_ym_cn_regex().captures(orig) {
+    if let Some(c) = date_ymd_compact_regex().captures(orig) {
         let y: i32 = c[1].parse().ok()?;
         let m: u32 = c[2].parse().ok()?;
-        let (ny, nm, _) = shift_calendar_date(y, m, 15, 31);
-        let pad_m = c[2].len() == 2;
-        return Some(format!(
-            "{ny}年{}月",
-            if pad_m { format!("{nm:02}") } else { nm.to_string() },
-        ));
+        let d: u32 = c[3].parse().ok()?;
+        let base_y = y + year_shift;
+        let clamped_d = d.clamp(1, days_in_month(base_y, m.clamp(1, 12)));
+        let (ny, nm, nd) = shift_calendar_date(base_y, m.clamp(1, 12), clamped_d, delta_days + extra_step);
+        return Some(format!("{ny:04}{nm:02}{nd:02}"));
+    }
+    if let Some(c) = date_ym_cn_regex().captures(orig) {
+        let y: i32 = c[1].parse().ok()?;
+        let ws1 = &c[2];
+        let ws2 = &c[3];
+        let is_yuan = &c[4] == "元";
+        let m: u32 = if is_yuan { 1 } else { c[4].parse().ok()? };
+        let ws3 = &c[5];
+        let (ny, nm) = shift_year_month(y + year_shift, m, extra_step);
+        let pad_m = !is_yuan && c[4].len() == 2;
+        let m_str = if is_yuan && nm == 1 {
+            "元".to_string()
+        } else if pad_m {
+            format!("{nm:02}")
+        } else {
+            nm.to_string()
+        };
+        return Some(format!("{ny}{ws1}年{ws2}{m_str}{ws3}月"));
     }
     if let Some(c) = date_ym_sep_regex().captures(orig) {
         let y: i32 = c[1].parse().ok()?;
         let sep = &c[2];
         let m: u32 = c[3].parse().ok()?;
-        let (ny, nm, _) = shift_calendar_date(y, m, 15, 31);
+        let (ny, nm) = shift_year_month(y + year_shift, m, extra_step);
         let pad_m = c[3].len() == 2;
         return Some(format!(
             "{ny}{sep}{}",
             if pad_m { format!("{nm:02}") } else { nm.to_string() },
         ));
     }
+    if let Some(c) = date_year_range_cn_regex().captures(orig) {
+        let y1: i32 = c[1].parse().ok()?;
+        let mid = &c[2];
+        let y2: i32 = c[3].parse().ok()?;
+        let ws = &c[4];
+        let ny1 = y1 + year_shift + extra_step;
+        let ny2 = y2 + year_shift + extra_step;
+        return Some(format!("{ny1}{mid}{ny2}{ws}年"));
+    }
     if let Some(c) = date_y_cn_regex().captures(orig) {
         let y: i32 = c[1].parse().ok()?;
-        return Some(format!("{}年", y + 1));
+        let ws = &c[2];
+        return Some(format!("{}{ws}年", y + year_shift + extra_step));
+    }
+    if let Some(c) = date_y_cn_numeral_regex().captures(orig) {
+        let (y, zero_char) = parse_cn_year(&c[1])?;
+        let ws = &c[2];
+        let ny = y + year_shift + extra_step;
+        let cn = format_cn_year(ny, zero_char)?;
+        return Some(format!("{cn}{ws}年"));
+    }
+    if let Some(c) = date_md_cn_regex().captures(orig) {
+        let m: u32 = c[1].parse().ok()?;
+        let ws1 = &c[2];
+        let ws2 = &c[3];
+        let d: u32 = c[4].parse().ok()?;
+        let ws3 = &c[5];
+        let suf = &c[6];
+        let ref_y = if m == 2 && d == 29 { 2024 } else { 2023 };
+        let clamped_d = d.clamp(1, days_in_month(ref_y, m.clamp(1, 12)));
+        let (_, nm, nd) = shift_calendar_date(ref_y, m.clamp(1, 12), clamped_d, delta_days + extra_step);
+        let pad_m = c[1].len() == 2;
+        let pad_d = c[4].len() == 2;
+        return Some(format!(
+            "{}{ws1}月{ws2}{}{ws3}{suf}",
+            if pad_m { format!("{nm:02}") } else { nm.to_string() },
+            if pad_d { format!("{nd:02}") } else { nd.to_string() },
+        ));
+    }
+    // Generic complex date formats that contain embedded 4-digit years (e.g. `2025年3月至5月`,
+    // `2024.01-2025.06`, `Dec 14, 2026`, `14/12/2026`): shift all embedded years uniformly.
+    if embedded_four_digit_year_regex().is_match(orig) {
+        let shifted = embedded_four_digit_year_regex()
+            .replace_all(orig, |caps: &regex::Captures| {
+                let y = caps[1].parse::<i32>().unwrap_or(2020);
+                format!("{}", y + year_shift + extra_step)
+            })
+            .into_owned();
+        if shifted != orig {
+            return Some(shifted);
+        }
     }
     None
 }
@@ -1466,6 +1741,7 @@ fn decompose_public_org(orig: &str) -> Option<DecomposedPublicOrg<'_>> {
 
 pub struct SyntheticGenerator {
     seed: u64,
+    date_year_shift: i32,
     date_offset_days: i32,
     counters: HashMap<EntityCategory, usize>,
     public_org_counter: usize,
@@ -1491,9 +1767,12 @@ pub struct SyntheticGenerator {
 
 impl SyntheticGenerator {
     pub fn new(seed: u64, corpus_haystack: String) -> Self {
+        let corpus_years = extract_corpus_years(&corpus_haystack);
+        let date_year_shift = choose_safe_year_shift(seed, &corpus_years);
         let date_offset_days = 11 + ((seed % 17) as i32); // 11..=27 days, preserving chronological order
         Self {
             seed,
+            date_year_shift,
             date_offset_days,
             counters: HashMap::new(),
             public_org_counter: 0,
@@ -1544,6 +1823,39 @@ impl SyntheticGenerator {
                 return number;
             }
         }
+    }
+
+    /// Generates a safe, natural calendar date replacement without ever appending `-2` suffixes.
+    fn next_synthetic_date(&mut self, orig: &str) -> String {
+        for attempt in 0..1000usize {
+            let step = date_step_for_attempt(attempt);
+            if let Some(cand) = shift_synthetic_date_step(
+                orig,
+                self.date_year_shift,
+                self.date_offset_days,
+                step,
+            ) {
+                if self.is_safe_candidate(&cand) {
+                    return cand;
+                }
+            } else {
+                break;
+            }
+        }
+        // Fallback for non-standard date literals (e.g. dictionary term `厂庆日`): iterate valid
+        // calendar dates shifted away from corpus years so we never emit `-2` suffixes.
+        let base_year = 2020 + self.date_year_shift;
+        for attempt in 0..2000usize {
+            let n = self.next_counter(EntityCategory::Date) as i32;
+            let (ny, nm, nd) = shift_calendar_date(base_year, 1, 1, self.date_offset_days + n + attempt as i32);
+            let cand = format!("{ny}年{nm:02}月{nd:02}日");
+            if self.is_safe_candidate(&cand) {
+                return cand;
+            }
+        }
+        let n = self.next_counter(EntityCategory::Date) as i32;
+        let (ny, nm, nd) = shift_calendar_date(2000, 1, 1, n);
+        format!("{ny}年{nm:02}月{nd:02}日")
     }
 
     fn pick_org_base(&mut self, group_id: Option<usize>, kind: OrgSuffixKind) -> String {
@@ -1990,12 +2302,9 @@ impl SyntheticGenerator {
                 format!("demo{:02}@example.test", n)
             }
             EntityCategory::Date => {
-                if let Some(shifted) = shift_synthetic_date(orig, self.date_offset_days) {
-                    shifted
-                } else {
-                    let n = self.next_counter(category);
-                    format!("2026年09月{:02}日", ((n - 1) % 28) + 1)
-                }
+                let token = self.next_synthetic_date(orig);
+                self.used_tokens.insert(token.clone());
+                return token;
             }
             EntityCategory::Region => {
                 if keep_suffix {

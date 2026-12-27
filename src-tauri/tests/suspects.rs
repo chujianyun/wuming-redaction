@@ -243,3 +243,43 @@ fn a_verb_before_a_kind_of_place_is_not_a_place_name() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn feedback_98_bare_amount_suspect_scales_proportionally_and_restores_losslessly() {
+    use wuming_redaction_lib::domain::RedactionMode;
+    use wuming_redaction_lib::restore::{restore_document, zero_residual_gate_passes};
+
+    let text = "由医保基金列支的费用39062.65上缴医保基金专户，另有专项补助12800.50元。";
+    let cfg = RuleConfig {
+        redaction_mode: RedactionMode::Synthetic,
+        amount_proportional_scale: true,
+        amount_scale_custom_factor: Some(4_300),
+        ..RuleConfig::default()
+    };
+
+    // Before confirmation: 39062.65 is flagged as an amount suspect without modifying the source.
+    let initial = run(text, &[], &cfg, false);
+    assert!(
+        suspects(&initial)
+            .iter()
+            .any(|(t, c)| t == "39062.65" && c == "amount"),
+        "expected 39062.65 to be flagged as amount suspect, got: {:?}",
+        suspects(&initial)
+    );
+
+    // After confirming as session-only amount: scaled by x0.43 -> 16796.94 (never 示例专词01),
+    // export matches preview, and restore is 100% lossless.
+    let (after, exported) = run_session(text, group("39062.65", EntityCategory::Amount), &cfg);
+    assert!(
+        after.redacted_text.contains("16796.94"),
+        "expected scaled amount 16796.94, got: {}",
+        after.redacted_text
+    );
+    assert!(!after.redacted_text.contains("39062.65"));
+    assert!(!after.redacted_text.contains("示例专词"));
+    assert_eq!(exported, after.redacted_text);
+
+    let restored = restore_document("d", &after.redacted_text, &after.mappings, false);
+    assert_eq!(restored.restored_text, text);
+    assert!(zero_residual_gate_passes(&[restored]));
+}

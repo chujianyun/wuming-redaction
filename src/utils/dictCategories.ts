@@ -163,7 +163,34 @@ const SELECTION_AMOUNT_PATTERNS: RegExp[] = [
 const SELECTION_RMB_UPPER_RE =
   /^人民币[ \t]*(?:[\[【（(〔][ \t]*)?([壹贰叁肆伍陆柒捌玖零拾佰仟万亿]{2,}[整正]?)(?:[ \t]*[\]】）)〕])?$/;
 
-/** 划词选中文本的轻量特征检测：仅在整段文本本身是日期或金额时返回提示类型 */
+const BARE_COMMA_NUMBER_RE = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,4})?$/;
+const BARE_DECIMAL_NUMBER_RE = /^\d{1,10}\.\d{1,4}$/;
+const BARE_INT_AMOUNT_RE = /^\d{3,10}$/;
+
+/** 裸数字（无“元/万”后缀）是否可能是金额，排除年份、8位紧凑日期及11位以上长号码 */
+export function isBareNumberAmountCandidate(term: string): boolean {
+  const s = term.trim();
+  if (!s) return false;
+  if (BARE_COMMA_NUMBER_RE.test(s) || BARE_DECIMAL_NUMBER_RE.test(s)) {
+    const val = Number(s.replace(/,/g, ""));
+    return Number.isFinite(val) && val > 0;
+  }
+  if (BARE_INT_AMOUNT_RE.test(s)) {
+    const val = Number(s);
+    if (!Number.isFinite(val) || val <= 0) return false;
+    if (s.length === 4 && val >= 1900 && val <= 2099) return false;
+    if (s.length === 8) {
+      const y = Number(s.slice(0, 4));
+      const m = Number(s.slice(4, 6));
+      const d = Number(s.slice(6, 8));
+      if (y >= 1900 && y <= 2099 && m >= 1 && m <= 12 && d >= 1 && d <= 31) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** 划词选中文本的轻量特征检测：仅在整段文本本身是日期或金额（含无“元”裸数字）时返回提示类型 */
 export function detectSelectionSessionHint(term: string): SelectionSessionHintKind | null {
   const s = term.trim();
   if (!s) return null;
@@ -180,6 +207,9 @@ export function detectSelectionSessionHint(term: string): SelectionSessionHintKi
   }
   const rmbMatch = s.match(SELECTION_RMB_UPPER_RE);
   if (rmbMatch && /[壹贰叁肆伍陆柒捌玖]/.test(rmbMatch[1])) {
+    return "amount";
+  }
+  if (isBareNumberAmountCandidate(s)) {
     return "amount";
   }
   return null;

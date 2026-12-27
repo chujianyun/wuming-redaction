@@ -1,19 +1,19 @@
 {
-  "version": "0.3.73",
-  "notes": "补上 Word、PPT、CSV 表格里漏掉的姓名，以及两行表头、合并单元格、一格多个号码；大表格导出更快。旧版处理过的表格建议重新处理并检查。",
-  "pub_date": "2026-12-27T02:27:27Z",
+  "version": "0.3.74",
+  "notes": "老版文件导入提速并新增一键转新格式副本（不改原文件）；仿真替换年份与日期统一平移不再出现 -2；无“元”待确认金额支持白盒缩放预览与一步按金额脱敏，修复划选裸数字误归专词问题。",
+  "pub_date": "2026-12-27T15:24:00Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHVFQjFHNUptNVFGNVUrNkJCNUFyUHJjNmJOZm05R0pDd3ZFdU9MREdMYURNd053MUluZEIwUE56Ym15QjZTVFQzOE5JY0NzTjFLY0w0Zjh5enFXZEFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzM4MTgyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNzMKYXpBZmRyNjlwbklDQzJNZHNiUlVRdlRZN29mUXg0ZGNtQmVCS2V4WWRYOHo4SHpSamtxRFVKVDEydmUyTTQrWGN5cHpYN0ZXMDNYMkVrOTQvRUFEQXc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.73_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFFVWhnNXFFb1lqeVl0V05ETW9VSlVRUHBzc2xHVjlJNkxMMDVoblBpZVFnSWJUdnE1TjZpbk5sZlVuTnE0SFliQm9iSjR2L3lNOHJ3QXpJMjkyUXdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1MTY1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNzQKelBNbDRlb29qUkNZWTYxSHpTbEliVnZMLzNpRkpFQVM2cEI1dkRoRjFzOXc4Uy82TXc3QVBDL1hRL25lQ2JXOTVqMzdvRlpvZEdML3FHajJFKzJRQmc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHBmRnJhU3MxbTZDOVlrVUtJT0NPZkdDTTN1ZGd1ZTF6eDNDUkZhQ2xpamUyMTJvZC9Mb0NqYmZLZENLSnhxL2RDTjJvWVREbU02amtiUGpQcjZXYUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzM4MjQ1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43M194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjczCmxoRVkrc2NqVC9wdjUyV21OMzI2dFFQR2hCZjFONFE4NGtyMTAxMThCOEhvc3V2K1dsdVBEbHV5dVhueVJKTmVVZ3VvbUozalhiYWtidWxKLytKYkFBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.73_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHN1Sys0NU8xdWN4dFI2NUk2RS9lRXEwV2ZTK3h2NjE3d25ROWR5Vk1xZ015TUVTTjVnK0ZSU3I3U2lqWUlIa3RPVWpxM3p4TEswbWZkQzZVeDVlcVFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1MzA1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjc0CjR2RXZEL1Y5MzVoZUNhQlNGRXlBTmpwajRUczZBMkJBdkxhSW9BUUpUTFN3R0JiMnlUMWtGYlBSbWw1MDNDU0R6OUd0SkZPS0dzeStlRkNoTFlSaUNRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGozZDRvU3VoZEtnU2p0c0MwdkZKbTBXdFVkWkpQbmthQTFRbERpL2hKUTRMWWZVeDdsTFlTcmhHdnE1MDhqUFMwZkMramlWemVFZkxPQjdwSjgyNHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzM4MzAzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43M19hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNzMKVkV2WEZEU1FsbTJRQlR2TVB0NC9BZURpdzBSNytPUkFiTTVjcUpyb1dDaWVJQVdlWUJ6M1loVjZjSFE2RUUrR1lYTGJadURoWDE5b1lCS0xyUDlmRFE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.73_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlkeWc2L0VOYmt1SUk3bTR1WWJpQlRaSjUraTY4dnJIeU92RjUvYWltNmo5eDlldjFUQXlQdjVOMVNMU2RRZkxDZ1lRRFlQaUFKUmxmbzJSUCtJOGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1NDEzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNzQKUFl4QzJncGpRQ1REVHBka2VxeENKK1R1YjhVVTFvSDgzeDllaWVLa21ZYWlZZjcxdHNDRzdKcUMrODBkZFJ2d0t3ZlVoemR4U0hCelEyNmk4TUtvQ1E9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-arm64-setup.exe"
     }
   }
 }

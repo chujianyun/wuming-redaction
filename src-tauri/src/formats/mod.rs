@@ -50,7 +50,7 @@ use crate::redactor::engine::RowMappings;
 use crate::redactor::table_fields::TableField;
 use crate::domain::{DocumentMetadataSummary, HiddenMetadataItem};
 use serde::{Deserialize, Serialize};
-use legacy::{convert_legacy, ConversionDiagnostics, LegacyKind};
+use legacy::{convert_legacy, convert_legacy_fast, ConversionDiagnostics, LegacyKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -159,6 +159,15 @@ fn office((text, fields): (String, Vec<TableField>)) -> (String, Option<Vec<Tabl
 }
 
 pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
+    load_document_inner(path, false)
+}
+
+/// Fast non-blocking loader for interactive file drops/imports (feedback #96b).
+pub fn load_document_fast(path: &Path) -> Result<LoadedFile, String> {
+    load_document_inner(path, true)
+}
+
+fn load_document_inner(path: &Path, fast_legacy: bool) -> Result<LoadedFile, String> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -170,9 +179,17 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
         .unwrap_or("txt")
         .to_lowercase();
 
+    let convert = |p: &Path, k: LegacyKind| {
+        if fast_legacy {
+            convert_legacy_fast(p, k)
+        } else {
+            convert_legacy(p, k)
+        }
+    };
+
     let ((content, table_fields), warning, format_fidelity, conversion_diag) = match ext.as_str() {
         "doc" | "wps" => {
-            let file = convert_legacy(path, LegacyKind::Doc)?;
+            let file = convert(path, LegacyKind::Doc)?;
             let fidelity = file.fidelity(LegacyKind::Doc);
             let base_warn = file.warning(LegacyKind::Doc, &ext);
             let diag = Some(file.diagnostics(&ext, LegacyKind::Doc));
@@ -191,7 +208,7 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             (office(docx::read_docx_content(&file.path)?), warn, fidelity, diag)
         }
         "xls" | "et" => {
-            let file = convert_legacy(path, LegacyKind::Xls)?;
+            let file = convert(path, LegacyKind::Xls)?;
             let fidelity = file.fidelity(LegacyKind::Xls);
             let diag = Some(file.diagnostics(&ext, LegacyKind::Xls));
             (
@@ -202,7 +219,7 @@ pub fn load_document(path: &Path) -> Result<LoadedFile, String> {
             )
         }
         "ppt" | "dps" => {
-            let file = convert_legacy(path, LegacyKind::Ppt)?;
+            let file = convert(path, LegacyKind::Ppt)?;
             let fidelity = file.fidelity(LegacyKind::Ppt);
             let base_warn = file.warning(LegacyKind::Ppt, &ext);
             let diag = Some(file.diagnostics(&ext, LegacyKind::Ppt));

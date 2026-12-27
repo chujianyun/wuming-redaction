@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   APP_FALLBACK_VERSION,
+  batchConvertLegacyApi,
   bootstrapProfilesApi,
   bracketsForStyle,
   burnSessionApi,
+  cancelLegacyConvertApi,
   cancelModelDownloadApi,
   checkForUpdateApi,
   clearMappingHistoryApi,
@@ -44,6 +46,7 @@ import {
   installReadyUpdateApi,
   isWmapFilePath,
   listenAppUpdateStatus,
+  listenLegacyConvertProgress,
   listenModelDownloadProgress,
   listenOpenedFiles,
   listenQuickClipboardAction,
@@ -70,6 +73,7 @@ import {
   pickDocumentPaths,
   pickExportDirApi,
   pickFolderPaths,
+  probeLegacyConvertersApi,
   readClipboardTextApi,
   redactBatchApi,
   renameProfileApi,
@@ -148,6 +152,8 @@ import {
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
+  LegacyConverterCapability,
+  LegacyConvertProgress,
   LegacyImportPromptMode,
   LoadedFile,
   exportExt,
@@ -445,6 +451,43 @@ export const App: React.FC = () => {
     blockedItems: LegacyDecisionItem[];
     immediateCount: number;
   } | null>(null);
+  const [legacyConverterCap, setLegacyConverterCap] = useState<LegacyConverterCapability | null>(
+    null
+  );
+  const [legacyConvertProgress, setLegacyConvertProgress] = useState<LegacyConvertProgress | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!pendingLegacyImport) {
+      setLegacyConvertProgress(null);
+      return;
+    }
+    let active = true;
+    void probeLegacyConvertersApi()
+      .then((cap) => {
+        if (active) setLegacyConverterCap(cap);
+      })
+      .catch(() => {
+        if (active) setLegacyConverterCap(null);
+      });
+    let unlisten: (() => void) | undefined;
+    void listenLegacyConvertProgress((prog) => {
+      if (!active) return;
+      if (prog.done) {
+        setLegacyConvertProgress(null);
+      } else {
+        setLegacyConvertProgress(prog);
+      }
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [pendingLegacyImport]);
   const [mappingHistoryStats, setMappingHistoryStats] = useState<MappingHistoryStats | null>(null);
   const [lastExportAudit, setLastExportAudit] = useState<ExportAuditSummary | null>(null);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
@@ -4348,6 +4391,15 @@ export const App: React.FC = () => {
           onOpenBatchExport={() => setExportOpen(true)}
           onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
           onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
+          onReadOnlyEditAttempt={(sourcePath, ext) => {
+            showToast("原文件只读不改动；点黄线词可直接按金额脱敏", {
+              actionLabel: sourcePath ? "用 Word / WPS 打开" : undefined,
+              onAction: sourcePath
+                ? () => void handleOpenSourceDocument(sourcePath, ext)
+                : undefined,
+              durationMs: 4500,
+            });
+          }}
         />
       )}
 
@@ -5106,6 +5158,8 @@ export const App: React.FC = () => {
         confirmItems={pendingLegacyImport?.confirmItems ?? []}
         blockedItems={pendingLegacyImport?.blockedItems ?? []}
         immediateCount={pendingLegacyImport?.immediateCount ?? 0}
+        converterCap={legacyConverterCap}
+        convertingProgress={legacyConvertProgress}
         onOpenSourceFile={(item) => {
           if (item.sourcePath) {
             void handleOpenSourceDocument(item.sourcePath, item.ext);
@@ -5122,6 +5176,72 @@ export const App: React.FC = () => {
           if (item.sourcePath) {
             void handleRevealSourceDocument(item.sourcePath);
           }
+        }}
+        onCancelBatchConvert={() => {
+          void cancelLegacyConvertApi();
+        }}
+        onBatchConvertCopies={(items, saveCopiesToSourceSubfolder) => {
+          if (!pendingLegacyImport) return;
+          const workspace = pendingLegacyImport.workspace;
+          const paths = items
+            .map((i) => i.sourcePath)
+            .filter((p): p is string => Boolean(p));
+          if (paths.length === 0) return;
+          setLegacyConvertProgress({
+            current: 1,
+            total: paths.length,
+            fileName: items[0]?.name ?? "",
+            done: false,
+          });
+          void batchConvertLegacyApi(paths, saveCopiesToSourceSubfolder)
+            .then((res) => {
+              setLegacyConvertProgress(null);
+              if (res.loadedFiles.length > 0) {
+                if (workspace === "restore") {
+                  commitFilesToRestoreQueue(res.loadedFiles);
+                } else {
+                  commitFilesToRedactQueue(res.loadedFiles);
+                }
+              }
+              if (res.cancelled) {
+                showToast(
+                  res.loadedFiles.length > 0
+                    ? `已取消转换，先前完成的 ${res.loadedFiles.length} 份副本已导入`
+                    : "已取消转换",
+                  { durationMs: 4000 }
+                );
+                if (res.loadedFiles.length > 0) setPendingLegacyImport(null);
+                return;
+              }
+              if (res.failedFiles.length > 0 && res.loadedFiles.length === 0) {
+                showToast(`转换失败：${res.failedFiles[0].reason}`, { durationMs: 6000 });
+                void probeLegacyConvertersApi()
+                  .then(setLegacyConverterCap)
+                  .catch(() => undefined);
+                return;
+              }
+              setPendingLegacyImport(null);
+              const parts: string[] = [];
+              if (res.loadedFiles.length > 0) {
+                parts.push(
+                  saveCopiesToSourceSubfolder
+                    ? `已转成新格式副本并导入 ${res.loadedFiles.length} 份（副本已保存在原文件夹的「已转新格式」）`
+                    : `已转成新格式副本并导入 ${res.loadedFiles.length} 份`
+                );
+              }
+              if (res.failedFiles.length > 0) {
+                parts.push(`另有 ${res.failedFiles.length} 份未能转换，请手动另存`);
+              }
+              if (parts.length > 0) {
+                showToast(parts.join("；"), { durationMs: 5500 });
+              }
+            })
+            .catch((err) => {
+              setLegacyConvertProgress(null);
+              showToast(`转换失败：${err instanceof Error ? err.message : String(err)}`, {
+                durationMs: 5500,
+              });
+            });
         }}
         onConfirmContinue={(rememberNoPrompt) => {
           if (!pendingLegacyImport) return;

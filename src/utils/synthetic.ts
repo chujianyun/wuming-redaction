@@ -833,42 +833,191 @@ export function scaleAmountText(orig: string, factor: number): string | null {
   return `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
 }
 
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
 function shiftCalendarDate(year: number, month: number, day: number, deltaDays: number): [number, number, number] {
   const dt = new Date(Date.UTC(year, Math.max(0, month - 1), day));
   dt.setUTCDate(dt.getUTCDate() + deltaDays);
   return [dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()];
 }
 
-function shiftSyntheticDate(orig: string, deltaDays: number): string | null {
-  let m = /^(\d{4})年(\d{1,2})月(\d{1,2})([日号])$/.exec(orig);
+function shiftYearMonth(year: number, month: number, deltaMonths: number): [number, number] {
+  const m = Math.max(1, Math.min(12, month));
+  const total = year * 12 + (m - 1) + deltaMonths;
+  const ny = Math.floor(total / 12);
+  const nm = (((total % 12) + 12) % 12) + 1;
+  return [ny, nm];
+}
+
+const CN_DIGIT_MAP: Record<string, number> = {
+  "〇": 0, "零": 0, "○": 0,
+  "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+};
+
+function parseCnYear(s: string): [number, string] | null {
+  const chars = Array.from(s);
+  if (chars.length !== 4) return null;
+  let val = 0;
+  let zeroChar = "〇";
+  for (const ch of chars) {
+    if (ch === "〇" || ch === "零" || ch === "○") zeroChar = ch;
+    const d = CN_DIGIT_MAP[ch];
+    if (d === undefined) return null;
+    val = val * 10 + d;
+  }
+  return val >= 1900 && val <= 2099 ? [val, zeroChar] : null;
+}
+
+function formatCnYear(year: number, zeroChar: string): string | null {
+  if (year < 1000 || year > 9999) return null;
+  const digits = [zeroChar, "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  return String(year)
+    .padStart(4, "0")
+    .split("")
+    .map((c) => digits[Number(c)])
+    .join("");
+}
+
+function extractCorpusYears(corpus: string): Set<number> {
+  const years = new Set<number>();
+  const digitRuns = corpus.match(/\d+/g) ?? [];
+  for (const run of digitRuns) {
+    if (run.length === 4) {
+      const y = Number(run);
+      if (y >= 1900 && y <= 2099) years.add(y);
+    } else if (run.length === 8) {
+      const y = Number(run.slice(0, 4));
+      const m = Number(run.slice(4, 6));
+      const d = Number(run.slice(6, 8));
+      if (y >= 1900 && y <= 2099 && m >= 1 && m <= 12 && d >= 1 && d <= 31) years.add(y);
+    }
+  }
+  const cnMatches = corpus.match(/[一二][〇零○一二三四五六七八九]{3}[ \t\u3000]*年/g) ?? [];
+  for (const m of cnMatches) {
+    const parsed = parseCnYear(Array.from(m).slice(0, 4).join(""));
+    if (parsed) years.add(parsed[0]);
+  }
+  return years;
+}
+
+function chooseSafeYearShift(seed: number, corpusYears: Set<number>): number {
+  const primary = [-3, -4, 3, -5, 4, -2, 5];
+  const rot = Math.abs(seed) % primary.length;
+  const candidates: number[] = [];
+  for (let i = 0; i < primary.length; i += 1) {
+    candidates.push(primary[(rot + i) % primary.length]);
+  }
+  candidates.push(2);
+  for (let mag = 6; mag <= 40; mag += 1) {
+    candidates.push(-mag, mag);
+  }
+  if (corpusYears.size === 0) return candidates[0];
+  const yearList = Array.from(corpusYears);
+  for (const delta of candidates) {
+    if (yearList.every((y) => !corpusYears.has(y + delta) && y + delta >= 2000 && y + delta <= 2049)) {
+      return delta;
+    }
+  }
+  for (const delta of candidates) {
+    if (yearList.every((y) => !corpusYears.has(y + delta) && y + delta >= 1950 && y + delta <= 2099)) {
+      return delta;
+    }
+  }
+  for (let mag = 1; mag <= 200; mag += 1) {
+    for (const delta of [-mag, mag]) {
+      if (yearList.every((y) => !corpusYears.has(y + delta))) return delta;
+    }
+  }
+  return -3;
+}
+
+function dateStepForAttempt(attempt: number): number {
+  if (attempt === 0) return 0;
+  const mag = Math.floor((attempt + 1) / 2);
+  return attempt % 2 === 1 ? mag : -mag;
+}
+
+function shiftSyntheticDateStep(
+  orig: string,
+  yearShift: number,
+  deltaDays: number,
+  extraStep: number,
+): string | null {
+  let m = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/.exec(orig);
   if (m) {
-    const [ny, nm, nd] = shiftCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]), deltaDays);
-    const ms = m[2].length === 2 ? String(nm).padStart(2, "0") : String(nm);
-    const ds = m[3].length === 2 ? String(nd).padStart(2, "0") : String(nd);
-    return `${ny}年${ms}月${ds}${m[4]}`;
+    const baseY = Number(m[1]) + yearShift;
+    const mon = Math.max(1, Math.min(12, Number(m[4])));
+    const day = Math.max(1, Math.min(daysInMonth(baseY, mon), Number(m[7])));
+    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
+    const ms = m[4].length === 2 ? String(nm).padStart(2, "0") : String(nm);
+    const ds = m[7].length === 2 ? String(nd).padStart(2, "0") : String(nd);
+    return `${ny}${m[2]}年${m[3]}${ms}${m[5]}月${m[6]}${ds}${m[8]}${m[9]}`;
   }
   m = /^(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})$/.exec(orig);
   if (m) {
-    const [ny, nm, nd] = shiftCalendarDate(Number(m[1]), Number(m[3]), Number(m[5]), deltaDays);
+    const baseY = Number(m[1]) + yearShift;
+    const mon = Math.max(1, Math.min(12, Number(m[3])));
+    const day = Math.max(1, Math.min(daysInMonth(baseY, mon), Number(m[5])));
+    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
     const ms = m[3].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     const ds = m[5].length === 2 ? String(nd).padStart(2, "0") : String(nd);
     return `${ny}${m[2]}${ms}${m[4]}${ds}`;
   }
-  m = /^(\d{4})年(\d{1,2})月$/.exec(orig);
+  m = /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.exec(orig);
   if (m) {
-    const [ny, nm] = shiftCalendarDate(Number(m[1]), Number(m[2]), 15, 31);
-    const ms = m[2].length === 2 ? String(nm).padStart(2, "0") : String(nm);
-    return `${ny}年${ms}月`;
+    const baseY = Number(m[1]) + yearShift;
+    const mon = Number(m[2]);
+    const day = Math.min(daysInMonth(baseY, mon), Number(m[3]));
+    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
+    return `${String(ny).padStart(4, "0")}${String(nm).padStart(2, "0")}${String(nd).padStart(2, "0")}`;
+  }
+  m = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2}|元)([ \t\u3000]*)月$/.exec(orig);
+  if (m) {
+    const isYuan = m[4] === "元";
+    const mon = isYuan ? 1 : Number(m[4]);
+    const [ny, nm] = shiftYearMonth(Number(m[1]) + yearShift, mon, extraStep);
+    const ms = isYuan && nm === 1 ? "元" : !isYuan && m[4].length === 2 ? String(nm).padStart(2, "0") : String(nm);
+    return `${ny}${m[2]}年${m[3]}${ms}${m[5]}月`;
   }
   m = /^(\d{4})([-/.])(\d{1,2})$/.exec(orig);
   if (m) {
-    const [ny, nm] = shiftCalendarDate(Number(m[1]), Number(m[3]), 15, 31);
+    const [ny, nm] = shiftYearMonth(Number(m[1]) + yearShift, Number(m[3]), extraStep);
     const ms = m[3].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     return `${ny}${m[2]}${ms}`;
   }
-  m = /^(\d{4})年$/.exec(orig);
+  m = /^(\d{4})([ \t\u3000]*[-—–~～至到]+[ \t\u3000]*)(\d{4})([ \t\u3000]*)年$/.exec(orig);
   if (m) {
-    return `${Number(m[1]) + 1}年`;
+    return `${Number(m[1]) + yearShift + extraStep}${m[2]}${Number(m[3]) + yearShift + extraStep}${m[4]}年`;
+  }
+  m = /^(\d{4})([ \t\u3000]*)年$/.exec(orig);
+  if (m) {
+    return `${Number(m[1]) + yearShift + extraStep}${m[2]}年`;
+  }
+  m = /^([一二][〇零○一二三四五六七八九]{3})([ \t\u3000]*)年$/.exec(orig);
+  if (m) {
+    const parsed = parseCnYear(m[1]);
+    if (!parsed) return null;
+    const cn = formatCnYear(parsed[0] + yearShift + extraStep, parsed[1]);
+    return cn ? `${cn}${m[2]}年` : null;
+  }
+  m = /^(\d{1,2})([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/.exec(orig);
+  if (m) {
+    const mon = Math.max(1, Math.min(12, Number(m[1])));
+    const rawD = Number(m[4]);
+    const refY = mon === 2 && rawD === 29 ? 2024 : 2023;
+    const day = Math.max(1, Math.min(daysInMonth(refY, mon), rawD));
+    const [, nm, nd] = shiftCalendarDate(refY, mon, day, deltaDays + extraStep);
+    const ms = m[1].length === 2 ? String(nm).padStart(2, "0") : String(nm);
+    const ds = m[4].length === 2 ? String(nd).padStart(2, "0") : String(nd);
+    return `${ms}${m[2]}月${m[3]}${ds}${m[5]}${m[6]}`;
+  }
+  if (/(?:19\d{2}|20\d{2})/.test(orig)) {
+    const shifted = orig.replace(/(19\d{2}|20\d{2})/g, (match) =>
+      String(Number(match) + yearShift + extraStep),
+    );
+    if (shifted !== orig) return shifted;
   }
   return null;
 }
@@ -1334,6 +1483,7 @@ function decomposePublicOrg(orig: string): DecomposedPublicOrg | null {
 
 export class SyntheticGenerator {
   private seed: number;
+  private dateYearShift: number;
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
   private publicOrgCounter = 0;
@@ -1358,6 +1508,8 @@ export class SyntheticGenerator {
 
   constructor(seed: number, corpusHaystack: string) {
     this.seed = seed >>> 0;
+    const corpusYears = extractCorpusYears(corpusHaystack);
+    this.dateYearShift = chooseSafeYearShift(this.seed, corpusYears);
     this.dateOffsetDays = 11 + (this.seed % 17);
     this.corpusHaystack = corpusHaystack;
   }
@@ -1386,6 +1538,25 @@ export class SyntheticGenerator {
       const number = nthFakeNumber(category, orig, this.nextCounter(category)) ?? "";
       if (!number || (this.isSafeCandidate(number) && !passesAChecksum(number))) return number;
     }
+  }
+
+  private nextSyntheticDate(orig: string): string {
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      const step = dateStepForAttempt(attempt);
+      const cand = shiftSyntheticDateStep(orig, this.dateYearShift, this.dateOffsetDays, step);
+      if (cand === null) break;
+      if (this.isSafeCandidate(cand)) return cand;
+    }
+    const baseYear = 2020 + this.dateYearShift;
+    for (let attempt = 0; attempt < 2000; attempt += 1) {
+      const n = this.nextCounter("date");
+      const [ny, nm, nd] = shiftCalendarDate(baseYear, 1, 1, this.dateOffsetDays + n + attempt);
+      const cand = `${ny}年${String(nm).padStart(2, "0")}月${String(nd).padStart(2, "0")}日`;
+      if (this.isSafeCandidate(cand)) return cand;
+    }
+    const n = this.nextCounter("date");
+    const [ny, nm, nd] = shiftCalendarDate(2000, 1, 1, n);
+    return `${ny}年${String(nm).padStart(2, "0")}月${String(nd).padStart(2, "0")}日`;
   }
 
   private pickOrgBase(groupId: number | undefined, kind: OrgSuffixKind): string {
@@ -1743,13 +1914,9 @@ export class SyntheticGenerator {
         break;
       }
       case "date": {
-        const shifted = shiftSyntheticDate(orig, this.dateOffsetDays);
-        if (shifted) candidate = shifted;
-        else {
-          const n = this.nextCounter(category);
-          candidate = `2026年09月${String(((n - 1) % 28) + 1).padStart(2, "0")}日`;
-        }
-        break;
+        const token = this.nextSyntheticDate(orig);
+        this.usedTokens.add(token);
+        return token;
       }
       case "region": {
         if (keepSuffix) {

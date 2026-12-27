@@ -1253,3 +1253,114 @@ fn the_longest_section_decides_the_page_setup() {
     let main = sepx(&[&A4[..], &[(0xB021, 1247), (0xB022, 1247)]].concat());
     assert_eq!(page(&doc_with_sections(&[(3, cover), (17, main)]))[5], 1247);
 }
+
+#[test]
+fn feedback_96b_com_temp_input_preserves_original_wps_et_dps_extensions() {
+    use wuming_redaction_lib::formats::legacy::com_temp_input_filename;
+
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/报表.et"), LegacyKind::Xls), "input.et");
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/报表.ET"), LegacyKind::Xls), "input.et");
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/请示.wps"), LegacyKind::Doc), "input.wps");
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/汇报.dps"), LegacyKind::Ppt), "input.dps");
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/old.xls"), LegacyKind::Xls), "input.xls");
+    assert_eq!(com_temp_input_filename(Path::new("/tmp/noext"), LegacyKind::Doc), "input.doc");
+}
+
+#[test]
+fn feedback_96b_engine_circuit_breaker_trips_and_resets_cleanly() {
+    use wuming_redaction_lib::formats::legacy::{
+        clear_used_converters, is_engine_circuit_open, record_engine_failure,
+    };
+
+    clear_used_converters();
+    assert!(!is_engine_circuit_open("wps_com", LegacyKind::Xls));
+    record_engine_failure("wps_com", LegacyKind::Xls);
+    assert!(is_engine_circuit_open("wps_com", LegacyKind::Xls));
+    // Other kind/engine stays unaffected
+    assert!(!is_engine_circuit_open("wps_com", LegacyKind::Doc));
+    assert!(!is_engine_circuit_open("ms_office_com", LegacyKind::Xls));
+
+    clear_used_converters();
+    assert!(!is_engine_circuit_open("wps_com", LegacyKind::Xls));
+}
+
+#[test]
+fn feedback_96b_fast_load_is_instant_and_never_modifies_source() {
+    use std::time::Instant;
+    use wuming_redaction_lib::formats::load_document_fast;
+
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("医保基金.et");
+    std::fs::copy(fixture("wps.et"), &src).unwrap();
+    let before_bytes = std::fs::read(&src).unwrap();
+
+    let started = Instant::now();
+    let loaded = load_document_fast(&src).unwrap();
+    let elapsed = started.elapsed();
+
+    assert!(loaded.content.contains("李明华"), "fast load lost content: {}", loaded.content);
+    assert!(
+        elapsed.as_millis() < 2000,
+        "fast load should complete quickly without spawning external COM, took {elapsed:?}"
+    );
+    assert_eq!(std::fs::read(&src).unwrap(), before_bytes, "original file must never be modified");
+}
+
+#[test]
+fn feedback_96a_batch_convert_copies_preserves_originals_and_supports_cancellation() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use wuming_redaction_lib::formats::legacy::{
+        batch_convert_legacy_copies, build_windows_batch_com_script, BatchConvertOptions,
+    };
+
+    // 1. Verify single-instance Windows batch COM script opens one Application and loops manifest
+    let xls_script = build_windows_batch_com_script(LegacyKind::Xls, &["Ket.Application", "ET.Application"]);
+    assert!(xls_script.contains("WR_COM_MANIFEST"));
+    assert!(xls_script.contains("New-Object -ComObject $progId"));
+    assert!(xls_script.contains("SaveAs"));
+
+    // 2. Verify cancellation stops before doing work and leaves originals untouched
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("表1.et");
+    std::fs::copy(fixture("wps.et"), &src).unwrap();
+    let before = std::fs::read(&src).unwrap();
+
+    let cancel = Arc::new(AtomicBool::new(true));
+    let out = batch_convert_legacy_copies(
+        &[src.clone()],
+        BatchConvertOptions {
+            save_copies_to_source_subfolder: true,
+            allow_builtin_fallback: false,
+        },
+        cancel,
+        |_| {},
+    );
+    assert!(out.cancelled);
+    assert!(out.loaded_files.is_empty());
+    assert_eq!(std::fs::read(&src).unwrap(), before);
+    assert!(!dir.path().join("已转新格式").exists());
+
+    // 3. Verify converting with allow_builtin_fallback writes copy into `已转新格式` without touching original
+    let cancel2 = Arc::new(AtomicBool::new(false));
+    let mut progress_events = Vec::new();
+    let out2 = batch_convert_legacy_copies(
+        &[src.clone()],
+        BatchConvertOptions {
+            save_copies_to_source_subfolder: true,
+            allow_builtin_fallback: true,
+        },
+        cancel2.clone(),
+        |p| progress_events.push(p),
+    );
+    assert!(!out2.cancelled);
+    assert_eq!(out2.loaded_files.len(), 1);
+    assert_eq!(out2.loaded_files[0].ext, "xlsx");
+    assert!(out2.loaded_files[0].content.contains("李明华"));
+    assert_eq!(out2.saved_copy_paths.len(), 1);
+    assert!(out2.saved_copy_paths[0].contains("已转新格式"));
+    assert!(Path::new(&out2.saved_copy_paths[0]).is_file());
+    assert_eq!(std::fs::read(&src).unwrap(), before, "original file must never be modified");
+    assert!(!progress_events.is_empty());
+    assert_eq!(cancel2.load(Ordering::Relaxed), false);
+}

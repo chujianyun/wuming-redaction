@@ -47,12 +47,15 @@ import {
 import {
   ActiveModelBackendInfo,
   AppSettings,
+  BatchLegacyConvertResult,
   BatchRedactionOutput,
   BurnSessionReport,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CleanupOldBatchesResult,
   isReservedCustomTagCode,
+  LegacyConverterCapability,
+  LegacyConvertProgress,
   MatchedMappingHistory,
   ComputePreference,
   CustomTag,
@@ -4256,4 +4259,67 @@ export async function openDictDirApi(): Promise<string> {
     return invoke<string>("cmd_open_dict_dir");
   }
   return "~/.wredaction/profiles";
+}
+
+export async function probeLegacyConvertersApi(): Promise<LegacyConverterCapability | null> {
+  if (isTauriRuntime()) {
+    try {
+      const res = await invoke<LegacyConverterCapability>("cmd_probe_legacy_converters");
+      if (res && typeof res.available === "boolean") {
+        return res;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function batchConvertLegacyApi(
+  paths: string[],
+  saveCopiesToSourceSubfolder: boolean
+): Promise<BatchLegacyConvertResult> {
+  if (isTauriRuntime()) {
+    return invoke<BatchLegacyConvertResult>("cmd_batch_convert_legacy", {
+      paths,
+      saveCopiesToSourceSubfolder,
+    });
+  }
+  return {
+    loadedFiles: [],
+    failedFiles: paths.map((p) => ({
+      sourcePath: p,
+      fileName: p.split(/[\\/]/).pop() || p,
+      reason: "浏览器预览模式不支持本地文件格式转换。",
+    })),
+    savedCopyPaths: [],
+    cancelled: false,
+  };
+}
+
+export async function cancelLegacyConvertApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    try {
+      await invoke("cmd_cancel_legacy_convert");
+    } catch {
+      // Ignore in mocked/browser environments
+    }
+  }
+}
+
+export async function listenLegacyConvertProgress(
+  handler: (progress: LegacyConvertProgress) => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+  try {
+    const unlisten = await listen<LegacyConvertProgress>("legacy-convert-progress", (ev) => {
+      if (ev.payload) handler(ev.payload);
+    });
+    return unlisten;
+  } catch {
+    return () => undefined;
+  }
 }
