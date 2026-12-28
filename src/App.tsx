@@ -136,6 +136,7 @@ import {
   AppTab,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
+  CUSTOM_DICT_CODE,
   ExportAuditSummary,
   MappingHistoryStats,
   MappingHistoryStorage,
@@ -1248,7 +1249,13 @@ export const App: React.FC = () => {
       const baseDictRaw = isWritingDefaultWhileCustomActive
         ? prevDefaultDictRaw
         : prevActiveDictRaw;
-      const { nextDictRaw, action } = upsertDictRawTerm(baseDictRaw, term, catCode, aliases);
+      const { nextDictRaw, action } = upsertDictRawTerm(
+        baseDictRaw,
+        term,
+        catCode,
+        aliases,
+        payload.customReplacement
+      );
 
       const nextActiveWhitelist = prevActiveWhitelist.filter((w) => !allTermSet.has(w));
       const activeWlChanged = nextActiveWhitelist.length !== prevActiveWhitelist.length;
@@ -1380,7 +1387,8 @@ export const App: React.FC = () => {
         originalTerm,
         nextPrimary,
         catCode,
-        aliases
+        aliases,
+        payload.customReplacement
       );
 
       setSelectedMapping(null);
@@ -2970,6 +2978,112 @@ export const App: React.FC = () => {
     [applyWhitelistChange, showToast]
   );
 
+  const handleQuickCustomReplaceTerm = useCallback(
+    (rawTerm: string, rawReplacement: string, persistToDict: boolean) => {
+      const term = rawTerm.trim();
+      const replacement = rawReplacement.trim();
+      if (!term || !replacement) return;
+
+      setSessionIgnoredTerms((prev) => {
+        if (!prev.has(term)) return prev;
+        const next = new Set(prev);
+        next.delete(term);
+        return next;
+      });
+
+      if (!persistToDict) {
+        const wasInWhitelist = whitelistRef.current.includes(term);
+        if (wasInWhitelist) {
+          applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
+        }
+        const prevSessionOnlyTerms = [...sessionOnlyTerms];
+        setSessionOnlyTerms((prev) => [
+          ...prev.filter((g) => g.primary !== term),
+          {
+            primary: term,
+            aliases: [],
+            category: "custom",
+            customReplacement: replacement,
+            autoAdded: false,
+          },
+        ]);
+        setSelectedMapping(null);
+        showToast(`已仅本次将「${term}」替换为「${replacement}」`, {
+          actionLabel: "撤销",
+          durationMs: 5000,
+          onAction: () => {
+            setSessionOnlyTerms(prevSessionOnlyTerms);
+            if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
+          },
+        });
+        return;
+      }
+
+      const capturedProfileId = activeProfileIdRef.current;
+      const prevDictRaw = dictRawRef.current;
+      const prevWhitelist = [...whitelistRef.current];
+      const prevDefaultDictRaw = defaultDictRawRef.current;
+      const prevDefaultWhitelist = [...defaultWhitelistRef.current];
+      const prevSessionOnlyTerms = [...sessionOnlyTerms];
+
+      setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
+      const { nextDictRaw } = upsertDictRawTerm(
+        prevDictRaw,
+        term,
+        CUSTOM_DICT_CODE,
+        [],
+        replacement
+      );
+      const wasInWhitelist = prevWhitelist.includes(term);
+      const wasInDefaultWhitelist =
+        capturedProfileId !== DEFAULT_PROFILE_ID && prevDefaultWhitelist.includes(term);
+      const nextWhitelist = wasInWhitelist
+        ? prevWhitelist.filter((w) => w !== term)
+        : prevWhitelist;
+
+      dictRawRef.current = nextDictRaw;
+      whitelistRef.current = nextWhitelist;
+      setDictRaw(nextDictRaw);
+      if (wasInWhitelist) {
+        setWhitelist(nextWhitelist);
+      }
+      void persistDictionaryImmediate(nextDictRaw, nextWhitelist, capturedProfileId);
+      if (wasInDefaultWhitelist) {
+        void persistDefaultProfileImmediate(
+          prevDefaultDictRaw,
+          prevDefaultWhitelist.filter((w) => w !== term)
+        );
+      }
+      setSelectedMapping(null);
+
+      showToast(`已将「${term} → ${replacement}」存入【${CUSTOM_DICT_CODE}】词库`, {
+        actionLabel: "撤销",
+        durationMs: 5000,
+        onAction: () => {
+          setSessionOnlyTerms(prevSessionOnlyTerms);
+          if (activeProfileIdRef.current === capturedProfileId) {
+            dictRawRef.current = prevDictRaw;
+            whitelistRef.current = prevWhitelist;
+            setDictRaw(prevDictRaw);
+            setWhitelist(prevWhitelist);
+          }
+          void persistDictionaryImmediate(prevDictRaw, prevWhitelist, capturedProfileId);
+          if (wasInDefaultWhitelist) {
+            void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
+          }
+          showToast(`已撤销「${term}」的自定义替换`);
+        },
+      });
+    },
+    [
+      applyWhitelistChange,
+      persistDefaultProfileImmediate,
+      persistDictionaryImmediate,
+      sessionOnlyTerms,
+      showToast,
+    ]
+  );
+
   const handleQuickSessionRedactBatch = useCallback(
     (items: Array<{ term: string; category: EntityCategory }>) => {
       const unique: Array<{ term: string; category: EntityCategory }> = [];
@@ -4324,6 +4438,7 @@ export const App: React.FC = () => {
           }}
           sessionIgnoredTerms={sessionIgnoredTerms}
           sessionOnlyTermSet={sessionOnlyTermSet}
+          sessionOnlyTerms={sessionOnlyTerms}
           activeDictRaw={dictRaw}
           defaultDictRaw={defaultDictRaw}
           onRestoreSessionIgnored={() => {
@@ -4357,6 +4472,7 @@ export const App: React.FC = () => {
           }}
           onQuickAddSelectionTerm={handleQuickAddSelectionTerm}
           onQuickSessionRedactTerm={handleQuickSessionRedactTerm}
+          onQuickCustomReplaceTerm={handleQuickCustomReplaceTerm}
           onQuickSessionRedactBatch={handleQuickSessionRedactBatch}
           onAddEntryToDict={handleAddEntryToDict}
           onEditEntryInDict={handleEditEntryInDict}

@@ -36,7 +36,7 @@ fn bracketed_en_scanner() -> &'static Regex {
     static SCANNER: OnceLock<Regex> = OnceLock::new();
     SCANNER.get_or_init(|| {
         Regex::new(
-            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
+            r"(?i)([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive|custom)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])",
         )
         .unwrap()
     })
@@ -66,6 +66,7 @@ fn en_label_to_cn_code(label: &str) -> Option<&'static str> {
         "domain" => Some("域"),
         "url" | "link" => Some("链"),
         "sensitive" => Some("敏"),
+        "custom" => Some("自"),
         _ => None,
     }
 }
@@ -486,7 +487,13 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
             for m in ac.find_iter(ai_text) {
                 let needle = &bare_needles[m.pattern().as_usize()];
                 let (entry, kept_prefix, kept_suffix) = bare_entries[m.pattern().as_usize()];
-                if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
+                let allow_embedded_digits = matches!(
+                    entry.category,
+                    crate::domain::EntityCategory::Sensitive | crate::domain::EntityCategory::Custom
+                );
+                if !allow_embedded_digits
+                    && !has_clean_token_boundary(ai_text, m.start(), m.end(), needle)
+                {
                     continue;
                 }
                 let mut start = m.start();
@@ -513,7 +520,13 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
             for m in ac.find_iter(ai_text) {
                 let needle = literal_needles[m.pattern().as_usize()];
                 let entry = literal_entries[m.pattern().as_usize()];
-                if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
+                let allow_embedded_digits = matches!(
+                    entry.category,
+                    crate::domain::EntityCategory::Sensitive | crate::domain::EntityCategory::Custom
+                );
+                if !allow_embedded_digits
+                    && !has_clean_token_boundary(ai_text, m.start(), m.end(), needle)
+                {
                     continue;
                 }
                 candidates.push(CandidateMatch {

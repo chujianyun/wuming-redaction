@@ -311,7 +311,7 @@ fn switches_whitelist_and_dictionary_still_decide() {
     assert!(res.results[0].segments.iter().all(|s| matches!(s, RedactedSegment::Plain { .. })));
     let group = DictGroup {
         primary: "A20231".into(), aliases: vec![],
-        category: wuming_redaction_lib::domain::EntityCategory::Term, custom_code: None, auto_added: false,
+        category: wuming_redaction_lib::domain::EntityCategory::Term, custom_code: None, custom_replacement: None, auto_added: false,
     };
     let res = redact_batch(&doc(table), &[], &[group], &RuleConfig::default(), false);
     assert!(!res.results[0].redacted_text.contains("A20231"));

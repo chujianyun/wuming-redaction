@@ -1581,22 +1581,29 @@ async function run() {
       assert.equal(await popover.isVisible(), false, "selection > 40 chars must not open popover");
 
       // (address sample avoids 区/县/市 suffixes, which the 地域 rule now redacts automatically)
-      // 4) Q3: Quick bar promotes 区 & 址 (keeping 敏); 域 and 词 live in the More menu
+      // 4) Q3 + Feedback #101: Quick bar has 5 direct cats (企/人/项/区/址) + 自定义 ▾ + 更多 ▾
       await selectPreviewPlainText(tourPage, "云栖能源港");
       await popover.waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-区"]').waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-址"]').waitFor({ state: "visible" });
-      await tourPage.locator('[data-testid="selection-cat-敏"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-custom"]').waitFor({ state: "visible" });
+      assert.equal(
+        await tourPage.locator('[data-testid="selection-cat-敏"]').count(),
+        0,
+        "敏 should be merged into 自定义 ▾"
+      );
       assert.equal(
         await tourPage.locator('[data-testid="selection-cat-词"]').count(),
         0,
-        "词 should be folded into More menu instead of duplicating 敏 on the primary bar"
+        "词 should be merged into 自定义 ▾"
       );
+      await tourPage.locator('[data-testid="selection-cat-custom"]').click();
+      await tourPage.locator('[data-testid="selection-custom-menu"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-session-only-btn"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-cat-自"]').waitFor({ state: "visible" });
+      await tourPage.locator('[data-testid="selection-replace-toggle-btn"]').waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="selection-cat-more"]').click();
       await tourPage.locator('[data-testid="selection-more-menu"]').waitFor({ state: "visible" });
-      await tourPage
-        .locator('[data-testid="selection-more-menu"] [data-testid="selection-cat-词"]')
-        .waitFor({ state: "visible" });
       await tourPage
         .locator('[data-testid="selection-more-menu"] [data-testid="selection-cat-域"]')
         .waitFor({ state: "visible" });

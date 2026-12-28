@@ -551,6 +551,7 @@ fn terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file() {
         aliases: vec![],
         category,
         custom_code: None,
+        custom_replacement: None,
         auto_added: false,
     })
     .collect();

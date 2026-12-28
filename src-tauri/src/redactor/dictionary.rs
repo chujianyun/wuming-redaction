@@ -70,11 +70,16 @@ pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, Stri
                 .custom_code
                 .map(|c| c.trim().to_string())
                 .filter(|c| is_valid_custom_tag_code(c) && EntityCategory::from_code(c).is_none());
+            let custom_replacement = g
+                .custom_replacement
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty());
             Some(DictGroup {
                 primary,
                 aliases,
                 category: g.category,
                 custom_code,
+                custom_replacement,
                 auto_added: g.auto_added,
             })
         })
@@ -100,18 +105,34 @@ pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup>
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let (left, cat, custom_code) = match trimmed.split_once("=>") {
+        let (left, cat, custom_code, custom_replacement) = match trimmed.split_once("=>") {
             Some((l, r)) => {
-                let code = r.trim();
-                if let Some(builtin) = EntityCategory::from_code(code) {
-                    (l.trim(), builtin, None)
-                } else if is_valid_custom_tag_code(code) {
-                    (l.trim(), EntityCategory::Term, Some(code.to_string()))
+                let right = r.trim();
+                let (code_raw, repl_raw) = match right.split_once('=') {
+                    Some((c, rep)) => {
+                        let rep_t = rep.trim();
+                        (
+                            c.trim(),
+                            if rep_t.is_empty() {
+                                None
+                            } else {
+                                Some(rep_t.to_string())
+                            },
+                        )
+                    }
+                    None => (right, None),
+                };
+                if let Some(builtin) = EntityCategory::from_code(code_raw) {
+                    (l.trim(), builtin, None, repl_raw)
+                } else if is_valid_custom_tag_code(code_raw) {
+                    (l.trim(), EntityCategory::Term, Some(code_raw.to_string()), repl_raw)
+                } else if repl_raw.is_some() {
+                    (l.trim(), EntityCategory::Custom, None, repl_raw)
                 } else {
-                    (l.trim(), EntityCategory::Term, None)
+                    (l.trim(), EntityCategory::Term, None, None)
                 }
             }
-            None => (trimmed, EntityCategory::Term, None),
+            None => (trimmed, EntityCategory::Term, None, None),
         };
         let parts: Vec<String> = left
             .split('|')
@@ -124,6 +145,7 @@ pub fn parse_dict_dsl(raw: &str, auto_terms: &HashSet<String>) -> Vec<DictGroup>
                 aliases: rest.to_vec(),
                 category: cat,
                 custom_code,
+                custom_replacement,
                 auto_added: auto_terms.contains(primary),
             });
         }
@@ -178,18 +200,26 @@ pub fn serialize_dict_dsl(groups: &[DictGroup]) -> String {
         .map(|g| {
             let mut terms = vec![g.primary.as_str()];
             terms.extend(g.aliases.iter().map(String::as_str));
-            format!("{} => {}", terms.join(" | "), g.effective_code())
+            let repl = g
+                .custom_replacement
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            match repl {
+                Some(r) => format!("{} => {}={r}", terms.join(" | "), g.effective_code()),
+                None => format!("{} => {}", terms.join(" | "), g.effective_code()),
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 /// True when `start..end` would cut a number in half, e.g. `3200` inside `13200`. Amounts also refuse
-/// `3200` inside `3200.5` or `1,3200`. Explicit `Sensitive` ("敏感词（敏）") terms are exempt so users
-/// can redact embedded region/unit code prefixes such as `0571` in `[2026]05710001`.
+/// `3200` inside `3200.5` or `1,3200`. Explicit `Sensitive` ("敏感词（敏）") and `Custom` ("自定义（自）")
+/// terms are exempt so users can redact embedded region/unit code prefixes such as `0571` in `[2026]05710001`.
 /// Preview and Office export share this so both replace the same text.
 pub(crate) fn splits_number(text: &str, start: usize, end: usize, category: EntityCategory) -> bool {
-    if category == EntityCategory::Sensitive {
+    if matches!(category, EntityCategory::Sensitive | EntityCategory::Custom) {
         return false;
     }
     let bytes = text.as_bytes();
@@ -235,6 +265,10 @@ fn compute_matcher_cache_key(groups: &[DictGroup], whitelist: &HashSet<String>) 
         g.custom_code.hash(&mut hasher);
         if let Some(code) = &g.custom_code {
             total_bytes += code.len();
+        }
+        g.custom_replacement.hash(&mut hasher);
+        if let Some(repl) = &g.custom_replacement {
+            total_bytes += repl.len();
         }
     }
     let mut sorted_wl: Vec<&str> = whitelist.iter().map(|s| s.as_str()).collect();
@@ -409,5 +443,68 @@ mod tests {
 
         let g3 = parse_dict_dsl_cached("0571 => 敏\n另一单位 => 企", &auto);
         assert!(!Arc::ptr_eq(&g1, &g3));
+    }
+
+    #[test]
+    fn feedback_101_custom_dict_code_replacement_dsl_and_three_modes() {
+        let raw = "一州一策 => 自=一县一策\n0571 => 自\n历史敏感 => 敏\n历史专词 => 词";
+        let groups = parse_dict_dsl(raw, &HashSet::new());
+        assert_eq!(groups.len(), 4);
+        assert_eq!(serialize_dict_dsl(&groups), raw);
+
+        let content = "实行“一州一策”政策，文号[2026]05710001，涉及历史敏感与历史专词。";
+        let doc = DocInput {
+            table_fields: None,
+            id: "d101".to_string(),
+            name: "policy.docx".to_string(),
+            content: content.to_string(),
+        };
+
+        // 1. Synthetic mode: custom replacement outputs literal "一县一策", "0571" matches inside digits.
+        let mut syn_cfg = RuleConfig::default();
+        syn_cfg.redaction_mode = crate::domain::RedactionMode::Synthetic;
+        let out_syn = redact_batch(&[doc.clone()], &[], &groups, &syn_cfg, false);
+        assert!(
+            out_syn.results[0].redacted_text.contains("实行“一县一策”政策"),
+            "synthetic mode must use custom replacement 一县一策, got: {}",
+            out_syn.results[0].redacted_text
+        );
+        assert!(
+            !out_syn.results[0].redacted_text.contains("0571"),
+            "自 category must inherit splits_number exemption for embedded digits, got: {}",
+            out_syn.results[0].redacted_text
+        );
+        let restored_syn = restore_document("d101", &out_syn.results[0].redacted_text, &out_syn.global_mappings, false);
+        assert_eq!(restored_syn.restored_text, content);
+
+        // 2. Placeholder mode: custom replacement still outputs "一县一策", plain 自 outputs 〔自01〕.
+        let mut ph_cfg = RuleConfig::default();
+        ph_cfg.redaction_mode = crate::domain::RedactionMode::Placeholder;
+        let out_ph = redact_batch(&[doc.clone()], &[], &groups, &ph_cfg, false);
+        assert!(
+            out_ph.results[0].redacted_text.contains("实行“一县一策”政策"),
+            "placeholder mode must honor explicit custom replacement, got: {}",
+            out_ph.results[0].redacted_text
+        );
+        assert!(
+            out_ph.results[0].redacted_text.contains("[2026]〔自01〕0001"),
+            "plain 自 term must emit 〔自01〕 inside digits, got: {}",
+            out_ph.results[0].redacted_text
+        );
+        assert!(out_ph.results[0].redacted_text.contains("〔敏01〕"));
+        assert!(out_ph.results[0].redacted_text.contains("〔词01〕"));
+        let restored_ph = restore_document("d101", &out_ph.results[0].redacted_text, &out_ph.global_mappings, false);
+        assert_eq!(restored_ph.restored_text, content);
+
+        // 3. Irreversible mask mode: masks with stars rather than exposing user-entered text.
+        let mut mask_cfg = RuleConfig::default();
+        mask_cfg.redaction_mode = crate::domain::RedactionMode::Mask;
+        let out_mask = redact_batch(&[doc], &[], &groups, &mask_cfg, false);
+        assert!(
+            !out_mask.results[0].redacted_text.contains("一县一策")
+                && out_mask.results[0].redacted_text.contains("一****策"),
+            "mask mode must star-mask instead of outputting literal replacement, got: {}",
+            out_mask.results[0].redacted_text
+        );
     }
 }

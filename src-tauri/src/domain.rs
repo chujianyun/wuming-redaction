@@ -25,6 +25,7 @@ pub enum EntityCategory {
     Domain,
     Url,
     Sensitive,
+    Custom,
 }
 
 pub fn is_valid_custom_tag_code(code: &str) -> bool {
@@ -57,6 +58,7 @@ impl EntityCategory {
             Self::Domain => "域",
             Self::Url => "链",
             Self::Sensitive => "敏",
+            Self::Custom => "自",
         }
     }
 
@@ -83,6 +85,7 @@ impl EntityCategory {
             "域" => Some(Self::Domain),
             "链" => Some(Self::Url),
             "敏" => Some(Self::Sensitive),
+            "自" => Some(Self::Custom),
             _ => None,
         }
     }
@@ -240,7 +243,8 @@ impl RuleConfig {
             EntityCategory::Project
             | EntityCategory::Term
             | EntityCategory::Address
-            | EntityCategory::Sensitive => true,
+            | EntityCategory::Sensitive
+            | EntityCategory::Custom => true,
         }
     }
 
@@ -439,6 +443,8 @@ pub struct DictGroup {
     pub category: EntityCategory,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_replacement: Option<String>,
     #[serde(default)]
     pub auto_added: bool,
 }

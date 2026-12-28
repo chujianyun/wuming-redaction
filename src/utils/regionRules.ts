@@ -1,5 +1,6 @@
 import { judgePlace } from "./placeGuard";
 import { CN_ADMIN_REGIONS_RAW } from "./cnRegionsData";
+import { parsePublicOrgParts } from "./publicOrgRules";
 
 export interface RegionRuleOptions {
   admin: boolean;
@@ -134,13 +135,13 @@ function trimRegionLead(text: string, rawStart: number, bodyEnd: number): number
 const ADMIN_SUFFIX_STOP = [
   "城市", "超市", "股市", "楼市", "车市", "集市", "夜市", "早市", "菜市", "花市", "鱼市",
   "肉市", "上市", "退市", "入市", "开市", "闭市", "休市", "救市", "托市", "崩市", "牛市",
-  "熊市", "债市", "汇市", "期市", "门市", "黑市", "鬼市", "互市", "罢市", "省市", "地市",
+  "熊市", "债市", "汇市", "期市", "门市", "黑市", "鬼市", "互市", "罢市", "省市", "地市", "州市", "个市",
   "县市", "市市", "全市", "本市", "该市", "我市", "各市", "外市", "邻市", "他市", "级市",
   "辖市", "单列市", "中心市", "试点市", "示范市", "明星市", "文明市", "卫生市", "园林市",
   "旅游市", "港口市", "口岸市", "边境市", "节点市", "门户市", "一线市", "二线市", "三线市",
   "智慧市", "海绵市", "花园市", "魅力市", "活力市", "名市", "大市", "小市", "强市", "新市",
   "旧市", "老市", "古市", "闹市", "街市", "坊市", "墟市", "集贸市", "农贸市", "批发市",
-  "全县", "本县", "该县", "我县", "各县", "外县", "邻县", "区县", "市县", "省县", "强县",
+  "全县", "本县", "该县", "我县", "各县", "外县", "邻县", "区县", "市县", "省县", "个县", "强县",
   "大县", "小县", "弱县", "穷县", "富县", "名县", "古县", "知县", "县县", "贫困县", "百强县",
   "示范县", "试点县", "重点县", "农业县", "工业县", "生态县", "旅游县", "山区县", "边境县",
   "脱贫县", "老区县", "困难县", "人口县", "产粮县", "牧业县", "林业县", "渔业县", "茶叶县",
@@ -880,6 +881,414 @@ const AUTONOMOUS_PREFECTURE_CANONICAL_MAP: ReadonlyMap<string, string> = new Map
 export function canonicalRegionAtomKey(atomFull: string): string {
   const trimmed = atomFull.trim();
   return AUTONOMOUS_PREFECTURE_CANONICAL_MAP.get(trimmed) ?? trimmed;
+}
+
+const SHORT_REGION_STRIP_SUFFIXES: readonly string[] = [
+  "高新技术产业开发区",
+  "经济技术开发区",
+  "特别行政区",
+  "深度合作区",
+  "自治区",
+  "自治州",
+  "自治县",
+  "自治旗",
+  "高新区",
+  "经开区",
+  "示范区",
+  "保税区",
+  "自贸区",
+  "新片区",
+  "开发区",
+  "新区",
+  "特区",
+  "林区",
+  "地区",
+  "省",
+  "市",
+  "州",
+  "县",
+  "区",
+  "盟",
+  "旗",
+];
+
+/**
+ * Canonical stem key shared between full administrative names and bare short names
+ * (`昆明市` / `昆明` -> `昆明`, `红河哈尼族彝族自治州` / `红河州` / `红河` -> `红河`).
+ * Mirrored 1:1 with `src-tauri/src/redactor/regions.rs::canonical_region_stem_key`.
+ */
+export function canonicalRegionStemKey(raw: string): string {
+  const canon = canonicalRegionAtomKey(raw);
+  for (const suf of SHORT_REGION_STRIP_SUFFIXES) {
+    if (canon.endsWith(suf)) {
+      const stem = canon.slice(0, -suf.length);
+      if (Array.from(stem).length >= 2) {
+        return stem;
+      }
+    }
+  }
+  return canon;
+}
+
+export function isBareShortRegion(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (Array.from(trimmed).length < 2) return false;
+  if (PROVINCE_SHORT_NAMES.has(trimmed)) return false;
+  return !REGION_ATOM_SUFFIXES.some((suf) => trimmed.endsWith(suf));
+}
+
+const GENERIC_REGION_SHORT_STEMS = new Set([
+  "城关", "城中", "城东", "城西", "城南", "城北", "东城", "西城", "南城", "北城",
+  "新城", "老城", "中心", "开发", "高新", "经开", "示范", "新区", "郊区", "矿区",
+  "城区", "东区", "西区", "南区", "北区", "中区", "市辖", "直辖", "自治", "民族",
+  "经济", "科技", "工业", "农业", "综合", "重点", "核心", "现代", "生态", "旅游",
+]);
+
+const AMBIGUOUS_REGION_SHORT_STEMS = new Set([
+  "和平", "朝阳", "中山", "海口", "大理", "白山", "光明", "新华", "普洱", "文山",
+  "大同", "白银", "开封", "长治", "团结", "民主", "建设", "友谊", "胜利", "解放",
+  "红旗", "前进", "复兴", "振兴", "向阳", "东方", "南方", "北方", "西方", "中原",
+  "长安", "平安", "永安", "宁安", "建安", "广安", "海安", "泰安", "瑞安", "文安",
+  "顺义", "仁寿", "德阳", "清远", "明光", "长乐", "丰收", "大丰", "高明", "高要",
+  "新民", "惠民", "富民", "安康", "健康", "幸福", "和谐", "文明", "清河", "明湖",
+  "东山", "西山", "南山", "北山", "青山", "金山", "银山", "玉山", "宝山", "华山",
+  "黄山", "泰山", "衡山", "恒山", "嵩山", "庐山", "武夷", "长白", "天山", "昆仑",
+  "黄河", "长江", "淮河", "辽河", "海河", "松花", "珠江", "闽江", "赣江", "湘江",
+  "江北", "江南", "河东", "河西", "河北", "河南", "山东", "山西", "湖南", "湖北",
+  "广东", "广西", "海南", "云南", "四川", "贵州", "陕西", "甘肃", "青海", "宁夏",
+  "新疆", "西藏", "吉林", "辽宁", "江苏", "浙江", "安徽", "福建", "江西", "北京",
+  "天津", "上海", "重庆", "香港", "澳门", "台湾", "内蒙",
+]);
+
+const ETHNIC_TAIL_RE =
+  /(?:各族|汉族|满族|蒙古族|回族|藏族|维吾尔族|苗族|彝族|壮族|布依族|侗族|瑶族|白族|土家族|哈尼族|哈萨克族|傣族|黎族|傈僳族|佤族|畲族|高山族|拉祜族|水族|东乡族|纳西族|景颇族|柯尔克孜族|土族|达斡尔族|仫佬族|羌族|布朗族|撒拉族|毛南族|仡佬族|锡伯族|阿昌族|普米族|朝鲜族|塔吉克族|怒族|乌孜别克族|俄罗斯族|鄂温克族|德昂族|保安族|裕固族|京族|塔塔尔族|独龙族|鄂伦春族|赫哲族|门巴族|珞巴族|基诺族)+$/;
+
+function stripEthnicForShortStem(stem: string): string {
+  const stripped = stem.replace(ETHNIC_TAIL_RE, "");
+  return Array.from(stripped).length >= 2 ? stripped : stem;
+}
+
+let cachedAuthStems: Set<string> | null = null;
+let cachedAuthFulls: Set<string> | null = null;
+
+function getAuthoritativeAdminStems(): Set<string> {
+  if (cachedAuthStems) return cachedAuthStems;
+  const set = new Set<string>();
+  for (const line of CN_ADMIN_REGIONS_RAW.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const stem = stripEthnicForShortStem(canonicalRegionStemKey(trimmed));
+    if (
+      Array.from(stem).length >= 2 &&
+      /^[\u4e00-\u9fa5]+$/.test(stem) &&
+      !GENERIC_REGION_SHORT_STEMS.has(stem)
+    ) {
+      set.add(stem);
+    }
+  }
+  for (const p of PROVINCE_SHORT_NAMES) {
+    if (Array.from(p).length >= 2) set.add(p);
+  }
+  cachedAuthStems = set;
+  return set;
+}
+
+function getAuthoritativeAdminFullSet(): Set<string> {
+  if (cachedAuthFulls) return cachedAuthFulls;
+  const set = new Set<string>();
+  for (const line of CN_ADMIN_REGIONS_RAW.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed) set.add(trimmed);
+  }
+  for (const [full, short] of AUTONOMOUS_PREFECTURE_ALIASES) {
+    set.add(full);
+    set.add(short);
+  }
+  cachedAuthFulls = set;
+  return set;
+}
+
+const EMPTY_WL_SET: ReadonlySet<string> = new Set();
+
+function collectAnchorStemsFromEntity(
+  text: string,
+  category: string,
+  out: Set<string>
+): void {
+  const pushAtoms = (atoms: RegionAtom[]) => {
+    for (const atom of atoms) {
+      if (atom.level < 2 || atom.level > 3) continue;
+      const stem = stripEthnicForShortStem(canonicalRegionStemKey(atom.full));
+      if (
+        Array.from(stem).length >= 2 &&
+        /^[\u4e00-\u9fa5]+$/.test(stem) &&
+        !GENERIC_REGION_SHORT_STEMS.has(stem)
+      ) {
+        out.add(stem);
+      }
+    }
+  };
+
+  if (category === "region") {
+    const atoms = splitRegionAtoms(text);
+    if (atoms) pushAtoms(atoms);
+  } else if (category === "org") {
+    const parts = parsePublicOrgParts(text);
+    if (parts) {
+      pushAtoms(parts.atoms);
+    } else {
+      const regs = findRegionRanges(
+        text,
+        { admin: true, town: false, mergeAdjacent: false },
+        EMPTY_WL_SET
+      );
+      for (const sp of regs) {
+        if (sp.start === 0) {
+          const atoms = splitRegionAtoms(sp.text);
+          if (atoms) pushAtoms(atoms);
+        }
+      }
+    }
+  }
+}
+
+export function extractAnchorRegionStemsFromSpans(
+  spans: ReadonlyArray<{ text: string; category: string }>
+): Set<string> {
+  const out = new Set<string>();
+  for (const sp of spans) {
+    collectAnchorStemsFromEntity(sp.text, sp.category, out);
+  }
+  return out;
+}
+
+const ADMIN_ENUM_ANCHOR_RE =
+  /(?:等)?[ \t]*(?:\d+|[一二三四五六七八九十百两]+)?[ \t]*(?:个|座|处|家)?[ \t]*(?:州[（(]市[）)]|市[（(]州[）)]|区[（(]县[）)]|县[（(]市[、，,]?区[）)]|市[（(]区[）)]|省[（(]区[、，,]?市[）)]|地级市|自治州|州市|地市|区县|县区|市县|省市|市州|省份|城市|省|市|州|盟|县|区|旗)/g;
+
+const ENUM_LEFT_CUES = [
+  "分别", "针对", "审计", "检查", "督导", "调研", "通知", "要求", "抽查", "巡察",
+  "巡视", "包括", "涉及", "涵盖", "覆盖", "关于", "统筹", "组织", "安排", "围绕",
+  "面向", "联合", "协调", "指导", "走访", "慰问", "帮扶", "报送", "抄送", "印发",
+  "前往", "位于", "下辖", "管辖", "来自", "经过", "途经", "到达", "抵达", "拟对",
+];
+
+function stripTrailingEnumConjunction(prefix: string): number | null {
+  const trimmed = prefix.trimEnd();
+  for (const conj of ["以及", "和", "及", "与"]) {
+    if (trimmed.endsWith(conj) && trimmed.length > conj.length) {
+      return trimmed.length - conj.length;
+    }
+  }
+  return null;
+}
+
+function isCleanEnumHeadBoundary(prefix: string): boolean {
+  const trimmed = prefix.trimEnd();
+  if (!trimmed) return true;
+  const last = trimmed[trimmed.length - 1];
+  if (!HAN_RE.test(last) || HARD_DELIM_CHARS.has(last)) return true;
+  return (
+    ENUM_LEFT_CUES.some((cue) => trimmed.endsWith(cue)) ||
+    LEAD_PREFIX_CUES.some((cue) => trimmed.endsWith(cue))
+  );
+}
+
+function matchEnumItemHeadTail(
+  segment: string,
+  stems: ReadonlySet<string>,
+  fulls: ReadonlySet<string>
+): [number, string, boolean] | null {
+  const total = segment.length;
+  for (let len = Math.min(total, 8); len >= 2; len -= 1) {
+    const startOff = total - len;
+    const tail = segment.slice(startOff);
+    const prefix = segment.slice(0, startOff);
+    if (!isCleanEnumHeadBoundary(prefix)) continue;
+    if (fulls.has(tail)) return [startOff, tail, false];
+    if (stems.has(tail)) return [startOff, tail, true];
+  }
+  return null;
+}
+
+export function findAdminEnumShortRegionSpans(
+  text: string,
+  claimed: Array<[number, number]>,
+  whitelist: ReadonlySet<string>,
+  wlRanges: Array<[number, number]>
+): RegionRange[] {
+  const stems = getAuthoritativeAdminStems();
+  const fulls = getAuthoritativeAdminFullSet();
+  const out: RegionRange[] = [];
+
+  ADMIN_ENUM_ANCHOR_RE.lastIndex = 0;
+  let mat: RegExpExecArray | null;
+  while ((mat = ADMIN_ENUM_ANCHOR_RE.exec(text)) !== null) {
+    const anchorStart = mat.index;
+    if (anchorStart === 0) continue;
+    const anchorText = mat[0];
+    const nextAfterAnchor = text[anchorStart + anchorText.length];
+    if (anchorText.endsWith("市") && nextAfterAnchor && CITY_NEXT_BLOCKED.has(nextAfterAnchor)) {
+      continue;
+    }
+
+    let cursor = anchorStart;
+    while (cursor > 0 && (text[cursor - 1] === " " || text[cursor - 1] === "\t")) {
+      cursor -= 1;
+    }
+
+    const items: Array<[number, number, string, boolean]> = [];
+    while (cursor > 0) {
+      const segEnd = cursor;
+      let segStart = segEnd;
+      while (segStart > 0 && HAN_RE.test(text[segStart - 1])) {
+        segStart -= 1;
+      }
+      if (segStart === segEnd) break;
+      const seg = text.slice(segStart, segEnd);
+      if (fulls.has(seg)) {
+        items.push([segStart, segEnd, seg, false]);
+      } else if (stems.has(seg)) {
+        items.push([segStart, segEnd, seg, true]);
+      } else {
+        const tailHit = matchEnumItemHeadTail(seg, stems, fulls);
+        if (tailHit) {
+          const [off, matched, isBare] = tailHit;
+          items.push([segStart + off, segEnd, matched, isBare]);
+          const beforeConj = stripTrailingEnumConjunction(seg.slice(0, off));
+          if (beforeConj !== null) {
+            cursor = segStart + beforeConj;
+            continue;
+          }
+          break;
+        } else {
+          break;
+        }
+      }
+
+      let sepPos = segStart;
+      while (sepPos > 0 && (text[sepPos - 1] === " " || text[sepPos - 1] === "\t")) {
+        sepPos -= 1;
+      }
+      const sepCh = sepPos > 0 ? text[sepPos - 1] : "";
+      if (sepCh !== "、" && sepCh !== "，" && sepCh !== ",") {
+        break;
+      }
+      cursor = sepPos - 1;
+      while (cursor > 0 && (text[cursor - 1] === " " || text[cursor - 1] === "\t")) {
+        cursor -= 1;
+      }
+    }
+
+    if (items.length < 2) continue;
+    items.reverse();
+    for (const [s, e, val, isBare] of items) {
+      if (!isBare) continue;
+      if (overlapsAny(s, e, claimed) || whitelist.has(val) || insideWhitelist(s, e, wlRanges)) {
+        continue;
+      }
+      claimed.push([s, e]);
+      out.push({ start: s, end: e, text: val, category: "region" });
+    }
+  }
+
+  out.sort((a, b) => a.start - b.start);
+  return out;
+}
+
+const SHORT_REGION_BLOCKED_IDIOMS = [
+  "世界和平", "维护和平", "和平共处", "和平发展", "和平年代", "和平时期", "和平演变",
+  "和平协议", "和平谈判", "和平解决", "和平利用", "和平统一", "和平主义", "和平奖",
+  "文山会海", "普洱茶", "大理石", "昆明湖", "夸海口", "大夸海口", "大同小异",
+  "世界大同", "长治久安", "开封检验", "开封使用", "开封后", "白银价格", "白银时代",
+  "面向朝阳", "朝阳产业", "朝阳行业", "中山装", "光明正大", "前途光明", "新华字典",
+  "新华社", "新华网", "新华书店", "团结一致", "民族团结", "团结协作", "民主集中",
+  "人民民主", "发展民主", "建设银行", "经济建设", "文化建设", "生态建设", "友谊赛",
+  "深厚友谊", "取得胜利", "胜利完成", "解放思想", "改革开放", "红旗手", "五星红旗",
+  "前进方向", "奋勇前进", "复兴之路", "伟大复兴", "乡村振兴", "振兴中华", "向阳而生",
+];
+
+function insideBlockedIdiom(text: string, start: number, end: number): boolean {
+  for (const idiom of SHORT_REGION_BLOCKED_IDIOMS) {
+    const len = idiom.length;
+    if (len < end - start) continue;
+    const winStart = Math.max(0, start - len);
+    const winEnd = Math.min(text.length, end + len);
+    const window = text.slice(winStart, winEnd);
+    let pos = 0;
+    while ((pos = window.indexOf(idiom, pos)) !== -1) {
+      const absS = winStart + pos;
+      const absE = absS + len;
+      if (absS <= start && end <= absE) return true;
+      pos += 1;
+    }
+  }
+  return false;
+}
+
+const AMBIGUOUS_LEFT_GEO = new Set("赴在到从自往经至对向、".split(""));
+const AMBIGUOUS_RIGHT_GEO = new Set("、，。；和与及等".split(""));
+const AMBIGUOUS_RIGHT_CUES = [
+  "地区", "辖区", "境内", "两地", "三地", "各地", "开展", "实施", "调研", "考察", "审计", "督导",
+];
+const SHORT_REGION_NEXT_BLOCKED = new Set("石茶湖剧菜腔省市州县区盟旗".split(""));
+
+function hasGeoContextForAmbiguousStem(text: string, start: number, end: number): boolean {
+  const prev = start > 0 ? text[start - 1] : "";
+  const next = end < text.length ? text[end] : "";
+  const leftGeo = AMBIGUOUS_LEFT_GEO.has(prev);
+  const rightGeo =
+    AMBIGUOUS_RIGHT_GEO.has(next) ||
+    AMBIGUOUS_RIGHT_CUES.some((cue) => text.startsWith(cue, end));
+  return leftGeo && rightGeo;
+}
+
+export function findDerivedShortRegionSpans(
+  text: string,
+  anchorStems: ReadonlySet<string>,
+  claimed: Array<[number, number]>,
+  whitelist: ReadonlySet<string>,
+  wlRanges: Array<[number, number]>
+): RegionRange[] {
+  if (anchorStems.size === 0) return [];
+  const sorted = Array.from(anchorStems)
+    .filter((s) => Array.from(s).length >= 2 && !GENERIC_REGION_SHORT_STEMS.has(s))
+    .sort((a, b) => b.length - a.length || a.localeCompare(b));
+
+  const out: RegionRange[] = [];
+  for (const stem of sorted) {
+    const ambiguous = AMBIGUOUS_REGION_SHORT_STEMS.has(stem);
+    let pos = 0;
+    while ((pos = text.indexOf(stem, pos)) !== -1) {
+      const start = pos;
+      const end = start + stem.length;
+      pos += stem.length;
+      if (overlapsAny(start, end, claimed) || whitelist.has(stem) || insideWhitelist(start, end, wlRanges)) {
+        continue;
+      }
+      const next = end < text.length ? text[end] : "";
+      if (next && SHORT_REGION_NEXT_BLOCKED.has(next)) continue;
+      if (insideBlockedIdiom(text, start, end)) continue;
+      if (ambiguous && !hasGeoContextForAmbiguousStem(text, start, end)) continue;
+      claimed.push([start, end]);
+      out.push({ start, end, text: stem, category: "region" });
+    }
+  }
+  out.sort((a, b) => a.start - b.start);
+  return out;
+}
+
+export function findContextualShortRegionSpans(
+  text: string,
+  anchorStems: ReadonlySet<string>,
+  existingClaimed: ReadonlyArray<[number, number]>,
+  whitelist: ReadonlySet<string>
+): RegionRange[] {
+  const wlRanges = findWhitelistRanges(text, whitelist);
+  const claimed: Array<[number, number]> = existingClaimed.map(([s, e]) => [s, e]);
+  const out = findAdminEnumShortRegionSpans(text, claimed, whitelist, wlRanges);
+  out.push(...findDerivedShortRegionSpans(text, anchorStems, claimed, whitelist, wlRanges));
+  out.sort((a, b) => a.start - b.start);
+  return out;
 }
 
 export function splitRegionAtoms(raw: string): RegionAtom[] | null {

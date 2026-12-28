@@ -178,14 +178,14 @@ const ADMIN_SUFFIX_STOP: &[&str] = &[
     // 市
     "城市", "超市", "股市", "楼市", "车市", "集市", "夜市", "早市", "菜市", "花市", "鱼市",
     "肉市", "上市", "退市", "入市", "开市", "闭市", "休市", "救市", "托市", "崩市", "牛市",
-    "熊市", "债市", "汇市", "期市", "门市", "黑市", "鬼市", "互市", "罢市", "省市", "地市",
+    "熊市", "债市", "汇市", "期市", "门市", "黑市", "鬼市", "互市", "罢市", "省市", "地市", "州市", "个市",
     "县市", "市市", "全市", "本市", "该市", "我市", "各市", "外市", "邻市", "他市", "级市",
     "辖市", "单列市", "中心市", "试点市", "示范市", "明星市", "文明市", "卫生市", "园林市",
     "旅游市", "港口市", "口岸市", "边境市", "节点市", "门户市", "一线市", "二线市", "三线市",
     "智慧市", "海绵市", "花园市", "魅力市", "活力市", "名市", "大市", "小市", "强市", "新市",
     "旧市", "老市", "古市", "闹市", "街市", "坊市", "墟市", "集贸市", "农贸市", "批发市",
     // 县
-    "全县", "本县", "该县", "我县", "各县", "外县", "邻县", "区县", "市县", "省县", "强县",
+    "全县", "本县", "该县", "我县", "各县", "外县", "邻县", "区县", "市县", "省县", "个县", "强县",
     "大县", "小县", "弱县", "穷县", "富县", "名县", "古县", "知县", "县县", "贫困县", "百强县",
     "示范县", "试点县", "重点县", "农业县", "工业县", "生态县", "旅游县", "山区县", "边境县",
     "脱贫县", "老区县", "困难县", "人口县", "产粮县", "牧业县", "林业县", "渔业县", "茶叶县",
@@ -1116,6 +1116,537 @@ pub fn canonical_region_atom_key(atom_full: &str) -> &str {
         }
     }
     trimmed
+}
+
+/// Returns the canonical administrative stem key for synthetic base sharing (Feedback #102):
+/// normalizes autonomous prefectures first, then strips any trailing administrative suffix
+/// when the remaining stem has at least 2 Han characters so `昆明市` <-> `昆明`,
+/// `红河哈尼族彝族自治州` <-> `红河州` <-> `红河`, and `文山州` <-> `文山` share one fake base.
+pub fn canonical_region_stem_key(atom_full: &str) -> &str {
+    let norm = canonical_region_atom_key(atom_full);
+    if province_short_names().contains(norm) {
+        return norm;
+    }
+    for &suf in REGION_ATOM_SUFFIXES {
+        if let Some(stem) = norm.strip_suffix(suf) {
+            if stem.chars().count() >= 2 {
+                return stem;
+            }
+        }
+    }
+    norm
+}
+
+/// Returns `true` when `raw` is a bare administrative region short name without a trailing
+/// administrative division suffix (e.g. `昆明`, `文山`, `大理`, `云南`).
+pub fn is_bare_short_region(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() < 2 {
+        return false;
+    }
+    !REGION_ATOM_SUFFIXES.iter().any(|suf| trimmed.ends_with(suf))
+}
+
+const GENERIC_REGION_SHORT_STEMS: &[&str] = &[
+    "城区", "郊区", "矿区", "新区", "高新区", "经开区", "开发区", "东区", "西区", "南区", "北区",
+    "中区", "市辖", "直辖", "省直", "市直", "县直", "州直", "区直", "示范", "合作", "工业", "农业",
+    "高新", "经济", "开发", "中心", "保定白沟新城", "白沟新城", "南沙群岛", "西沙群岛",
+];
+
+/// Curated ambiguous Chinese common words that also appear as administrative division names.
+/// In Channel 1 (in-doc anchor derivation), these require explicit geographic context and are
+/// blocked inside ordinary prose / idioms (`世界和平`, `大理石`, `普洱茶`, `文山会海`, etc.).
+/// In Channel 2 (explicit administrative enumeration like `大理、和平、文山3个州市`), they are allowed.
+const AMBIGUOUS_REGION_SHORT_STEMS: &[&str] = &[
+    "和平", "朝阳", "中山", "海口", "大理", "白山", "光明", "新华", "复兴", "振兴",
+    "建设", "发展", "团结", "民主", "友谊", "胜利", "解放", "红旗", "前进", "向阳",
+    "中心", "城关", "大同", "白银", "长治", "开封", "天水", "定西", "通化", "四平",
+    "三明", "黄石", "十堰", "孝感", "清远", "北海", "广安", "安顺", "普洱", "文山",
+    "金山", "青山", "白云", "黄山", "泰山", "华山", "天山", "东山", "西山", "南山",
+    "北山", "长安", "新兴", "新安", "东海", "南海", "友好", "高明", "顺德", "从化",
+    "双河", "江北", "江南", "河东", "河西", "西湖", "东湖", "南湖", "北湖", "吉利",
+    "永康", "泰安", "德安", "安康", "平安", "永安", "定安", "乐安", "建安", "惠安",
+    "东安", "南安", "瑞安", "集美", "思明", "同安", "翔安", "大兴", "顺义", "平谷",
+    "怀柔", "延庆", "昌平", "密云", "龙华", "福田", "天河", "花都", "滨海", "延安",
+    "吉林", "海南", "金昌", "新乡", "南阳", "信阳", "永州", "梅州", "惠州", "玉林",
+    "百色", "乐山", "雅安", "眉山", "玉溪", "丽江", "临沧", "双阳", "朝阳", "宝山",
+    "嘉定", "松江", "青浦", "崇明", "长宁", "静安", "普陀", "奉贤", "武清", "宝坻",
+    "宁河", "静海", "滨城", "高新", "开发", "中牟", "正阳", "平顶", "红桥", "河口",
+];
+
+const SHORT_REGION_ETHNIC_MODIFIERS: &[&str] = &[
+    "哈尼族彝族", "土家族苗族", "壮族苗族", "布依族苗族", "苗族侗族", "苗族土家族",
+    "傣族景颇族", "藏族羌族", "彝族回族", "彝族苗族", "傣族拉祜族佤族", "拉祜族佤族布朗族傣族",
+    "回族土族", "自治", "维吾尔族", "哈萨克族", "柯尔克孜族", "蒙古族", "朝鲜族", "土家族",
+    "布依族", "侗族", "瑶族", "白族", "哈尼族", "傣族", "黎族", "傈僳族", "佤族",
+    "畲族", "拉祜族", "水族", "东乡族", "纳西族", "景颇族", "土族", "达斡尔族", "仫佬族",
+    "羌族", "布朗族", "撒拉族", "毛南族", "仡佬族", "锡伯族", "阿昌族", "普米族", "塔吉克族",
+    "怒族", "乌孜别克族", "俄罗斯族", "鄂温克族", "德昂族", "保安族", "裕固族", "京族",
+    "塔塔尔族", "独龙族", "鄂伦春族", "赫哲族", "门巴族", "珞巴族", "基诺族", "藏族",
+    "回族", "壮族", "苗族", "彝族", "满族",
+];
+
+pub fn is_ambiguous_region_short_stem(stem: &str) -> bool {
+    AMBIGUOUS_REGION_SHORT_STEMS.contains(&stem.trim())
+}
+
+fn strip_ethnic_for_short_stem(stem: &str) -> &str {
+    for &eth in SHORT_REGION_ETHNIC_MODIFIERS {
+        if let Some(pos) = stem.find(eth) {
+            let head = &stem[..pos];
+            if head.chars().count() >= 2 {
+                return head;
+            }
+        }
+    }
+    stem
+}
+
+fn authoritative_admin_stems() -> &'static HashSet<String> {
+    static STEMS: OnceLock<HashSet<String>> = OnceLock::new();
+    STEMS.get_or_init(|| {
+        let mut set = HashSet::new();
+        for &p in province_short_names() {
+            if p.chars().count() >= 2 {
+                set.insert(p.to_string());
+            }
+        }
+        for raw_line in CN_ADMIN_REGIONS_RAW.lines() {
+            let line = raw_line.trim();
+            if line.is_empty() || GENERIC_REGION_SHORT_STEMS.contains(&line) {
+                continue;
+            }
+            let base = canonical_region_stem_key(line);
+            let cleaned = strip_ethnic_for_short_stem(base);
+            if cleaned.chars().count() >= 2
+                && cleaned.chars().all(is_han)
+                && !GENERIC_REGION_SHORT_STEMS.contains(&cleaned)
+            {
+                set.insert(cleaned.to_string());
+            }
+        }
+        set
+    })
+}
+
+fn authoritative_admin_full_set() -> &'static HashSet<&'static str> {
+    static FULL: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    FULL.get_or_init(|| {
+        CN_ADMIN_REGIONS_RAW
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect()
+    })
+}
+
+fn collect_anchor_stems_from_entity(text: &str, category: EntityCategory, out: &mut HashSet<String>) {
+    let mut push_atoms = |atoms: &[RegionAtom<'_>]| {
+        for atom in atoms {
+            if atom.level < 2 || atom.level > 3 {
+                continue;
+            }
+            let stem = strip_ethnic_for_short_stem(canonical_region_stem_key(atom.full));
+            if stem.chars().count() >= 2
+                && stem.chars().all(is_han)
+                && !GENERIC_REGION_SHORT_STEMS.contains(&stem)
+            {
+                out.insert(stem.to_string());
+            }
+        }
+    };
+
+    match category {
+        EntityCategory::Region => {
+            if let Some(atoms) = split_region_atoms(text) {
+                push_atoms(&atoms);
+            }
+        }
+        EntityCategory::Org => {
+            if let Some(parts) = crate::redactor::public_org::parse_public_org_parts(text) {
+                push_atoms(&parts.atoms);
+            } else {
+                static EMPTY_WL: OnceLock<HashSet<String>> = OnceLock::new();
+                let regs = find_region_spans(
+                    text,
+                    RegionRuleOptions {
+                        admin: true,
+                        town: false,
+                        merge_adjacent: false,
+                    },
+                    EMPTY_WL.get_or_init(HashSet::new),
+                );
+                for sp in regs {
+                    if sp.start == 0 {
+                        if let Some(atoms) = split_region_atoms(&sp.text) {
+                            push_atoms(&atoms);
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Extracts `>= 2`-char administrative stems (L1–L3) from already-accepted `Region` and `Org` spans.
+pub fn extract_anchor_region_stems_from_spans(spans: &[Span]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for sp in spans {
+        collect_anchor_stems_from_entity(&sp.text, sp.category, &mut out);
+    }
+    out
+}
+
+/// Extracts `>= 2`-char administrative stems (L1–L3) from allocated `MappingEntry` items
+/// (used by Office XML export `MappingIndex` to keep paragraph-by-paragraph replacement aligned).
+pub fn extract_anchor_region_stems_from_mappings(
+    mappings: &[crate::domain::MappingEntry],
+) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for m in mappings {
+        collect_anchor_stems_from_entity(&m.orig, m.category, &mut out);
+    }
+    out
+}
+
+fn admin_enum_anchor_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?:等)?[ \t]*(?:\d+|[一二三四五六七八九十百两]+)?[ \t]*(?:个|座|处|家)?[ \t]*(?:州[（(]市[）)]|市[（(]州[）)]|区[（(]县[）)]|县[（(]市[、，,]?区[）)]|市[（(]区[）)]|省[（(]区[、，,]?市[）)]|地级市|自治州|州市|地市|区县|县区|市县|省市|市州|省份|城市|省|市|州|盟|县|区|旗)",
+        )
+        .expect("valid admin enum anchor regex")
+    })
+}
+
+const ENUM_LEFT_CUES: &[&str] = &[
+    "分别", "针对", "审计", "检查", "督导", "调研", "通知", "要求", "抽查", "巡察",
+    "巡视", "包括", "涉及", "涵盖", "覆盖", "关于", "统筹", "组织", "安排", "围绕",
+    "面向", "联合", "协调", "指导", "走访", "慰问", "帮扶", "报送", "抄送", "印发",
+    "前往", "位于", "下辖", "管辖", "来自", "经过", "途经", "到达", "抵达", "拟对",
+];
+
+fn strip_trailing_enum_conjunction(prefix: &str) -> Option<usize> {
+    let trimmed = prefix.trim_end();
+    for conj in ["以及", "和", "及", "与"] {
+        if let Some(rest) = trimmed.strip_suffix(conj) {
+            if !rest.is_empty() {
+                return Some(rest.len());
+            }
+        }
+    }
+    None
+}
+
+fn is_clean_enum_head_boundary(prefix: &str) -> bool {
+    let trimmed = prefix.trim_end();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let Some(last) = trimmed.chars().next_back() else {
+        return true;
+    };
+    if !is_han(last) || HARD_DELIM_CHARS.contains(&last) {
+        return true;
+    }
+    ENUM_LEFT_CUES.iter().any(|cue| trimmed.ends_with(cue))
+        || LEAD_PREFIX_CUES.iter().any(|cue| trimmed.ends_with(cue))
+}
+
+fn match_enum_item_head_tail<'a>(
+    segment: &'a str,
+    stems: &HashSet<String>,
+    fulls: &HashSet<&'static str>,
+) -> Option<(usize, &'a str, bool)> {
+    // Returns (byte_offset_in_segment, matched_text, is_bare_stem)
+    let char_offsets: Vec<usize> = segment.char_indices().map(|(i, _)| i).collect();
+    let total_chars = char_offsets.len();
+    for len in (2..=total_chars.min(8)).rev() {
+        let start_byte = char_offsets[total_chars - len];
+        let tail = &segment[start_byte..];
+        let prefix = &segment[..start_byte];
+        if !is_clean_enum_head_boundary(prefix) {
+            continue;
+        }
+        if fulls.contains(tail) {
+            return Some((start_byte, tail, false));
+        }
+        if stems.contains(tail) {
+            return Some((start_byte, tail, true));
+        }
+    }
+    None
+}
+
+/// Channel 2: Detects bare administrative region short names inside explicit administrative
+/// enumeration contexts (e.g. `昆明、昭通、文山、红河、保山5个州（市）`), requiring >= 2
+/// authoritative administrative items so ordinary prose like `文山会海` or `普洱茶` never triggers.
+pub fn find_admin_enum_short_region_spans(
+    text: &str,
+    claimed: &mut Vec<(usize, usize)>,
+    whitelist: &HashSet<String>,
+    wl_ranges: &[(usize, usize)],
+) -> Vec<Span> {
+    let stems = authoritative_admin_stems();
+    let fulls = authoritative_admin_full_set();
+    let mut out = Vec::new();
+
+    for mat in admin_enum_anchor_re().find_iter(text) {
+        let anchor_start = mat.start();
+        if anchor_start == 0 {
+            continue;
+        }
+        // Guard against matching `市场`/`市值`/`市盈` etc. as the anchor tail.
+        let anchor_text = mat.as_str();
+        let next_after_anchor = next_char(text, mat.end());
+        if anchor_text.ends_with('市')
+            && matches!(
+                next_after_anchor,
+                Some('场' | '值' | '价' | '盈' | '占' | '面' | '井' | '侩' | '俗' | '舶')
+            )
+        {
+            continue;
+        }
+
+        // Walk backwards across separator-delimited items immediately before `anchor_start`.
+        let mut cursor = anchor_start;
+        while cursor > 0 {
+            let Some(ch) = prev_char(text, cursor) else { break };
+            if ch == ' ' || ch == '\t' {
+                cursor -= ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+
+        let mut items: Vec<(usize, usize, String, bool)> = Vec::new();
+        loop {
+            // Find start of current contiguous Han segment ending at `cursor`.
+            let seg_end = cursor;
+            let mut seg_start = seg_end;
+            while seg_start > 0 {
+                let Some(ch) = prev_char(text, seg_start) else { break };
+                if is_han(ch) {
+                    seg_start -= ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if seg_start == seg_end {
+                break;
+            }
+            let seg = &text[seg_start..seg_end];
+            if fulls.contains(seg) {
+                items.push((seg_start, seg_end, seg.to_string(), false));
+            } else if stems.contains(seg) {
+                items.push((seg_start, seg_end, seg.to_string(), true));
+            } else if let Some((off, matched, is_bare)) = match_enum_item_head_tail(seg, stems, fulls) {
+                let s = seg_start + off;
+                items.push((s, seg_end, matched.to_string(), is_bare));
+                let prefix = &seg[..off];
+                if let Some(before_conj_len) = strip_trailing_enum_conjunction(prefix) {
+                    // Continue scanning left across conjunction (`红河及保山` / `红河以及保山`).
+                    cursor = seg_start + before_conj_len;
+                    continue;
+                }
+                // Leftmost item had leading prose stripped; stop walking backwards.
+                break;
+            } else {
+                break;
+            }
+
+            // Look for punctuation separator immediately before `seg_start`.
+            let mut sep_pos = seg_start;
+            while sep_pos > 0 {
+                let Some(ch) = prev_char(text, sep_pos) else { break };
+                if ch == ' ' || ch == '\t' {
+                    sep_pos -= ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let Some(sep_ch) = prev_char(text, sep_pos) else {
+                break;
+            };
+            if !matches!(sep_ch, '、' | '，' | ',') {
+                break;
+            }
+            cursor = sep_pos - sep_ch.len_utf8();
+            while cursor > 0 {
+                let Some(ch) = prev_char(text, cursor) else { break };
+                if ch == ' ' || ch == '\t' {
+                    cursor -= ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        if items.len() < 2 {
+            continue;
+        }
+        items.reverse();
+        for (s, e, val, is_bare) in items {
+            if !is_bare {
+                continue;
+            }
+            if overlaps_any((s, e), claimed)
+                || whitelist.contains(&val)
+                || inside_whitelist(s, e, wl_ranges)
+            {
+                continue;
+            }
+            claimed.push((s, e));
+            out.push(Span {
+                start: s,
+                end: e,
+                text: val,
+                category: EntityCategory::Region,
+                custom_code: None,
+                source: MatchSource::Regex,
+                confidence: None,
+            });
+        }
+    }
+
+    out.sort_by_key(|s| s.start);
+    out
+}
+
+const SHORT_REGION_BLOCKED_IDIOMS: &[&str] = &[
+    "世界和平", "维护和平", "和平共处", "和平发展", "和平年代", "和平时期", "和平演变",
+    "和平协议", "和平谈判", "和平解决", "和平利用", "和平统一", "和平主义", "和平奖",
+    "文山会海", "普洱茶", "大理石", "昆明湖", "夸海口", "大夸海口", "大同小异",
+    "世界大同", "长治久安", "开封检验", "开封使用", "开封后", "白银价格", "白银时代",
+    "面向朝阳", "朝阳产业", "朝阳行业", "中山装", "光明正大", "前途光明", "新华字典",
+    "新华社", "新华网", "新华书店", "团结一致", "民族团结", "团结协作", "民主集中",
+    "人民民主", "发展民主", "建设银行", "经济建设", "文化建设", "生态建设", "友谊赛",
+    "深厚友谊", "取得胜利", "胜利完成", "解放思想", "改革开放", "红旗手", "五星红旗",
+    "前进方向", "奋勇前进", "复兴之路", "伟大复兴", "乡村振兴", "振兴中华", "向阳而生",
+];
+
+fn inside_blocked_idiom(text: &str, start: usize, end: usize) -> bool {
+    for &idiom in SHORT_REGION_BLOCKED_IDIOMS {
+        let len = idiom.len();
+        if len < (end - start) {
+            continue;
+        }
+        let win_start = start.saturating_sub(len);
+        let win_end = (end + len).min(text.len());
+        // Align UTF-8 boundaries safely
+        let mut s = win_start;
+        while s > 0 && !text.is_char_boundary(s) {
+            s -= 1;
+        }
+        let mut e = win_end;
+        while e < text.len() && !text.is_char_boundary(e) {
+            e += 1;
+        }
+        let window = &text[s..e];
+        for (rel, _) in window.match_indices(idiom) {
+            let abs_s = s + rel;
+            let abs_e = abs_s + len;
+            if abs_s <= start && end <= abs_e {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn has_geo_context_for_ambiguous_stem(text: &str, start: usize, end: usize) -> bool {
+    let prev = prev_char(text, start);
+    let next = next_char(text, end);
+    let left_geo = matches!(
+        prev,
+        Some('赴' | '在' | '到' | '从' | '自' | '往' | '经' | '至' | '对' | '向' | '、')
+    );
+    let right_geo = matches!(next, Some('、' | '，' | '。' | '；' | '和' | '与' | '及' | '等'))
+        || ["地区", "辖区", "境内", "两地", "三地", "各地", "开展", "实施", "调研", "考察", "审计", "督导"]
+            .iter()
+            .any(|cue| text[end..].starts_with(cue));
+    left_geo && right_geo
+}
+
+/// Channel 1: Scans `text` for bare short names derived from already-recognized `anchor_stems`
+/// (in-doc or shared-batch), guarding common idioms, compound words, and ambiguous stems.
+pub fn find_derived_short_region_spans(
+    text: &str,
+    anchor_stems: &HashSet<String>,
+    claimed: &mut Vec<(usize, usize)>,
+    whitelist: &HashSet<String>,
+    wl_ranges: &[(usize, usize)],
+) -> Vec<Span> {
+    if anchor_stems.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted_stems: Vec<&str> = anchor_stems
+        .iter()
+        .map(String::as_str)
+        .filter(|s| s.chars().count() >= 2 && !GENERIC_REGION_SHORT_STEMS.contains(s))
+        .collect();
+    sorted_stems.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+
+    let mut out = Vec::new();
+    for stem in sorted_stems {
+        let ambiguous = is_ambiguous_region_short_stem(stem);
+        for (start, _) in text.match_indices(stem) {
+            let end = start + stem.len();
+            if overlaps_any((start, end), claimed)
+                || whitelist.contains(stem)
+                || inside_whitelist(start, end, wl_ranges)
+            {
+                continue;
+            }
+            let next = next_char(text, end);
+            if matches!(
+                next,
+                Some('石' | '茶' | '湖' | '剧' | '菜' | '腔' | '省' | '市' | '州' | '县' | '区' | '盟' | '旗')
+            ) {
+                continue;
+            }
+            if inside_blocked_idiom(text, start, end) {
+                continue;
+            }
+            if ambiguous && !has_geo_context_for_ambiguous_stem(text, start, end) {
+                continue;
+            }
+            claimed.push((start, end));
+            out.push(Span {
+                start,
+                end,
+                text: stem.to_string(),
+                category: EntityCategory::Region,
+                custom_code: None,
+                source: MatchSource::Regex,
+                confidence: None,
+            });
+        }
+    }
+    out.sort_by_key(|s| s.start);
+    out
+}
+
+/// Combined two-channel bare short region detector (Channel 2 admin-list context + Channel 1 anchor derivation).
+pub fn find_contextual_short_region_spans(
+    text: &str,
+    anchor_stems: &HashSet<String>,
+    existing_claimed: &[(usize, usize)],
+    whitelist: &HashSet<String>,
+) -> Vec<Span> {
+    let wl_ranges = find_whitelist_ranges(text, whitelist);
+    let mut claimed = existing_claimed.to_vec();
+    let mut out = find_admin_enum_short_region_spans(text, &mut claimed, whitelist, &wl_ranges);
+    out.extend(find_derived_short_region_spans(
+        text,
+        anchor_stems,
+        &mut claimed,
+        whitelist,
+        &wl_ranges,
+    ));
+    out.sort_by_key(|s| s.start);
+    out
 }
 
 /// Decomposes a single or compound administrative region into strictly descending atomic divisions

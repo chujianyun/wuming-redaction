@@ -1,11 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME } from "../api";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
-import { CustomTag, RedactionProfileSummary } from "../types";
-import { findDictTermMatch, parseAliasesInput } from "../utils/dictUpsert";
+import { CustomTag, CUSTOM_DICT_CODE, RedactionProfileSummary } from "../types";
+import { validateCustomReplacement } from "../utils/customReplaceGuard";
+import {
+  findDictTermMatch,
+  formatDictRightSide,
+  parseAliasesInput,
+} from "../utils/dictUpsert";
 import {
   ADD_DICT_CAT_OPTIONS,
+  findLegacyCompatDictCat,
   findRareCompatDictCat,
+  isLegacyCompatDictCatCode,
   isRareFixedDictCatCode,
 } from "../utils/dictCategories";
 
@@ -16,6 +23,7 @@ export interface AddToDictConfirmPayload {
   catCode: string;
   aliases: string[];
   targetProfileId: string;
+  customReplacement?: string;
 }
 
 interface AddToDictModalProps {
@@ -24,6 +32,7 @@ interface AddToDictModalProps {
   initialTerm: string;
   initialCatCode: string;
   initialAliases?: string[];
+  initialCustomReplacement?: string;
   initialProfileId?: string;
   customTags: CustomTag[];
   profiles: RedactionProfileSummary[];
@@ -41,6 +50,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
   initialTerm,
   initialCatCode,
   initialAliases = [],
+  initialCustomReplacement = "",
   initialProfileId,
   customTags,
   profiles,
@@ -64,6 +74,13 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
         list.push({ code: t.code, label: t.label });
       }
     }
+    if (isLegacyCompatDictCatCode(initialCatCode) && !seen.has(initialCatCode)) {
+      const compat = findLegacyCompatDictCat(initialCatCode);
+      if (compat) {
+        seen.add(compat.code);
+        list.push(compat);
+      }
+    }
     if (isRareFixedDictCatCode(initialCatCode) && !seen.has(initialCatCode)) {
       const compat = findRareCompatDictCat(initialCatCode);
       if (compat) {
@@ -75,11 +92,14 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
   }, [customTags, initialCatCode]);
 
   const resolveInitialCatCode = (code: string) =>
-    catOptions.some((c) => c.code === code) ? code : "词";
+    catOptions.some((c) => c.code === code) ? code : CUSTOM_DICT_CODE;
 
   const [primary, setPrimary] = useState(initialTerm);
   const [catCode, setCatCode] = useState(() => resolveInitialCatCode(initialCatCode));
   const [aliasesInput, setAliasesInput] = useState(() => initialAliases.join(", "));
+  const [customReplacementInput, setCustomReplacementInput] = useState(
+    () => initialCustomReplacement
+  );
   const [targetProfileId, setTargetProfileId] = useState(initialProfileId ?? activeProfileId);
   const primaryRef = useRef<HTMLInputElement | null>(null);
   const aliasesRef = useRef<HTMLInputElement | null>(null);
@@ -115,6 +135,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
     setPrimary(initialTerm);
     setCatCode(resolveInitialCatCode(initialCatCode));
     setAliasesInput(initialAliases.join(", "));
+    setCustomReplacementInput(initialCustomReplacement);
     setTargetProfileId(initialProfileId ?? activeProfileId);
     const timer = window.setTimeout(() => {
       if (mode === "edit") {
@@ -125,7 +146,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
       }
     }, 20);
     return () => window.clearTimeout(timer);
-  }, [open, mode, initialTerm, initialCatCode, initialAliasesKey, initialProfileId, activeProfileId, catOptions]);
+  }, [open, mode, initialTerm, initialCatCode, initialAliasesKey, initialCustomReplacement, initialProfileId, activeProfileId, catOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -154,23 +175,30 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
     [targetDictRaw, trimmedPrimary]
   );
 
+  const trimmedReplacement = customReplacementInput.trim();
+  const replacementValidation = useMemo(() => {
+    if (!trimmedReplacement) return { ok: true as const };
+    return validateCustomReplacement(trimmedPrimary, trimmedReplacement);
+  }, [trimmedPrimary, trimmedReplacement]);
+
   const previewDsl = useMemo(() => {
     const left = trimmedPrimary
       ? [trimmedPrimary, ...parsedAliases].join(" | ")
       : "（请输入主词）";
-    return `${left} => ${catCode}`;
-  }, [trimmedPrimary, parsedAliases, catCode]);
+    return `${left} => ${formatDictRightSide(catCode, trimmedReplacement || undefined)}`;
+  }, [trimmedPrimary, parsedAliases, catCode, trimmedReplacement]);
 
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmedPrimary) return;
+    if (!trimmedPrimary || !replacementValidation.ok) return;
     onConfirm({
       primary: trimmedPrimary,
       catCode,
       aliases: parsedAliases,
       targetProfileId: canChooseProfile ? targetProfileId : resolvedProfileId,
+      ...(trimmedReplacement ? { customReplacement: trimmedReplacement } : {}),
     });
   };
 
@@ -303,6 +331,32 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
               />
             </div>
 
+            <div className="add-dict-field">
+              <div className="add-dict-label-row">
+                <label className="add-dict-label" htmlFor="add-dict-replacement-input">
+                  指定替换词（选填）
+                </label>
+                <span className="add-dict-hint">留空按分类脱敏；填写后仿真和占位符模式均替换为该词</span>
+              </div>
+              <input
+                id="add-dict-replacement-input"
+                data-testid="add-dict-replacement-input"
+                className="input"
+                value={customReplacementInput}
+                placeholder="如：一县一策"
+                onChange={(e) => setCustomReplacementInput(e.target.value)}
+              />
+              {trimmedReplacement && !replacementValidation.ok && (
+                <div
+                  className="selection-replace-guard is-error"
+                  data-testid="add-dict-replacement-error"
+                  role="alert"
+                >
+                  {replacementValidation.error}
+                </div>
+              )}
+            </div>
+
             <div
               className={`add-dict-preview${mode !== "edit" && existingMatch ? " has-existing" : ""}`}
               data-testid="add-dict-preview"
@@ -345,7 +399,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 type="submit"
                 className="btn btn-sm btn-primary"
                 data-testid="add-dict-confirm-btn"
-                disabled={!trimmedPrimary}
+                disabled={!trimmedPrimary || !replacementValidation.ok}
               >
                 {mode === "edit"
                   ? "保存修改"

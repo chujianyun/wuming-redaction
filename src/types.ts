@@ -19,7 +19,8 @@ export type EntityCategory =
   | "ip"
   | "domain"
   | "url"
-  | "sensitive";
+  | "sensitive"
+  | "custom";
 
 export const CATEGORY_CODE: Record<EntityCategory, string> = {
   org: "企",
@@ -43,6 +44,7 @@ export const CATEGORY_CODE: Record<EntityCategory, string> = {
   domain: "域",
   url: "链",
   sensitive: "敏",
+  custom: "自",
 };
 
 export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
@@ -67,7 +69,10 @@ export const CODE_TO_CATEGORY: Record<string, EntityCategory> = {
   域: "domain",
   链: "url",
   敏: "sensitive",
+  自: "custom",
 };
+
+export const CUSTOM_DICT_CODE = "自";
 
 export interface CustomTag {
   code: string;
@@ -152,6 +157,7 @@ export interface DictGroup {
   aliases: string[];
   category: EntityCategory;
   customCode?: string;
+  customReplacement?: string;
   autoAdded: boolean;
 }
 

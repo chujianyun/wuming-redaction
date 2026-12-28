@@ -14,7 +14,12 @@ import { findDateRanges, splitSandwichDateRange, type DateRuleOptions } from "./
 import { findDocNoRanges } from "./utils/docNoRules";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
 import { extractKeptEntitySuffix, splitAffixedPlaceholder } from "./utils/entitySuffix";
-import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
+import {
+  extractAnchorRegionStemsFromSpans,
+  findContextualShortRegionSpans,
+  findRegionRanges,
+  mergeAdjacentRegionSpans,
+} from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { resolveGeneralOrgSpans } from "./utils/generalOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
@@ -124,11 +129,15 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
     if (!trimmed || trimmed.startsWith("#")) continue;
     const arrowIdx = trimmed.indexOf("=>");
     const left = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
-    const right = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
-    const builtin = CODE_TO_CATEGORY[right];
+    const rightRaw = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
+    const eqIdx = rightRaw.indexOf("=");
+    const rightCode = eqIdx > 0 ? rightRaw.slice(0, eqIdx).trim() || "自" : rightRaw;
+    const customReplacement =
+      eqIdx > 0 ? rightRaw.slice(eqIdx + 1).trim() || undefined : undefined;
+    const builtin = CODE_TO_CATEGORY[rightCode];
     const category: EntityCategory = builtin ?? "term";
     const customCode =
-      !builtin && isValidCustomTagCode(right) ? right : undefined;
+      !builtin && isValidCustomTagCode(rightCode) ? rightCode : undefined;
     const parts = left
       .split("|")
       .map((s) => s.trim())
@@ -139,6 +148,7 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
         aliases: parts.slice(1),
         category,
         ...(customCode ? { customCode } : {}),
+        ...(customReplacement ? { customReplacement } : {}),
         autoAdded: autoTerms.has(parts[0]),
       });
     }
@@ -148,7 +158,12 @@ export function parseDictDsl(raw: string, autoTerms: Set<string>): DictGroup[] {
 
 export function serializeDictDsl(groups: DictGroup[]): string {
   return groups
-    .map((g) => `${[g.primary, ...g.aliases].join(" | ")} => ${effectiveDictGroupCode(g)}`)
+    .map((g) => {
+      const code = effectiveDictGroupCode(g);
+      const rep = g.customReplacement?.trim();
+      const right = rep ? `${code}=${rep}` : code;
+      return `${[g.primary, ...g.aliases].join(" | ")} => ${right}`;
+    })
     .join("\n");
 }
 
@@ -174,7 +189,9 @@ function browserFallbackRedactBatch(
   ];
   const dictEntries: Array<{ term: string; category: EntityCategory; customCode?: string }> = [];
   const dictTermSet = new Set<string>();
+  const customReplacementLookup = new Map<string, string>();
   for (const g of groups) {
+    const rep = g.customReplacement?.trim();
     for (const term of [g.primary, ...g.aliases]) {
       if (term && !wl.has(term) && !dictTermSet.has(term)) {
         dictTermSet.add(term);
@@ -183,6 +200,9 @@ function browserFallbackRedactBatch(
           category: g.category,
           ...(g.customCode ? { customCode: g.customCode } : {}),
         });
+        if (rep && !customReplacementLookup.has(term)) {
+          customReplacementLookup.set(term, rep);
+        }
       }
     }
   }
@@ -266,8 +286,12 @@ function browserFallbackRedactBatch(
         : undefined;
 
     let token = "";
+    const explicitRep = source === "dict" ? customReplacementLookup.get(text) : undefined;
     if (rules.redactionMode === "mask") {
       token = maskEntity(text, category, dateOpts);
+    } else if (explicitRep) {
+      token = explicitRep;
+      state.synthetic.markUsed(token);
     } else if (rules.redactionMode === "synthetic") {
       if (category === "amount" && activeScaleFactor !== null) {
         const scaled = scaleAmountText(text, activeScaleFactor);
@@ -365,16 +389,18 @@ function browserFallbackRedactBatch(
     (text) => (rules.phone ? phonesIn(text, wl) : [])
   );
 
-  const results: DocRedactionResult[] = docs.map((doc) => {
-    type Cand = {
-      start: number;
-      end: number;
-      text: string;
-      category: EntityCategory;
-      customCode?: string;
-      source: MatchSource;
-      confidence?: number;
-    };
+  type Cand = {
+    start: number;
+    end: number;
+    text: string;
+    category: EntityCategory;
+    customCode?: string;
+    source: MatchSource;
+    confidence?: number;
+  };
+  const prio: Record<MatchSource, number> = { dict: 3, regex: 2, model: 1 };
+
+  const pass1Docs = docs.map((doc) => {
     const cands: Cand[] = [];
 
     const tableValues = tableValuesIn(doc);
@@ -757,7 +783,6 @@ function browserFallbackRedactBatch(
               )
           );
 
-    const prio: Record<MatchSource, number> = { dict: 3, regex: 2, model: 1 };
     filteredCands.sort(
       (a, b) => prio[b.source] - prio[a.source] || b.text.length - a.text.length || a.start - b.start
     );
@@ -783,9 +808,43 @@ function browserFallbackRedactBatch(
     const generalOrgResolvedAccepted = rules.orgGeneral
       ? resolveGeneralOrgSpans(doc.content, orgResolvedAccepted, wl)
       : orgResolvedAccepted;
-    const finalAccepted = rules.regionMergeAdjacent
+    const primaryAccepted = rules.regionMergeAdjacent
       ? mergeAdjacentRegionAddressSpans(doc.content, generalOrgResolvedAccepted)
       : generalOrgResolvedAccepted;
+
+    return { doc, primaryAccepted, suspects };
+  });
+
+  const batchAnchorStems = new Set<string>();
+  if (rules.regionAdmin && rules.sharedMapping) {
+    for (const item of pass1Docs) {
+      for (const s of extractAnchorRegionStemsFromSpans(item.primaryAccepted)) {
+        batchAnchorStems.add(s);
+      }
+    }
+  }
+
+  const results: DocRedactionResult[] = pass1Docs.map(({ doc, primaryAccepted, suspects }) => {
+    let finalAccepted = primaryAccepted;
+    let docAnchorStems = batchAnchorStems;
+    if (rules.regionAdmin) {
+      if (!rules.sharedMapping) {
+        docAnchorStems = extractAnchorRegionStemsFromSpans(primaryAccepted);
+      }
+      const existingClaimed: Array<[number, number]> = primaryAccepted.map((s) => [s.start, s.end]);
+      const shortRegions = findContextualShortRegionSpans(
+        doc.content,
+        docAnchorStems,
+        existingClaimed,
+        wl
+      );
+      if (shortRegions.length > 0) {
+        finalAccepted = [
+          ...primaryAccepted,
+          ...shortRegions.map((r) => ({ ...r, source: "regex" as const })),
+        ].sort((a, b) => a.start - b.start);
+      }
+    }
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const repeats: SuspectRange[] = [];
@@ -1036,9 +1095,28 @@ function browserFallbackRedactBatch(
       const generalOrgResolvedStemAccepted = rules.orgGeneral
         ? resolveGeneralOrgSpans(origStem, orgResolvedStemAccepted, wl)
         : orgResolvedStemAccepted;
-      const finalStemAccepted = rules.regionMergeAdjacent
+      let finalStemAccepted = rules.regionMergeAdjacent
         ? mergeAdjacentRegionAddressSpans(origStem, generalOrgResolvedStemAccepted)
         : generalOrgResolvedStemAccepted;
+      if (rules.regionAdmin) {
+        const stemAnchors = new Set<string>(docAnchorStems);
+        for (const s of extractAnchorRegionStemsFromSpans(finalStemAccepted)) {
+          stemAnchors.add(s);
+        }
+        const stemClaimed: Array<[number, number]> = finalStemAccepted.map((s) => [s.start, s.end]);
+        const shortStemRegions = findContextualShortRegionSpans(
+          origStem,
+          stemAnchors,
+          stemClaimed,
+          wl
+        );
+        if (shortStemRegions.length > 0) {
+          finalStemAccepted = [
+            ...finalStemAccepted,
+            ...shortStemRegions.map((r) => ({ ...r, source: "regex" as const })),
+          ].sort((a, b) => a.start - b.start);
+        }
+      }
       if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;
@@ -1170,7 +1248,7 @@ const EN_LABEL_TO_CN_CODE: Record<string, string> = {
   doc: "文", docno: "文", doc_no: "文",
   date: "日", time: "日",
   secret: "密", key: "密", token: "密",
-  ip: "网", domain: "域", url: "链", link: "链", sensitive: "敏",
+  ip: "网", domain: "域", url: "链", link: "链", sensitive: "敏", custom: "自",
 };
 
 function parseCanonicalPlaceholder(inner: string): string | null {
@@ -1207,7 +1285,7 @@ function browserFallbackRestoreBatch(
 ): DocRestoreResult[] {
   const cnRe = /([〔【\[\(（])\s*([*_`~]{1,3})?\s*([\u4e00-\u9fa5])\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/g;
   const enRe =
-    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
+    /([〔【\[\(（])\s*([*_`~]{1,3})?\s*(company|org|organization|enterprise|firm|corp|person|people|name|user|project|term|temp|temporary|phone|mobile|tel|idcard|id_card|id|bankcard|bank_card|bank|card|creditcode|credit_code|email|mail|address|addr|region|location|area|plate|car|account|amount|money|price|docno|doc_no|doc|date|time|secret|key|token|ip|domain|url|link|sensitive|custom)\s*[-_# ]?\s*(\d{1,7})\s*([a-zA-Z]{0,2})\s*([*_`~]{1,3})?\s*([〕】\]\)）])/gi;
 
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
@@ -1397,10 +1475,12 @@ function browserFallbackRestoreBatch(
     }
 
     for (const { needle, entry } of literalEntries) {
+      const allowEmbeddedDigits =
+        entry.category === "sensitive" || entry.category === "custom";
       let pos = 0;
       while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
         const end = pos + needle.length;
-        if (hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+        if (allowEmbeddedDigits || hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
           cands.push({ start: pos, end, priority: 4, kind: "literal", entry });
         }
         pos += needle.length;

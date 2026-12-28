@@ -7,6 +7,26 @@ export interface DictTermMatch {
   primary: string;
   aliases: string[];
   catCode: string;
+  customReplacement?: string;
+}
+
+export function parseDictRightSide(rawRight: string): {
+  catCode: string;
+  customReplacement?: string;
+} {
+  const trimmed = rawRight.trim();
+  const eqIdx = trimmed.indexOf("=");
+  if (eqIdx > 0) {
+    const code = trimmed.slice(0, eqIdx).trim() || "自";
+    const rep = trimmed.slice(eqIdx + 1).trim();
+    return rep ? { catCode: code, customReplacement: rep } : { catCode: code };
+  }
+  return { catCode: trimmed || "词" };
+}
+
+export function formatDictRightSide(catCode: string, customReplacement?: string): string {
+  const rep = customReplacement?.trim();
+  return rep ? `${catCode}=${rep}` : catCode;
 }
 
 export const PREVIEW_SELECTION_MAX_CHARS = 40;
@@ -33,6 +53,7 @@ export function findDictTermMatch(dictRaw: string, rawTerm: string): DictTermMat
     const arrowIdx = trimmed.indexOf("=>");
     const leftPart = arrowIdx >= 0 ? trimmed.slice(0, arrowIdx).trim() : trimmed;
     const rightPart = arrowIdx >= 0 ? trimmed.slice(arrowIdx + 2).trim() : "词";
+    const parsedRight = parseDictRightSide(rightPart);
     const terms = leftPart
       .split("|")
       .map((s) => s.trim())
@@ -41,7 +62,8 @@ export function findDictTermMatch(dictRaw: string, rawTerm: string): DictTermMat
       return {
         primary: terms[0],
         aliases: terms.slice(1),
-        catCode: rightPart || "词",
+        catCode: parsedRight.catCode,
+        ...(parsedRight.customReplacement ? { customReplacement: parsedRight.customReplacement } : {}),
       };
     }
   }
@@ -67,7 +89,8 @@ export function upsertDictRawTerm(
   dictRaw: string,
   rawTerm: string,
   catCode: string,
-  rawAliases: string[] = []
+  rawAliases: string[] = [],
+  customReplacement?: string
 ): DictUpsertResult {
   const term = rawTerm.trim();
   if (!term) {
@@ -83,7 +106,9 @@ export function upsertDictRawTerm(
     cleanAliases.push(a);
   }
 
-  const formatEntry = (terms: string[], code: string) => `${terms.join(" | ")} => ${code}`;
+  const cleanRep = customReplacement?.trim() || undefined;
+  const targetRight = formatDictRightSide(catCode, cleanRep);
+  const formatEntry = (terms: string[], right: string) => `${terms.join(" | ")} => ${right}`;
 
   const lines = dictRaw ? dictRaw.split(/\r?\n/) : [];
   const nextLines: string[] = [];
@@ -114,36 +139,36 @@ export function upsertDictRawTerm(
     const extraAliases = cleanAliases.filter((a) => !existingTerms.includes(a));
 
     if (existingTerms.length === 1) {
-      if (rightPart === catCode && extraAliases.length === 0) {
+      if (rightPart === targetRight && extraAliases.length === 0) {
         if (!matchedSameCategory && !updatedExisting) {
           nextLines.push(line);
           matchedSameCategory = true;
         }
       } else {
         if (!updatedExisting && !matchedSameCategory) {
-          nextLines.push(formatEntry([term, ...extraAliases], catCode));
+          nextLines.push(formatEntry([term, ...extraAliases], targetRight));
           updatedExisting = true;
         }
       }
     } else if (existingTerms[0] === term) {
-      if (rightPart === catCode && extraAliases.length === 0) {
+      if (rightPart === targetRight && extraAliases.length === 0) {
         if (!matchedSameCategory && !updatedExisting) {
           nextLines.push(line);
           matchedSameCategory = true;
         }
       } else {
         if (!updatedExisting && !matchedSameCategory) {
-          nextLines.push(formatEntry([...existingTerms, ...extraAliases], catCode));
+          nextLines.push(formatEntry([...existingTerms, ...extraAliases], targetRight));
           updatedExisting = true;
         }
       }
     } else {
-      if (rightPart === catCode && !updatedExisting && !matchedSameCategory) {
+      if (rightPart === targetRight && !updatedExisting && !matchedSameCategory) {
         if (extraAliases.length === 0) {
           nextLines.push(line);
           matchedSameCategory = true;
         } else {
-          nextLines.push(formatEntry([...existingTerms, ...extraAliases], catCode));
+          nextLines.push(formatEntry([...existingTerms, ...extraAliases], targetRight));
           updatedExisting = true;
         }
       } else {
@@ -163,7 +188,7 @@ export function upsertDictRawTerm(
     return { nextDictRaw: nextLines.join("\n"), action: "unchanged" };
   }
 
-  const newEntryLine = formatEntry([term, ...cleanAliases], catCode);
+  const newEntryLine = formatEntry([term, ...cleanAliases], targetRight);
 
   if (needsPrepend) {
     const body = nextLines.join("\n").replace(/^\n+/, "");
@@ -194,7 +219,8 @@ export function replaceDictRawEntry(
   originalTerm: string,
   rawNextPrimary: string,
   nextCatCode: string,
-  rawNextAliases: string[] = []
+  rawNextAliases: string[] = [],
+  nextCustomReplacement?: string
 ): DictReplaceResult {
   const orig = originalTerm.trim();
   const nextPrimary = rawNextPrimary.trim();
@@ -210,7 +236,10 @@ export function replaceDictRawEntry(
     seen.add(a);
     cleanAliases.push(a);
   }
-  const formatted = `${[nextPrimary, ...cleanAliases].join(" | ")} => ${nextCatCode}`;
+  const formatted = `${[nextPrimary, ...cleanAliases].join(" | ")} => ${formatDictRightSide(
+    nextCatCode,
+    nextCustomReplacement
+  )}`;
 
   const lines = dictRaw ? dictRaw.split(/\r?\n/) : [];
   const nextLines: string[] = [];
@@ -240,7 +269,13 @@ export function replaceDictRawEntry(
   }
 
   if (!replaced) {
-    const upserted = upsertDictRawTerm(dictRaw, nextPrimary, nextCatCode, cleanAliases);
+    const upserted = upsertDictRawTerm(
+      dictRaw,
+      nextPrimary,
+      nextCatCode,
+      cleanAliases,
+      nextCustomReplacement
+    );
     return { nextDictRaw: upserted.nextDictRaw, changed: upserted.action !== "unchanged" };
   }
 

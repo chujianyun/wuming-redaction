@@ -8,7 +8,7 @@ use crate::redactor::dates::DateRuleOptions;
 use crate::redactor::fake_numbers::{nth_fake_number, passes_a_checksum};
 use crate::redactor::public_org::parse_public_org_parts;
 use crate::redactor::regions::{
-    canonical_region_atom_key, find_region_spans, split_region_atoms, RegionAtom, RegionRuleOptions,
+    canonical_region_stem_key, find_region_spans, split_region_atoms, RegionAtom, RegionRuleOptions,
 };
 use crate::redactor::suffix::{decompose_corporate_org, extract_corporate_industry};
 use regex::Regex;
@@ -2496,7 +2496,7 @@ impl SyntheticGenerator {
     fn render_region_atoms(&mut self, atoms: &[RegionAtom<'_>]) -> String {
         let mut out = String::new();
         for atom in atoms {
-            let key = canonical_region_atom_key(atom.full);
+            let key = canonical_region_stem_key(atom.full);
             let base = self.get_or_pick_region_atom_base(key);
             out.push_str(&base);
             out.push_str(atom.suffix);
@@ -2829,7 +2829,7 @@ impl SyntheticGenerator {
                     if let Some(atoms) = split_region_atoms(orig) {
                         self.render_region_atoms(&atoms)
                     } else {
-                        let base = self.pick_region_base();
+                        let base = self.get_or_pick_region_atom_base(canonical_region_stem_key(orig));
                         if let Some(suf) = detect_region_suffix(orig) {
                             format!("{base}{suf}")
                         } else {
@@ -2837,8 +2837,12 @@ impl SyntheticGenerator {
                         }
                     }
                 } else {
-                    let base = self.pick_region_base();
-                    format!("{base}地区")
+                    let base = self.get_or_pick_region_atom_base(canonical_region_stem_key(orig));
+                    if detect_region_suffix(orig).is_some() {
+                        format!("{base}地区")
+                    } else {
+                        format!("{base}片区")
+                    }
                 }
             }
             EntityCategory::Address => {
@@ -2904,7 +2908,7 @@ impl SyntheticGenerator {
                 let n = self.next_counter(category);
                 format!("https://demo-{:02}.example.test/ref", n)
             }
-            EntityCategory::Term | EntityCategory::Sensitive => {
+            EntityCategory::Term | EntityCategory::Sensitive | EntityCategory::Custom => {
                 let n = self.next_counter(category);
                 format!("示例专词{:02}", n)
             }

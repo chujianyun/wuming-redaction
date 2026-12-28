@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ActiveModelBackendInfo,
   CATEGORY_CODE,
+  CUSTOM_DICT_CODE,
   CustomTag,
+  DictGroup,
   DiscoveredTerm,
   DocRedactionResult,
   DropEffectStyle,
@@ -30,6 +32,7 @@ import { DEFAULT_PROFILE_ID } from "../api";
 import { isSampleDoc } from "../seedData";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { AddToDictConfirmPayload, AddToDictModal } from "./AddToDictModal";
+import { SelectionPopover } from "./SelectionPopover";
 import {
   MORE_REGULAR_DICT_CATS,
   QUICK_DICT_CATS,
@@ -112,6 +115,7 @@ interface RedactViewProps {
   onIgnoreTokenOnce: (term: string) => void;
   sessionIgnoredTerms: ReadonlySet<string>;
   sessionOnlyTermSet: ReadonlySet<string>;
+  sessionOnlyTerms?: DictGroup[];
   activeDictRaw: string;
   defaultDictRaw: string;
   onRestoreSessionIgnored: () => void;
@@ -119,6 +123,7 @@ interface RedactViewProps {
   onSaveModelTermToDict: (term: string, catCode: string) => void;
   onQuickAddSelectionTerm: (term: string, catCode: string) => void;
   onQuickSessionRedactTerm: (term: string, category?: EntityCategory, customCode?: string) => void;
+  onQuickCustomReplaceTerm: (term: string, replacement: string, persistToDict: boolean) => void;
   onQuickSessionRedactBatch?: (items: Array<{ term: string; category: EntityCategory }>) => void;
   onAddEntryToDict: (payload: AddToDictConfirmPayload) => void;
   onEditEntryInDict: (originalTerm: string, payload: AddToDictConfirmPayload) => void;
@@ -155,7 +160,8 @@ interface SelectionPopoverState {
 }
 
 function defaultDictCodeForCategory(category: EntityCategory): string {
-  return CATEGORY_CODE[category] ?? "词";
+  if (category === "term" || category === "sensitive") return CUSTOM_DICT_CODE;
+  return CATEGORY_CODE[category] ?? CUSTOM_DICT_CODE;
 }
 
 export const RedactView: React.FC<RedactViewProps> = ({
@@ -207,6 +213,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onIgnoreTokenOnce,
   sessionIgnoredTerms,
   sessionOnlyTermSet,
+  sessionOnlyTerms = [],
   activeDictRaw,
   defaultDictRaw,
   onRestoreSessionIgnored,
@@ -214,6 +221,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onSaveModelTermToDict,
   onQuickAddSelectionTerm,
   onQuickSessionRedactTerm,
+  onQuickCustomReplaceTerm,
   onQuickSessionRedactBatch,
   onAddEntryToDict,
   onEditEntryInDict,
@@ -257,7 +265,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const selectionPopoverPaneRef = useRef<"source" | "preview" | null>(null);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
   const [reviewing, setReviewing] = useState(false);
@@ -268,6 +275,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
     originalTerm?: string;
     catCode: string;
     aliases?: string[];
+    customReplacement?: string;
     profileId?: string;
     suspectKey?: string;
   } | null>(null);
@@ -366,7 +374,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const closeSelectionPopover = useCallback(() => {
     selectionPopoverPaneRef.current = null;
     setSelectionPopover(null);
-    setMoreMenuOpen(false);
   }, []);
 
   useEffect(() => {
@@ -501,6 +508,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
       }
     };
     const onSelectionChange = () => {
+      if (document.activeElement?.closest(".selection-popover")) {
+        return;
+      }
       if (selectionPopoverPaneRef.current === "source") {
         const ta = sourceTextareaRef.current;
         if (!ta || ta.selectionStart === ta.selectionEnd) {
@@ -697,7 +707,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
         : rect.bottom - paneRect.top + 8;
 
     onSelectToken(null);
-    setMoreMenuOpen(false);
     selectionPopoverPaneRef.current = "preview";
     setSelectionPopover({
       pane: "preview",
@@ -802,7 +811,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
     onSelectToken(null);
     setActiveSuspect(null);
-    setMoreMenuOpen(false);
     selectionPopoverPaneRef.current = "source";
     setSelectionPopover({
       pane: "source",
@@ -833,10 +841,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
     onQuickAddSelectionTerm(term, catCode);
   };
 
-  const selectionSessionHint = selectionPopover
-    ? detectSelectionSessionHint(selectionPopover.term)
-    : null;
-
   const handlePickSelectionSessionOnly = () => {
     if (!selectionPopover) return;
     const { term, pane } = selectionPopover;
@@ -851,6 +855,34 @@ export const RedactView: React.FC<RedactViewProps> = ({
       onQuickSessionRedactTerm(term, "term", SESSION_TEMP_CODE);
     }
   };
+
+  const handlePickSelectionCustomReplace = (replacement: string, persistToDict: boolean) => {
+    if (!selectionPopover) return;
+    const { term, pane } = selectionPopover;
+    closeSelectionPopover();
+    clearSelectionRange(pane);
+    onQuickCustomReplaceTerm(term, replacement, persistToDict);
+  };
+
+  const selectionGuardCorpusText = useMemo(() => {
+    if (rules.sharedMapping) {
+      return docs.map((d) => d.content).join("\n");
+    }
+    return activeDoc?.content ?? "";
+  }, [rules.sharedMapping, docs, activeDoc]);
+
+  const selectionUsedTokensMap = useMemo(() => {
+    const map = new Map<string, string>();
+    const list = rules.sharedMapping
+      ? Object.values(resultsMap).flatMap((r) => r.mappings)
+      : activeRes?.mappings ?? [];
+    for (const m of list) {
+      if (m.token && !map.has(m.token)) {
+        map.set(m.token, m.orig);
+      }
+    }
+    return map;
+  }, [rules.sharedMapping, resultsMap, activeRes]);
 
   const neuralBackendSummary = (() => {
     if (activeInferenceBackends.length === 0) return null;
@@ -1340,133 +1372,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
             />
           </div>
           {selectionPopover?.pane === "source" && (
-            <div
-              className={`selection-popover placement-${selectionPopover.placement}${selectionSessionHint ? " has-session-hint" : ""}`}
-              data-testid="source-selection-popover"
-              style={{
-                left: `${selectionPopover.left}px`,
-                top: `${selectionPopover.top}px`,
+            <SelectionPopover
+              pane="source"
+              term={selectionPopover.term}
+              left={selectionPopover.left}
+              top={selectionPopover.top}
+              placement={selectionPopover.placement}
+              rules={rules}
+              amountScaleFactor={amountScaleFactor}
+              customTags={customTags}
+              corpusText={selectionGuardCorpusText}
+              usedTokensMap={selectionUsedTokensMap}
+              onPickCategory={handlePickSelectionCategory}
+              onPickSessionOnly={handlePickSelectionSessionOnly}
+              onPickCustomReplace={handlePickSelectionCustomReplace}
+              onOpenManageCustomTags={() => {
+                closeSelectionPopover();
+                clearSelectionRange("source");
+                onOpenCustomTagSettings();
               }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="selection-popover-row">
-                <span className="selection-popover-label" title={selectionPopover.term}>
-                  设为脱敏词
-                </span>
-                <div className="selection-popover-cats">
-                  {QUICK_DICT_CATS.map((c) => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      className="selection-cat-btn"
-                      data-testid={`selection-cat-${c.code}`}
-                      title={`按「${c.title}」加入必脱词库`}
-                      onClick={() => handlePickSelectionCategory(c.code)}
-                    >
-                      {c.code}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`selection-cat-btn selection-session-btn${selectionSessionHint ? " recommended" : ""}`}
-                    data-testid="selection-session-only-btn"
-                    title={
-                      selectionSessionHint === "date"
-                        ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
-                        : selectionSessionHint === "amount"
-                          ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
-                          : "仅在当前会话脱敏该词（生成〔临〕占位符），不写入永久词库"
-                    }
-                    onClick={handlePickSelectionSessionOnly}
-                  >
-                    仅本次
-                  </button>
-                  <div className="selection-more-wrap">
-                    <button
-                      type="button"
-                      className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
-                      data-testid="selection-cat-more"
-                      title="更多分类"
-                      aria-expanded={moreMenuOpen}
-                      onClick={() => setMoreMenuOpen((prev) => !prev)}
-                    >
-                      更多 ▾
-                    </button>
-                    {moreMenuOpen && (
-                      <div
-                        className="selection-more-menu"
-                        data-testid="selection-more-menu"
-                      >
-                        {MORE_REGULAR_DICT_CATS.map((c) => (
-                          <button
-                            key={c.code}
-                            type="button"
-                            className="selection-more-item"
-                            data-testid={`selection-cat-${c.code}`}
-                            onClick={() => handlePickSelectionCategory(c.code)}
-                          >
-                            <span className="selection-more-code">{c.code}</span>
-                            <span className="selection-more-name">{c.label}</span>
-                          </button>
-                        ))}
-                        {customTags.length > 0 && (
-                          <>
-                            <div className="selection-more-divider" aria-hidden="true" />
-                            {customTags.map((t) => (
-                              <button
-                                key={t.code}
-                                type="button"
-                                className="selection-more-item"
-                                data-testid={`selection-cat-${t.code}`}
-                                onClick={() => handlePickSelectionCategory(t.code)}
-                              >
-                                <span className="selection-more-code">{t.code}</span>
-                                <span className="selection-more-name">{t.label}</span>
-                              </button>
-                            ))}
-                          </>
-                        )}
-                        <div className="selection-more-divider" aria-hidden="true" />
-                        <button
-                          type="button"
-                          className="selection-more-manage"
-                          data-testid="selection-manage-custom-tags"
-                          onClick={() => {
-                            closeSelectionPopover();
-                            clearSelectionRange("source");
-                            onOpenCustomTagSettings();
-                          }}
-                        >
-                          + 在设置中管理自定义标签
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              {selectionSessionHint && (
-                <div
-                  className="selection-popover-hint"
-                  data-testid="selection-session-hint"
-                  role="note"
-                >
-                  {selectionSessionHint === "date"
-                    ? "识别为日期 · 点「仅本次」按日期脱敏"
-                    : (() => {
-                        const scaled =
-                          rules.redactionMode !== "mask" &&
-                          rules.amountProportionalScale &&
-                          typeof amountScaleFactor === "number"
-                            ? scaleAmountText(selectionPopover.term, amountScaleFactor)
-                            : null;
-                        return scaled && typeof amountScaleFactor === "number"
-                          ? `按金额脱敏 · ×${formatScaleFactor(amountScaleFactor)} → ${scaled}（点「仅本次」）`
-                          : "识别为金额 · 点「仅本次」按金额脱敏";
-                      })()}
-                </div>
-              )}
-            </div>
+            />
           )}
           <div className="pane-footer">
             <span className="pane-meta">
@@ -1863,134 +1788,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
 
           {selectionPopover?.pane === "preview" && (
-            <div
-              className={`selection-popover placement-${selectionPopover.placement}${selectionSessionHint ? " has-session-hint" : ""}`}
-              data-testid="preview-selection-popover"
-              style={{
-                left: `${selectionPopover.left}px`,
-                top: `${selectionPopover.top}px`,
+            <SelectionPopover
+              pane="preview"
+              term={selectionPopover.term}
+              left={selectionPopover.left}
+              top={selectionPopover.top}
+              placement={selectionPopover.placement}
+              rules={rules}
+              amountScaleFactor={amountScaleFactor}
+              customTags={customTags}
+              corpusText={selectionGuardCorpusText}
+              usedTokensMap={selectionUsedTokensMap}
+              onPickCategory={handlePickSelectionCategory}
+              onPickSessionOnly={handlePickSelectionSessionOnly}
+              onPickCustomReplace={handlePickSelectionCustomReplace}
+              onOpenManageCustomTags={() => {
+                closeSelectionPopover();
+                clearSelectionRange("preview");
+                onOpenCustomTagSettings();
               }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="selection-popover-row">
-                <span className="selection-popover-label" title={selectionPopover.term}>
-                  设为脱敏词
-                </span>
-                <div className="selection-popover-cats">
-                  {QUICK_DICT_CATS.map((c) => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      className="selection-cat-btn"
-                      data-testid={`selection-cat-${c.code}`}
-                      title={`按「${c.title}」加入必脱词库`}
-                      onClick={() => handlePickSelectionCategory(c.code)}
-                    >
-                      {c.code}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`selection-cat-btn selection-session-btn${selectionSessionHint ? " recommended" : ""}`}
-                    data-testid="selection-session-only-btn"
-                    title={
-                      selectionSessionHint === "date"
-                        ? "日期通常具有一次性，建议仅在当前会话脱敏（生成〔日〕占位符），不写入永久词库"
-                        : selectionSessionHint === "amount"
-                          ? "金额通常具有一次性，建议仅在当前会话脱敏（生成〔金〕占位符），不写入永久词库"
-                          : "仅在当前会话脱敏该词（生成〔临〕占位符），不写入永久词库"
-                    }
-                    onClick={handlePickSelectionSessionOnly}
-                  >
-                    仅本次
-                  </button>
-                  <div className="selection-more-wrap">
-                    <button
-                      type="button"
-                      className={`selection-cat-btn selection-more-btn ${moreMenuOpen ? "active" : ""}`}
-                      data-testid="selection-cat-more"
-                      title="更多分类"
-                      aria-expanded={moreMenuOpen}
-                      onClick={() => setMoreMenuOpen((prev) => !prev)}
-                    >
-                      更多 ▾
-                    </button>
-                    {moreMenuOpen && (
-                      <div
-                        className="selection-more-menu"
-                        data-testid="selection-more-menu"
-                      >
-                        {MORE_REGULAR_DICT_CATS.map((c) => (
-                          <button
-                            key={c.code}
-                            type="button"
-                            className="selection-more-item"
-                            data-testid={`selection-cat-${c.code}`}
-                            onClick={() => handlePickSelectionCategory(c.code)}
-                          >
-                            <span className="selection-more-code">{c.code}</span>
-                            <span className="selection-more-name">{c.label}</span>
-                          </button>
-                        ))}
-                        {customTags.length > 0 && (
-                          <>
-                            <div className="selection-more-divider" aria-hidden="true" />
-                            {customTags.map((t) => (
-                              <button
-                                key={t.code}
-                                type="button"
-                                className="selection-more-item"
-                                data-testid={`selection-cat-${t.code}`}
-                                onClick={() => handlePickSelectionCategory(t.code)}
-                              >
-                                <span className="selection-more-code">{t.code}</span>
-                                <span className="selection-more-name">{t.label}</span>
-                              </button>
-                            ))}
-                          </>
-                        )}
-                        <div className="selection-more-divider" aria-hidden="true" />
-                        <button
-                          type="button"
-                          className="selection-more-manage"
-                          data-testid="selection-manage-custom-tags"
-                          onClick={() => {
-                            setSelectionPopover(null);
-                            setMoreMenuOpen(false);
-                            window.getSelection()?.removeAllRanges();
-                            onOpenCustomTagSettings();
-                          }}
-                        >
-                          + 在设置中管理自定义标签
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              {selectionSessionHint && (
-                <div
-                  className="selection-popover-hint"
-                  data-testid="selection-session-hint"
-                  role="note"
-                >
-                  {selectionSessionHint === "date"
-                    ? "识别为日期 · 点「仅本次」按日期脱敏"
-                    : (() => {
-                        const scaled =
-                          rules.redactionMode !== "mask" &&
-                          rules.amountProportionalScale &&
-                          typeof amountScaleFactor === "number"
-                            ? scaleAmountText(selectionPopover.term, amountScaleFactor)
-                            : null;
-                        return scaled && typeof amountScaleFactor === "number"
-                          ? `按金额脱敏 · ×${formatScaleFactor(amountScaleFactor)} → ${scaled}（点「仅本次」）`
-                          : "识别为金额 · 点「仅本次」按金额脱敏";
-                      })()}
-                </div>
-              )}
-            </div>
+            />
           )}
 
           {activeSuspect && !selectedMapping && (
@@ -2187,6 +2004,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           {selectedMapping && (() => {
             const isSelectedSessionOnly = sessionOnlyTermSet.has(selectedMapping.orig);
+            const selectedSessionGroup = isSelectedSessionOnly
+              ? sessionOnlyTerms.find((g) => g.primary === selectedMapping.orig)
+              : undefined;
             const isCustomDictHit = !isSelectedSessionOnly && selectedMapping.source === "dict";
             const openEditCustomDict = () => {
               const activeHit = findDictTermMatch(activeDictRaw, selectedMapping.orig);
@@ -2197,6 +2017,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   originalTerm: selectedMapping.orig,
                   catCode: activeHit.catCode,
                   aliases: activeHit.aliases,
+                  customReplacement: activeHit.customReplacement,
                   profileId: activeProfileId,
                 });
                 return;
@@ -2210,6 +2031,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     originalTerm: selectedMapping.orig,
                     catCode: defaultHit.catCode,
                     aliases: defaultHit.aliases,
+                    customReplacement: defaultHit.customReplacement,
                     profileId: DEFAULT_PROFILE_ID,
                   });
                   return;
@@ -2277,6 +2099,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           mode: "session",
                           term: selectedMapping.orig,
                           catCode: defaultDictCodeForCategory(selectedMapping.category),
+                          customReplacement: selectedSessionGroup?.customReplacement,
                         })
                       }
                     >
@@ -2427,6 +2250,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
           initialTerm={addDictDraft.term}
           initialCatCode={addDictDraft.catCode}
           initialAliases={addDictDraft.aliases}
+          initialCustomReplacement={addDictDraft.customReplacement}
           initialProfileId={addDictDraft.profileId}
           customTags={customTags}
           profiles={profiles}

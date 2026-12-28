@@ -230,7 +230,7 @@ export function splitsNumber(
   end: number,
   category: EntityCategory
 ): boolean {
-  if (category === "sensitive") return false;
+  if (category === "sensitive" || category === "custom") return false;
   const digit = (i: number) => /^[0-9]$/.test(text.charAt(i));
   const joiner = (i: number) => category === "amount" && /^[.,]$/.test(text.charAt(i));
   return (

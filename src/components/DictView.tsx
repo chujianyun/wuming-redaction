@@ -20,6 +20,7 @@ import {
 import {
   ADD_DICT_CAT_OPTIONS,
   DICT_RESIDENT_FILTER_CODES,
+  LEGACY_COMPAT_DICT_CATS,
   MORE_RARE_DICT_CATS,
   MORE_REGULAR_DICT_CATS,
   QUICK_DICT_CATS,
@@ -266,7 +267,7 @@ export const DictView: React.FC<DictViewProps> = ({
   );
 
   const allKnownCatOptions = useMemo(
-    () => [...catOptions, ...MORE_RARE_DICT_CATS],
+    () => [...catOptions, ...LEGACY_COMPAT_DICT_CATS, ...MORE_RARE_DICT_CATS],
     [catOptions]
   );
 
@@ -290,13 +291,20 @@ export const DictView: React.FC<DictViewProps> = ({
     return builtin ? `cat-${builtin}` : "cat-custom";
   };
 
-  const buildGroupForCode = (primary: string, aliases: string[], code: string) => {
+  const buildGroupForCode = (
+    primary: string,
+    aliases: string[],
+    code: string,
+    customReplacement?: string
+  ) => {
     const builtin = CODE_TO_CATEGORY[code];
+    const cleanRep = customReplacement?.trim();
     return {
       primary,
       aliases,
       category: builtin ?? ("term" as const),
       ...(builtin ? {} : { customCode: code }),
+      ...(cleanRep ? { customReplacement: cleanRep } : {}),
       autoAdded: false,
     };
   };
@@ -335,7 +343,8 @@ export const DictView: React.FC<DictViewProps> = ({
       if (!q) return true;
       return (
         g.primaryLower.includes(q) ||
-        g.aliasesLower.some((a) => a.includes(q))
+        g.aliasesLower.some((a) => a.includes(q)) ||
+        (g.customReplacement ? g.customReplacement.toLowerCase().includes(q) : false)
       );
     });
   }, [indexedGroups, filterCode, deferredSearch]);
@@ -764,7 +773,7 @@ export const DictView: React.FC<DictViewProps> = ({
     const next = groups.map((g, i) =>
       i === groupIdx
         ? {
-            ...buildGroupForCode(g.primary, g.aliases, nextCode),
+            ...buildGroupForCode(g.primary, g.aliases, nextCode, g.customReplacement),
             autoAdded: g.autoAdded,
           }
         : g
@@ -931,14 +940,14 @@ export const DictView: React.FC<DictViewProps> = ({
         items: customTags.map((t) => ({ code: t.code, label: t.label })),
       });
     }
-    const activeRareCats = MORE_RARE_DICT_CATS.filter(
+    const activeCompatCats = [...LEGACY_COMPAT_DICT_CATS, ...MORE_RARE_DICT_CATS].filter(
       (c) => (categoryCounts.get(c.code) ?? 0) > 0 || filterCode === c.code
     );
-    if (activeRareCats.length > 0) {
+    if (activeCompatCats.length > 0) {
       groupsList.push({
         key: "rare",
         title: "历史兼容",
-        items: activeRareCats,
+        items: activeCompatCats,
       });
     }
     return groupsList;
@@ -1801,13 +1810,22 @@ export const DictView: React.FC<DictViewProps> = ({
                           aria-expanded={catMenu?.groupIdx === g.idx && catMenu.alignRight}
                           aria-label={`修改「${g.primary}」的脱敏类别`}
                           title={
-                            g.aliases.length > 0 && linkAliasTokens
-                              ? `别名组关联编号：主词 ${lb}${g.code}01${rb}，简称依次 ${lb}${g.code}01a${rb}…（点击修改类别）`
-                              : "点击修改类别"
+                            g.customReplacement
+                              ? `指定替换为「${g.customReplacement}」（仿真和占位符模式生效，掩码模式仍为星号；点击修改类别）`
+                              : g.aliases.length > 0 && linkAliasTokens
+                                ? `别名组关联编号：主词 ${lb}${g.code}01${rb}，简称依次 ${lb}${g.code}01a${rb}…（点击修改类别）`
+                                : "点击修改类别"
                           }
                           onClick={(e) => openCatMenu(g.idx, e.currentTarget, true)}
                         >
-                          {g.aliases.length > 0 && linkAliasTokens ? (
+                          {g.customReplacement ? (
+                            <span
+                              className="dict-replacement-badge"
+                              data-testid="dict-custom-replacement-badge"
+                            >
+                              → {g.customReplacement}
+                            </span>
+                          ) : g.aliases.length > 0 && linkAliasTokens ? (
                             <span data-testid="dict-alias-link-preview">
                               → {lb}{g.code}01{rb} / {lb}{g.code}01a{rb}
                             </span>

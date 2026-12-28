@@ -13,6 +13,7 @@ fn caches_dictionary_matcher_for_identical_large_inputs() {
             aliases: vec![],
             category: EntityCategory::Address,
             custom_code: None,
+            custom_replacement: None,
             auto_added: false,
         })
         .collect();

@@ -8,17 +8,22 @@ export interface DictCategoryOption {
 
 export type SelectionSessionHintKind = "date" | "amount";
 
-/** 划词浮层直达高频分类（共 6 项） */
-export const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
+/** 划词浮层直达高频分类（共 5 项，配合「自定义 ▾」「更多 ▾」共 7 项） */
+export const SELECTION_QUICK_CATS: Array<{ code: string; label: string; title: string }> = [
   { code: "企", label: "单位", title: "单位 / 企业" },
   { code: "人", label: "人名", title: "人名" },
   { code: "项", label: "项目", title: "项目 / 产品" },
   { code: "区", label: "地域", title: "地域 / 行政区划" },
   { code: "址", label: "地址", title: "地址" },
-  { code: "敏", label: "敏感词", title: "自定义敏感词 / 专有词" },
 ];
 
-/** 常规固定词库分类（其余 13 项，与 QUICK_DICT_CATS 合计 19 项，在 Windows 下拉一屏完整可见） */
+/** 词库页与弹窗高频常驻分类（共 6 项，统一收口为「自」） */
+export const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
+  ...SELECTION_QUICK_CATS,
+  { code: "自", label: "自定义", title: "自定义脱敏词（含原敏感词/专词）" },
+];
+
+/** 常规固定词库分类（其余 12 项，与 QUICK_DICT_CATS 合计 18 项，在 Windows 下拉一屏完整可见） */
 export const MORE_REGULAR_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "域", label: "域名" },
   { code: "链", label: "网址链接" },
@@ -32,7 +37,12 @@ export const MORE_REGULAR_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "码", label: "信用代码" },
   { code: "邮", label: "邮箱" },
   { code: "网", label: "内网IP" },
-  { code: "词", label: "专词/其他" },
+];
+
+/** 历史旧分类兼容（旧词库里已有的 => 敏 / => 词 平滑保留显示与编辑，新建统一归入「自」） */
+export const LEGACY_COMPAT_DICT_CATS: Array<{ code: string; label: string }> = [
+  { code: "敏", label: "敏感词（旧）" },
+  { code: "词", label: "专词（旧）" },
 ];
 
 /** 较少入固定词库的分类（仅用于编辑历史 => 日 / => 金 词条或待确认金额时按需回显兼容） */
@@ -72,6 +82,10 @@ const DICT_PLACEHOLDER_MAP: Record<string, { primary: string; batch: string }> =
   址: {
     primary: "输入详细地址（如：青松路 88 号星海小区）",
     batch: "示例：\n明湖路 120 号翠竹花园\n青松南路 88 号附 2 号",
+  },
+  自: {
+    primary: "输入自定义脱敏词或内部代号（如：一州一策）",
+    batch: "示例：\n一州一策\n内部代号X",
   },
   敏: {
     primary: "输入自定义敏感词或内部代号",
@@ -141,6 +155,7 @@ export function getDictCategoryPlaceholder(code: string): { primary: string; bat
 }
 
 const RARE_FIXED_DICT_CAT_CODES = new Set(["日", "金"]);
+const LEGACY_COMPAT_DICT_CAT_CODES = new Set(["敏", "词"]);
 
 export function isRareFixedDictCatCode(code: string): boolean {
   return RARE_FIXED_DICT_CAT_CODES.has(code);
@@ -150,6 +165,16 @@ export function findRareCompatDictCat(
   code: string
 ): { code: string; label: string } | undefined {
   return MORE_RARE_DICT_CATS.find((c) => c.code === code);
+}
+
+export function isLegacyCompatDictCatCode(code: string): boolean {
+  return LEGACY_COMPAT_DICT_CAT_CODES.has(code);
+}
+
+export function findLegacyCompatDictCat(
+  code: string
+): { code: string; label: string } | undefined {
+  return LEGACY_COMPAT_DICT_CATS.find((c) => c.code === code);
 }
 
 const EMPTY_WHITELIST = new Set<string>();

@@ -15,7 +15,10 @@ use crate::redactor::model_adapter::{
 };
 use crate::redactor::onnx_engine::OnnxTokenClassifier;
 use crate::redactor::public_org::resolve_public_org_spans;
-use crate::redactor::regions::merge_adjacent_region_spans;
+use crate::redactor::regions::{
+    extract_anchor_region_stems_from_mappings, extract_anchor_region_stems_from_spans,
+    find_contextual_short_region_spans, is_bare_short_region, merge_adjacent_region_spans,
+};
 use crate::redactor::rules::{
     find_phone_spans,
     detect_secret_markers, find_regex_spans, find_regex_spans_with_region_merge,
@@ -415,6 +418,31 @@ fn build_alias_lookup(
     map
 }
 
+fn build_custom_replacement_lookup(
+    session_terms: &[DictGroup],
+    active_groups: &[DictGroup],
+    whitelist: &HashSet<String>,
+) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for g in session_terms.iter().chain(active_groups.iter()) {
+        let Some(repl) = g
+            .custom_replacement
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        for term in std::iter::once(&g.primary).chain(g.aliases.iter()) {
+            let t = term.trim();
+            if !t.is_empty() && !whitelist.contains(t) && repl != t {
+                map.entry(t.to_string()).or_insert_with(|| repl.to_string());
+            }
+        }
+    }
+    map
+}
+
 struct TokenAllocator {
     counters: HashMap<String, usize>,
     group_base_index: HashMap<(String, usize), usize>,
@@ -454,6 +482,7 @@ impl TokenAllocator {
         span: &Span,
         config: &RuleConfig,
         alias_lookup: &HashMap<String, AliasMembership>,
+        custom_replacements: &HashMap<String, String>,
     ) -> MappingEntry {
         if let Some(existing) = self.orig_to_entry.get(&span.text) {
             return existing.clone();
@@ -469,11 +498,32 @@ impl TokenAllocator {
         } else {
             None
         };
+        let explicit_replacement = if span.source == MatchSource::Dict {
+            custom_replacements
+                .get(&span.text)
+                .map(String::as_str)
+                .filter(|r| !r.is_empty() && *r != span.text)
+        } else {
+            None
+        };
 
         let token = match config.redaction_mode {
             RedactionMode::Mask => mask_entity_with_opts(&span.text, span.category, date_opts),
             RedactionMode::Synthetic => {
-                if span.category == EntityCategory::Amount {
+                if let Some(repl) = explicit_replacement {
+                    let mut chosen = repl.to_string();
+                    if self.used_tokens.contains(&chosen) {
+                        for n in 2..=999 {
+                            let alt = format!("{repl}-{n}");
+                            if !self.used_tokens.contains(&alt) {
+                                chosen = alt;
+                                break;
+                            }
+                        }
+                    }
+                    self.synthetic.mark_used(&chosen);
+                    chosen
+                } else if span.category == EntityCategory::Amount {
                     if let Some(factor) = self.scale_factor {
                         if let Some(scaled) = scale_amount_text(&span.text, factor) {
                             if scaled != span.text
@@ -520,7 +570,19 @@ impl TokenAllocator {
                 }
             }
             RedactionMode::Placeholder => {
-                if span.category == EntityCategory::Amount {
+                if let Some(repl) = explicit_replacement {
+                    let mut chosen = repl.to_string();
+                    if self.used_tokens.contains(&chosen) {
+                        for n in 2..=999 {
+                            let alt = format!("{repl}-{n}");
+                            if !self.used_tokens.contains(&alt) {
+                                chosen = alt;
+                                break;
+                            }
+                        }
+                    }
+                    chosen
+                } else if span.category == EntityCategory::Amount {
                     if let Some(factor) = self.scale_factor {
                         if let Some(scaled) = scale_amount_text(&span.text, factor) {
                             if scaled != span.text
@@ -804,6 +866,8 @@ fn redact_batch_internal(
     let model_detector = BaselineLocalDetector;
 
     let alias_lookup = build_alias_lookup(&active_groups, &whitelist_set);
+    let custom_replacements =
+        build_custom_replacement_lookup(session_terms, &active_groups, &whitelist_set);
     let mut seed_hasher = DefaultHasher::new();
     for doc in docs {
         doc.content.hash(&mut seed_hasher);
@@ -845,6 +909,12 @@ fn redact_batch_internal(
     let mut warned_inference_models: HashSet<String> = HashSet::new();
 
     let table_values = TableValues::collect(docs, config, &whitelist_set);
+
+    // Pass 1: Detect primary spans & suspects for every doc so shared-batch short region anchors
+    // (Feedback #102) can be derived cleanly across documents when `shared_mapping` is enabled.
+    let mut prepared_docs: Vec<(Vec<Span>, Vec<SuspectSpan>, HashSet<String>)> =
+        Vec::with_capacity(docs.len());
+    let mut batch_anchor_stems: HashSet<String> = HashSet::new();
 
     for doc in docs {
         let mut candidates = session_matcher.find_spans(&doc.content);
@@ -933,6 +1003,39 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let doc_anchors = if config.region_admin {
+            extract_anchor_region_stems_from_spans(&accepted)
+        } else {
+            HashSet::new()
+        };
+        if config.shared_mapping {
+            batch_anchor_stems.extend(doc_anchors.iter().cloned());
+        }
+        prepared_docs.push((accepted, suspects, doc_anchors));
+    }
+
+    // Pass 2: Inject two-channel bare short region spans (Channel 2 admin enumeration + Channel 1
+    // derived anchors) and allocate deterministic tokens.
+    for (doc, (mut accepted, suspects, doc_anchors)) in docs.iter().zip(prepared_docs.into_iter()) {
+        let effective_anchors = if config.shared_mapping {
+            &batch_anchor_stems
+        } else {
+            &doc_anchors
+        };
+        if config.region_admin {
+            let claimed_ranges: Vec<(usize, usize)> =
+                accepted.iter().map(|s| (s.start, s.end)).collect();
+            let short_regions = find_contextual_short_region_spans(
+                &doc.content,
+                effective_anchors,
+                &claimed_ranges,
+                &whitelist_set,
+            );
+            if !short_regions.is_empty() {
+                accepted.extend(short_regions);
+                accepted.sort_by_key(|s| s.start);
+            }
+        }
         let accepted = expand_sandwich_date_spans(accepted, config);
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
@@ -969,7 +1072,7 @@ fn redact_batch_internal(
                 push_unredacted(&mut segments, &doc.content, cursor, span.start, &suspects);
             }
 
-            let entry = allocator.allocate(span, config, &alias_lookup);
+            let entry = allocator.allocate(span, config, &alias_lookup, &custom_replacements);
             let seg_confidence = span.confidence.or(entry.confidence);
             match entry.source {
                 MatchSource::Dict => layer_stats.dict_count += 1,
@@ -1081,11 +1184,25 @@ fn redact_batch_internal(
             } else {
                 stem_accepted
             };
-            let stem_accepted = if config.region_merge_adjacent {
+            let mut stem_accepted = if config.region_merge_adjacent {
                 merge_adjacent_region_address_spans(orig_stem, stem_accepted)
             } else {
                 stem_accepted
             };
+            if config.region_admin {
+                let stem_claimed: Vec<(usize, usize)> =
+                    stem_accepted.iter().map(|s| (s.start, s.end)).collect();
+                let stem_short = find_contextual_short_region_spans(
+                    orig_stem,
+                    effective_anchors,
+                    &stem_claimed,
+                    &whitelist_set,
+                );
+                if !stem_short.is_empty() {
+                    stem_accepted.extend(stem_short);
+                    stem_accepted.sort_by_key(|s| s.start);
+                }
+            }
             let stem_accepted = expand_sandwich_date_spans(stem_accepted, config);
             if stem_accepted.is_empty() {
                 orig_stem.to_string()
@@ -1096,7 +1213,8 @@ fn redact_batch_internal(
                     if span.start > stem_cursor {
                         stem_out.push_str(&orig_stem[stem_cursor..span.start]);
                     }
-                    let entry = allocator.allocate(span, config, &alias_lookup);
+                    let entry =
+                        allocator.allocate(span, config, &alias_lookup, &custom_replacements);
                     stem_out.push_str(&entry.token);
                     if doc_mapping_origs.insert(entry.orig.clone()) {
                         doc_mappings.push(entry.clone());
@@ -1207,6 +1325,8 @@ pub struct MappingIndex<'a> {
     token_by_orig: HashMap<&'a str, &'a MappingEntry>,
     literal_entries: Vec<&'a MappingEntry>,
     literal_ac: Option<AhoCorasick>,
+    anchor_region_stems: HashSet<String>,
+    has_contextual_short_region: bool,
 }
 
 impl<'a> MappingIndex<'a> {
@@ -1215,22 +1335,43 @@ impl<'a> MappingIndex<'a> {
         let mut needles: Vec<&str> = Vec::new();
         let mut literal_entries: Vec<&MappingEntry> = Vec::new();
         let mut seen: HashSet<&str> = HashSet::new();
+        let mut has_contextual_short_region = false;
         for entry in mappings {
             if entry.orig.is_empty() || whitelist.contains(&entry.orig) {
                 continue;
             }
             token_by_orig.entry(entry.orig.as_str()).or_insert(entry);
-            let contextual = matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
-                && entry.source == MatchSource::Regex;
+            let is_contextual_short_region = entry.category == EntityCategory::Region
+                && entry.source == MatchSource::Regex
+                && is_bare_short_region(&entry.orig);
+            if is_contextual_short_region {
+                has_contextual_short_region = true;
+            }
+            let contextual = is_contextual_short_region
+                || (matches!(entry.category, EntityCategory::Amount | EntityCategory::Date)
+                    && entry.source == MatchSource::Regex);
             if !contextual && !whole_cell_only(entry) && seen.insert(entry.orig.as_str()) {
                 needles.push(entry.orig.as_str());
                 literal_entries.push(entry);
             }
         }
+        let anchor_region_stems = if has_contextual_short_region {
+            extract_anchor_region_stems_from_mappings(mappings)
+        } else {
+            HashSet::new()
+        };
         let literal_ac = (!needles.is_empty())
             .then(|| AhoCorasickBuilder::new().match_kind(MatchKind::LeftmostLongest).build(&needles).ok())
             .flatten();
-        Self { rules, whitelist, token_by_orig, literal_entries, literal_ac }
+        Self {
+            rules,
+            whitelist,
+            token_by_orig,
+            literal_entries,
+            literal_ac,
+            anchor_region_stems,
+            has_contextual_short_region,
+        }
     }
 
     pub fn apply(&self, text: &str) -> String {
@@ -1247,7 +1388,15 @@ impl<'a> MappingIndex<'a> {
 
 /// Where the mappings apply in `text`, in order and without overlaps.
 pub fn ranges(&self, text: &str) -> Vec<(Range<usize>, &'a MappingEntry)> {
-    let Self { rules, whitelist, token_by_orig, literal_entries, literal_ac } = self;
+    let Self {
+        rules,
+        whitelist,
+        token_by_orig,
+        literal_entries,
+        literal_ac,
+        anchor_region_stems,
+        has_contextual_short_region,
+    } = self;
     if text.is_empty() {
         return Vec::new();
     }
@@ -1343,6 +1492,29 @@ pub fn ranges(&self, text: &str) -> Vec<(Range<usize>, &'a MappingEntry)> {
         }
     }
 
+    if *has_contextual_short_region && rules.region_admin {
+        let claimed_ranges: Vec<(usize, usize)> =
+            candidates.iter().map(|s| (s.start, s.end)).collect();
+        for span in find_contextual_short_region_spans(
+            text,
+            anchor_region_stems,
+            &claimed_ranges,
+            whitelist,
+        ) {
+            if let Some(entry) = token_by_orig.get(span.text.as_str()) {
+                candidates.push(Span {
+                    start: span.start,
+                    end: span.end,
+                    text: span.text,
+                    category: entry.category,
+                    custom_code: None,
+                    source: entry.source,
+                    confidence: entry.confidence,
+                });
+            }
+        }
+    }
+
     if candidates.is_empty() {
         return Vec::new();
     }
@@ -1434,6 +1606,7 @@ mod tests {
             aliases: vec![],
             category: EntityCategory::Term,
             custom_code: None,
+            custom_replacement: None,
             auto_added: false,
         }];
         let session_terms = vec![DictGroup {
@@ -1441,6 +1614,7 @@ mod tests {
             aliases: vec![],
             category: EntityCategory::Term,
             custom_code: Some("临".into()),
+            custom_replacement: None,
             auto_added: false,
         }];
         let mut config = RuleConfig::default();
@@ -1523,6 +1697,7 @@ mod tests {
             aliases: vec![],
             category: EntityCategory::Org,
             custom_code: None,
+            custom_replacement: None,
             auto_added: false,
         }];
         let mut config = RuleConfig::default();
@@ -1760,5 +1935,125 @@ mod tests {
         assert!(!out_strict.results[0].redacted_text.contains("审计局"));
         let rs1 = crate::restore::restore_document("rs1", &out_strict.results[0].redacted_text, &out_strict.global_mappings, false);
         assert_eq!(rs1.restored_text, doc1);
+    }
+
+    #[test]
+    fn feedback_102_short_region_recall_synthetic_consistency_and_export_guard() {
+        let content = concat!(
+            "省厅统一发出审计通知书，要求昆明市审计局对本辖区进行审计。\n",
+            "省厅统一发出审计通知书，要求昭通市市审计局对本辖区进行审计。\n",
+            "省厅统一发出审计通知书，要求红河州审计局对本辖区进行审计。\n",
+            "省厅统一发出审计通知书，要求保山市审计局对本辖区进行审计。\n",
+            "省厅统一发出审计通知书，要求分别对昆明、昭通、文山、红河、保山5个州（市）困难群众救助补助资金实施审计；\n",
+            "另强调维护世界和平，坚决反对文山会海，不采购普洱茶，不铺设大理石地面。"
+        );
+        let docs = vec![DocInput {
+            table_fields: None,
+            id: "d102".into(),
+            name: "audit.docx".into(),
+            content: content.into(),
+        }];
+
+        let mut cfg = RuleConfig::default();
+        cfg.redaction_mode = RedactionMode::Synthetic;
+        cfg.keep_entity_suffix = true;
+        let out = redact_batch(&docs, &[], &[], &cfg, false);
+        let res = &out.results[0];
+        let lines: Vec<&str> = res.redacted_text.lines().collect();
+
+        // Line 5 must redact ALL five bare short region names (昆明、昭通、文山、红河、保山).
+        for city in ["昆明", "昭通", "文山", "红河", "保山"] {
+            assert!(
+                !lines[4].contains(city),
+                "line 5 leaked bare region `{city}`: {}",
+                lines[4]
+            );
+        }
+
+        // Synthetic stem consistency across full org/region and bare short names.
+        let map_by_orig: HashMap<&str, &str> = out
+            .global_mappings
+            .iter()
+            .map(|m| (m.orig.as_str(), m.token.as_str()))
+            .collect();
+        let km_base = map_by_orig["昆明市审计局"].strip_suffix("市审计局").unwrap();
+        let zt_base = map_by_orig["昭通市"].strip_suffix("市").unwrap();
+        let hh_base = map_by_orig["红河州审计局"].strip_suffix("州审计局").unwrap();
+        let bs_base = map_by_orig["保山市审计局"].strip_suffix("市审计局").unwrap();
+        assert_eq!(map_by_orig["昆明"], km_base, "昆明 must reuse 昆明市审计局 base");
+        assert_eq!(map_by_orig["昭通"], zt_base, "昭通 must reuse 昭通市 base");
+        assert_eq!(map_by_orig["红河"], hh_base, "红河 must reuse 红河州审计局 base");
+        assert_eq!(map_by_orig["保山"], bs_base, "保山 must reuse 保山市审计局 base");
+        assert!(map_by_orig.contains_key("文山"), "文山 must be detected via admin-list context");
+
+        // Line 2 typo `昭通市市审计局` preserves `市审计局` without guessing typo correction.
+        assert!(lines[1].contains(&format!("{zt_base}市市审计局")), "line 2: {}", lines[1]);
+
+        // Line 6 false-positive traps must stay 100% untouched.
+        assert_eq!(
+            lines[5],
+            "另强调维护世界和平，坚决反对文山会海，不采购普洱茶，不铺设大理石地面。",
+            "false-positive traps must remain untouched"
+        );
+
+        // Lossless restoration must recover original text verbatim.
+        let restored = crate::restore::restore_document("d102", &res.redacted_text, &out.global_mappings, false);
+        assert_eq!(restored.restored_text, content);
+        assert_eq!(restored.fuzzy_count + restored.unmatched_count, 0);
+
+        // Office XML export (`apply_mappings_safely`) must NOT corrupt non-region phrases
+        // even when ambiguous short region names like 大理/和平/文山 exist in mappings!
+        let trap_doc = concat!(
+            "要求大理州、和平区及文山州上报材料，分别对大理、和平、文山3个州市开展核查。\n",
+            "会议强调维护世界和平，坚决反对文山会海，采购普洱茶，铺设大理石地面。"
+        );
+        let out_trap = redact_batch(
+            &[DocInput {
+                table_fields: None,
+                id: "d102b".into(),
+                name: "trap.docx".into(),
+                content: trap_doc.into(),
+            }],
+            &[],
+            &[],
+            &cfg,
+            false,
+        );
+        let trap_lines: Vec<&str> = out_trap.results[0].redacted_text.lines().collect();
+        assert!(
+            !trap_lines[0].contains("大理")
+                && !trap_lines[0].contains("和平")
+                && !trap_lines[0].contains("文山"),
+            "enumeration line must redact all 3 regions: {}",
+            trap_lines[0]
+        );
+        assert_eq!(
+            trap_lines[1],
+            "会议强调维护世界和平，坚决反对文山会海，采购普洱茶，铺设大理石地面。",
+            "preview must not false-positive on ambiguous prose"
+        );
+        let exported_p2 = apply_mappings_safely(
+            "会议强调维护世界和平，坚决反对文山会海，采购普洱茶，铺设大理石地面。",
+            &out_trap.global_mappings,
+            &cfg,
+            &HashSet::new(),
+        );
+        assert_eq!(
+            exported_p2,
+            "会议强调维护世界和平，坚决反对文山会海，采购普洱茶，铺设大理石地面。",
+            "Office XML export must not corrupt ambiguous prose"
+        );
+        let exported_p1 = apply_mappings_safely(
+            "要求分别对大理、和平、文山3个州市开展核查。",
+            &out_trap.global_mappings,
+            &cfg,
+            &HashSet::new(),
+        );
+        assert!(
+            !exported_p1.contains("大理")
+                && !exported_p1.contains("和平")
+                && !exported_p1.contains("文山"),
+            "Office XML export must still redact enumeration line: {exported_p1}"
+        );
     }
 }

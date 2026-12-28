@@ -11,7 +11,7 @@ import {
 import { nthFakeNumber, passesAChecksum } from "./fakeNumbers";
 import { parsePublicOrgParts } from "./publicOrgRules";
 import {
-  canonicalRegionAtomKey,
+  canonicalRegionStemKey,
   findRegionRanges,
   splitRegionAtoms,
   type RegionAtom,
@@ -1958,7 +1958,7 @@ export class SyntheticGenerator {
 
   private renderRegionAtoms(atoms: RegionAtom[]): string {
     return atoms
-      .map((a) => `${this.getOrPickRegionAtomBase(canonicalRegionAtomKey(a.full))}${a.suffix}`)
+      .map((a) => `${this.getOrPickRegionAtomBase(canonicalRegionStemKey(a.full))}${a.suffix}`)
       .join("");
   }
 
@@ -2235,7 +2235,8 @@ export class SyntheticGenerator {
           if (atoms) {
             candidate = this.renderRegionAtoms(atoms);
           } else {
-            const base = this.pickRegionBase();
+            const stemKey = canonicalRegionStemKey(orig);
+            const base = this.getOrPickRegionAtomBase(stemKey);
             const suf = detectRegionSuffix(orig);
             candidate = suf ? `${base}${suf}` : base;
           }
