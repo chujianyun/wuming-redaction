@@ -10,10 +10,10 @@ import { findContactExtraRanges, findSocialAccountRanges } from "./utils/contact
 import { isOwnFake } from "./utils/fakeNumbers";
 import { PHONE_PATTERNS, phonesIn } from "./utils/phoneRules";
 import { buildTableValues } from "./utils/tableFieldRules";
-import { findDateRanges } from "./utils/dateRules";
+import { findDateRanges, splitSandwichDateRange, type DateRuleOptions } from "./utils/dateRules";
 import { findDocNoRanges } from "./utils/docNoRules";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
-import { extractKeptEntitySuffix, splitSuffixedPlaceholder } from "./utils/entitySuffix";
+import { extractKeptEntitySuffix, splitAffixedPlaceholder } from "./utils/entitySuffix";
 import { findRegionRanges, mergeAdjacentRegionSpans } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { resolveGeneralOrgSpans } from "./utils/generalOrgRules";
@@ -22,6 +22,8 @@ import {
   chooseScaleFactor,
   fixedToScaleFactor,
   formatAliasSuffix,
+  formatDocNoPlaceholderKeepYear,
+  formatPartialDatePlaceholder,
   hashStringsToSeed,
   maskEntity,
   scaleAmountText,
@@ -225,13 +227,19 @@ function browserFallbackRedactBatch(
     synthetic: SyntheticGenerator;
     corpusHaystack: string;
   };
+  const dateOpts: DateRuleOptions = {
+    year: rules.dateYear,
+    month: rules.dateMonth,
+    day: rules.dateDay,
+  };
+  const allDateComponents = dateOpts.year && dateOpts.month && dateOpts.day;
   const makeAllocState = (haystack: string): AllocState => ({
     counters: new Map(),
     groupBaseIndex: new Map(),
     origMap: new Map(),
     usedTokens: new Set(),
     ordered: [],
-    synthetic: new SyntheticGenerator(batchSeed, haystack),
+    synthetic: new SyntheticGenerator(batchSeed, haystack, dateOpts),
     corpusHaystack: haystack,
   });
   const sharedState = makeAllocState(corpusHaystack);
@@ -259,7 +267,7 @@ function browserFallbackRedactBatch(
 
     let token = "";
     if (rules.redactionMode === "mask") {
-      token = maskEntity(text, category);
+      token = maskEntity(text, category, dateOpts);
     } else if (rules.redactionMode === "synthetic") {
       if (category === "amount" && activeScaleFactor !== null) {
         const scaled = scaleAmountText(text, activeScaleFactor);
@@ -295,6 +303,21 @@ function browserFallbackRedactBatch(
         }
       }
       if (!token) {
+        if (category === "date" && source === "regex" && !allDateComponents) {
+          const partial = formatPartialDatePlaceholder(
+            text,
+            dateOpts,
+            rules.keepEntitySuffix,
+            (subCode) => {
+              const next = (state.counters.get(subCode) ?? 0) + 1;
+              state.counters.set(subCode, next);
+              return `${lb}${subCode}${String(next).padStart(2, "0")}${rb}`;
+            }
+          );
+          if (partial) token = partial;
+        }
+      }
+      if (!token) {
         if (aliasInfo) {
           const gKey = `${code}:${aliasInfo.groupId}`;
           let baseIdx = state.groupBaseIndex.get(gKey);
@@ -309,7 +332,15 @@ function browserFallbackRedactBatch(
           state.counters.set(code, next);
           token = `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
         }
-        if (rules.keepEntitySuffix) {
+        if (category === "doc_no" && !rules.dateYear) {
+          const keptDoc = formatDocNoPlaceholderKeepYear(text, token, rules.keepEntitySuffix);
+          if (keptDoc) {
+            token = keptDoc;
+          } else if (rules.keepEntitySuffix) {
+            const kept = extractKeptEntitySuffix(text, category);
+            if (kept) token += kept;
+          }
+        } else if (rules.keepEntitySuffix) {
           const kept = extractKeptEntitySuffix(text, category);
           if (kept) token += kept;
         }
@@ -599,12 +630,16 @@ function browserFallbackRedactBatch(
         cands.push({ ...r, category: "doc_no", source: "regex" });
       }
     }
-    if (rules.dateYear || rules.dateYearMonth || rules.dateFull) {
-      for (const r of findDateRanges(doc.content, wl, {
-        year: rules.dateYear,
-        yearMonth: rules.dateYearMonth,
-        full: rules.dateFull,
-      })) {
+    if (rules.dateYear || rules.dateMonth || rules.dateDay) {
+      for (const r of findDateRanges(doc.content, wl, dateOpts)) {
+        if (rules.redactionMode === "placeholder" && rules.dateYear && !rules.dateMonth && rules.dateDay) {
+          const split = splitSandwichDateRange(r);
+          if (split) {
+            cands.push({ ...split[0], category: "date", source: "regex" });
+            cands.push({ ...split[1], category: "date", source: "regex" });
+            continue;
+          }
+        }
         cands.push({ ...r, category: "date", source: "regex" });
       }
     }
@@ -918,13 +953,17 @@ function browserFallbackRedactBatch(
       if (rules.creditCode) {
         addStemRegex(/(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10})(?=[^0-9A-Z]|$)/g, "credit_code", 1, validUscc);
       }
-      if (rules.dateYear || rules.dateYearMonth || rules.dateFull) {
-        for (const d of findDateRanges(origStem, wl, {
-          year: rules.dateYear,
-          yearMonth: rules.dateYearMonth,
-          full: rules.dateFull,
-        })) {
-          stemCands.push({ start: d.start, end: d.end, text: d.text, category: "date", source: "regex" });
+      if (rules.dateYear || rules.dateMonth || rules.dateDay) {
+        for (const d of findDateRanges(origStem, wl, dateOpts)) {
+          if (rules.redactionMode === "placeholder" && rules.dateYear && !rules.dateMonth && rules.dateDay) {
+            const split = splitSandwichDateRange(d);
+            if (split) {
+              stemCands.push({ ...split[0], category: "date", source: "regex" });
+              stemCands.push({ ...split[1], category: "date", source: "regex" });
+              continue;
+            }
+          }
+          stemCands.push({ start: d.start, end: d.end, text: d.text, customCode: d.customCode, category: "date", source: "regex" });
         }
       }
       if (rules.regionAdmin || rules.regionTown) {
@@ -1172,8 +1211,8 @@ function browserFallbackRestoreBatch(
 
   return docs.map((d) => {
     const exactMap = new Map<string, MappingEntry>();
-    const canonicalMap = new Map<string, { entry: MappingEntry; keptSuffix: string | null }>();
-    const bareEntries: Array<{ needle: string; entry: MappingEntry; keptSuffix: string | null }> = [];
+    const canonicalMap = new Map<string, { entry: MappingEntry; keptPrefix: string; keptSuffix: string }>();
+    const bareEntries: Array<{ needle: string; entry: MappingEntry; keptPrefix: string; keptSuffix: string }> = [];
     const literalEntries: Array<{ needle: string; entry: MappingEntry }> = [];
 
     for (const m of d.mappings) {
@@ -1181,20 +1220,20 @@ function browserFallbackRestoreBatch(
         exactMap.set(m.token, m);
         const stripped = m.token.replace(/[〔〕【】\[\]\(\)（）\s]/g, "");
         const canon = parseCanonicalPlaceholder(stripped);
-        if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptSuffix: null });
+        if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptPrefix: "", keptSuffix: "" });
         if (stripped && !bareEntries.some((b) => b.needle === stripped)) {
-          bareEntries.push({ needle: stripped, entry: m, keptSuffix: null });
+          bareEntries.push({ needle: stripped, entry: m, keptPrefix: "", keptSuffix: "" });
         }
       } else {
-        const suffixed = splitSuffixedPlaceholder(m.token);
-        if (suffixed) {
-          const [core, keptSuffix] = suffixed;
+        const affixed = splitAffixedPlaceholder(m.token);
+        if (affixed) {
+          const [keptPrefix, core, keptSuffix] = affixed;
           exactMap.set(core, m);
           const stripped = core.replace(/[〔〕【】\[\]\(\)（）\s]/g, "");
           const canon = parseCanonicalPlaceholder(stripped);
-          if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptSuffix });
+          if (canon && !canonicalMap.has(canon)) canonicalMap.set(canon, { entry: m, keptPrefix, keptSuffix });
           if (stripped && !bareEntries.some((b) => b.needle === stripped)) {
-            bareEntries.push({ needle: stripped, entry: m, keptSuffix });
+            bareEntries.push({ needle: stripped, entry: m, keptPrefix, keptSuffix });
           }
         } else if (m.token.trim()) {
           if (!literalEntries.some((l) => l.needle === m.token)) {
@@ -1235,9 +1274,9 @@ function browserFallbackRestoreBatch(
       const canon = `${code}:${num}:${suffixRaw.toLowerCase()}`;
       const matchObj = canonicalMap.get(canon);
       if (matchObj) {
-        const { entry: fuzzy, keptSuffix } = matchObj;
-        const splitTok = splitSuffixedPlaceholder(fuzzy.token);
-        const expectedCore = splitTok ? splitTok[0] : fuzzy.token;
+        const { entry: fuzzy, keptPrefix, keptSuffix } = matchObj;
+        const splitTok = splitAffixedPlaceholder(fuzzy.token);
+        const expectedCore = splitTok ? splitTok[1] : fuzzy.token;
         const expectedLb = expectedCore.startsWith("〔") ? "〔" : "【";
         const expectedRb = expectedCore.startsWith("〔") ? "〕" : "】";
         const isExactCore = raw === expectedCore;
@@ -1257,39 +1296,47 @@ function browserFallbackRestoreBatch(
           ? "括号变化"
           : "空格或格式变化";
         const coreEnd = m.index + raw.length;
-        if (keptSuffix !== null) {
-          const after = d.aiText.slice(coreEnd);
-          if (after.startsWith(keptSuffix)) {
+        const before = d.aiText.slice(0, m.index);
+        const after = d.aiText.slice(coreEnd);
+        if (keptPrefix || keptSuffix) {
+          const outerMd = ["**", "__", "~~", "*", "_", "`"].find(
+            (w) =>
+              before.endsWith(w) &&
+              after.startsWith(w) &&
+              (!keptPrefix || before.slice(0, before.length - w.length).endsWith(keptPrefix)) &&
+              (!keptSuffix || after.slice(w.length).startsWith(keptSuffix))
+          );
+          if (outerMd) {
             cands.push({
-              start: m.index,
-              end: coreEnd + keptSuffix.length,
-              priority: isExactCore ? 4 : 3,
-              kind: isExactCore ? "exact" : "fuzzy",
+              start: m.index - outerMd.length - keptPrefix.length,
+              end: coreEnd + outerMd.length + keptSuffix.length,
+              priority: 3,
+              kind: "fuzzy",
               entry: fuzzy,
-              ...(isExactCore ? {} : { reason: baseReason }),
+              reason: "Markdown 样式包裹",
             });
           } else {
-            const before = d.aiText.slice(0, m.index);
-            const outerMd = ["**", "__", "~~", "*", "_", "`"].find(
-              (w) => after.startsWith(w) && after.slice(w.length).startsWith(keptSuffix) && before.endsWith(w)
-            );
-            if (outerMd) {
+            const prefixOk = !keptPrefix || before.endsWith(keptPrefix);
+            const suffixOk = !keptSuffix || after.startsWith(keptSuffix);
+            const spanStart = prefixOk ? m.index - keptPrefix.length : m.index;
+            const spanEnd = suffixOk ? coreEnd + keptSuffix.length : coreEnd;
+            if (prefixOk && suffixOk) {
               cands.push({
-                start: m.index - outerMd.length,
-                end: coreEnd + outerMd.length + keptSuffix.length,
-                priority: 3,
-                kind: "fuzzy",
+                start: spanStart,
+                end: spanEnd,
+                priority: isExactCore ? 4 : 3,
+                kind: isExactCore ? "exact" : "fuzzy",
                 entry: fuzzy,
-                reason: "Markdown 样式包裹",
+                ...(isExactCore ? {} : { reason: baseReason }),
               });
             } else {
               cands.push({
-                start: m.index,
-                end: coreEnd,
+                start: spanStart,
+                end: spanEnd,
                 priority: 2,
                 kind: "fuzzy",
                 entry: fuzzy,
-                reason: "AI 省略类型后缀",
+                reason: !suffixOk ? "AI 省略类型后缀" : "AI 省略固定前缀",
               });
             }
           }
@@ -1311,12 +1358,16 @@ function browserFallbackRestoreBatch(
         const suffixRaw = (m[5] ?? "").toLowerCase();
         const matchObj = code ? canonicalMap.get(`${code}:${num}:${suffixRaw}`) : undefined;
         if (matchObj) {
+          let start = m.index;
           let end = m.index + m[0].length;
+          if (matchObj.keptPrefix && d.aiText.slice(0, start).endsWith(matchObj.keptPrefix)) {
+            start -= matchObj.keptPrefix.length;
+          }
           if (matchObj.keptSuffix && d.aiText.slice(end).startsWith(matchObj.keptSuffix)) {
             end += matchObj.keptSuffix.length;
           }
           cands.push({
-            start: m.index,
+            start,
             end,
             priority: 3,
             kind: "fuzzy",
@@ -1327,15 +1378,19 @@ function browserFallbackRestoreBatch(
       }
     }
 
-    for (const { needle, entry, keptSuffix } of bareEntries) {
+    for (const { needle, entry, keptPrefix, keptSuffix } of bareEntries) {
       let pos = 0;
       while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
+        let start = pos;
         let end = pos + needle.length;
         if (hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+          if (keptPrefix && d.aiText.slice(0, start).endsWith(keptPrefix)) {
+            start -= keptPrefix.length;
+          }
           if (keptSuffix && d.aiText.slice(end).startsWith(keptSuffix)) {
             end += keptSuffix.length;
           }
-          cands.push({ start: pos, end, priority: 1, kind: "fuzzy", entry, reason: "括号被剥离" });
+          cands.push({ start, end, priority: 1, kind: "fuzzy", entry, reason: "括号被剥离" });
         }
         pos += needle.length;
       }
@@ -1701,7 +1756,7 @@ function extractBrowserDocTokens(text: string): string[] {
 
 /** Mirrors `placeholder_index_key`: `〔企01〕能源集团有限公司` and `〔企01〕` both give `企01`. */
 function placeholderIndexKey(token: string): string | null {
-  const core = splitSuffixedPlaceholder(token)?.[0] ?? token.trim();
+  const core = splitAffixedPlaceholder(token)?.[1] ?? token.trim();
   if (!/^(?:〔[^〔〕]+〕|【[^【】]+】)$/.test(core)) return null;
   return extractBrowserDocTokens(core)[0] ?? null;
 }

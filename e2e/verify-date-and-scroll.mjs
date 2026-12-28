@@ -221,16 +221,16 @@ try {
   await page.waitForSelector('[data-testid="date-menu-preview"]');
   await shot("01-date-redaction.png");
 
-  // Uncheck standalone year (2/3): `2025年` stays, full dates stay redacted
+  // Uncheck year (2/3): `2025年` stays, full dates keep year while redacting month/day
   await page.locator('[data-testid="rule-dateYear"] input').uncheck();
   await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("2025年"));
   const noYearText = await surface.innerText();
   assert.ok(noYearText.includes("2025年重点项目审计材料") && !noYearText.includes("2026年12月14日"), noYearText);
 
-  // Keep only year (1/3): `2026年12月14日` becomes `〔年..〕12月14日`, `2021年9月` becomes `〔年..〕9月`
+  // Keep only year (1/3): `2026年12月14日` redacts year and keeps `12月14日`, `2021年9月` keeps `9月`
   await page.locator('[data-testid="rule-dateYear"] input').check();
-  await page.locator('[data-testid="rule-dateYearMonth"] input').uncheck();
-  await page.locator('[data-testid="rule-dateFull"] input').uncheck();
+  await page.locator('[data-testid="rule-dateMonth"] input').uncheck();
+  await page.locator('[data-testid="rule-dateDay"] input').uncheck();
   await page.waitForFunction(() => document.querySelector(".preview-surface").textContent.includes("12月14日"));
   const yearOnlyText = await surface.innerText();
   assert.ok(!yearOnlyText.includes("2025年") && !yearOnlyText.includes("2026年") && yearOnlyText.includes("12月14日"), yearOnlyText);

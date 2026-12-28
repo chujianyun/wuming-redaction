@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.74</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.75</span>
         </a>
 
         <button
@@ -162,12 +162,79 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.75 -->
+        <article class="release-entry is-latest" id="v0.3.75">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.75">v0.3.75</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-28">2026-12-28</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.75"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">日期支持按「年 / 月 / 日」分别勾选并联动文号年份，老版文件弹窗顺序对齐</h2>
+            <p class="release-summary">解决审计与法务场景中关闭年份后完整日期和文号年份仍被改写的问题，同时优化老版 .doc/.xls/.ppt 导入弹窗的阅读与按钮顺序。</p>
+
+            <div class="change-group">
+              <span class="change-label">改进</span>
+              <ul class="change-list">
+                <li><strong>日期改按「年 / 月 / 日」分别勾选</strong>：勾哪个成分就脱哪个，不勾就保留。取消「年」时，独立年份、年月、完整日期（含跨年临界日、闰年、横杠数值日期）及公文文号中的年份一并原样保留，便于 AI 准确分析时间线与适用法规；同时支持仅脱日保留年月等全部组合，正文中的「3个月」「第5日」等非日期保持零误报，旧版设置自动平滑迁移。</li>
+                <li><strong>日期下拉「当前效果」随模式实时预览</strong>：在仿真替换、占位符与不可逆掩码三种模式下，日期下拉菜单实时展示对应模式下的日期与文号同步效果，所见即所得。</li>
+                <li><strong>老版文件弹窗顺序与按钮一一对应</strong>：正文选项按「1. 用 WPS / Word 打开 → 2. 转成副本并导入 → 3. 直接继续脱敏」排列，底部「暂不导入」独立靠左、右侧按钮按相同顺序排布；本机支持自动转副本时主推「转成副本并导入」，不支持时自动隐藏无效禁用按钮并明确两个复选框归属。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>修复仿真文号固定输出 2026 年</strong>：开启脱年份时，仿真文号年份随文档年份偏移量同步平移，不再统一写死 2026 年；关闭年份时保留原年份与原括号样式（如 <code>明政发〔2024〕12号 → 示政发〔2024〕101号</code>）。</li>
+                <li><strong>补齐不可逆掩码与占位符模糊还原</strong>：不可逆掩码严格按「年 / 月 / 日」分别遮蔽并覆盖中文大写年份与斜杠/点分/紧凑日期；带年份前缀或文号年份骨架的占位符均支持 AI 改写后的模糊容错还原。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_macos-arm64.dmg"
+                download="wuming-redaction_0.3.75_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.75_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.75_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.74 -->
-        <article class="release-entry is-latest" id="v0.3.74">
+        <article class="release-entry" id="v0.3.74">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.74">v0.3.74</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-27">2026-12-27</time>
             <a
@@ -207,7 +274,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"

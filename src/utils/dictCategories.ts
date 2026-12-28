@@ -196,8 +196,8 @@ export function detectSelectionSessionHint(term: string): SelectionSessionHintKi
   if (!s) return null;
   const dateRanges = findDateRanges(s, EMPTY_WHITELIST, {
     year: true,
-    yearMonth: true,
-    full: true,
+    month: true,
+    day: true,
   });
   if (dateRanges.some((r) => r.start === 0 && r.end === s.length)) {
     return "date";

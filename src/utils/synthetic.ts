@@ -2,6 +2,7 @@
 // Mirrors `src-tauri/src/redactor/synthetic.rs`.
 
 import type { EntityCategory } from "../types";
+import type { DateRuleOptions } from "./dateRules";
 import {
   decomposeCorporateOrg,
   extractCorporateIndustry,
@@ -833,8 +834,240 @@ export function scaleAmountText(orig: string, factor: number): string | null {
   return `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
 }
 
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function daysInYear(year: number): number {
+  return isLeapYear(year) ? 366 : 365;
+}
+
 function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function dayOfYear(year: number, month: number, day: number): number {
+  const m = Math.max(1, Math.min(12, month));
+  let doy = 0;
+  for (let mm = 1; mm < m; mm += 1) doy += daysInMonth(year, mm);
+  return doy + Math.max(1, Math.min(daysInMonth(year, m), day)) - 1;
+}
+
+function fromDayOfYear(year: number, doy: number): [number, number] {
+  const diy = daysInYear(year);
+  let rem = ((doy % diy) + diy) % diy;
+  for (let mm = 1; mm <= 12; mm += 1) {
+    const dim = daysInMonth(year, mm);
+    if (rem < dim) return [mm, rem + 1];
+    rem -= dim;
+  }
+  return [12, 31];
+}
+
+function modPos(a: number, m: number): number {
+  return ((a % m) + m) % m;
+}
+
+const DOC_NO_YEAR_RE = /([〔\[【（\(﹝])((?:19|20)[0-9]{2})([〕\]】）\)﹞])/;
+
+export function parseDocNoYearParts(
+  orig: string
+): { prefix: string; open: string; year: number; close: string; suffix: string } | null {
+  const m = DOC_NO_YEAR_RE.exec(orig);
+  if (!m) return null;
+  return {
+    prefix: orig.slice(0, m.index),
+    open: m[1],
+    year: Number(m[2]),
+    close: m[3],
+    suffix: orig.slice(m.index + m[0].length),
+  };
+}
+
+export function formatDocNoPlaceholderKeepYear(
+  orig: string,
+  core: string,
+  keepSuffix: boolean
+): string | null {
+  const parts = parseDocNoYearParts(orig);
+  if (!parts) return null;
+  const tail = keepSuffix && parts.suffix.trimEnd().endsWith("号") ? "号" : "";
+  return `${core}${parts.open}${parts.year}${parts.close}${tail}`;
+}
+
+const DEFAULT_DATE_OPTS: DateRuleOptions = { year: true, month: true, day: true };
+
+function shiftPartialYmd(
+  y: number,
+  m: number,
+  d: number,
+  opts: DateRuleOptions,
+  yearShift: number,
+  monthOffset: number,
+  deltaDays: number,
+  extraStep: number
+): [number, number, number] | null {
+  const mc = Math.max(1, Math.min(12, m));
+  const dc = Math.max(1, Math.min(daysInMonth(y, mc), d));
+  if (opts.year && opts.month && opts.day) {
+    const baseY = y + yearShift;
+    const cd = Math.max(1, Math.min(daysInMonth(baseY, mc), dc));
+    return shiftCalendarDate(baseY, mc, cd, deltaDays + extraStep);
+  }
+  if (!opts.year && opts.month && opts.day) {
+    const diy = daysInYear(y);
+    if (Math.abs(extraStep) >= diy) return null;
+    const doy = dayOfYear(y, mc, dc);
+    const step = (deltaDays % Math.max(1, diy - 1)) + 1;
+    const newDoy = modPos(doy + step + extraStep, diy);
+    if (newDoy === doy) return null;
+    const [nm, nd] = fromDayOfYear(y, newDoy);
+    return [y, nm, nd];
+  }
+  if (!opts.year && !opts.month && opts.day) {
+    const dim = daysInMonth(y, mc);
+    if (Math.abs(extraStep) >= dim) return null;
+    const shift = (deltaDays % Math.max(1, dim - 1)) + 1;
+    const nd = modPos(dc - 1 + shift + extraStep, dim) + 1;
+    if (nd === dc) return null;
+    return [y, mc, nd];
+  }
+  if (opts.year && !opts.month && !opts.day) {
+    if (mc === 2 && dc === 29) {
+      let cur = y + yearShift;
+      const dir = extraStep < 0 ? -1 : 1;
+      const want = Math.abs(extraStep);
+      let found = 0;
+      for (let i = 0; i < 400; i += 1) {
+        if (isLeapYear(cur) && cur !== y && cur >= 1900 && cur <= 2099) {
+          if (found === want) return [cur, 2, 29];
+          found += 1;
+        }
+        cur += dir;
+      }
+      return null;
+    }
+    const ny = y + yearShift + extraStep;
+    if (ny === y || ny < 1900 || ny > 2099) return null;
+    return [ny, mc, dc];
+  }
+  if (opts.month && !opts.day) {
+    const yearStep = opts.year && Math.abs(extraStep) >= 12 ? Math.trunc(extraStep / 12) : 0;
+    const ny = opts.year ? y + yearShift + yearStep : y;
+    const validMonths: number[] = [];
+    for (let mm = 1; mm <= 12; mm += 1) {
+      if (daysInMonth(ny, mm) >= dc) validMonths.push(mm);
+    }
+    if (validMonths.length === 0) return null;
+    if (!opts.year && Math.abs(extraStep) >= validMonths.length) return null;
+    const origIdx = Math.max(0, validMonths.indexOf(mc));
+    const baseOff = validMonths.length > 1 ? (monthOffset % (validMonths.length - 1)) + 1 : 0;
+    const nm = validMonths[modPos(origIdx + baseOff + extraStep, validMonths.length)];
+    if (!opts.year && nm === mc) return null;
+    return [ny, nm, dc];
+  }
+  if (opts.year && !opts.month && opts.day) {
+    const yearExtra = Math.trunc(extraStep / 28);
+    const dayExtra = extraStep % 28;
+    const ny = y + yearShift + yearExtra;
+    if (ny === y || ny < 1900 || ny > 2099) return null;
+    const dim = daysInMonth(ny, mc);
+    const shift = (deltaDays % Math.max(1, dim - 1)) + 1;
+    const nd = modPos(dc - 1 + shift + dayExtra, dim) + 1;
+    if (nd === dc) return null;
+    return [ny, mc, nd];
+  }
+  return null;
+}
+
+const DATE_YMD_CN_RE = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2}|元)([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/;
+const DATE_YMD_CN_NUM_RE = /^([一二][〇零○一二三四五六七八九]{3})([ \t\u3000]*)年([ \t\u3000]*)(十[一二]?|[一二三四五六七八九正元腊])([ \t\u3000]*)月([ \t\u3000]*)(三十一?|初十|[一二]?十[一二三四五六七八九]?|廿[一二三四五六七八九]?|初?[一二三四五六七八九])([ \t\u3000]*)([日号])$/;
+const DATE_YMD_SEP_RE = /^(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})$/;
+const DATE_YMD_COMPACT_RE = /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
+const DATE_YEAR_LAST_RE = /^(\d{1,2})\/(\d{1,2})\/((?:19|20)\d{2})$/;
+const DATE_YM_CN_RE = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2}|元)([ \t\u3000]*)月$/;
+const DATE_YM_CN_NUM_RE = /^([一二][〇零○一二三四五六七八九]{3})([ \t\u3000]*)年([ \t\u3000]*)(十[一二]?|[一二三四五六七八九正元腊])([ \t\u3000]*)月$/;
+const DATE_YM_SEP_RE = /^(\d{4})([-/.])(\d{1,2})$/;
+const DATE_MD_CN_RE = /^(\d{1,2})([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/;
+
+export function formatPartialDatePlaceholder(
+  orig: string,
+  opts: DateRuleOptions,
+  keepSuffix: boolean,
+  makeCore: (code: string) => string
+): string | null {
+  let m = DATE_YMD_CN_RE.exec(orig) ?? DATE_YMD_CN_NUM_RE.exec(orig);
+  if (m) {
+    const [, y, ws1, ws2, mon, ws3, ws4, d, ws5, suf] = m;
+    if (!opts.year && opts.month && opts.day) {
+      return `${y}${ws1}年${ws2}${makeCore("日")}${keepSuffix ? suf : ""}`;
+    }
+    if (!opts.year && !opts.month && opts.day) {
+      return `${y}${ws1}年${ws2}${mon}${ws3}月${ws4}${makeCore("日")}${keepSuffix ? suf : ""}`;
+    }
+    if (opts.year && !opts.month && !opts.day) {
+      return `${makeCore("年")}${keepSuffix ? "年" : ""}${ws2}${mon}${ws3}月${ws4}${d}${ws5}${suf}`;
+    }
+    if (opts.year && opts.month && !opts.day) {
+      return `${makeCore("日")}${keepSuffix ? "月" : ""}${ws4}${d}${ws5}${suf}`;
+    }
+    if (!opts.year && opts.month && !opts.day) {
+      return `${y}${ws1}年${ws2}${makeCore("月")}${keepSuffix ? "月" : ""}${ws4}${d}${ws5}${suf}`;
+    }
+    return null;
+  }
+  m = DATE_YMD_SEP_RE.exec(orig);
+  if (m) {
+    const [, y, sep1, mon, sep2, d] = m;
+    if (!opts.year && opts.month && opts.day) return `${y}${sep1}${makeCore("日")}`;
+    if (!opts.year && !opts.month && opts.day) return `${y}${sep1}${mon}${sep2}${makeCore("日")}`;
+    if (opts.year && !opts.month && !opts.day) return `${makeCore("年")}${sep1}${mon}${sep2}${d}`;
+    if (opts.year && opts.month && !opts.day) return `${makeCore("日")}${sep2}${d}`;
+    if (!opts.year && opts.month && !opts.day) return `${y}${sep1}${makeCore("月")}${sep2}${d}`;
+    return null;
+  }
+  m = DATE_YMD_COMPACT_RE.exec(orig);
+  if (m) {
+    const [, y, mon, d] = m;
+    if (!opts.year && opts.month && opts.day) return `${y}${makeCore("日")}`;
+    if (!opts.year && !opts.month && opts.day) return `${y}${mon}${makeCore("日")}`;
+    if (opts.year && !opts.month && !opts.day) return `${makeCore("年")}${mon}${d}`;
+    if (opts.year && opts.month && !opts.day) return `${makeCore("日")}${d}`;
+    if (!opts.year && opts.month && !opts.day) return `${y}${makeCore("月")}${d}`;
+    return null;
+  }
+  m = DATE_YEAR_LAST_RE.exec(orig);
+  if (m) {
+    const [, p1, p2, y] = m;
+    if (!opts.year && opts.month && opts.day) return `${makeCore("日")}/${y}`;
+    if (!opts.year && !opts.month && opts.day) return `${makeCore("日")}/${p2}/${y}`;
+    if (opts.year && !opts.month && !opts.day) return `${p1}/${p2}/${makeCore("年")}`;
+    if (opts.year && opts.month && !opts.day) return `${p1}/${makeCore("日")}`;
+    if (!opts.year && opts.month && !opts.day) return `${p1}/${makeCore("月")}/${y}`;
+    return null;
+  }
+  m = DATE_YM_CN_RE.exec(orig) ?? DATE_YM_CN_NUM_RE.exec(orig);
+  if (m) {
+    const [, y, ws1, ws2, mon, ws3] = m;
+    if (!opts.year && opts.month) return `${y}${ws1}年${ws2}${makeCore("月")}${keepSuffix ? "月" : ""}`;
+    if (opts.year && !opts.month) return `${makeCore("年")}${keepSuffix ? "年" : ""}${ws2}${mon}${ws3}月`;
+    return null;
+  }
+  m = DATE_YM_SEP_RE.exec(orig);
+  if (m) {
+    const [, y, sep, mon] = m;
+    if (!opts.year && opts.month) return `${y}${sep}${makeCore("月")}`;
+    if (opts.year && !opts.month) return `${makeCore("年")}${sep}${mon}`;
+    return null;
+  }
+  m = DATE_MD_CN_RE.exec(orig);
+  if (m) {
+    const [, mon, ws1, ws2, d, ws3, suf] = m;
+    if (!opts.month && opts.day) return `${mon}${ws1}月${ws2}${makeCore("日")}${keepSuffix ? suf : ""}`;
+    if (opts.month && !opts.day) return `${makeCore("月")}${keepSuffix ? "月" : ""}${ws2}${d}${ws3}${suf}`;
+    return null;
+  }
+  return null;
 }
 
 function shiftCalendarDate(year: number, month: number, day: number, deltaDays: number): [number, number, number] {
@@ -941,49 +1174,94 @@ function dateStepForAttempt(attempt: number): number {
 
 function shiftSyntheticDateStep(
   orig: string,
+  opts: DateRuleOptions,
   yearShift: number,
+  monthOffset: number,
   deltaDays: number,
   extraStep: number,
 ): string | null {
-  let m = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/.exec(orig);
+  let m = DATE_YMD_CN_RE.exec(orig);
   if (m) {
-    const baseY = Number(m[1]) + yearShift;
-    const mon = Math.max(1, Math.min(12, Number(m[4])));
-    const day = Math.max(1, Math.min(daysInMonth(baseY, mon), Number(m[7])));
-    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
-    const ms = m[4].length === 2 ? String(nm).padStart(2, "0") : String(nm);
+    const isYuan = m[4] === "元";
+    const mon = isYuan ? 1 : Number(m[4]);
+    const shifted = shiftPartialYmd(Number(m[1]), mon, Number(m[7]), opts, yearShift, monthOffset, deltaDays, extraStep);
+    if (!shifted) return null;
+    const [ny, nm, nd] = shifted;
+    const ms = isYuan && nm === 1 ? "元" : !isYuan && m[4].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     const ds = m[7].length === 2 ? String(nd).padStart(2, "0") : String(nd);
     return `${ny}${m[2]}年${m[3]}${ms}${m[5]}月${m[6]}${ds}${m[8]}${m[9]}`;
   }
-  m = /^(\d{4})([-/.])(\d{1,2})([-/.])(\d{1,2})$/.exec(orig);
+  m = DATE_YMD_SEP_RE.exec(orig);
   if (m) {
-    const baseY = Number(m[1]) + yearShift;
-    const mon = Math.max(1, Math.min(12, Number(m[3])));
-    const day = Math.max(1, Math.min(daysInMonth(baseY, mon), Number(m[5])));
-    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
+    const shifted = shiftPartialYmd(Number(m[1]), Number(m[3]), Number(m[5]), opts, yearShift, monthOffset, deltaDays, extraStep);
+    if (!shifted) return null;
+    const [ny, nm, nd] = shifted;
     const ms = m[3].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     const ds = m[5].length === 2 ? String(nd).padStart(2, "0") : String(nd);
     return `${ny}${m[2]}${ms}${m[4]}${ds}`;
   }
-  m = /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.exec(orig);
+  m = DATE_YMD_COMPACT_RE.exec(orig);
   if (m) {
-    const baseY = Number(m[1]) + yearShift;
-    const mon = Number(m[2]);
-    const day = Math.min(daysInMonth(baseY, mon), Number(m[3]));
-    const [ny, nm, nd] = shiftCalendarDate(baseY, mon, day, deltaDays + extraStep);
+    const shifted = shiftPartialYmd(Number(m[1]), Number(m[2]), Number(m[3]), opts, yearShift, monthOffset, deltaDays, extraStep);
+    if (!shifted) return null;
+    const [ny, nm, nd] = shifted;
     return `${String(ny).padStart(4, "0")}${String(nm).padStart(2, "0")}${String(nd).padStart(2, "0")}`;
   }
-  m = /^(\d{4})([ \t\u3000]*)年([ \t\u3000]*)(\d{1,2}|元)([ \t\u3000]*)月$/.exec(orig);
+  m = DATE_YEAR_LAST_RE.exec(orig);
   if (m) {
+    const p1 = Number(m[1]);
+    const p2 = Number(m[2]);
+    const y = Number(m[3]);
+    const dmOrder = p2 <= 12;
+    const shifted = shiftPartialYmd(y, dmOrder ? p2 : p1, dmOrder ? p1 : p2, opts, yearShift, monthOffset, deltaDays, extraStep);
+    if (!shifted) return null;
+    const [ny, nm, nd] = shifted;
+    const out1 = dmOrder ? nd : nm;
+    const out2 = dmOrder ? nm : nd;
+    const s1 = m[1].length === 2 ? String(out1).padStart(2, "0") : String(out1);
+    const s2 = m[2].length === 2 ? String(out2).padStart(2, "0") : String(out2);
+    return `${s1}/${s2}/${ny}`;
+  }
+  m = DATE_YM_CN_RE.exec(orig);
+  if (m) {
+    const y = Number(m[1]);
     const isYuan = m[4] === "元";
     const mon = isYuan ? 1 : Number(m[4]);
-    const [ny, nm] = shiftYearMonth(Number(m[1]) + yearShift, mon, extraStep);
+    let ny = y;
+    let nm = mon;
+    if (opts.year && opts.month) {
+      [ny, nm] = shiftYearMonth(y + yearShift, mon, extraStep);
+    } else if (!opts.year && opts.month) {
+      if (Math.abs(extraStep) >= 12) return null;
+      nm = modPos(mon - 1 + monthOffset + extraStep, 12) + 1;
+      if (nm === mon) return null;
+    } else if (opts.year && !opts.month) {
+      ny = y + yearShift + extraStep;
+      if (ny === y) return null;
+    } else {
+      return null;
+    }
     const ms = isYuan && nm === 1 ? "元" : !isYuan && m[4].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     return `${ny}${m[2]}年${m[3]}${ms}${m[5]}月`;
   }
-  m = /^(\d{4})([-/.])(\d{1,2})$/.exec(orig);
+  m = DATE_YM_SEP_RE.exec(orig);
   if (m) {
-    const [ny, nm] = shiftYearMonth(Number(m[1]) + yearShift, Number(m[3]), extraStep);
+    const y = Number(m[1]);
+    const mon = Number(m[3]);
+    let ny = y;
+    let nm = mon;
+    if (opts.year && opts.month) {
+      [ny, nm] = shiftYearMonth(y + yearShift, mon, extraStep);
+    } else if (!opts.year && opts.month) {
+      if (Math.abs(extraStep) >= 12) return null;
+      nm = modPos(mon - 1 + monthOffset + extraStep, 12) + 1;
+      if (nm === mon) return null;
+    } else if (opts.year && !opts.month) {
+      ny = y + yearShift + extraStep;
+      if (ny === y) return null;
+    } else {
+      return null;
+    }
     const ms = m[3].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     return `${ny}${m[2]}${ms}`;
   }
@@ -1002,18 +1280,28 @@ function shiftSyntheticDateStep(
     const cn = formatCnYear(parsed[0] + yearShift + extraStep, parsed[1]);
     return cn ? `${cn}${m[2]}年` : null;
   }
-  m = /^(\d{1,2})([ \t\u3000]*)月([ \t\u3000]*)(\d{1,2})([ \t\u3000]*)([日号])$/.exec(orig);
+  m = DATE_MD_CN_RE.exec(orig);
   if (m) {
     const mon = Math.max(1, Math.min(12, Number(m[1])));
     const rawD = Number(m[4]);
     const refY = mon === 2 && rawD === 29 ? 2024 : 2023;
-    const day = Math.max(1, Math.min(daysInMonth(refY, mon), rawD));
-    const [, nm, nd] = shiftCalendarDate(refY, mon, day, deltaDays + extraStep);
+    const shifted = shiftPartialYmd(
+      refY,
+      mon,
+      rawD,
+      { year: false, month: opts.month, day: opts.day },
+      0,
+      monthOffset,
+      deltaDays,
+      extraStep
+    );
+    if (!shifted) return null;
+    const [, nm, nd] = shifted;
     const ms = m[1].length === 2 ? String(nm).padStart(2, "0") : String(nm);
     const ds = m[4].length === 2 ? String(nd).padStart(2, "0") : String(nd);
     return `${ms}${m[2]}月${m[3]}${ds}${m[5]}${m[6]}`;
   }
-  if (/(?:19\d{2}|20\d{2})/.test(orig)) {
+  if (opts.year && /(?:19\d{2}|20\d{2})/.test(orig)) {
     const shifted = orig.replace(/(19\d{2}|20\d{2})/g, (match) =>
       String(Number(match) + yearShift + extraStep),
     );
@@ -1483,7 +1771,9 @@ function decomposePublicOrg(orig: string): DecomposedPublicOrg | null {
 
 export class SyntheticGenerator {
   private seed: number;
+  private dateOpts: DateRuleOptions;
   private dateYearShift: number;
+  private dateMonthOffset: number;
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
   private publicOrgCounter = 0;
@@ -1506,10 +1796,12 @@ export class SyntheticGenerator {
   private usedTokens = new Set<string>();
   private corpusHaystack: string;
 
-  constructor(seed: number, corpusHaystack: string) {
+  constructor(seed: number, corpusHaystack: string, dateOpts: DateRuleOptions = DEFAULT_DATE_OPTS) {
     this.seed = seed >>> 0;
+    this.dateOpts = dateOpts;
     const corpusYears = extractCorpusYears(corpusHaystack);
     this.dateYearShift = chooseSafeYearShift(this.seed, corpusYears);
+    this.dateMonthOffset = 3 + (this.seed % 7);
     this.dateOffsetDays = 11 + (this.seed % 17);
     this.corpusHaystack = corpusHaystack;
   }
@@ -1543,9 +1835,28 @@ export class SyntheticGenerator {
   private nextSyntheticDate(orig: string): string {
     for (let attempt = 0; attempt < 1000; attempt += 1) {
       const step = dateStepForAttempt(attempt);
-      const cand = shiftSyntheticDateStep(orig, this.dateYearShift, this.dateOffsetDays, step);
-      if (cand === null) break;
-      if (this.isSafeCandidate(cand)) return cand;
+      const cand = shiftSyntheticDateStep(
+        orig,
+        this.dateOpts,
+        this.dateYearShift,
+        this.dateMonthOffset,
+        this.dateOffsetDays,
+        step
+      );
+      if (cand !== null && this.isSafeCandidate(cand)) return cand;
+    }
+    if (!(this.dateOpts.year && this.dateOpts.month && this.dateOpts.day)) {
+      for (let attempt = 0; attempt < 2000; attempt += 1) {
+        const n = this.nextCounter("date");
+        const cand = formatPartialDatePlaceholder(
+          orig,
+          this.dateOpts,
+          true,
+          (code) => `〔${code}${String(n).padStart(2, "0")}〕`
+        );
+        if (!cand) break;
+        if (this.isSafeCandidate(cand)) return cand;
+      }
     }
     const baseYear = 2020 + this.dateYearShift;
     for (let attempt = 0; attempt < 2000; attempt += 1) {
@@ -1968,7 +2279,13 @@ export class SyntheticGenerator {
       }
       case "doc_no": {
         const n = this.nextCounter(category);
-        candidate = `示政发〔2026〕${100 + n}号`;
+        const parts = parseDocNoYearParts(orig);
+        if (parts) {
+          const outYear = this.dateOpts.year ? parts.year + this.dateYearShift : parts.year;
+          candidate = `示政发${parts.open}${outYear}${parts.close}${100 + n}号`;
+        } else {
+          candidate = `示政发〔${2020 + this.dateYearShift}〕${100 + n}号`;
+        }
         break;
       }
       case "secret": {
@@ -2013,7 +2330,11 @@ export class SyntheticGenerator {
   }
 }
 
-export function maskEntity(orig: string, category: EntityCategory): string {
+export function maskEntity(
+  orig: string,
+  category: EntityCategory,
+  dateOpts: DateRuleOptions = DEFAULT_DATE_OPTS
+): string {
   const chars = Array.from(orig);
   const len = chars.length;
   switch (category) {
@@ -2052,12 +2373,53 @@ export function maskEntity(orig: string, category: EntityCategory): string {
     }
     case "amount":
       return "****";
-    case "date":
-      if (/^\d{4}年\d{1,2}月\d{1,2}[日号]$/.test(orig)) return `${orig.slice(0, 4)}年**月**日`;
-      if (/^\d{4}年\d{1,2}月$/.test(orig)) return `${orig.slice(0, 4)}年**月`;
-      if (/^\d{4}年$/.test(orig)) return "****年";
-      if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(orig)) return `${orig.slice(0, 4)}-**-**`;
+    case "date": {
+      let m = DATE_YMD_CN_RE.exec(orig) ?? DATE_YMD_CN_NUM_RE.exec(orig);
+      if (m) {
+        const y = dateOpts.year ? "****" : m[1];
+        const mon = dateOpts.month ? "**" : m[4];
+        const d = dateOpts.day ? "**" : m[7];
+        return `${y}${m[2]}年${m[3]}${mon}${m[5]}月${m[6]}${d}${m[8]}${m[9]}`;
+      }
+      m = DATE_YMD_SEP_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.year ? "****" : m[1]}${m[2]}${dateOpts.month ? "**" : m[3]}${m[4]}${dateOpts.day ? "**" : m[5]}`;
+      }
+      m = DATE_YMD_COMPACT_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.year ? "****" : m[1]}${dateOpts.month ? "**" : m[2]}${dateOpts.day ? "**" : m[3]}`;
+      }
+      m = DATE_YEAR_LAST_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.day ? "**" : m[1]}/${dateOpts.month ? "**" : m[2]}/${dateOpts.year ? "****" : m[3]}`;
+      }
+      m = DATE_YM_CN_RE.exec(orig) ?? DATE_YM_CN_NUM_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.year ? "****" : m[1]}${m[2]}年${m[3]}${dateOpts.month ? "**" : m[4]}${m[5]}月`;
+      }
+      m = DATE_YM_SEP_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.year ? "****" : m[1]}${m[2]}${dateOpts.month ? "**" : m[3]}`;
+      }
+      if (/^\d{4}[ \t\u3000]*年$/.test(orig) || /^[一二][〇零○一二三四五六七八九]{3}[ \t\u3000]*年$/.test(orig)) {
+        return "****年";
+      }
+      m = DATE_MD_CN_RE.exec(orig);
+      if (m) {
+        return `${dateOpts.month ? "**" : m[1]}${m[2]}月${m[3]}${dateOpts.day ? "**" : m[4]}${m[5]}${m[6]}`;
+      }
       return "****";
+    }
+    case "doc_no": {
+      if (!dateOpts.year) {
+        const parts = parseDocNoYearParts(orig);
+        if (parts) {
+          const tail = parts.suffix.trimEnd().endsWith("号") ? "**号" : "**";
+          return `${chars[0] ?? "*"}****${parts.open}${parts.year}${parts.close}${tail}`;
+        }
+      }
+      return len >= 4 ? `${chars[0]}****${chars[len - 1]}` : "****";
+    }
     case "ip":
       if (orig.includes(":")) return `${orig.split(":")[0] || "****"}:****::****`;
       return orig.split(".").length === 4 ? `${orig.split(".")[0]}.${orig.split(".")[1]}.*.*` : "*.*.*.*";

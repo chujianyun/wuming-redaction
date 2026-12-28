@@ -1559,7 +1559,7 @@ textarea {
 
 /* Legacy Office Import Confirmation Sheet */
 .sheet.legacy-import-sheet {
-  width: min(600px, 92vw);
+  width: min(640px, 92vw);
 }
 
 .legacy-sheet-body {
@@ -1591,8 +1591,10 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.legacy-options li.legacy-option-muted {
+.legacy-options li.legacy-option-muted,
+.legacy-sheet-body p.legacy-option-muted {
   color: var(--ink-secondary);
+  font-size: 12.5px;
 }
 
 .legacy-convert-progress {

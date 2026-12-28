@@ -2,11 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
 import { findAddressRanges } from "../utils/addressRules";
 import { findContactExtraRanges } from "../utils/contactRules";
-import { findDateRanges } from "../utils/dateRules";
+import { findDateRanges, splitSandwichDateRange, type DateRuleOptions } from "../utils/dateRules";
 import { findRegionRanges, mergeAdjacentRegionSpans, type MergeableSpan } from "../utils/regionRules";
 import { resolvePublicOrgSpans } from "../utils/publicOrgRules";
 import { resolveGeneralOrgSpans } from "../utils/generalOrgRules";
 import { RULE_BAR, type RuleGroup } from "../utils/ruleSwitches";
+import { extractKeptEntitySuffix } from "../utils/entitySuffix";
+import {
+  SyntheticGenerator,
+  formatDocNoPlaceholderKeepYear,
+  formatPartialDatePlaceholder,
+  maskEntity,
+} from "../utils/synthetic";
 import { findUrlAndDomainRanges } from "../utils/urlRules";
 
 interface RuleSwitchesProps {
@@ -96,18 +103,34 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
       </button>
       {open && (
         <div className="rule-menu" role="group" aria-label={group.label}>
-          {group.items.map((item) => (
-            <label key={item.key} className="rule-menu-item" data-testid={`rule-${item.key}`}>
-              <input
-                type="checkbox"
-                aria-label={item.label}
-                checked={rules[item.key]}
-                onChange={(e) => onSetRules([item.key], e.target.checked)}
-              />
-              <span>{item.label}</span>
-              <span className="rule-menu-hint">{item.hint}</span>
-            </label>
-          ))}
+          {group.items.map((item) => {
+            const dynamicHint =
+              item.key === "dateYear"
+                ? rules.dateYear
+                  ? "脱日期和文号中的年份"
+                  : "保留年份（含文号）"
+                : item.key === "dateMonth"
+                ? rules.dateMonth
+                  ? "脱日期中的月份"
+                  : "保留月份"
+                : item.key === "dateDay"
+                ? rules.dateDay
+                  ? "脱日期中的日（号）"
+                  : "保留具体日"
+                : item.hint;
+            return (
+              <label key={item.key} className="rule-menu-item" data-testid={`rule-${item.key}`}>
+                <input
+                  type="checkbox"
+                  aria-label={item.label}
+                  checked={rules[item.key]}
+                  onChange={(e) => onSetRules([item.key], e.target.checked)}
+                />
+                <span>{item.label}</span>
+                <span className="rule-menu-hint">{dynamicHint}</span>
+              </label>
+            );
+          })}
           {group.id === "org" && <OrgMenuPreview rules={rules} />}
           {group.id === "contact" && <ContactMenuPreview rules={rules} />}
           {group.id === "date" && <DateMenuPreview rules={rules} />}
@@ -296,44 +319,110 @@ const ContactMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   );
 };
 
-const DATE_PREVIEW_SAMPLE = "2025年 ｜ 2021年9月 ｜ 2026年12月14日";
+const DATE_PREVIEW_SAMPLE = "2025年 ｜ 2021年9月 ｜ 2018年12月27日 ｜ 3月15日";
+const DOC_NO_PREVIEW_SAMPLE = "明政发〔2024〕12号";
 const EMPTY_WHITELIST = new Set<string>();
 
 const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
-  const parts = useMemo(() => {
-    const ranges = findDateRanges(DATE_PREVIEW_SAMPLE, EMPTY_WHITELIST, {
+  const { parts, docNoToken } = useMemo(() => {
+    const dateOpts: DateRuleOptions = {
       year: rules.dateYear,
-      yearMonth: rules.dateYearMonth,
-      full: rules.dateFull,
-    }).sort((a, b) => a.start - b.start);
+      month: rules.dateMonth,
+      day: rules.dateDay,
+    };
+    const allComp = dateOpts.year && dateOpts.month && dateOpts.day;
+    const lb = rules.placeholderStyle === "lenticular" ? "【" : "〔";
+    const rb = rules.placeholderStyle === "lenticular" ? "】" : "〕";
+    const rawRanges = findDateRanges(DATE_PREVIEW_SAMPLE, EMPTY_WHITELIST, dateOpts).sort(
+      (a, b) => a.start - b.start
+    );
+    const ranges =
+      rules.redactionMode === "placeholder" && rules.dateYear && !rules.dateMonth && rules.dateDay
+        ? rawRanges.flatMap((r) => splitSandwichDateRange(r) ?? [r])
+        : rawRanges;
+
     const counters = new Map<string, number>();
+    const nextCore = (code: string) => {
+      const next = (counters.get(code) ?? 0) + 1;
+      counters.set(code, next);
+      return `${lb}${code}${String(next).padStart(2, "0")}${rb}`;
+    };
+    const synthetic =
+      rules.redactionMode === "synthetic"
+        ? new SyntheticGenerator(20261228, `${DATE_PREVIEW_SAMPLE}\n${DOC_NO_PREVIEW_SAMPLE}`, dateOpts)
+        : null;
+
     const out: Array<{ key: string; text: string; isToken: boolean }> = [];
     let cursor = 0;
     for (const r of ranges) {
       if (r.start > cursor) {
         out.push({ key: `p-${cursor}`, text: DATE_PREVIEW_SAMPLE.slice(cursor, r.start), isToken: false });
       }
-      const code = r.customCode ?? "日";
-      const next = (counters.get(code) ?? 0) + 1;
-      counters.set(code, next);
-      const token =
-        rules.placeholderStyle === "lenticular"
-          ? `【${code}${String(next).padStart(2, "0")}】`
-          : `〔${code}${String(next).padStart(2, "0")}〕`;
+      let token = "";
+      if (rules.redactionMode === "mask") {
+        token = maskEntity(r.text, "date", dateOpts);
+      } else if (synthetic) {
+        token = synthetic.generate(r.text, "date", undefined, 0, rules.keepEntitySuffix);
+      } else if (!allComp) {
+        token =
+          formatPartialDatePlaceholder(r.text, dateOpts, rules.keepEntitySuffix, nextCore) ??
+          (() => {
+            const core = nextCore(r.customCode ?? "日");
+            const suf = rules.keepEntitySuffix ? extractKeptEntitySuffix(r.text, "date") : null;
+            return suf ? `${core}${suf}` : core;
+          })();
+      } else {
+        const core = nextCore(r.customCode ?? "日");
+        const suf = rules.keepEntitySuffix ? extractKeptEntitySuffix(r.text, "date") : null;
+        token = suf ? `${core}${suf}` : core;
+      }
       out.push({ key: `t-${r.start}`, text: token, isToken: true });
       cursor = r.end;
     }
     if (cursor < DATE_PREVIEW_SAMPLE.length) {
       out.push({ key: `p-${cursor}`, text: DATE_PREVIEW_SAMPLE.slice(cursor), isToken: false });
     }
-    return out;
-  }, [rules.dateYear, rules.dateYearMonth, rules.dateFull, rules.placeholderStyle]);
+
+    let docTok: string | null = null;
+    if (rules.docNo) {
+      if (rules.redactionMode === "mask") {
+        docTok = maskEntity(DOC_NO_PREVIEW_SAMPLE, "doc_no", dateOpts);
+      } else if (synthetic) {
+        docTok = synthetic.generate(DOC_NO_PREVIEW_SAMPLE, "doc_no", undefined, 0, rules.keepEntitySuffix);
+      } else {
+        const core = `${lb}文01${rb}`;
+        if (!rules.dateYear) {
+          docTok =
+            formatDocNoPlaceholderKeepYear(DOC_NO_PREVIEW_SAMPLE, core, rules.keepEntitySuffix) ??
+            (rules.keepEntitySuffix ? `${core}号` : core);
+        } else {
+          docTok = rules.keepEntitySuffix ? `${core}号` : core;
+        }
+      }
+    }
+    return { parts: out, docNoToken: docTok };
+  }, [
+    rules.dateYear,
+    rules.dateMonth,
+    rules.dateDay,
+    rules.docNo,
+    rules.redactionMode,
+    rules.keepEntitySuffix,
+    rules.placeholderStyle,
+  ]);
+
+  const modeLabel =
+    rules.redactionMode === "synthetic"
+      ? "仿真替换"
+      : rules.redactionMode === "mask"
+      ? "不可逆掩码"
+      : "占位符";
 
   return (
     <>
       <div className="rule-menu-divider" />
       <div className="rule-menu-preview" data-testid="date-menu-preview">
-        <div className="rule-menu-preview-label">当前效果</div>
+        <div className="rule-menu-preview-label">当前效果（{modeLabel}）</div>
         <div className="rule-menu-preview-text">
           {parts.map((p) =>
             p.isToken ? (
@@ -345,6 +434,12 @@ const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
             )
           )}
         </div>
+        {docNoToken && (
+          <div className="rule-menu-org-hint" data-testid="date-menu-docno-hint">
+            文号同步：{DOC_NO_PREVIEW_SAMPLE} →{" "}
+            <span className="rule-menu-mini-tok">{docNoToken}</span>
+          </div>
+        )}
       </div>
     </>
   );

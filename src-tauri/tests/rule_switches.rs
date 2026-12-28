@@ -46,8 +46,8 @@ fn each_switch_only_affects_its_own_kind() {
         ("浙政发〔2024〕12号", |c| c.doc_no = false),
         ("2026年12月15日", |c| {
             c.date_year = false;
-            c.date_year_month = false;
-            c.date_full = false;
+            c.date_month = false;
+            c.date_day = false;
         }),
         ("sk-abcdef1234567890", |c| c.secret = false),
         ("192.168.1.20", |c| c.ip = false),
@@ -159,14 +159,14 @@ fn settings_from_older_versions_keep_every_choice() {
     }
     assert!(
         old.date_year
-            && old.date_year_month
-            && old.date_full
+            && old.date_month
+            && old.date_day
             && !old.shared_mapping
             && !old.keep_amount_unit
     );
 
     let legacy_date_off = load(r#"{"date":false}"#);
-    assert!(!legacy_date_off.date_year && !legacy_date_off.date_year_month && !legacy_date_off.date_full);
+    assert!(!legacy_date_off.date_year && !legacy_date_off.date_month && !legacy_date_off.date_day);
 
     let new = with(|c| {
         c.doc_no = false;

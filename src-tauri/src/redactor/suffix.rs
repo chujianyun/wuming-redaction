@@ -808,27 +808,46 @@ pub fn extract_kept_entity_suffix<'a>(orig: &'a str, category: EntityCategory) -
     }
 }
 
+/// Splits a standard placeholder token with optional fixed prefix and/or suffix, e.g.:
+/// - `"〔企01〕公司"` -> `Some(("", "〔企01〕", "公司"))`
+/// - `"2018年〔日01〕日"` -> `Some(("2018年", "〔日01〕", "日"))`
+/// - `"2018-〔日01〕"` -> `Some(("2018-", "〔日01〕", ""))`
+/// - `"〔文01〕〔2004〕号"` -> `Some(("", "〔文01〕", "〔2004〕号"))`
+/// - `"〔企01〕"` -> `None` (plain standard placeholder without affixes).
+pub fn split_affixed_placeholder(token: &str) -> Option<(&str, &str, &str)> {
+    let trimmed = token.trim();
+    for (open_byte, open_char) in trimmed.char_indices() {
+        let close_char = match open_char {
+            '〔' => '〕',
+            '【' => '】',
+            _ => continue,
+        };
+        let rest = &trimmed[open_byte..];
+        let Some(rel_close) = rest.find(close_char) else {
+            continue;
+        };
+        let core_end = open_byte + rel_close + close_char.len_utf8();
+        let core = &trimmed[open_byte..core_end];
+        if !crate::restore::is_standard_placeholder_token(core) {
+            continue;
+        }
+        let prefix = &trimmed[..open_byte];
+        let suffix = &trimmed[core_end..];
+        if prefix.is_empty() && suffix.is_empty() {
+            return None;
+        }
+        return Some((prefix, core, suffix));
+    }
+    None
+}
+
 /// Splits a standard placeholder token with an optional appended suffix, e.g.
 /// `"〔企01〕公司"` -> `Some(("〔企01〕", "公司"))`,
 /// `"【年01】年"` -> `Some(("【年01】", "年"))`,
 /// `"〔企01〕"` -> `None`.
 pub fn split_suffixed_placeholder(token: &str) -> Option<(&str, &str)> {
-    let trimmed = token.trim();
-    let close_char = if trimmed.starts_with('〔') {
-        '〕'
-    } else if trimmed.starts_with('【') {
-        '】'
-    } else {
-        return None;
-    };
-    let close_byte = trimmed.find(close_char)?;
-    let core_end = close_byte + close_char.len_utf8();
-    let core = &trimmed[..core_end];
-    let suffix = &trimmed[core_end..];
-    if suffix.is_empty() {
-        return None;
-    }
-    if !crate::restore::is_standard_placeholder_token(core) {
+    let (prefix, core, suffix) = split_affixed_placeholder(token)?;
+    if !prefix.is_empty() || suffix.is_empty() {
         return None;
     }
     Some((core, suffix))

@@ -191,8 +191,8 @@ pub struct RuleConfig {
     pub amount: bool,
     pub doc_no: bool,
     pub date_year: bool,
-    pub date_year_month: bool,
-    pub date_full: bool,
+    pub date_month: bool,
+    pub date_day: bool,
     pub region_admin: bool,
     pub region_town: bool,
     pub region_address: bool,
@@ -262,7 +262,7 @@ impl RuleConfig {
     }
 
     pub fn any_date(&self) -> bool {
-        self.date_year || self.date_year_month || self.date_full
+        self.date_year || self.date_month || self.date_day
     }
 
     pub fn any_region(&self) -> bool {
@@ -304,6 +304,8 @@ struct StoredRuleConfig {
     doc_no: Option<bool>,
     date: Option<bool>,
     date_year: Option<bool>,
+    date_month: Option<bool>,
+    date_day: Option<bool>,
     date_year_month: Option<bool>,
     date_full: Option<bool>,
     region: Option<bool>,
@@ -356,8 +358,13 @@ impl From<StoredRuleConfig> for RuleConfig {
             amount: pick(s.amount, None),
             doc_no: pick(s.doc_no, s.amount),
             date_year: pick(s.date_year, s.date),
-            date_year_month: pick(s.date_year_month, s.date),
-            date_full: pick(s.date_full, s.date),
+            date_month: s
+                .date_month
+                .or(s.date_year_month)
+                .or(s.date_full)
+                .or(s.date)
+                .unwrap_or(true),
+            date_day: s.date_day.or(s.date_full).or(s.date).unwrap_or(true),
             region_admin,
             region_town,
             region_address,
@@ -398,8 +405,8 @@ impl Default for RuleConfig {
             amount: true,
             doc_no: true,
             date_year: true,
-            date_year_month: true,
-            date_full: true,
+            date_month: true,
+            date_day: true,
             region_admin: true,
             region_town: true,
             region_address: true,

@@ -1,19 +1,19 @@
 {
-  "version": "0.3.74",
-  "notes": "老版文件导入提速并新增一键转新格式副本（不改原文件）；仿真替换年份与日期统一平移不再出现 -2；无“元”待确认金额支持白盒缩放预览与一步按金额脱敏，修复划选裸数字误归专词问题。",
-  "pub_date": "2026-12-27T15:24:00Z",
+  "version": "0.3.75",
+  "notes": "悟鸣文档脱敏专家 v0.3.75：日期支持按「年 / 月 / 日」分别勾选并联动文号年份（修复仿真文号固定 2026 年），下拉预览跟随脱敏模式实时刷新；老版文件弹窗顺序与按钮一一对齐。",
+  "pub_date": "2026-12-28T04:23:52Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHFFVWhnNXFFb1lqeVl0V05ETW9VSlVRUHBzc2xHVjlJNkxMMDVoblBpZVFnSWJUdnE1TjZpbk5sZlVuTnE0SFliQm9iSjR2L3lNOHJ3QXpJMjkyUXdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1MTY1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNzQKelBNbDRlb29qUkNZWTYxSHpTbEliVnZMLzNpRkpFQVM2cEI1dkRoRjFzOXc4Uy82TXc3QVBDL1hRL25lQ2JXOTVqMzdvRlpvZEdML3FHajJFKzJRQmc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG1mLzc5ZVBhNHhmaWdPaFJLQzkweWRCSzBSdkM2OTIrQWFXOU9sSkZwMVdDVEc2aXVPblFHSTQxVnBiZkVoV1BjcEY2QjdtNnZwMzhYS2RQT2UxUEFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDMxOTYzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuNzUKVkdvc2xNYTBqZU1kdjN3cndYdW02RVlRRVV5VHV1MkdNUTRrS25BVW90elF1dnVWWWNDeVlTK1dwcFMvUEt5Ync5amRXTnFMSCt6UnZGU3krelVZQlE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHN1Sys0NU8xdWN4dFI2NUk2RS9lRXEwV2ZTK3h2NjE3d25ROWR5Vk1xZ015TUVTTjVnK0ZSU3I3U2lqWUlIa3RPVWpxM3p4TEswbWZkQzZVeDVlcVFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1MzA1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjc0CjR2RXZEL1Y5MzVoZUNhQlNGRXlBTmpwajRUczZBMkJBdkxhSW9BUUpUTFN3R0JiMnlUMWtGYlBSbWw1MDNDU0R6OUd0SkZPS0dzeStlRkNoTFlSaUNRPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpEM05LTW1remo3a0o2d2I1RHRnYjkyZ2NTWjFsYUhuZ1Q0WWwyUXEyRytSUCtVMWhmeEVDS3VNNmVKcEFwYjhDMWZZTlJRZnl1bVpJNm1xaTJhSUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDMyMTIyCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjc1CmFJSWxCdXJROUZrWGNxWnFhOGJOUDcwR1BQRFJYWHZJaG9USk4vRGlEU245ZlVjcFRIaG00ZVpxckZRbmczRTRTaUNRS2lYMnpBNTdYMnFtMEpUbkR3PT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGlkeWc2L0VOYmt1SUk3bTR1WWJpQlRaSjUraTY4dnJIeU92RjUvYWltNmo5eDlldjFUQXlQdjVOMVNMU2RRZkxDZ1lRRFlQaUFKUmxmbzJSUCtJOGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzg1NDEzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NF9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNzQKUFl4QzJncGpRQ1REVHBka2VxeENKK1R1YjhVVTFvSDgzeDllaWVLa21ZYWlZZjcxdHNDRzdKcUMrODBkZFJ2d0t3ZlVoemR4U0hCelEyNmk4TUtvQ1E9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.74_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG9pRHhoYWd1d1NVeHI1bENNVEtuTDhpcWhKSkV3N1RwZTNiY2NzbUthOW9kRGp5Q2M0Ni9CZnQrTWlDSU5wbGh1YkpFUFJiMWZjeWRxcDFWTFc3ZFFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDMyMjM5CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy43NV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuNzUKYmNCN01VSVhad1RUOUxZRHpiZVhhWXVYTnhQN29mVzl3RjBISUZoclNSemZQYUtoZjF0Mm1ZbnlXQjhKa2VLbkxMb1MwRUI1ZUUvUVRnSEZtaWpWQWc9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-arm64-setup.exe"
     }
   }
 }

@@ -55,9 +55,9 @@ export const RULE_BAR: Array<RuleItem | RuleGroup> = [
     id: "date",
     label: "日期",
     items: [
-      { key: "dateYear", label: "年份", hint: "2025年、二〇二六年" },
-      { key: "dateYearMonth", label: "年月", hint: "2021年9月、2026-12" },
-      { key: "dateFull", label: "年月日 / 月日", hint: "2026年12月14日、3月15日" },
+      { key: "dateYear", label: "年", hint: "日期和文号中的年份" },
+      { key: "dateMonth", label: "月", hint: "年月、完整日期中的月份" },
+      { key: "dateDay", label: "日", hint: "完整日期、月日中的日期" },
     ],
   },
   {
@@ -129,7 +129,7 @@ export function anyContact(rules: RuleConfig): boolean {
 }
 
 export function anyDate(rules: RuleConfig): boolean {
-  return rules.dateYear || rules.dateYearMonth || rules.dateFull;
+  return rules.dateYear || rules.dateMonth || rules.dateDay;
 }
 
 export function anyRegion(rules: RuleConfig): boolean {
@@ -151,8 +151,8 @@ export const DEFAULT_RULE_CONFIG: RuleConfig = {
   amount: true,
   docNo: true,
   dateYear: true,
-  dateYearMonth: true,
-  dateFull: true,
+  dateMonth: true,
+  dateDay: true,
   regionAdmin: true,
   regionTown: true,
   regionAddress: true,
@@ -179,6 +179,8 @@ interface LegacyRules {
   orgPerson?: boolean;
   contact?: boolean;
   date?: boolean;
+  dateYearMonth?: boolean;
+  dateFull?: boolean;
   region?: boolean;
   tech?: boolean;
 }
@@ -211,8 +213,8 @@ export function normalizeRules(raw: Partial<RuleConfig> & LegacyRules = {}): Rul
     amount: raw.amount ?? true,
     docNo: raw.docNo ?? raw.amount ?? true,
     dateYear: raw.dateYear ?? raw.date ?? true,
-    dateYearMonth: raw.dateYearMonth ?? raw.date ?? true,
-    dateFull: raw.dateFull ?? raw.date ?? true,
+    dateMonth: raw.dateMonth ?? raw.dateYearMonth ?? raw.dateFull ?? raw.date ?? true,
+    dateDay: raw.dateDay ?? raw.dateFull ?? raw.date ?? true,
     regionAdmin,
     regionTown,
     regionAddress,

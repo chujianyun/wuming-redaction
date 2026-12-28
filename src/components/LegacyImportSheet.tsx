@@ -200,28 +200,32 @@ export const LegacyImportSheet: React.FC<LegacyImportSheetProps> = ({
                   <p className="legacy-options-lead">你可以这样选：</p>
                   <ol className="legacy-options">
                     <li>
-                      先用 {single?.appLabel ?? "WPS / Office"} 打开，另存为
-                      {single ? ` .${single.targetExt} ` : "新格式"}再拖进来，排版保留得最好。
-                    </li>
-                    <li>
-                      {single
-                        ? `直接继续，${verb}稿会存成 .${single.targetExt}。${single.detail}`
-                        : `直接继续，${verb}稿会存成新格式，变化如下：`}
+                      <strong>用 {single?.appLabel ?? "WPS / Office"} 打开</strong>：另存为
+                      {single ? ` .${single.targetExt} ` : "新格式"}再拖进来，排版保留最好。
                     </li>
                     {canBatchConvert && (
                       <li data-testid="legacy-option-batch-convert">
-                        帮我转成新格式副本并导入（调用本机 {converterCap?.engineLabel || "办公软件"}，保留排版）。
+                        <strong>
+                          {convertibleItems.length > 1 ? "批量转副本并导入" : "转成副本并导入"}
+                        </strong>
+                        ：调用本机 {converterCap?.engineLabel || "办公软件"} 自动转新格式副本，保留排版。
                       </li>
                     )}
-                    {showUnavailableHint && (
-                      <li
-                        className="legacy-option-muted"
-                        data-testid="legacy-option-batch-unavailable"
-                      >
-                        本机暂不支持自动转格式（如用的是 WPS 个人版），可先手动另存，或安装免费工具 LibreOffice 后启用。
-                      </li>
-                    )}
+                    <li>
+                      <strong>直接继续{verb}</strong>：
+                      {single
+                        ? `${verb}稿会存成 .${single.targetExt}。${single.detail}`
+                        : `${verb}稿会存成新格式，变化如下：`}
+                    </li>
                   </ol>
+                  {showUnavailableHint && (
+                    <p
+                      className="legacy-option-muted"
+                      data-testid="legacy-option-batch-unavailable"
+                    >
+                      本机暂不支持自动转格式（如用的是 WPS 个人版），可先手动另存，或安装免费工具 LibreOffice 后启用。
+                    </p>
+                  )}
                 </>
               )}
               {!single && renderList(confirmItems, 0)}
@@ -240,7 +244,7 @@ export const LegacyImportSheet: React.FC<LegacyImportSheetProps> = ({
                 checked={saveCopiesInFolder}
                 onChange={(e) => setSaveCopiesInFolder(e.target.checked)}
               />
-              <span>同时把新格式副本保存到原文件夹的「已转新格式」</span>
+              <span>转成副本时，同时把新格式副本保存到原文件夹的「已转新格式」</span>
             </label>
           )}
 
@@ -252,7 +256,7 @@ export const LegacyImportSheet: React.FC<LegacyImportSheetProps> = ({
                 checked={rememberNoPrompt}
                 onChange={(e) => setRememberNoPrompt(e.target.checked)}
               />
-              <span>以后直接继续，不再提醒</span>
+              <span>以后遇到老版文件直接继续，不再提醒</span>
             </label>
           )}
         </div>
@@ -271,56 +275,45 @@ export const LegacyImportSheet: React.FC<LegacyImportSheetProps> = ({
             </div>
           ) : (
             <>
-              {single?.sourcePath && blockedOnly && (
-                <button
-                  type="button"
-                  className="btn"
-                  data-testid="legacy-reveal-folder-btn"
-                  onClick={() => onRevealSourceFile(single)}
-                >
-                  在文件夹中显示
-                </button>
-              )}
-              {single?.sourcePath && !blockedOnly && !allLossless && (
-                <button
-                  type="button"
-                  className="btn"
-                  data-testid="legacy-open-source-btn"
-                  onClick={() => onOpenSourceFile(single)}
-                >
-                  用 {single.appLabel} 打开
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-ghost"
+                data-testid={blockedOnly ? "legacy-close-btn" : "legacy-cancel-btn"}
+                onClick={onCancel}
+              >
+                {blockedOnly ? "关闭" : "暂不导入"}
+              </button>
               <div className="legacy-sheet-footer-right">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  data-testid={blockedOnly ? "legacy-close-btn" : "legacy-cancel-btn"}
-                  onClick={onCancel}
-                >
-                  {blockedOnly ? "关闭" : "暂不导入"}
-                </button>
+                {single?.sourcePath && blockedOnly && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="legacy-reveal-folder-btn"
+                    onClick={() => onRevealSourceFile(single)}
+                  >
+                    在文件夹中显示
+                  </button>
+                )}
+                {single?.sourcePath && !blockedOnly && !allLossless && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="legacy-open-source-btn"
+                    onClick={() => onOpenSourceFile(single)}
+                  >
+                    用 {single.appLabel} 打开
+                  </button>
+                )}
                 {canBatchConvert && (
                   <button
                     type="button"
-                    className="btn btn-accent-soft"
+                    className={blockedOnly ? "btn btn-accent-soft" : "btn btn-primary"}
                     data-testid="legacy-batch-convert-btn"
                     onClick={() => onBatchConvertCopies?.(convertibleItems, saveCopiesInFolder)}
                   >
                     {convertibleItems.length > 1
                       ? `批量转副本并导入 (${convertibleItems.length})`
                       : "转成副本并导入"}
-                  </button>
-                )}
-                {showUnavailableHint && (
-                  <button
-                    type="button"
-                    className="btn"
-                    data-testid="legacy-batch-convert-btn"
-                    disabled
-                    title="WPS 个人版暂不支持自动转格式，可手动另存或安装 LibreOffice"
-                  >
-                    暂不支持自动转换
                   </button>
                 )}
                 {blockedOnly
@@ -337,7 +330,7 @@ export const LegacyImportSheet: React.FC<LegacyImportSheetProps> = ({
                   : (
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className={canBatchConvert ? "btn" : "btn btn-primary"}
                         data-testid="legacy-continue-btn"
                         onClick={() => onConfirmContinue(rememberNoPrompt)}
                       >

@@ -65,8 +65,8 @@ fn date_switch_and_whitelist_are_respected() {
     let text = "成立于1月1日，交付于2026年12月14日，金额100万元";
     let off = RuleConfig {
         date_year: false,
-        date_year_month: false,
-        date_full: false,
+        date_month: false,
+        date_day: false,
         ..RuleConfig::default()
     };
     let out = redact_batch(&doc(text), &[], &[], &off, false);
@@ -121,12 +121,12 @@ fn settings_saved_before_date_support_load_with_dates_enabled() {
         }
     });
     let settings: AppSettings = serde_json::from_value(legacy).unwrap();
-    assert!(settings.rules.date_year && settings.rules.date_year_month && settings.rules.date_full);
+    assert!(settings.rules.date_year && settings.rules.date_month && settings.rules.date_day);
     assert!(!settings.rules.person && !settings.rules.org, "other saved choices must survive");
 
     let legacy_date_off = serde_json::json!({ "rules": { "date": false } });
     let settings_off: AppSettings = serde_json::from_value(legacy_date_off).unwrap();
-    assert!(!settings_off.rules.date_year && !settings_off.rules.date_year_month && !settings_off.rules.date_full);
+    assert!(!settings_off.rules.date_year && !settings_off.rules.date_month && !settings_off.rules.date_day);
 }
 
 #[test]
@@ -157,21 +157,21 @@ fn standalone_year_and_year_month_coexist_without_interference() {
 }
 
 #[test]
-fn date_granularity_combinations_work_as_designed() {
+fn date_component_combinations_work_as_designed() {
     let text = "标题2021年，部署于2021年11月，签订于2026年12月14日，尾款2027-06-30。";
 
-    let check = |year: bool, year_month: bool, full: bool, expected: &str| {
+    let check = |year: bool, month: bool, day: bool, expected: &str| {
         let cfg = RuleConfig {
             date_year: year,
-            date_year_month: year_month,
-            date_full: full,
+            date_month: month,
+            date_day: day,
             keep_entity_suffix: false,
             ..RuleConfig::default()
         };
         let out = redact_batch(&doc(text), &[], &[], &cfg, false);
         assert_eq!(
             out.results[0].redacted_text, expected,
-            "granularity ({year}, {year_month}, {full})"
+            "components ({year}, {month}, {day})"
         );
         let exported = apply_mappings_safely(text, &out.global_mappings, &cfg, &HashSet::new());
         assert_eq!(exported, expected);
@@ -182,18 +182,18 @@ fn date_granularity_combinations_work_as_designed() {
 
     // 3/3 all
     check(true, true, true, "标题〔年01〕，部署于〔日01〕，签订于〔日02〕，尾款〔日03〕。");
-    // 2/3 no standalone year
-    check(false, true, true, "标题2021年，部署于〔日01〕，签订于〔日02〕，尾款〔日03〕。");
-    // 1/3 full date only
-    check(false, false, true, "标题2021年，部署于2021年11月，签订于〔日01〕，尾款〔日02〕。");
-    // 1/3 year-month only (must not slice `2026年12月14日` into `〔日01〕14日` or `2027-06-30` into `〔日01〕-30`)
-    check(false, true, false, "标题2021年，部署于〔日01〕，签订于2026年12月14日，尾款2027-06-30。");
-    // 1/3 year only (uses `〔年01〕` cleanly inside longer Chinese dates)
-    check(true, false, false, "标题〔年01〕，部署于〔年01〕11月，签订于〔年02〕12月14日，尾款2027-06-30。");
-    // 2/3 year + full
-    check(true, false, true, "标题〔年01〕，部署于〔年01〕11月，签订于〔日01〕，尾款〔日02〕。");
-    // 2/3 year + year-month
-    check(true, true, false, "标题〔年01〕，部署于〔日01〕，签订于〔年02〕12月14日，尾款2027-06-30。");
+    // 2/3 keep year, redact month+day
+    check(false, true, true, "标题2021年，部署于2021年〔月01〕，签订于2026年〔日01〕，尾款2027-〔日02〕。");
+    // 1/3 keep year+month, redact day only
+    check(false, false, true, "标题2021年，部署于2021年11月，签订于2026年12月〔日01〕，尾款2027-06-〔日02〕。");
+    // 1/3 month only
+    check(false, true, false, "标题2021年，部署于2021年〔月01〕，签订于2026年〔月02〕14日，尾款2027-〔月03〕-30。");
+    // 1/3 year only
+    check(true, false, false, "标题〔年01〕，部署于〔年02〕11月，签订于〔年03〕12月14日，尾款〔年04〕-06-30。");
+    // 2/3 sandwich: year + day, keep month
+    check(true, false, true, "标题〔年01〕，部署于〔年02〕11月，签订于〔年03〕12月〔日01〕，尾款〔年04〕-06-〔日02〕。");
+    // 2/3 year + month, keep day
+    check(true, true, false, "标题〔年01〕，部署于〔日01〕，签订于〔日02〕14日，尾款〔日03〕-30。");
     // 0/3 none
     check(false, false, false, text);
 }

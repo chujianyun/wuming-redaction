@@ -1,5 +1,5 @@
 use crate::domain::{DocRestoreResult, MappingEntry, RestoreSegment};
-use crate::redactor::suffix::split_suffixed_placeholder;
+use crate::redactor::suffix::split_affixed_placeholder;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -122,8 +122,8 @@ pub fn is_standard_placeholder_token(token: &str) -> bool {
 /// follows it (`〔企01〕能源集团有限公司`). Matches what `extract_normalized_tokens` yields.
 /// `None` for masked, scaled and synthetic values.
 pub fn placeholder_index_key(token: &str) -> Option<String> {
-    let core = match split_suffixed_placeholder(token) {
-        Some((core, _)) => core,
+    let core = match split_affixed_placeholder(token) {
+        Some((_, core, _)) => core,
         None if is_standard_placeholder_token(token) => token,
         None => return None,
     };
@@ -217,9 +217,9 @@ pub fn restore_document(
 
 /// The key, indexed once: a workbook is restored cell by cell.
 pub struct Restorer<'a> {
-    canonical_map: HashMap<CanonicalPlaceholder, (&'a MappingEntry, Option<&'a str>)>,
+    canonical_map: HashMap<CanonicalPlaceholder, (&'a MappingEntry, &'a str, &'a str)>,
     bare_needles: Vec<String>,
-    bare_entries: Vec<(&'a MappingEntry, Option<&'a str>)>,
+    bare_entries: Vec<(&'a MappingEntry, &'a str, &'a str)>,
     bare_ac: Option<AhoCorasick>,
     literal_needles: Vec<&'a str>,
     literal_entries: Vec<&'a MappingEntry>,
@@ -230,10 +230,10 @@ pub struct Restorer<'a> {
 impl<'a> Restorer<'a> {
 pub fn new(mappings: &'a [MappingEntry]) -> Self {
     let mut seen: HashSet<String> = HashSet::new();
-    let mut canonical_map: HashMap<CanonicalPlaceholder, (&MappingEntry, Option<&str>)> =
+    let mut canonical_map: HashMap<CanonicalPlaceholder, (&MappingEntry, &str, &str)> =
         HashMap::new();
     let mut bare_needles: Vec<String> = Vec::new();
-    let mut bare_entries: Vec<(&MappingEntry, Option<&str>)> = Vec::new();
+    let mut bare_entries: Vec<(&MappingEntry, &str, &str)> = Vec::new();
     let mut literal_needles: Vec<&str> = Vec::new();
     let mut literal_entries: Vec<&MappingEntry> = Vec::new();
     let mut literal_seen: HashSet<&str> = HashSet::new();
@@ -242,22 +242,22 @@ pub fn new(mappings: &'a [MappingEntry]) -> Self {
         if is_standard_placeholder_token(&entry.token) {
             let stripped = strip_brackets(&entry.token);
             if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
-                canonical_map.entry(canon).or_insert((entry, None));
+                canonical_map.entry(canon).or_insert((entry, "", ""));
             }
             if !stripped.is_empty() && seen.insert(stripped.clone()) {
                 bare_needles.push(stripped);
-                bare_entries.push((entry, None));
+                bare_entries.push((entry, "", ""));
             }
-        } else if let Some((core, kept_suffix)) = split_suffixed_placeholder(&entry.token) {
+        } else if let Some((kept_prefix, core, kept_suffix)) = split_affixed_placeholder(&entry.token) {
             let stripped = strip_brackets(core);
             if let Some(canon) = parse_standard_placeholder_inner(&stripped) {
                 canonical_map
                     .entry(canon)
-                    .or_insert((entry, Some(kept_suffix)));
+                    .or_insert((entry, kept_prefix, kept_suffix));
             }
             if !stripped.is_empty() && seen.insert(stripped.clone()) {
                 bare_needles.push(stripped);
-                bare_entries.push((entry, Some(kept_suffix)));
+                bare_entries.push((entry, kept_prefix, kept_suffix));
             }
         } else if !entry.token.trim().is_empty() {
             if literal_seen.insert(entry.token.as_str()) {
@@ -312,9 +312,9 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
             alias_suffix: suffix_raw.to_ascii_lowercase(),
         };
 
-        if let Some(&(entry, kept_suffix_opt)) = canonical_map.get(&canon) {
-            let expected_core = match split_suffixed_placeholder(&entry.token) {
-                Some((core, _)) => core,
+        if let Some(&(entry, kept_prefix, kept_suffix)) = canonical_map.get(&canon) {
+            let expected_core = match split_affixed_placeholder(&entry.token) {
+                Some((_, core, _)) => core,
                 None => entry.token.as_str(),
             };
             let expected_lb_rb = if expected_core.starts_with('〔') {
@@ -345,54 +345,74 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
                 }
             };
 
-            if let Some(kept_suf) = kept_suffix_opt {
-                let after = &ai_text[full.end()..];
-                if after.starts_with(kept_suf) {
-                    let span_end = full.end() + kept_suf.len();
-                    if is_exact_core {
-                        candidates.push(CandidateMatch {
-                            start: full.start(),
-                            end: span_end,
-                            priority: 4,
-                            kind: MatchKindTag::ExactPlaceholder(entry),
-                        });
-                    } else {
-                        candidates.push(CandidateMatch {
-                            start: full.start(),
-                            end: span_end,
-                            priority: 3,
-                            kind: MatchKindTag::FuzzyPlaceholder(entry, base_fuzzy_reason()),
-                        });
-                    }
+            let before = &ai_text[..full.start()];
+            let after = &ai_text[full.end()..];
+            let has_affix = !kept_prefix.is_empty() || !kept_suffix.is_empty();
+
+            if has_affix {
+                let outer_md = ["**", "__", "~~", "*", "_", "`"]
+                    .iter()
+                    .copied()
+                    .find(|w| {
+                        before.ends_with(w)
+                            && after.starts_with(w)
+                            && (kept_prefix.is_empty()
+                                || before[..before.len() - w.len()].ends_with(kept_prefix))
+                            && (kept_suffix.is_empty() || after[w.len()..].starts_with(kept_suffix))
+                    });
+                if let Some(w) = outer_md {
+                    let span_start = full.start() - w.len() - kept_prefix.len();
+                    let span_end = full.end() + w.len() + kept_suffix.len();
+                    candidates.push(CandidateMatch {
+                        start: span_start,
+                        end: span_end,
+                        priority: 3,
+                        kind: MatchKindTag::FuzzyPlaceholder(
+                            entry,
+                            "Markdown 样式包裹".to_string(),
+                        ),
+                    });
                 } else {
-                    // Check for outer Markdown wrapper right between core placeholder and kept suffix
-                    // (e.g. `**〔企01〕**公司`).
-                    let outer_md = ["**", "__", "~~", "*", "_", "`"]
-                        .iter()
-                        .copied()
-                        .find(|w| {
-                            after.starts_with(w)
-                                && after[w.len()..].starts_with(kept_suf)
-                                && ai_text[..full.start()].ends_with(w)
-                        });
-                    if let Some(w) = outer_md {
-                        candidates.push(CandidateMatch {
-                            start: full.start() - w.len(),
-                            end: full.end() + w.len() + kept_suf.len(),
-                            priority: 3,
-                            kind: MatchKindTag::FuzzyPlaceholder(
-                                entry,
-                                "Markdown 样式包裹".to_string(),
-                            ),
-                        });
+                    let prefix_ok = kept_prefix.is_empty() || before.ends_with(kept_prefix);
+                    let suffix_ok = kept_suffix.is_empty() || after.starts_with(kept_suffix);
+                    let span_start = if prefix_ok {
+                        full.start() - kept_prefix.len()
+                    } else {
+                        full.start()
+                    };
+                    let span_end = if suffix_ok {
+                        full.end() + kept_suffix.len()
+                    } else {
+                        full.end()
+                    };
+                    if prefix_ok && suffix_ok {
+                        if is_exact_core {
+                            candidates.push(CandidateMatch {
+                                start: span_start,
+                                end: span_end,
+                                priority: 4,
+                                kind: MatchKindTag::ExactPlaceholder(entry),
+                            });
+                        } else {
+                            candidates.push(CandidateMatch {
+                                start: span_start,
+                                end: span_end,
+                                priority: 3,
+                                kind: MatchKindTag::FuzzyPlaceholder(entry, base_fuzzy_reason()),
+                            });
+                        }
                     } else {
                         candidates.push(CandidateMatch {
-                            start: full.start(),
-                            end: full.end(),
+                            start: span_start,
+                            end: span_end,
                             priority: 2,
                             kind: MatchKindTag::FuzzyPlaceholder(
                                 entry,
-                                "AI 省略类型后缀".to_string(),
+                                if !suffix_ok {
+                                    "AI 省略类型后缀".to_string()
+                                } else {
+                                    "AI 省略固定前缀".to_string()
+                                },
                             ),
                         });
                     }
@@ -441,15 +461,17 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
                 index,
                 alias_suffix: suffix_raw.to_ascii_lowercase(),
             };
-            if let Some(&(entry, kept_suffix_opt)) = canonical_map.get(&canon) {
+            if let Some(&(entry, kept_prefix, kept_suffix)) = canonical_map.get(&canon) {
+                let mut start = full.start();
                 let mut end = full.end();
-                if let Some(kept_suf) = kept_suffix_opt {
-                    if ai_text[end..].starts_with(kept_suf) {
-                        end += kept_suf.len();
-                    }
+                if !kept_prefix.is_empty() && ai_text[..start].ends_with(kept_prefix) {
+                    start -= kept_prefix.len();
+                }
+                if !kept_suffix.is_empty() && ai_text[end..].starts_with(kept_suffix) {
+                    end += kept_suffix.len();
                 }
                 candidates.push(CandidateMatch {
-                    start: full.start(),
+                    start,
                     end,
                     priority: 3,
                     kind: MatchKindTag::FuzzyPlaceholder(entry, "AI 翻译为英文".to_string()),
@@ -463,18 +485,20 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
         if let Some(ac) = bare_ac {
             for m in ac.find_iter(ai_text) {
                 let needle = &bare_needles[m.pattern().as_usize()];
-                let (entry, kept_suffix_opt) = bare_entries[m.pattern().as_usize()];
+                let (entry, kept_prefix, kept_suffix) = bare_entries[m.pattern().as_usize()];
                 if !has_clean_token_boundary(ai_text, m.start(), m.end(), needle) {
                     continue;
                 }
+                let mut start = m.start();
                 let mut end = m.end();
-                if let Some(kept_suf) = kept_suffix_opt {
-                    if ai_text[end..].starts_with(kept_suf) {
-                        end += kept_suf.len();
-                    }
+                if !kept_prefix.is_empty() && ai_text[..start].ends_with(kept_prefix) {
+                    start -= kept_prefix.len();
+                }
+                if !kept_suffix.is_empty() && ai_text[end..].starts_with(kept_suffix) {
+                    end += kept_suffix.len();
                 }
                 candidates.push(CandidateMatch {
-                    start: m.start(),
+                    start,
                     end,
                     priority: 1,
                     kind: MatchKindTag::FuzzyPlaceholder(entry, "括号被剥离".to_string()),

@@ -775,15 +775,28 @@ export function extractKeptEntitySuffix(orig: string, category: EntityCategory):
   }
 }
 
-const SUFFIXED_PLACEHOLDER_RE = /^([〔【][\u4e00-\u9fa5]\d{1,7}[a-zA-Z]{0,2}[〕】])(.+)$/;
+const AFFIXED_CORE_RE = /[〔【][\u4e00-\u9fa5]\d{1,7}[a-zA-Z]{0,2}[〕】]/g;
+
+export function splitAffixedPlaceholder(token: string): [string, string, string] | null {
+  const trimmed = token.trim();
+  AFFIXED_CORE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = AFFIXED_CORE_RE.exec(trimmed)) !== null) {
+    const core = m[0];
+    const samePair =
+      (core.startsWith("〔") && core.endsWith("〕")) ||
+      (core.startsWith("【") && core.endsWith("】"));
+    if (!samePair) continue;
+    const prefix = trimmed.slice(0, m.index);
+    const suffix = trimmed.slice(m.index + core.length);
+    if (!prefix && !suffix) return null;
+    return [prefix, core, suffix];
+  }
+  return null;
+}
 
 export function splitSuffixedPlaceholder(token: string): [string, string] | null {
-  const m = SUFFIXED_PLACEHOLDER_RE.exec(token.trim());
-  if (!m) return null;
-  const core = m[1];
-  const samePair =
-    (core.startsWith("〔") && core.endsWith("〕")) ||
-    (core.startsWith("【") && core.endsWith("】"));
-  if (!samePair) return null;
-  return [core, m[2]];
+  const res = splitAffixedPlaceholder(token);
+  if (!res || res[0] || !res[2]) return null;
+  return [res[1], res[2]];
 }

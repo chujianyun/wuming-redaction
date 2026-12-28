@@ -5,6 +5,7 @@ use crate::domain::{
 };
 use crate::redactor::addresses::merge_adjacent_region_address_spans;
 use crate::redactor::contacts::{find_contact_extra_spans, ContactExtraRuleOptions};
+use crate::redactor::dates::{split_sandwich_date_span, DateRuleOptions};
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::fake_numbers::is_own_fake;
 use crate::redactor::general_org::resolve_general_org_spans;
@@ -26,8 +27,11 @@ use crate::redactor::table_fields::{
     allowed, fields_in_text, judge, known_parts, normalize_label, replaced_anywhere, whole_cell_only, whole_cells, TableField,
 };
 use crate::redactor::synthetic::{
-    choose_scale_factor, mask_entity, scale_amount_text, SyntheticGenerator,
+    choose_scale_factor, format_doc_no_placeholder_keep_year, format_partial_date_placeholder,
+    mask_entity_with_opts, scale_amount_text, SyntheticGenerator,
 };
+#[cfg(test)]
+use crate::redactor::synthetic::mask_entity;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -423,14 +427,23 @@ struct TokenAllocator {
 }
 
 impl TokenAllocator {
-    fn new(seed: u64, corpus_haystack: String, scale_factor: Option<f64>) -> Self {
+    fn new(
+        seed: u64,
+        corpus_haystack: String,
+        scale_factor: Option<f64>,
+        date_opts: DateRuleOptions,
+    ) -> Self {
         Self {
             counters: HashMap::new(),
             group_base_index: HashMap::new(),
             orig_to_entry: HashMap::new(),
             used_tokens: HashSet::new(),
             ordered: Vec::new(),
-            synthetic: SyntheticGenerator::new(seed, corpus_haystack.clone()),
+            synthetic: SyntheticGenerator::new_with_date_opts(
+                seed,
+                corpus_haystack.clone(),
+                date_opts,
+            ),
             corpus_haystack,
             scale_factor,
         }
@@ -445,6 +458,11 @@ impl TokenAllocator {
         if let Some(existing) = self.orig_to_entry.get(&span.text) {
             return existing.clone();
         }
+        let date_opts = DateRuleOptions {
+            year: config.date_year,
+            month: config.date_month,
+            day: config.date_day,
+        };
         let code = span.effective_code();
         let alias_info = if config.link_alias_tokens {
             alias_lookup.get(&span.text).filter(|info| info.code == code)
@@ -453,7 +471,7 @@ impl TokenAllocator {
         };
 
         let token = match config.redaction_mode {
-            RedactionMode::Mask => mask_entity(&span.text, span.category),
+            RedactionMode::Mask => mask_entity_with_opts(&span.text, span.category, date_opts),
             RedactionMode::Synthetic => {
                 if span.category == EntityCategory::Amount {
                     if let Some(factor) = self.scale_factor {
@@ -525,6 +543,37 @@ impl TokenAllocator {
                         *counter += 1;
                         config.placeholder_style.format_token_with_code(code, *counter)
                     }
+                } else if span.category == EntityCategory::Date
+                    && span.source == MatchSource::Regex
+                    && !date_opts.all()
+                {
+                    if let Some(partial) = format_partial_date_placeholder(
+                        &span.text,
+                        date_opts,
+                        config.keep_entity_suffix,
+                        |sub_code| {
+                            let counter = self.counters.entry(sub_code.to_string()).or_insert(0);
+                            *counter += 1;
+                            config
+                                .placeholder_style
+                                .format_token_with_code(sub_code, *counter)
+                        },
+                    ) {
+                        partial
+                    } else {
+                        let counter = self.counters.entry(code.to_string()).or_insert(0);
+                        *counter += 1;
+                        let core_tok = config.placeholder_style.format_token_with_code(code, *counter);
+                        if config.keep_entity_suffix {
+                            if let Some(suf) = extract_kept_entity_suffix(&span.text, span.category) {
+                                format!("{core_tok}{suf}")
+                            } else {
+                                core_tok
+                            }
+                        } else {
+                            core_tok
+                        }
+                    }
                 } else {
                     let core_tok = if let Some(info) = alias_info {
                         let group_key = (code.to_string(), info.group_id);
@@ -545,7 +594,23 @@ impl TokenAllocator {
                         *counter += 1;
                         config.placeholder_style.format_token_with_code(code, *counter)
                     };
-                    if config.keep_entity_suffix {
+                    if span.category == EntityCategory::DocNo && !config.date_year {
+                        if let Some(kept_doc) = format_doc_no_placeholder_keep_year(
+                            &span.text,
+                            &core_tok,
+                            config.keep_entity_suffix,
+                        ) {
+                            kept_doc
+                        } else if config.keep_entity_suffix {
+                            if let Some(suf) = extract_kept_entity_suffix(&span.text, span.category) {
+                                format!("{core_tok}{suf}")
+                            } else {
+                                core_tok
+                            }
+                        } else {
+                            core_tok
+                        }
+                    } else if config.keep_entity_suffix {
                         if let Some(suf) = extract_kept_entity_suffix(&span.text, span.category) {
                             format!("{core_tok}{suf}")
                         } else {
@@ -680,6 +745,24 @@ pub fn redact_batch_with_models(
     )
 }
 
+fn expand_sandwich_date_spans(spans: Vec<Span>, config: &RuleConfig) -> Vec<Span> {
+    if config.redaction_mode != RedactionMode::Placeholder
+        || !(config.date_year && !config.date_month && config.date_day)
+    {
+        return spans;
+    }
+    let mut out = Vec::with_capacity(spans.len());
+    for span in spans {
+        if let Some((y_span, d_span)) = split_sandwich_date_span(&span) {
+            out.push(y_span);
+            out.push(d_span);
+        } else {
+            out.push(span);
+        }
+    }
+    out
+}
+
 /// Returns the filename stem before the last `.ext`, or the trimmed filename if none exists.
 pub fn split_filename_stem(name: &str) -> &str {
     let trimmed = name.trim();
@@ -745,7 +828,17 @@ fn redact_batch_internal(
         String::new()
     };
 
-    let mut shared_allocator = TokenAllocator::new(batch_seed, corpus_haystack.clone(), active_scale_factor);
+    let date_opts = DateRuleOptions {
+        year: config.date_year,
+        month: config.date_month,
+        day: config.date_day,
+    };
+    let mut shared_allocator = TokenAllocator::new(
+        batch_seed,
+        corpus_haystack.clone(),
+        active_scale_factor,
+        date_opts,
+    );
     let mut results = Vec::with_capacity(docs.len());
     let mut global_discovered_seen = HashSet::new();
     let mut global_discovered = Vec::new();
@@ -840,6 +933,7 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let accepted = expand_sandwich_date_spans(accepted, config);
         let suspects = open_suspects(&doc.content, suspects, &accepted);
         let secret_hits = detect_secret_markers(&doc.content);
 
@@ -851,6 +945,7 @@ fn redact_batch_internal(
                 String::new()
             },
             active_scale_factor,
+            date_opts,
         );
         let allocator = if config.shared_mapping {
             &mut shared_allocator
@@ -991,6 +1086,7 @@ fn redact_batch_internal(
             } else {
                 stem_accepted
             };
+            let stem_accepted = expand_sandwich_date_spans(stem_accepted, config);
             if stem_accepted.is_empty() {
                 orig_stem.to_string()
             } else {
@@ -1163,7 +1259,7 @@ pub fn ranges(&self, text: &str) -> Vec<(Range<usize>, &'a MappingEntry)> {
     let mut candidates: Vec<Span> = Vec::new();
 
     // 1. Context-aware regex spans (mandatory for Amount and rule-detected Date; also gives exact boundaries for IDs/phones/IPs).
-    for span in find_regex_spans(text, rules, whitelist) {
+    for span in expand_sandwich_date_spans(find_regex_spans(text, rules, whitelist), rules) {
         if let Some(entry) = token_by_orig.get(span.text.as_str()) {
             candidates.push(Span {
                 start: span.start,
@@ -1392,8 +1488,8 @@ mod tests {
         }];
         let mut config = RuleConfig::default();
         config.amount = true;
-        config.date_full = true;
-        config.date_year_month = true;
+        config.date_day = true;
+        config.date_month = true;
         config.date_year = true;
         let out = redact_batch_internal(
             &docs,

@@ -329,8 +329,8 @@ pub(crate) fn hidden_link_lines(links: &[String], visible: &str) -> Vec<String> 
         amount: false,
         doc_no: false,
         date_year: false,
-        date_year_month: false,
-        date_full: false,
+        date_month: false,
+        date_day: false,
         ..RuleConfig::default()
     };
     let none = HashSet::new();
