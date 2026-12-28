@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.75</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.76</span>
         </a>
 
         <button
@@ -162,12 +162,79 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.76 -->
+        <article class="release-entry is-latest" id="v0.3.76">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.76">v0.3.76</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-28">2026-12-28</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.76"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">划词「自定义」三合一收口并支持「替换为……」，无后缀地域简称自动识别且词根一致</h2>
+            <p class="release-summary">精简划选浮层入口并新增手动指定替换词，同时补齐无后缀地名简称识别、全文仿真词根联动与多义词防误伤保护。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增与改进</span>
+              <ul class="change-list">
+                <li><strong>划选浮层收口为 7 项，「自定义 ▾」三合一</strong>：合并原「敏」「仅本次」及「更多」中的「专词/其他」，统一收口到「自定义 ▾」，提供「仅本次（〔临〕）」「加入【自】词库（〔自〕）」「替换为……」三项；「更多」底部入口精简为「+ 管理分类标签」，划选日期或金额时底部提示条仍支持 1 键直达脱敏。</li>
+                <li><strong>支持手动「替换为……」与防冲突校验</strong>：划选任意词条可手动指定替换文本（如 <code>一州一策 → 一县一策</code>），默认仅本次生效，也可勾选「同时存入词库」；提交前实时拦截空值、含原文及已占用替换词，原文已有该词时给风险提示；仿真与占位符模式均输出指定词并支持 100% 无损还原，不可逆掩码模式仍按星号遮蔽。</li>
+                <li><strong>旧词库分类平滑兼容</strong>：原有「敏」「词」词条与自定义标签完整保留，可在词库页正常查看、筛选与编辑；新增「自」分类同步继承嵌入式数字子串匹配与还原能力。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>修复无后缀地域简称漏脱与仿真词根不一致</strong>：前文出现全称或机构前缀（如「昆明市审计局」「红河州审计局」「保山市审计局」），后文再出现无后缀简称（如「昆明、昭通、文山、红河、保山5个州（市）」）时全部自动识别，且与前文共享同一仿真词根（如 <code>苍松市审计局 ↔ 苍松</code>）；未在前文出现的行政枚举简称（如「文山」）同步召回。</li>
+                <li><strong>多义词与 Office 导出防误伤保护</strong>：对「世界和平」「文山会海」「普洱茶」「大理石」等日常词组在预览与导出 <code>.docx</code> 等文件时保持原文零误伤，且不影响全文无损还原。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_macos-arm64.dmg"
+                download="wuming-redaction_0.3.76_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.76_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.76_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.75 -->
-        <article class="release-entry is-latest" id="v0.3.75">
+        <article class="release-entry" id="v0.3.75">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.75">v0.3.75</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-28">2026-12-28</time>
             <a
@@ -201,10 +268,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_macos-arm64.dmg"
                 download="wuming-redaction_0.3.75_macos-arm64.dmg"
               >
@@ -212,7 +278,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.75_windows-x64-setup.exe"
               >
@@ -220,7 +285,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.75_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.75_windows-arm64-setup.exe"
               >
