@@ -116,19 +116,6 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
           设为脱敏词
         </span>
         <div className="selection-popover-cats">
-          {SELECTION_QUICK_CATS.map((c) => (
-            <button
-              key={c.code}
-              type="button"
-              className="selection-cat-btn"
-              data-testid={`selection-cat-${c.code}`}
-              title={`按「${c.title}」加入词库`}
-              onClick={() => onPickCategory(c.code)}
-            >
-              {c.code}
-            </button>
-          ))}
-
           <div className="selection-custom-wrap">
             <button
               type="button"
@@ -255,6 +242,19 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
               </div>
             )}
           </div>
+
+          {SELECTION_QUICK_CATS.map((c) => (
+            <button
+              key={c.code}
+              type="button"
+              className="selection-cat-btn"
+              data-testid={`selection-cat-${c.code}`}
+              title={`按「${c.title}」加入词库`}
+              onClick={() => onPickCategory(c.code)}
+            >
+              {c.code}
+            </button>
+          ))}
 
           <div className="selection-more-wrap">
             <button

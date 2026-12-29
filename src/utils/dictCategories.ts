@@ -8,7 +8,7 @@ export interface DictCategoryOption {
 
 export type SelectionSessionHintKind = "date" | "amount";
 
-/** 划词浮层直达高频分类（共 5 项，配合「自定义 ▾」「更多 ▾」共 7 项） */
+/** 划词浮层直达常规高频分类（共 5 项，配合前置「自定义 ▾」与「更多 ▾」共 7 项） */
 export const SELECTION_QUICK_CATS: Array<{ code: string; label: string; title: string }> = [
   { code: "企", label: "单位", title: "单位 / 企业" },
   { code: "人", label: "人名", title: "人名" },
@@ -17,10 +17,10 @@ export const SELECTION_QUICK_CATS: Array<{ code: string; label: string; title: s
   { code: "址", label: "地址", title: "地址" },
 ];
 
-/** 词库页与弹窗高频常驻分类（共 6 项，统一收口为「自」） */
+/** 词库页与弹窗高频常驻分类（共 6 项，「自」置首与划词栏「自定义 ▾」保持全端同序） */
 export const QUICK_DICT_CATS: Array<{ code: string; label: string; title: string }> = [
-  ...SELECTION_QUICK_CATS,
   { code: "自", label: "自定义", title: "自定义脱敏词（含原敏感词/专词）" },
+  ...SELECTION_QUICK_CATS,
 ];
 
 /** 常规固定词库分类（其余 12 项，与 QUICK_DICT_CATS 合计 18 项，在 Windows 下拉一屏完整可见） */
@@ -51,13 +51,13 @@ export const MORE_RARE_DICT_CATS: Array<{ code: string; label: string }> = [
   { code: "金", label: "金额" },
 ];
 
-/** 「修改/加入词库」弹窗默认 19 项常规内置分类列表 */
+/** 「修改/加入词库」弹窗默认 18 项常规内置分类列表 */
 export const ADD_DICT_CAT_OPTIONS: Array<{ code: string; label: string }> = [
   ...QUICK_DICT_CATS.map(({ code, label }) => ({ code, label })),
   ...MORE_REGULAR_DICT_CATS,
 ];
 
-/** 词库页顶部筛选栏常驻分类（其余 13 个扩展内置分类与自定义标签仅在词条数 > 0 时浮现主行，全量分类始终可在行尾「更多分类 ▾」菜单查看与维护） */
+/** 词库页顶部筛选栏常驻分类（其余 12 个扩展内置分类与自定义标签仅在词条数 > 0 时浮现主行，全量分类始终可在行尾「更多分类 ▾」菜单查看与维护） */
 export const DICT_RESIDENT_FILTER_CODES = new Set<string>(
   QUICK_DICT_CATS.map((c) => c.code)
 );

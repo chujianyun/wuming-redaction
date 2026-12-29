@@ -23,8 +23,8 @@ function build215EntriesDict() {
   for (let i = 1; i <= 62; i += 1) lines.push(`楚雄示例单位${i} => 企`);
   for (let i = 1; i <= 5; i += 1) lines.push(`示例人员${i} => 人`);
   for (let i = 1; i <= 145; i += 1) lines.push(`示例地域${i} => 区`);
-  lines.push("内部评审材料 => 敏");
-  lines.push("核心报价表 => 敏");
+  lines.push("内部评审材料 => 自");
+  lines.push("核心报价表 => 自");
   lines.push("楚政办发〔2026〕12号 => 文");
   return lines.join("\n");
 }
@@ -186,7 +186,7 @@ try {
       `新增下拉分组应为「常用分类」「其他分类」，实际: ${JSON.stringify(addOptGroups)}`
     );
     const leftCodesInOrder = addOptGroups.flatMap((g) => g.codes);
-    assert.equal(leftCodesInOrder.length, 19);
+    assert.equal(leftCodesInOrder.length, 18);
 
     // 批量添词下拉
     await page.locator('[data-testid="dict-batch-paste-toggle-btn"]').click();
@@ -251,7 +251,7 @@ try {
     console.log("1283x809 more menu check:", JSON.stringify(menuCheck));
     assert.deepEqual(menuCheck.headers, [
       { title: "常用分类", count: "6 项" },
-      { title: "其他分类", count: "13 项" },
+      { title: "其他分类", count: "12 项" },
     ]);
     assert.deepEqual(menuCheck.itemCodes, leftCodesInOrder, "「更多分类」顺序与数量必须与左侧下拉 1:1 严格一致");
     assert.equal(menuCheck.needsScroll, false, `双列面板在 1283x809 下应一屏零滚动全览 (${menuCheck.scrollHeight}/${menuCheck.clientHeight})`);
@@ -326,7 +326,7 @@ try {
     await page.locator('[data-testid="dict-filter-more-menu"]').waitFor({ state: "visible" });
     assert.equal(
       await page.locator('[data-testid="dict-filter-more-menu"] [role="menuitemradio"]').count(),
-      19
+      18
     );
     await page.screenshot({ path: path.join(OUT_DIR, "06-feedback-48-1440-wide-resident.png") });
     await context.close();
@@ -352,7 +352,7 @@ try {
     await menu.waitFor({ state: "visible" });
     const headers = await menu.locator(".dict-filter-more-group-header span:first-child").allInnerTexts();
     assert.deepEqual(headers, ["常用分类", "其他分类", "自定义标签"]);
-    assert.equal(await menu.locator('[role="menuitemradio"]').count(), 21);
+    assert.equal(await menu.locator('[role="menuitemradio"]').count(), 20);
     await page.screenshot({ path: path.join(OUT_DIR, "07-feedback-48-custom-tags.png") });
     await page.locator('[data-testid="dict-filter-more-item-编"]').click();
     assert.equal((await moreBtn.innerText()).trim(), "项目编号 (0) ▾");
