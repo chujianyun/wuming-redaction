@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.76</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.77</span>
         </a>
 
         <button
@@ -162,12 +162,77 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.77 -->
+        <article class="release-entry is-latest" id="v0.3.77">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.77">v0.3.77</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-29">2026-12-29</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.77"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">全端前置「自定义」入口缩短高频操作路径，修复贴左边界下拉裁切</h2>
+            <p class="release-summary">划词快捷栏与词库分类筛选、更多分类面板统一将「自定义」置首，减少鼠标移动距离，同时保持逐条与批量添词默认选中「单位」。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增与改进</span>
+              <ul class="change-list">
+                <li><strong>划词「设为脱敏词」浮动栏前置「自定义 ▾」</strong>：快捷栏调整为「自定义 ▾ | 企 | 人 | 项 | 区 | 址 | 更多 ▾」，紧随分隔线减少高频补脱与指定替换的鼠标移动距离；日期与金额场景的高亮提示同步兼容无重叠。</li>
+                <li><strong>词库分类全端统一前置「自定义」</strong>：词库顶部筛选栏（「全部」之后）、「更多分类 ▾」常用分类、单条词条换类菜单与修改词库弹窗统一将「自定义」排在「单位」前；逐条添词与批量添词的初始默认选中项仍保持「单位」，不打扰常规录词习惯。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>修复贴近文档左边界划词展开下拉被裁切</strong>：「自定义 ▾」展开菜单改为左对齐向右展开，贴近正文行首划选并展开「替换为……」时完整显示、零左边界裁切。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.77_macos-arm64.dmg"
+                download="wuming-redaction_0.3.77_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.77_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.77_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.77_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.77_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.76 -->
-        <article class="release-entry is-latest" id="v0.3.76">
+        <article class="release-entry" id="v0.3.76">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.76">v0.3.76</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-28">2026-12-28</time>
             <a
@@ -201,10 +266,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_macos-arm64.dmg"
                 download="wuming-redaction_0.3.76_macos-arm64.dmg"
               >
@@ -212,7 +276,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.76_windows-x64-setup.exe"
               >
@@ -220,7 +283,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.76_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.76_windows-arm64-setup.exe"
               >
