@@ -5,7 +5,9 @@ import {
   bootstrapProfilesApi,
   bracketsForStyle,
   burnSessionApi,
+  cancelExportApi,
   cancelLegacyConvertApi,
+  cancelLoadFilesApi,
   cancelModelDownloadApi,
   checkForUpdateApi,
   clearMappingHistoryApi,
@@ -15,6 +17,7 @@ import {
   DEFAULT_PROFILE_NAME,
   deleteProfileApi,
   downloadModelApi,
+  emitBrowserFileLoadProgress,
   exitAppApi,
   cleanupOldTaskBatchesApi,
   exportAuditReportApi,
@@ -44,8 +47,11 @@ import {
   importWmapFromPathApi,
   inspectDocumentsMetadataApi,
   installReadyUpdateApi,
+  isBrowserFileLoadCancelled,
   isWmapFilePath,
   listenAppUpdateStatus,
+  listenExportProgress,
+  listenFileLoadProgress,
   listenLegacyConvertProgress,
   listenModelDownloadProgress,
   listenOpenedFiles,
@@ -78,6 +84,7 @@ import {
   redactBatchApi,
   renameProfileApi,
   rescanModelsApi,
+  resetBrowserFileLoadCancel,
   restoreBatchApi,
   restoreDictBackupApi,
   revealPathApi,
@@ -89,10 +96,13 @@ import {
 } from "./api";
 import { restoreStatus } from "./utils/restoreStatus";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
+import { BurnHoldButton } from "./components/BurnHoldButton";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { FeedbackModal } from "./components/FeedbackModal";
 import { LegacyImportSheet } from "./components/LegacyImportSheet";
+import { ShortcutCheatSheetModal } from "./components/ShortcutCheatSheetModal";
+import { playAuditPassSound } from "./utils/dropEffects";
 import {
   LegacyDecisionItem,
   partitionLoadedLegacyBatch,
@@ -134,6 +144,7 @@ import {
   ActiveModelBackendInfo,
   AppSettings,
   AppTab,
+  BatchOperationProgress,
   CATEGORY_CODE,
   CODE_TO_CATEGORY,
   CUSTOM_DICT_CODE,
@@ -163,6 +174,7 @@ import {
   ModelDownloadProgress,
   ModelSelectMode,
   OfflineModelInfo,
+  PlaceholderColorMode,
   QueueDoc,
   RedactionProfileSummary,
   RestoreDoc,
@@ -446,6 +458,25 @@ export const App: React.FC = () => {
   const [legacyImportPromptMode, setLegacyImportPromptMode] = useState<LegacyImportPromptMode>(
     DEFAULT_APP_SETTINGS.legacyImportPromptMode
   );
+  const [placeholderColorMode, setPlaceholderColorMode] = useState<PlaceholderColorMode>(
+    DEFAULT_APP_SETTINGS.placeholderColorMode ?? "source"
+  );
+  const [sessionWmapPassphrase, setSessionWmapPassphrase] = useState<string>("");
+  const [isRedactingSlow, setIsRedactingSlow] = useState<boolean>(false);
+  const [loadProgress, setLoadProgress] = useState<BatchOperationProgress | null>(null);
+  const [exportProgress, setExportProgress] = useState<BatchOperationProgress | null>(null);
+  const [exportingRedacted, setExportingRedacted] = useState<boolean>(false);
+  const [exportingRestored, setExportingRestored] = useState<boolean>(false);
+  const [exportCancelling, setExportCancelling] = useState<boolean>(false);
+  const [exportStageNote, setExportStageNote] = useState<string | null>(null);
+  const [auditPassStampPulse, setAuditPassStampPulse] = useState<boolean>(false);
+  const [restoreRevealTick, setRestoreRevealTick] = useState<number>(0);
+  const [inDocSearchOpen, setInDocSearchOpen] = useState<boolean>(false);
+  const [inDocSearchFocusTick, setInDocSearchFocusTick] = useState<number>(0);
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState<boolean>(false);
+  const exportingRedactedRef = useRef<boolean>(false);
+  const exportingRestoredRef = useRef<boolean>(false);
+  const auditStampTimerRef = useRef<number | null>(null);
   const [pendingLegacyImport, setPendingLegacyImport] = useState<{
     workspace: "redact" | "restore";
     confirmItems: LegacyDecisionItem[];
@@ -609,6 +640,7 @@ export const App: React.FC = () => {
       mappingHistoryStorage,
       postExportAuditEnabled,
       legacyImportPromptMode,
+      placeholderColorMode,
     };
   }, [
     strictOfflineMode,
@@ -639,6 +671,7 @@ export const App: React.FC = () => {
     mappingHistoryStorage,
     postExportAuditEnabled,
     legacyImportPromptMode,
+    placeholderColorMode,
   ]);
   const [resultsMap, setResultsMap] = useState<Record<string, DocRedactionResult>>({});
   const [globalMappings, setGlobalMappings] = useState<MappingEntry[]>([]);
@@ -1694,6 +1727,9 @@ export const App: React.FC = () => {
             ? loadedSettings.legacyImportPromptMode
             : "ask_on_degraded";
         setLegacyImportPromptMode(normalizedLegacyPromptMode);
+        setPlaceholderColorMode(
+          loadedSettings.placeholderColorMode === "category" ? "category" : "source"
+        );
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
         setCustomTags(
@@ -1971,9 +2007,58 @@ export const App: React.FC = () => {
     [profiles, activeProfileId, whitelist.length]
   );
 
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    listenFileLoadProgress((progress) => {
+      if (disposed) return;
+      if (progress.done) {
+        setLoadProgress(null);
+      } else {
+        setLoadProgress(progress);
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    listenExportProgress((progress) => {
+      if (disposed) return;
+      if (progress.done) {
+        setExportProgress(null);
+      } else {
+        setExportProgress(progress);
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (auditStampTimerRef.current !== null) {
+        window.clearTimeout(auditStampTimerRef.current);
+      }
+    };
+  }, []);
+
   // Re-run redaction whenever inputs, dictionary, whitelist, rules, or model state change.
   useEffect(() => {
     if (docs.length === 0) {
+      setIsRedactingSlow(false);
       setResultsMap({});
       setDiscoveredTerms([]);
       setActiveInferenceBackends([]);
@@ -1981,7 +2066,11 @@ export const App: React.FC = () => {
       return;
     }
     let cancelled = false;
+    let slowTimer: number | null = null;
     const timer = window.setTimeout(() => {
+      slowTimer = window.setTimeout(() => {
+        if (!cancelled) setIsRedactingSlow(true);
+      }, 300);
       redactBatchApi({
       docs: docs.map((d) => ({
         id: d.id,
@@ -1998,7 +2087,12 @@ export const App: React.FC = () => {
       computePreference,
       sessionTerms: sessionOnlyTerms,
     }).then((out) => {
+      if (slowTimer !== null) {
+        window.clearTimeout(slowTimer);
+        slowTimer = null;
+      }
       if (cancelled) return;
+      setIsRedactingSlow(false);
       const map: Record<string, DocRedactionResult> = {};
       for (const r of out.results) {
         map[r.docId] = r;
@@ -2033,7 +2127,12 @@ export const App: React.FC = () => {
         applyDictRawChange(nextRaw);
       }
       }).catch((e) => {
+        if (slowTimer !== null) {
+          window.clearTimeout(slowTimer);
+          slowTimer = null;
+        }
         if (!cancelled) {
+          setIsRedactingSlow(false);
           showToast(`脱敏计算失败：${e instanceof Error ? e.message : String(e)}`);
         }
       });
@@ -2041,6 +2140,8 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (slowTimer !== null) window.clearTimeout(slowTimer);
+      setIsRedactingSlow(false);
     };
   }, [
     docs,
@@ -2361,7 +2462,12 @@ export const App: React.FC = () => {
       const otherPaths = paths.filter((p) => !isWmapFilePath(p));
 
       if (otherPaths.length > 0) {
-        const loaded = await loadFilesByPathsApi(otherPaths, { skipRestoredSubdir: true });
+        const batch = await loadFilesByPathsApi(otherPaths, { skipRestoredSubdir: true });
+        if (batch.cancelled) {
+          showToast("已取消批量导入，已保持当前队列不变");
+          return;
+        }
+        const loaded = batch.items;
         const hasOk = loaded.some((item) => Boolean(item.ok));
         if (hasOk) {
           ingestLoadedFilesToRestore(loaded);
@@ -2419,10 +2525,15 @@ export const App: React.FC = () => {
         if (tabRef.current === "restore") {
           void ingestRestorePaths(ev.paths, false);
         } else {
-          void loadFilesByPathsApi(ev.paths).then((loaded) => {
-            if (disposed || loaded.length === 0) return;
+          void loadFilesByPathsApi(ev.paths).then((batch) => {
+            if (disposed) return;
+            if (batch.cancelled) {
+              showToast("已取消批量导入，已保持当前队列不变");
+              return;
+            }
+            if (batch.items.length === 0) return;
             if (tabRef.current !== "redact") setTab("redact");
-            ingestLoadedFilesToRedact(loaded);
+            ingestLoadedFilesToRedact(batch.items);
           });
         }
       }
@@ -2491,8 +2602,13 @@ export const App: React.FC = () => {
     listenOpenedFiles((paths) => {
       if (disposed) return;
       setTab("redact");
-      void loadFilesByPathsApi(paths).then((loaded) => {
-        if (!disposed) ingestLoadedFilesToRedact(loaded);
+      void loadFilesByPathsApi(paths).then((batch) => {
+        if (disposed) return;
+        if (batch.cancelled) {
+          showToast("已取消批量导入，已保持当前队列不变");
+          return;
+        }
+        ingestLoadedFilesToRedact(batch.items);
       });
     }).then((fn) => {
       if (disposed) fn();
@@ -2505,16 +2621,28 @@ export const App: React.FC = () => {
   }, [ingestLoadedFilesToRedact]);
 
   const handleAddFiles = useCallback(async () => {
-    const loaded = await pickAndLoadDocuments({ mode: "redact" });
-    if (loaded.length === 0) return;
-    ingestLoadedFilesToRedact(loaded);
-  }, [ingestLoadedFilesToRedact]);
+    const batch = await pickAndLoadDocuments({ mode: "redact" });
+    if (batch.cancelled) {
+      showToast("已取消批量导入，已保持当前队列不变");
+      return;
+    }
+    if (batch.items.length === 0) return;
+    ingestLoadedFilesToRedact(batch.items);
+  }, [ingestLoadedFilesToRedact, showToast]);
 
   const handleAddFolder = useCallback(async () => {
-    const loaded = await pickAndLoadFolders({ mode: "redact" });
-    if (loaded.length === 0) return;
-    ingestLoadedFilesToRedact(loaded);
-  }, [ingestLoadedFilesToRedact]);
+    const batch = await pickAndLoadFolders({ mode: "redact" });
+    if (batch.cancelled) {
+      showToast("已取消批量导入，已保持当前队列不变");
+      return;
+    }
+    if (batch.items.length === 0) return;
+    ingestLoadedFilesToRedact(batch.items);
+  }, [ingestLoadedFilesToRedact, showToast]);
+
+  const handleCancelLoadFiles = useCallback(() => {
+    void cancelLoadFilesApi();
+  }, []);
 
   const handleOpenRedactedDir = async () => {
     if (openingRedactedDirRef.current) return;
@@ -2561,7 +2689,55 @@ export const App: React.FC = () => {
     }
     const added: QueueDoc[] = [];
     const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
-    for (const file of Array.from(fileList)) {
+    const filesArr = Array.from(fileList);
+    const mockLoadDelayMs = Number(
+      (window as unknown as { __WUMING_MOCK_LOAD_STEP_MS__?: number })
+        .__WUMING_MOCK_LOAD_STEP_MS__ ?? 0
+    );
+    resetBrowserFileLoadCancel();
+    const shouldEmitProgress = filesArr.length > 1 || mockLoadDelayMs > 0;
+    for (let idx = 0; idx < filesArr.length; idx += 1) {
+      const file = filesArr[idx];
+      if (isBrowserFileLoadCancelled()) {
+        emitBrowserFileLoadProgress({
+          op: "load",
+          current: idx,
+          total: filesArr.length,
+          fileName: file.name,
+          stage: "cancelled",
+          done: true,
+          cancelled: true,
+        });
+        showToast("已取消批量导入，已保持当前队列不变");
+        return;
+      }
+      if (shouldEmitProgress) {
+        emitBrowserFileLoadProgress({
+          op: "load",
+          current: idx + 1,
+          total: filesArr.length,
+          fileName: file.name,
+          stage: "loading",
+          done: false,
+          cancelled: false,
+        });
+      }
+      if (mockLoadDelayMs > 0) {
+        await new Promise((r) => window.setTimeout(r, mockLoadDelayMs));
+        if (isBrowserFileLoadCancelled()) {
+          emitBrowserFileLoadProgress({
+            op: "load",
+            current: idx + 1,
+            total: filesArr.length,
+            fileName: file.name,
+            stage: "cancelled",
+            done: true,
+            cancelled: true,
+          });
+          showToast("已取消批量导入，已保持当前队列不变");
+          return;
+        }
+      }
       if (fromFolder && (file.name.startsWith(".") || file.name.startsWith("~$"))) {
         continue;
       }
@@ -2583,6 +2759,17 @@ export const App: React.FC = () => {
         ext,
         selected: !hasSecret,
         content,
+      });
+    }
+    if (shouldEmitProgress) {
+      emitBrowserFileLoadProgress({
+        op: "load",
+        current: filesArr.length,
+        total: filesArr.length,
+        fileName: "",
+        stage: "done",
+        done: true,
+        cancelled: false,
       });
     }
     if (added.length > 0) {
@@ -3404,11 +3591,23 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
+  const handleCancelExport = useCallback(() => {
+    setExportCancelling(true);
+    void cancelExportApi();
+  }, []);
+
   const handleConfirmBatchExport = async (
     alsoWmap: boolean,
     passphrase: string,
     customStems: Record<string, string> = {}
   ) => {
+    if (exportingRedactedRef.current) return;
+    exportingRedactedRef.current = true;
+    setExportingRedacted(true);
+    setExportCancelling(false);
+    setExportStageNote(null);
+    setExportProgress(null);
+
     const selected = docs.filter((d) => d.selected);
     const docStems = selected.map((d) =>
       computeEffectiveExportStem(
@@ -3436,16 +3635,22 @@ export const App: React.FC = () => {
         redactExportFilename,
         runPostExportAudit: postExportAuditEnabled,
       });
+      if (summary.cancelled) {
+        showToast("已取消批量导出，未保留未完成的临时产物", { durationMs: 4000 });
+        return;
+      }
       if (summary.audit) {
         setLastExportAudit(summary.audit);
       }
       if (shouldAlsoExportWmap) {
+        setExportStageNote("正在写入加密还原钥匙 (.wmap)…");
         const auditOk = summary.audit ? summary.audit.passed : true;
         await exportWmapApi(globalMappings, passphrase, autoOpenFolder && auditOk, {
           targetDir: summary.batchDir,
           docStems,
         });
         sessionPassphraseRef.current = passphrase;
+        setSessionWmapPassphrase(passphrase);
       }
       if (summary.batchDir) {
         setLastExportBatchDir(summary.batchDir);
@@ -3454,28 +3659,53 @@ export const App: React.FC = () => {
       setExportOpen(false);
       const displayDir = summary.batchDir ?? summary.outputDir;
       if (summary.audit && !summary.audit.passed) {
+        // Hard red line: never play celebratory stamp animation or pass sound when residuals exist.
+        setAuditPassStampPulse(false);
         setAuditModalOpen(true);
         showToast(
           `已按批次导出 ${summary.exportedPaths.length} 份文档，但自检发现 ${summary.audit.totalResidualHits} 处原文残留，请核查！`,
           { durationMs: 6000 }
         );
       } else {
+        if (summary.audit?.passed) {
+          setAuditPassStampPulse(true);
+          if (auditStampTimerRef.current !== null) {
+            window.clearTimeout(auditStampTimerRef.current);
+          }
+          auditStampTimerRef.current = window.setTimeout(() => {
+            setAuditPassStampPulse(false);
+            auditStampTimerRef.current = null;
+          }, 360);
+          playAuditPassSound(dropEffectSoundEnabled);
+        }
         const auditSuffix = summary.audit
-          ? ` · 零残留自检通过（${summary.audit.totalScannedParts} 部件）`
+          ? ` · 0 残留已验讫（${summary.audit.totalScannedParts} 部件）`
           : "";
         showToast(
           shouldAlsoExportWmap
             ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}${auditSuffix}`
             : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}${auditSuffix}`,
-          {
-            actionLabel: "清空队列",
-            onAction: handleClearQueue,
-            durationMs: 5000,
-          }
+          summary.audit?.passed
+            ? {
+                actionLabel: "查看自检详情",
+                onAction: () => setAuditModalOpen(true),
+                durationMs: 5500,
+              }
+            : {
+                actionLabel: "清空队列",
+                onAction: handleClearQueue,
+                durationMs: 5000,
+              }
         );
       }
     } catch (e) {
       showToast(String(e));
+    } finally {
+      exportingRedactedRef.current = false;
+      setExportingRedacted(false);
+      setExportCancelling(false);
+      setExportStageNote(null);
+      setExportProgress(null);
     }
   };
 
@@ -3549,6 +3779,7 @@ export const App: React.FC = () => {
         });
         if (!path) return;
         sessionPassphraseRef.current = passphrase;
+        setSessionWmapPassphrase(passphrase);
         showToast(`已另存加密还原钥匙：${path}`);
       } catch (e) {
         showToast(String(e));
@@ -3562,6 +3793,8 @@ export const App: React.FC = () => {
         setActiveLoadedWmapPath(target.path);
         setActiveRestoreBatchDir(target.batchDir);
         sessionPassphraseRef.current = passphrase;
+        setSessionWmapPassphrase(passphrase);
+        setRestoreRevealTick((v) => v + 1);
         showToast(`已载入匹配钥匙：${target.fileName}（${loaded.length} 条）`);
         return;
       }
@@ -3582,6 +3815,8 @@ export const App: React.FC = () => {
         ].includes(parentBase);
         setActiveRestoreBatchDir(!parentDir || isReservedSharedDir ? null : parentDir);
         sessionPassphraseRef.current = passphrase;
+        setSessionWmapPassphrase(passphrase);
+        setRestoreRevealTick((v) => v + 1);
         showToast(`已导入 ${loaded.mappings.length} 条还原映射`);
       } else {
         showToast("请在桌面端窗口中导入本地 .wmap 文件");
@@ -3592,6 +3827,7 @@ export const App: React.FC = () => {
   };
 
   const handleBatchRestoreExport = async () => {
+    if (exportingRestoredRef.current) return;
     const totalFuzzy = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
     if (totalFuzzy > 0) {
       showToast(`仍有 ${totalFuzzy} 处疑似被 AI 改写标记未确认，已拦截批量导出`);
@@ -3607,6 +3843,10 @@ export const App: React.FC = () => {
       );
       return;
     }
+    exportingRestoredRef.current = true;
+    setExportingRestored(true);
+    setExportCancelling(false);
+    setExportProgress(null);
     try {
       const summary = await exportRestoredApi({
         items: restoreDocs.map((d) => ({
@@ -3621,15 +3861,28 @@ export const App: React.FC = () => {
         autoOpenFolder,
         targetBatchDir: activeRestoreBatchDir ?? undefined,
       });
+      if (summary.cancelled) {
+        showToast("已取消批量还原导出，未保留未完成的临时产物", { durationMs: 4000 });
+        return;
+      }
+      setRestoreRevealTick((v) => v + 1);
       showToast(`已批量导出 ${summary.exportedPaths.length} 份还原终稿至 ${summary.outputDir}`);
     } catch (e) {
       showToast(String(e));
+    } finally {
+      exportingRestoredRef.current = false;
+      setExportingRestored(false);
+      setExportCancelling(false);
+      setExportProgress(null);
     }
   };
 
   const handleBurn = () => {
+    const clearedDocCount = docs.length + restoreDocs.length;
+    const clearedMappingCount = effectiveRestoreMappings.length;
     clearUndoSnapshotRef.current = null;
     sessionPassphraseRef.current = null;
+    setSessionWmapPassphrase("");
     autoUnlockAttemptedRef.current.clear();
     setMatchedWmaps([]);
     setDismissedWmapKeys({});
@@ -3654,6 +3907,8 @@ export const App: React.FC = () => {
     setLastQuickMappings([]);
     setLastExportAudit(null);
     setAuditModalOpen(false);
+    setAuditPassStampPulse(false);
+    setInDocSearchOpen(false);
     void burnSessionApi()
       .then(() => Promise.all([getSecurityStatusApi(), getMappingHistoryStatsApi()]))
       .then(([sec, hist]) => {
@@ -3661,7 +3916,10 @@ export const App: React.FC = () => {
         setMappingHistoryStats(hist);
       })
       .catch(() => undefined);
-    showToast("已完成真·阅后即焚：队列、内存映射、ONNX 缓存与历史全部清零");
+    showToast(
+      `已清空 ${clearedDocCount} 份文档与 ${clearedMappingCount} 条内存映射，磁盘 0 残留`,
+      { durationMs: 4200 }
+    );
   };
 
   const handleCheckForUpdate = useCallback(async () => {
@@ -3743,9 +4001,10 @@ export const App: React.FC = () => {
     onboardingOpen ||
     profileModalMode !== null ||
     auditModalOpen ||
-    walkthroughOpen;
+    walkthroughOpen ||
+    shortcutSheetOpen;
 
-  // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C)
+  // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C, Cmd/Ctrl+F, Cmd/Ctrl+/)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (anyModalOpen) return;
@@ -3753,6 +4012,19 @@ export const App: React.FC = () => {
       if (!mod) return;
       const key = e.key.toLowerCase();
 
+      if (key === "/") {
+        e.preventDefault();
+        setShortcutSheetOpen(true);
+        return;
+      }
+      if (key === "f") {
+        if (tab === "redact") {
+          e.preventDefault();
+          setInDocSearchOpen(true);
+          setInDocSearchFocusTick((v) => v + 1);
+        }
+        return;
+      }
       if (key === ",") {
         e.preventDefault();
         setSettingsTab("models");
@@ -4126,6 +4398,20 @@ export const App: React.FC = () => {
                   <span>还原引导</span>
                   <span className="dropdown-item-hint">只看还原 {RESTORE_ONBOARDING_STEPS.length} 步</span>
                 </button>
+                <div className="dropdown-divider" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="shortcut-cheatsheet-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    setShortcutSheetOpen(true);
+                  }}
+                >
+                  <span>快捷键速查</span>
+                  <span className="dropdown-item-hint">{IS_WIN_UI ? "Ctrl+/" : "⌘/"}</span>
+                </button>
               </div>
             )}
           </div>
@@ -4296,6 +4582,18 @@ export const App: React.FC = () => {
           appendGuardPrompt={appendGuardPrompt}
           isDraggingFile={isDraggingFile}
           dropEffectStyle={dropEffectEnabled ? dropEffectStyle : "none"}
+          isRedactingSlow={isRedactingSlow}
+          loadProgress={loadProgress}
+          onCancelLoadFiles={handleCancelLoadFiles}
+          placeholderColorMode={placeholderColorMode}
+          onChangePlaceholderColorMode={(mode) => {
+            setPlaceholderColorMode(mode);
+            void persistSettings({ placeholderColorMode: mode });
+          }}
+          inDocSearchOpen={inDocSearchOpen}
+          inDocSearchFocusTick={inDocSearchFocusTick}
+          onCloseInDocSearch={() => setInDocSearchOpen(false)}
+          anyModalOpen={anyModalOpen}
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}
@@ -4558,10 +4856,12 @@ export const App: React.FC = () => {
             setRestoreDocs((prev) =>
               prev.map((d) => (d.id === activeRestoreId ? { ...d, fuzzyConfirmed: true } : d))
             );
+            setRestoreRevealTick((v) => v + 1);
             showToast("已确认当前文档疑似标记");
           }}
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
+            setRestoreRevealTick((v) => v + 1);
             showToast("已确认全部文档疑似标记");
           }}
           onResetDemoDocs={() => {
@@ -4583,6 +4883,13 @@ export const App: React.FC = () => {
           onBatchRestoreExport={handleBatchRestoreExport}
           onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
           onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
+          loadProgress={loadProgress}
+          onCancelLoadFiles={handleCancelLoadFiles}
+          exportingRestored={exportingRestored}
+          exportCancelling={exportCancelling}
+          exportProgress={exportProgress}
+          onCancelExport={handleCancelExport}
+          restoreRevealTick={restoreRevealTick}
         />
       )}
 
@@ -4732,15 +5039,106 @@ export const App: React.FC = () => {
           {lastExportAudit && (
             <button
               type="button"
-              className={`btn btn-sm status-audit-pill ${lastExportAudit.passed ? "pass" : "fail"}`}
+              className={`btn btn-sm status-audit-pill ${lastExportAudit.passed ? "pass" : "fail"}${
+                lastExportAudit.passed && auditPassStampPulse ? " stamp-pulse" : ""
+              }`}
               data-testid="status-audit-btn"
+              data-audit-passed={lastExportAudit.passed ? "true" : "false"}
+              title={
+                lastExportAudit.passed
+                  ? "零残留反向自检已验讫，点击查看自检详情"
+                  : "检出原文残留，点击立即核查明细"
+              }
               onClick={() => setAuditModalOpen(true)}
             >
-              {lastExportAudit.passed
-                ? `零残留通过（${lastExportAudit.totalScannedParts} 部件）`
-                : `残留告警 ${lastExportAudit.totalResidualHits} 处`}
+              {lastExportAudit.passed ? (
+                <>
+                  <svg
+                    className="status-seal-icon"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="13"
+                      height="13"
+                      rx="3"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M4.6 8.3l2.2 2.2 4.6-4.8"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span>0 残留 · 已验讫（{lastExportAudit.totalScannedParts} 部件）</span>
+                </>
+              ) : (
+                `残留告警 ${lastExportAudit.totalResidualHits} 处`
+              )}
             </button>
           )}
+          <button
+            type="button"
+            className={`btn btn-sm btn-ghost status-sound-btn${
+              dropEffectSoundEnabled ? " is-on" : ""
+            }`}
+            data-testid="status-sound-toggle"
+            aria-pressed={dropEffectSoundEnabled}
+            aria-label={dropEffectSoundEnabled ? "微音效已开启，点击静音" : "微音效已静音，点击开启"}
+            title={
+              dropEffectSoundEnabled
+                ? "微音效：已开启（拖入 / 0 残留验讫 / 即焚；点击静音）"
+                : "微音效：已静音（默认静音不打扰办公；点击开启）"
+            }
+            onClick={() => {
+              const next = !dropEffectSoundEnabled;
+              setDropEffectSoundEnabled(next);
+              void persistSettings({ dropEffectSoundEnabled: next });
+              showToast(next ? "已开启本地微音效" : "已静音微音效");
+            }}
+          >
+            {dropEffectSoundEnabled ? (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+            ) : (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="22" y1="9" x2="16" y2="15" />
+                <line x1="16" y1="9" x2="22" y2="15" />
+              </svg>
+            )}
+          </button>
           <button
             type="button"
             className="btn btn-sm btn-ghost status-disclaimer-btn"
@@ -4750,9 +5148,11 @@ export const App: React.FC = () => {
           >
             免责声明
           </button>
-          <button className="btn btn-sm btn-danger-ghost" onClick={handleBurn}>
-            阅后即焚
-          </button>
+          <BurnHoldButton
+            soundEnabled={dropEffectSoundEnabled}
+            onBurn={handleBurn}
+            onShortTap={() => showToast("请按住 0.8 秒确认阅后即焚（防止误清空）")}
+          />
         </div>
       </footer>
 
@@ -5438,6 +5838,16 @@ export const App: React.FC = () => {
         redactExportFilename={redactExportFilename}
         redactionMode={rules.redactionMode}
         metadataSummaries={metadataSummaries}
+        exporting={exportingRedacted}
+        exportCancelling={exportCancelling}
+        exportProgress={exportProgress}
+        exportStageNote={exportStageNote}
+        sessionPassphrase={sessionWmapPassphrase}
+        onClearSessionPassphrase={() => {
+          sessionPassphraseRef.current = null;
+          setSessionWmapPassphrase("");
+        }}
+        onCancelExport={handleCancelExport}
         onToggleScrubOfficeMetadata={(checked) => {
           setScrubOfficeMetadata(checked);
           void persistSettings({ scrubOfficeMetadata: checked });
@@ -5573,6 +5983,14 @@ export const App: React.FC = () => {
         onDelete={handleDeleteProfile}
         onExportJson={handleExportProfileJson}
         onImportJson={handleImportProfileJson}
+      />
+
+      <ShortcutCheatSheetModal
+        open={shortcutSheetOpen}
+        isMac={!IS_WIN_UI}
+        globalShortcutEnabled={globalShortcutEnabled}
+        globalShortcut={globalShortcut}
+        onClose={() => setShortcutSheetOpen(false)}
       />
     </div>
   );

@@ -1,10 +1,10 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap_with_meta};
 use crate::domain::{
-    AppSettings, BatchRedactionOutput, BurnSessionReport, ComputePreference, DictBackupSummary,
-    DictGroup, DictionaryProfile, DocInput, DocRestoreResult, DocumentMetadataSummary,
-    ExportAuditSummary, HardwareAccelerationInfo, LayerHitStats, LoadedDictionaryProfile,
-    MappingEntry, MappingHistoryStorage, OfflineModelInfo, ProfilesBootstrapResult,
-    RedactionProfile, RedactionProfileSummary, RuleConfig,
+    AppSettings, BatchOperationProgress, BatchRedactionOutput, BurnSessionReport,
+    ComputePreference, DictBackupSummary, DictGroup, DictionaryProfile, DocInput, DocRestoreResult,
+    DocumentMetadataSummary, ExportAuditSummary, HardwareAccelerationInfo, LayerHitStats,
+    LoadedDictionaryProfile, MappingEntry, MappingHistoryStorage, OfflineModelInfo,
+    ProfilesBootstrapResult, RedactionProfile, RedactionProfileSummary, RuleConfig,
 };
 use crate::feedback::{
     inspect_feedback_files, submit_feedback, FeedbackSubmission, InspectedFeedbackFile,
@@ -359,9 +359,24 @@ fn load_document_with_name_on_err(path: &Path) -> Result<LoadedFile, String> {
 }
 
 pub const LEGACY_CONVERT_PROGRESS_EVENT: &str = "legacy-convert-progress";
+pub const FILE_LOAD_PROGRESS_EVENT: &str = "file-load-progress";
+pub const EXPORT_PROGRESS_EVENT: &str = "export-progress";
 
 static LEGACY_CONVERT_CANCEL: std::sync::LazyLock<std::sync::Arc<std::sync::atomic::AtomicBool>> =
     std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+
+static FILE_LOAD_CANCEL: std::sync::LazyLock<std::sync::Arc<std::sync::atomic::AtomicBool>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+
+static EXPORT_CANCEL: std::sync::LazyLock<std::sync::Arc<std::sync::atomic::AtomicBool>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadFilesBatchResult {
+    pub items: Vec<Result<LoadedFile, String>>,
+    pub cancelled: bool,
+}
 
 #[tauri::command(async)]
 pub fn cmd_probe_legacy_converters() -> LegacyConverterCapability {
@@ -395,17 +410,45 @@ pub fn cmd_cancel_legacy_convert() {
     LEGACY_CONVERT_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-// Converting legacy Office files takes seconds, so keep it off the main thread.
-#[tauri::command(async)]
-pub fn cmd_load_files(
+#[tauri::command]
+pub fn cmd_cancel_load_files() {
+    FILE_LOAD_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub fn cmd_cancel_export() {
+    EXPORT_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn run_load_files_with_progress<F>(
     paths: Vec<String>,
-    skip_restored_subdir: Option<bool>,
-) -> Vec<Result<LoadedFile, String>> {
-    let skip_restored = skip_restored_subdir.unwrap_or(false);
-    let mut results = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    skip_restored: bool,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut on_progress: F,
+) -> LoadFilesBatchResult
+where
+    F: FnMut(BatchOperationProgress),
+{
+    let mut results: Vec<Result<LoadedFile, String>> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut file_targets: Vec<PathBuf> = Vec::new();
 
     for raw in paths {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            on_progress(BatchOperationProgress {
+                op: "load".into(),
+                current: 0,
+                total: 0,
+                file_name: String::new(),
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return LoadFilesBatchResult {
+                items: Vec::new(),
+                cancelled: true,
+            };
+        }
         let path = Path::new(&raw);
         if path.is_dir() {
             let files =
@@ -421,15 +464,101 @@ pub fn cmd_load_files(
             for file in files {
                 let key = file.to_string_lossy().into_owned();
                 if seen.insert(key) {
-                    results.push(load_document_with_name_on_err(&file));
+                    file_targets.push(file);
                 }
             }
         } else if seen.insert(raw.clone()) {
-            results.push(load_document_with_name_on_err(path));
+            file_targets.push(path.to_path_buf());
         }
     }
 
-    results
+    let total = file_targets.len();
+    for (idx, file) in file_targets.iter().enumerate() {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            on_progress(BatchOperationProgress {
+                op: "load".into(),
+                current: idx,
+                total,
+                file_name: file
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_string(),
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return LoadFilesBatchResult {
+                items: Vec::new(),
+                cancelled: true,
+            };
+        }
+        let file_name = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("未命名文档")
+            .to_string();
+        on_progress(BatchOperationProgress {
+            op: "load".into(),
+            current: idx + 1,
+            total,
+            file_name: file_name.clone(),
+            stage: "loading".into(),
+            done: false,
+            cancelled: false,
+        });
+        let loaded = load_document_with_name_on_err(file);
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            on_progress(BatchOperationProgress {
+                op: "load".into(),
+                current: idx + 1,
+                total,
+                file_name,
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return LoadFilesBatchResult {
+                items: Vec::new(),
+                cancelled: true,
+            };
+        }
+        results.push(loaded);
+    }
+
+    on_progress(BatchOperationProgress {
+        op: "load".into(),
+        current: total,
+        total,
+        file_name: String::new(),
+        stage: "done".into(),
+        done: true,
+        cancelled: false,
+    });
+
+    LoadFilesBatchResult {
+        items: results,
+        cancelled: false,
+    }
+}
+
+// Run file loading off the UI & async worker threads, emitting per-file progress and respecting cancel.
+#[tauri::command]
+pub async fn cmd_load_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+    skip_restored_subdir: Option<bool>,
+) -> Result<LoadFilesBatchResult, String> {
+    let skip_restored = skip_restored_subdir.unwrap_or(false);
+    let cancel = FILE_LOAD_CANCEL.clone();
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        run_load_files_with_progress(paths, skip_restored, &cancel, |progress| {
+            let _ = app.emit(FILE_LOAD_PROGRESS_EVENT, &progress);
+        })
+    })
+    .await
+    .map_err(|e| format!("批量导入任务执行异常：{e}"))
 }
 
 #[tauri::command(async)]
@@ -620,12 +749,73 @@ pub struct ExportSummary {
     pub batch_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audit: Option<ExportAuditSummary>,
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
-#[tauri::command(async)]
-pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, String> {
-    let export_root = resolve_export_root_dir();
-    fs::create_dir_all(&export_root).map_err(|e| format!("创建导出目录失败: {e}"))?;
+fn export_document_atomically(
+    source_path: Option<&Path>,
+    ext: &str,
+    transformed_text: &str,
+    transform_fn: &dyn Fn(&str) -> String,
+    output_path: &Path,
+    opts: OfficeTransformOptions,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Option<crate::formats::OfficeTransformStats>, String> {
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(None);
+    }
+    let parent = output_path
+        .parent()
+        .ok_or_else(|| "导出路径缺少父目录".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("创建输出目录失败: {e}"))?;
+    let file_name = output_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("output");
+    let tmp_path = parent.join(format!(
+        ".{file_name}.{}.wuming.tmp",
+        uuid::Uuid::new_v4()
+    ));
+
+    let write_res = export_document_with_full_options(
+        source_path,
+        ext,
+        transformed_text,
+        transform_fn,
+        &tmp_path,
+        opts,
+    );
+
+    match write_res {
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            Err(err)
+        }
+        Ok(stats) => {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = fs::remove_file(&tmp_path);
+                return Ok(None);
+            }
+            if let Err(err) = fs::rename(&tmp_path, output_path) {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(format!("提交导出文件失败: {err}"));
+            }
+            Ok(Some(stats))
+        }
+    }
+}
+
+pub(crate) fn run_export_redacted_with_progress<F>(
+    req: ExportRedactedRequest,
+    export_root: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut on_progress: F,
+) -> Result<ExportSummary, String>
+where
+    F: FnMut(BatchOperationProgress),
+{
+    fs::create_dir_all(export_root).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     let saved_settings = load_settings().unwrap_or_default();
     let active_rules = req.rules.unwrap_or_default();
@@ -664,7 +854,7 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         })
         .collect();
     let batch_name = build_batch_dir_name(&effective_stems);
-    let batch_dir = unique_dir_path(&export_root, &batch_name);
+    let batch_dir = unique_dir_path(export_root, &batch_name);
     let out_dir = batch_dir.join(EXPORT_SUBDIR_REDACTED);
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建批次导出目录失败: {e}"))?;
 
@@ -673,20 +863,119 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         row_mappings: Some(&row_mappings),
         ..OfficeTransformOptions::for_redaction(scrub_metadata)
     };
+    let total = req.items.len();
     let mut exported_paths = Vec::new();
+    let mut created_files: Vec<PathBuf> = Vec::new();
     let mut audit_files = Vec::new();
-    for (item, effective_stem) in req.items.iter().zip(effective_stems.iter()) {
+
+    let cleanup_cancelled_batch = |created: &[PathBuf], batch_dir: &Path| {
+        for p in created {
+            let _ = fs::remove_file(p);
+        }
+        let _ = fs::remove_dir_all(batch_dir);
+    };
+
+    for (idx, (item, effective_stem)) in req.items.iter().zip(effective_stems.iter()).enumerate() {
         let target_ext = export_ext(&item.ext);
+        let out_file_name = format!("{effective_stem}_已脱敏.{target_ext}");
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            cleanup_cancelled_batch(&created_files, &batch_dir);
+            on_progress(BatchOperationProgress {
+                op: "export_redacted".into(),
+                current: idx,
+                total,
+                file_name: out_file_name,
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return Ok(ExportSummary {
+                output_dir: out_dir.to_string_lossy().to_string(),
+                exported_paths: Vec::new(),
+                batch_dir: None,
+                audit: None,
+                cancelled: true,
+            });
+        }
+
+        on_progress(BatchOperationProgress {
+            op: "export_redacted".into(),
+            current: idx + 1,
+            total,
+            file_name: out_file_name.clone(),
+            stage: "writing".into(),
+            done: false,
+            cancelled: false,
+        });
+
         let out_path = unique_output_path(&out_dir, &format!("{effective_stem}_已脱敏"), target_ext);
-        let stats = export_document_with_full_options(
+        let maybe_stats = match export_document_atomically(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
             &item.redacted_text,
             &replacer,
             &out_path,
             transform_opts,
-        )?;
+            cancel,
+        ) {
+            Ok(v) => v,
+            Err(err) => {
+                cleanup_cancelled_batch(&created_files, &batch_dir);
+                return Err(err);
+            }
+        };
+
+        let Some(stats) = maybe_stats else {
+            cleanup_cancelled_batch(&created_files, &batch_dir);
+            on_progress(BatchOperationProgress {
+                op: "export_redacted".into(),
+                current: idx + 1,
+                total,
+                file_name: out_file_name,
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return Ok(ExportSummary {
+                output_dir: out_dir.to_string_lossy().to_string(),
+                exported_paths: Vec::new(),
+                batch_dir: None,
+                audit: None,
+                cancelled: true,
+            });
+        };
+
+        created_files.push(out_path.clone());
+
         if run_audit {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                cleanup_cancelled_batch(&created_files, &batch_dir);
+                on_progress(BatchOperationProgress {
+                    op: "export_redacted".into(),
+                    current: idx + 1,
+                    total,
+                    file_name: out_file_name,
+                    stage: "cancelled".into(),
+                    done: true,
+                    cancelled: true,
+                });
+                return Ok(ExportSummary {
+                    output_dir: out_dir.to_string_lossy().to_string(),
+                    exported_paths: Vec::new(),
+                    batch_dir: None,
+                    audit: None,
+                    cancelled: true,
+                });
+            }
+            on_progress(BatchOperationProgress {
+                op: "export_redacted".into(),
+                current: idx + 1,
+                total,
+                file_name: out_file_name.clone(),
+                stage: "auditing".into(),
+                done: false,
+                cancelled: false,
+            });
             let mut audit = audit_exported_file(&out_path, &req.mappings, &whitelist_set, stats);
             audit.residuals.extend(audit_short_numbers(
                 &out_path,
@@ -707,6 +996,16 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         None
     };
 
+    on_progress(BatchOperationProgress {
+        op: "export_redacted".into(),
+        current: total,
+        total,
+        file_name: String::new(),
+        stage: "done".into(),
+        done: true,
+        cancelled: false,
+    });
+
     // Only auto-open Finder/Explorer when audit passed (or audit disabled) so residual alerts stay visible.
     let audit_ok = audit.as_ref().map_or(true, |a| a.passed);
     if req.auto_open_folder && audit_ok {
@@ -720,7 +1019,25 @@ pub fn cmd_export_redacted(req: ExportRedactedRequest) -> Result<ExportSummary, 
         exported_paths,
         batch_dir: Some(batch_dir.to_string_lossy().to_string()),
         audit,
+        cancelled: false,
     })
+}
+
+#[tauri::command]
+pub async fn cmd_export_redacted(
+    app: tauri::AppHandle,
+    req: ExportRedactedRequest,
+) -> Result<ExportSummary, String> {
+    let cancel = EXPORT_CANCEL.clone();
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    let export_root = resolve_export_root_dir();
+    tauri::async_runtime::spawn_blocking(move || {
+        run_export_redacted_with_progress(req, &export_root, &cancel, |progress| {
+            let _ = app.emit(EXPORT_PROGRESS_EVENT, &progress);
+        })
+    })
+    .await
+    .map_err(|e| format!("批量导出任务执行异常：{e}"))?
 }
 
 #[derive(Debug, Deserialize)]
@@ -744,8 +1061,15 @@ pub struct ExportRestoredRequest {
     pub target_batch_dir: Option<String>,
 }
 
-#[tauri::command(async)]
-pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, String> {
+pub(crate) fn run_export_restored_with_progress<F>(
+    req: ExportRestoredRequest,
+    fallback_out_dir: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut on_progress: F,
+) -> Result<ExportSummary, String>
+where
+    F: FnMut(BatchOperationProgress),
+{
     let results: Vec<DocRestoreResult> = req
         .items
         .iter()
@@ -782,30 +1106,110 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
     let out_dir = if let Some(ref batch_dir) = resolved_batch_dir {
         batch_dir.join(EXPORT_SUBDIR_RESTORED)
     } else {
-        resolve_export_subdir(EXPORT_SUBDIR_RESTORED)
+        fallback_out_dir.to_path_buf()
     };
     fs::create_dir_all(&out_dir).map_err(|e| format!("创建导出目录失败: {e}"))?;
 
     let restorer = Restorer::new(&req.mappings);
+    let total = req.items.len();
     let mut exported_paths = Vec::new();
-    for (item, res) in req.items.iter().zip(results.iter()) {
+    let mut created_files: Vec<PathBuf> = Vec::new();
+
+    for (idx, (item, res)) in req.items.iter().zip(results.iter()).enumerate() {
         let target_ext = export_ext(&item.ext);
         let confirmed = item.fuzzy_confirmed;
         let restore_fn = |chunk: &str| -> String {
             restorer.restore(&item.doc_id, chunk, confirmed).restored_text
         };
         let restored_stem = resolve_restored_output_stem(&item.name, &restore_fn);
+        let out_file_name = format!("{restored_stem}_已还原.{target_ext}");
+
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            for p in &created_files {
+                let _ = fs::remove_file(p);
+            }
+            on_progress(BatchOperationProgress {
+                op: "export_restored".into(),
+                current: idx,
+                total,
+                file_name: out_file_name,
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return Ok(ExportSummary {
+                output_dir: out_dir.to_string_lossy().to_string(),
+                exported_paths: Vec::new(),
+                batch_dir: resolved_batch_dir.map(|p| p.to_string_lossy().to_string()),
+                audit: None,
+                cancelled: true,
+            });
+        }
+
+        on_progress(BatchOperationProgress {
+            op: "export_restored".into(),
+            current: idx + 1,
+            total,
+            file_name: out_file_name.clone(),
+            stage: "writing".into(),
+            done: false,
+            cancelled: false,
+        });
+
         let out_path = unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext);
-        export_document_with_full_options(
+        let maybe_stats = match export_document_atomically(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
             &res.restored_text,
             &restore_fn,
             &out_path,
             OfficeTransformOptions::for_restoration(),
-        )?;
+            cancel,
+        ) {
+            Ok(v) => v,
+            Err(err) => {
+                for p in &created_files {
+                    let _ = fs::remove_file(p);
+                }
+                return Err(err);
+            }
+        };
+
+        if maybe_stats.is_none() {
+            for p in &created_files {
+                let _ = fs::remove_file(p);
+            }
+            on_progress(BatchOperationProgress {
+                op: "export_restored".into(),
+                current: idx + 1,
+                total,
+                file_name: out_file_name,
+                stage: "cancelled".into(),
+                done: true,
+                cancelled: true,
+            });
+            return Ok(ExportSummary {
+                output_dir: out_dir.to_string_lossy().to_string(),
+                exported_paths: Vec::new(),
+                batch_dir: resolved_batch_dir.map(|p| p.to_string_lossy().to_string()),
+                audit: None,
+                cancelled: true,
+            });
+        }
+
+        created_files.push(out_path.clone());
         exported_paths.push(out_path.to_string_lossy().to_string());
     }
+
+    on_progress(BatchOperationProgress {
+        op: "export_restored".into(),
+        current: total,
+        total,
+        file_name: String::new(),
+        stage: "done".into(),
+        done: true,
+        cancelled: false,
+    });
 
     if req.auto_open_folder {
         if let Some(first) = exported_paths.first() {
@@ -818,7 +1222,25 @@ pub fn cmd_export_restored(req: ExportRestoredRequest) -> Result<ExportSummary, 
         exported_paths,
         batch_dir: resolved_batch_dir.map(|p| p.to_string_lossy().to_string()),
         audit: None,
+        cancelled: false,
     })
+}
+
+#[tauri::command]
+pub async fn cmd_export_restored(
+    app: tauri::AppHandle,
+    req: ExportRestoredRequest,
+) -> Result<ExportSummary, String> {
+    let cancel = EXPORT_CANCEL.clone();
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    let fallback_out_dir = resolve_export_subdir(EXPORT_SUBDIR_RESTORED);
+    tauri::async_runtime::spawn_blocking(move || {
+        run_export_restored_with_progress(req, &fallback_out_dir, &cancel, |progress| {
+            let _ = app.emit(EXPORT_PROGRESS_EVENT, &progress);
+        })
+    })
+    .await
+    .map_err(|e| format!("批量还原导出任务执行异常：{e}"))?
 }
 
 #[tauri::command(async)]
@@ -913,6 +1335,7 @@ pub fn cmd_get_mapping_history_stats() -> MappingHistoryStats {
 #[tauri::command]
 pub fn cmd_burn_session() -> BurnSessionReport {
     let cleared_onnx_cache_entries = clear_onnx_doc_cache();
+    let cleared_onnx_sessions = ModelSessionRegistry::global().invalidate_all();
     let (cleared_memory_history_entries, removed_disk_history) = clear_all_mapping_history();
     let cleared_legacy_converters = clear_used_converters();
     TelemetryState::global().clear_session_telemetry();
@@ -921,6 +1344,7 @@ pub fn cmd_burn_session() -> BurnSessionReport {
         cleared_memory_history_entries,
         removed_disk_history,
         cleared_legacy_converters,
+        cleared_onnx_sessions,
     }
 }
 
@@ -2027,10 +2451,15 @@ mod tests {
 
         // In restore mode (skip_restored_subdir = true), nested 已还原/ is skipped,
         // valid files load, and the broken file error includes its own file name.
-        let restore_results = cmd_load_files(
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let restore_batch = run_load_files_with_progress(
             vec![batch_dir.to_string_lossy().to_string()],
-            Some(true),
+            true,
+            &cancel,
+            |_| {},
         );
+        assert!(!restore_batch.cancelled);
+        let restore_results = restore_batch.items;
         let ok_names: Vec<String> = restore_results
             .iter()
             .filter_map(|r| r.as_ref().ok().map(|f| f.name.clone()))
@@ -2046,14 +2475,252 @@ mod tests {
         assert!(errs[0].starts_with("损坏文件.docx："), "unexpected err: {}", errs[0]);
 
         // Directly selecting the 已还原 directory itself still loads its files.
-        let direct_restored = cmd_load_files(
+        let direct_restored = run_load_files_with_progress(
             vec![restored_dir.to_string_lossy().to_string()],
-            Some(true),
-        );
+            true,
+            &cancel,
+            |_| {},
+        )
+        .items;
         assert_eq!(direct_restored.len(), 1);
         assert_eq!(direct_restored[0].as_ref().unwrap().name, "合同_已还原.txt");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_files_emits_progress_and_supports_clean_cancel() {
+        let root = make_temp_dir("load_files_progress_cancel");
+        let f1 = root.join("doc1.txt");
+        let f2 = root.join("doc2.txt");
+        let f3 = root.join("doc3.txt");
+        fs::write(&f1, "合同文档一").unwrap();
+        fs::write(&f2, "合同文档二").unwrap();
+        fs::write(&f3, "合同文档三").unwrap();
+
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut events = Vec::new();
+        let batch = run_load_files_with_progress(
+            vec![
+                f1.to_string_lossy().to_string(),
+                f2.to_string_lossy().to_string(),
+                f3.to_string_lossy().to_string(),
+            ],
+            false,
+            &cancel,
+            |p| events.push(p),
+        );
+        assert!(!batch.cancelled);
+        assert_eq!(batch.items.len(), 3);
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0].stage, "loading");
+        assert_eq!(events[0].current, 1);
+        assert_eq!(events[0].total, 3);
+        assert_eq!(events[3].stage, "done");
+        assert!(events[3].done);
+
+        // Cancel after the first file starts loading -> returns cancelled=true and empty items.
+        let cancel_mid = std::sync::atomic::AtomicBool::new(false);
+        let mut cancel_events = Vec::new();
+        let cancelled_batch = run_load_files_with_progress(
+            vec![
+                f1.to_string_lossy().to_string(),
+                f2.to_string_lossy().to_string(),
+                f3.to_string_lossy().to_string(),
+            ],
+            false,
+            &cancel_mid,
+            |p| {
+                if p.stage == "loading" && p.current == 1 {
+                    cancel_mid.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                cancel_events.push(p);
+            },
+        );
+        assert!(cancelled_batch.cancelled);
+        assert!(cancelled_batch.items.is_empty());
+        assert!(cancel_events.last().is_some_and(|e| e.cancelled && e.done));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_redacted_emits_stages_and_cancel_leaves_zero_half_files() {
+        let root = make_temp_dir("export_redacted_progress_cancel");
+        let export_root = root.join("exports");
+        let make_req = || ExportRedactedRequest {
+            items: vec![
+                ExportRedactedItem {
+                    name: "合同甲.txt".into(),
+                    ext: "txt".into(),
+                    source_path: None,
+                    redacted_text: "甲方：〔企01〕".into(),
+                    custom_output_stem: None,
+                },
+                ExportRedactedItem {
+                    name: "合同乙.txt".into(),
+                    ext: "txt".into(),
+                    source_path: None,
+                    redacted_text: "乙方：〔企02〕".into(),
+                    custom_output_stem: None,
+                },
+            ],
+            mappings: vec![
+                MappingEntry {
+                    token: "〔企01〕".into(),
+                    orig: "星辰科技".into(),
+                    category: crate::domain::EntityCategory::Org,
+                    source: crate::domain::MatchSource::Dict,
+                    confidence: None,
+                },
+                MappingEntry {
+                    token: "〔企02〕".into(),
+                    orig: "远航资本".into(),
+                    category: crate::domain::EntityCategory::Org,
+                    source: crate::domain::MatchSource::Dict,
+                    confidence: None,
+                },
+            ],
+            auto_open_folder: false,
+            rules: Some(RuleConfig::default()),
+            whitelist: Some(vec![]),
+            scrub_office_metadata: Some(true),
+            redact_export_filename: Some(false),
+            run_post_export_audit: Some(true),
+        };
+
+        // Normal run: emits writing + auditing per file, done at end, zero .wuming.tmp left.
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut stages = Vec::new();
+        let summary = run_export_redacted_with_progress(make_req(), &export_root, &cancel, |p| {
+            stages.push((p.current, p.total, p.stage));
+        })
+        .expect("export should succeed");
+        assert!(!summary.cancelled);
+        assert_eq!(summary.exported_paths.len(), 2);
+        assert!(summary.audit.as_ref().is_some_and(|a| a.passed));
+        assert_eq!(
+            stages,
+            vec![
+                (1, 2, "writing".to_string()),
+                (1, 2, "auditing".to_string()),
+                (2, 2, "writing".to_string()),
+                (2, 2, "auditing".to_string()),
+                (2, 2, "done".to_string()),
+            ]
+        );
+        for p in &summary.exported_paths {
+            assert!(Path::new(p).exists());
+        }
+        let has_tmp = fs::read_dir(&summary.output_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".wuming.tmp"));
+        assert!(!has_tmp, "no .wuming.tmp file should remain after commit");
+
+        // Cancel during 2nd file write -> cleans up entire cancelled batch with zero leftovers.
+        let cancel_root = root.join("exports_cancelled");
+        let cancel_mid = std::sync::atomic::AtomicBool::new(false);
+        let mut cancel_events = Vec::new();
+        let cancelled_summary =
+            run_export_redacted_with_progress(make_req(), &cancel_root, &cancel_mid, |p| {
+                if p.stage == "writing" && p.current == 2 {
+                    cancel_mid.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                cancel_events.push(p);
+            })
+            .expect("cancelled export should return Ok(cancelled=true)");
+        assert!(cancelled_summary.cancelled);
+        assert!(cancelled_summary.exported_paths.is_empty());
+        assert!(cancelled_summary.batch_dir.is_none());
+        assert!(cancel_events.last().is_some_and(|e| e.cancelled && e.done));
+        let remaining_entries: Vec<_> = fs::read_dir(&cancel_root)
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert!(
+            remaining_entries.is_empty(),
+            "cancelled redaction batch should leave zero partial dirs or tmp files, found: {:?}",
+            remaining_entries
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_restored_cancel_cleans_only_current_run_and_preserves_existing() {
+        let root = make_temp_dir("export_restored_cancel");
+        let out_dir = root.join(EXPORT_SUBDIR_RESTORED);
+        fs::create_dir_all(&out_dir).unwrap();
+        let existing = out_dir.join("已有历史终稿.txt");
+        fs::write(&existing, "保留历史内容").unwrap();
+
+        let req = ExportRestoredRequest {
+            items: vec![
+                ExportRestoredItem {
+                    doc_id: "r1".into(),
+                    name: "一_已脱敏.txt".into(),
+                    ext: "txt".into(),
+                    source_path: None,
+                    ai_text: "甲方：〔企01〕".into(),
+                    fuzzy_confirmed: true,
+                },
+                ExportRestoredItem {
+                    doc_id: "r2".into(),
+                    name: "二_已脱敏.txt".into(),
+                    ext: "txt".into(),
+                    source_path: None,
+                    ai_text: "乙方：〔企02〕".into(),
+                    fuzzy_confirmed: true,
+                },
+            ],
+            mappings: vec![
+                MappingEntry {
+                    token: "〔企01〕".into(),
+                    orig: "星辰科技".into(),
+                    category: crate::domain::EntityCategory::Org,
+                    source: crate::domain::MatchSource::Dict,
+                    confidence: None,
+                },
+                MappingEntry {
+                    token: "〔企02〕".into(),
+                    orig: "远航资本".into(),
+                    category: crate::domain::EntityCategory::Org,
+                    source: crate::domain::MatchSource::Dict,
+                    confidence: None,
+                },
+            ],
+            auto_open_folder: false,
+            target_batch_dir: None,
+        };
+
+        let cancel_mid = std::sync::atomic::AtomicBool::new(false);
+        let summary = run_export_restored_with_progress(req, &out_dir, &cancel_mid, |p| {
+            if p.stage == "writing" && p.current == 2 {
+                cancel_mid.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        })
+        .expect("cancelled restore export should return Ok");
+        assert!(summary.cancelled);
+        assert!(summary.exported_paths.is_empty());
+        assert!(existing.exists(), "pre-existing restored file must stay untouched");
+        let entries: Vec<String> = fs::read_dir(&out_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(entries, vec!["已有历史终稿.txt".to_string()]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn burn_session_clears_caches_history_and_telemetry() {
+        let report = cmd_burn_session();
+        assert_eq!(report.cleared_onnx_cache_entries, 0);
+        assert_eq!(report.cleared_onnx_sessions, 0);
+        let status = TelemetryState::global().snapshot();
+        assert!(status.last_export_audit.is_none());
     }
 
     #[test]

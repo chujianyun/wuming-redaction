@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import {
+  BatchOperationProgress,
   DocRestoreResult,
   DropEffectStyle,
   MappingEntry,
@@ -12,6 +13,7 @@ import {
   isOfficeExt,
   resolveDocFormatFidelity,
 } from "../types";
+import { prefersReducedMotion } from "../utils/dropEffects";
 import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
@@ -55,6 +57,13 @@ interface RestoreViewProps {
   onBatchRestoreExport: () => void;
   onOpenSourceFile?: (path: string) => void;
   onRevealSourceFile?: (path: string) => void;
+  loadProgress?: BatchOperationProgress | null;
+  onCancelLoadFiles?: () => void;
+  exportingRestored?: boolean;
+  exportCancelling?: boolean;
+  exportProgress?: BatchOperationProgress | null;
+  onCancelExport?: () => void;
+  restoreRevealTick?: number;
 }
 
 export const RestoreView: React.FC<RestoreViewProps> = ({
@@ -90,6 +99,13 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onBatchRestoreExport,
   onOpenSourceFile,
   onRevealSourceFile,
+  loadProgress = null,
+  onCancelLoadFiles,
+  exportingRestored = false,
+  exportCancelling = false,
+  exportProgress = null,
+  onCancelExport,
+  restoreRevealTick = 0,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +136,65 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
   const restoredScrollerRef = useRef<HTMLDivElement>(null);
   const restoredSurfaceRef = useRef<HTMLDivElement>(null);
+  const prevExactCountRef = useRef<{ docId: string | null; exactCount: number }>({
+    docId: null,
+    exactCount: 0,
+  });
+  const lastRevealTickRef = useRef<number>(restoreRevealTick);
+  const [revealPulse, setRevealPulse] = useState(0);
+
+  // Trigger lightweight reveal when restored terms increase on the active doc or on explicit reveal tick.
+  useEffect(() => {
+    const exactCount = activeRes?.exactCount ?? 0;
+    const prev = prevExactCountRef.current;
+    const sameDoc = prev.docId === activeRestoreId;
+    const grew = sameDoc && exactCount > prev.exactCount;
+    const externalTick = restoreRevealTick !== lastRevealTickRef.current;
+    prevExactCountRef.current = { docId: activeRestoreId, exactCount };
+    lastRevealTickRef.current = restoreRevealTick;
+    if ((grew || externalTick) && exactCount > 0) {
+      setRevealPulse((v) => v + 1);
+    }
+  }, [activeRestoreId, activeRes?.exactCount, restoreRevealTick]);
+
+  // Animate ONLY currently visible restored nodes inside viewport (capped to keep long docs 60fps).
+  useLayoutEffect(() => {
+    if (revealPulse === 0 || !highlightRestored || prefersReducedMotion()) return;
+    const scroller = restoredScrollerRef.current;
+    const surface = restoredSurfaceRef.current;
+    if (!scroller || !surface) return;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const nodes = surface.querySelectorAll<HTMLElement>(".tok-restored");
+    const animated: HTMLElement[] = [];
+    const MAX_REVEAL_NODES = 48;
+    for (let i = 0; i < nodes.length && animated.length < MAX_REVEAL_NODES; i += 1) {
+      const el = nodes[i];
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < scrollerRect.top || rect.top > scrollerRect.bottom) continue;
+      const delayMs = Math.min(55, animated.length * 6);
+      el.style.setProperty("--reveal-delay", `${delayMs}ms`);
+      el.classList.remove("tok-restored-reveal");
+      // Force reflow only on first batch element would stall; queue class add on next frame instead.
+      animated.push(el);
+    }
+    if (animated.length === 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      for (const el of animated) {
+        el.classList.add("tok-restored-reveal");
+      }
+    });
+    const timer = window.setTimeout(() => {
+      for (const el of animated) {
+        el.classList.remove("tok-restored-reveal");
+        el.style.removeProperty("--reveal-delay");
+      }
+    }, 340);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [revealPulse, highlightRestored]);
+
   const aiText = activeDoc?.aiText ?? "";
   const linkedPieces = useMemo(
     () => (activeRes ? restorePieces(activeRes.segments, aiText) : null),
@@ -350,6 +425,38 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 </button>
               </div>
             )}
+            {loadProgress && !loadProgress.done && (
+              <div className="batch-load-progress" data-testid="restore-load-progress" role="status">
+                <div className="batch-load-progress-row">
+                  <span className="batch-load-progress-text">
+                    正在导入 {loadProgress.current}/{Math.max(loadProgress.total, 1)}
+                    {loadProgress.fileName ? `：${loadProgress.fileName}` : ""}
+                  </span>
+                  {onCancelLoadFiles && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost batch-load-cancel-btn"
+                      data-testid="restore-load-cancel-btn"
+                      onClick={onCancelLoadFiles}
+                    >
+                      取消
+                    </button>
+                  )}
+                </div>
+                <div className="batch-load-progress-track">
+                  <div
+                    className="batch-load-progress-fill"
+                    style={{
+                      width: `${
+                        loadProgress.total > 0
+                          ? Math.max(8, Math.min(100, Math.round((loadProgress.current / loadProgress.total) * 100)))
+                          : 20
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
@@ -440,13 +547,59 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 )}
               </div>
             )}
+            {exportingRestored && (
+              <div className="batch-load-progress" data-testid="restore-export-progress" role="status">
+                <div className="batch-load-progress-row">
+                  <span className="batch-load-progress-text">
+                    {exportCancelling
+                      ? "正在取消并清理临时文件…"
+                      : exportProgress && exportProgress.total > 0
+                      ? `正在导出 ${exportProgress.current}/${exportProgress.total}${
+                          exportProgress.fileName ? `：${exportProgress.fileName}` : ""
+                        }`
+                      : `正在导出 ${restoreDocs.length} 份还原终稿…`}
+                  </span>
+                  {onCancelExport && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost batch-load-cancel-btn"
+                      data-testid="restore-export-cancel-btn"
+                      disabled={exportCancelling}
+                      onClick={onCancelExport}
+                    >
+                      取消
+                    </button>
+                  )}
+                </div>
+                <div className="batch-load-progress-track">
+                  <div
+                    className="batch-load-progress-fill"
+                    style={{
+                      width: `${
+                        exportProgress && exportProgress.total > 0
+                          ? Math.max(
+                              10,
+                              Math.min(100, Math.round((exportProgress.current / exportProgress.total) * 100))
+                            )
+                          : 24
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
             <button
               className="btn btn-primary"
               data-tour="restore-export"
-              disabled={restoreDocs.length === 0}
+              data-testid="restore-batch-export-btn"
+              disabled={restoreDocs.length === 0 || exportingRestored}
               onClick={onBatchRestoreExport}
             >
-              批量导出还原终稿 ({restoreDocs.length} 份)
+              {exportingRestored
+                ? exportCancelling
+                  ? "正在取消…"
+                  : "导出还原终稿中…"
+                : `批量导出还原终稿 (${restoreDocs.length} 份)`}
             </button>
           </div>
         </aside>

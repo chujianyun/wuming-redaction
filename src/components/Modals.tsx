@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
   ActiveModelBackendInfo,
+  BatchOperationProgress,
   ComputePreference,
   CustomTag,
   SESSION_TEMP_CODE,
@@ -37,9 +38,11 @@ import {
 import { buildReleaseNotesUrl } from "../api";
 import {
   createDropEffectEngine,
-  DROP_EFFECT_OPTIONS,
   DropEffectEngine,
+  FEATURED_DROP_EFFECT_OPTIONS,
   getDropEffectOption,
+  isMoreDropEffectStyle,
+  MORE_DROP_EFFECT_OPTIONS,
   playDropEffectSound,
   prefersReducedMotion,
 } from "../utils/dropEffects";
@@ -136,6 +139,14 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<DropEffectEngine | null>(null);
   const activeOption = getDropEffectOption(style);
+  const selectedInMore = isMoreDropEffectStyle(style);
+  const [moreExpanded, setMoreExpanded] = useState<boolean>(selectedInMore);
+
+  useEffect(() => {
+    if (selectedInMore) {
+      setMoreExpanded(true);
+    }
+  }, [selectedInMore]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -159,13 +170,40 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
     playDropEffectSound(targetStyle, count, soundEnabled);
   };
 
+  const renderStyleCard = (opt: (typeof FEATURED_DROP_EFFECT_OPTIONS)[number]) => {
+    const active = enabled && style === opt.id;
+    return (
+      <button
+        key={opt.id}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        data-testid={`drop-effect-style-${opt.id}`}
+        className={`drop-effect-style-opt ${active ? "active" : ""}`}
+        onClick={() => {
+          if (!enabled) onToggleEnabled(true);
+          onChangeStyle(opt.id);
+          playPreview(opt.id, 1);
+        }}
+      >
+        <span className="drop-effect-style-opt-head">
+          <span>{opt.name}</span>
+          {opt.recommended && <span className="drop-effect-rec-badge">推荐</span>}
+        </span>
+        <span className="drop-effect-style-opt-sub">
+          {opt.mood} · {opt.duration}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div className="drop-effect-settings" data-testid="drop-effect-settings">
       <div className="setting-row drop-effect-head-row">
         <div>
           <div className="setting-title">文件拖入特效</div>
           <div className="setting-desc">
-            拖拽文件或文件夹进窗口时播放轻量解压动效，松手即止、不阻塞操作；自动遵循系统「减弱动态效果」。
+            拖拽文件或文件夹进窗口时播放轻量动效，松手即止、不阻塞操作；自动遵循系统「减弱动态效果」。
           </div>
         </div>
         <input
@@ -176,9 +214,9 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
         />
       </div>
 
-      <div className={`drop-effect-body ${enabled ? "" : "is-disabled"}`}>
+      <div className="drop-effect-body">
         <div className="drop-effect-toolbar">
-          <span className="drop-effect-label">特效样式</span>
+          <span className="drop-effect-label">精选主题风格</span>
           <div className="drop-effect-preview-actions">
             <button
               type="button"
@@ -202,48 +240,72 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
         </div>
 
         <div
-          className="drop-effect-style-grid"
+          className="drop-effect-style-grid drop-effect-featured-grid"
           data-testid="drop-effect-style-grid"
           role="radiogroup"
           aria-label="拖入特效样式"
         >
-          {DROP_EFFECT_OPTIONS.map((opt) => {
-            const active = style === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={!enabled}
-                data-testid={`drop-effect-style-${opt.id}`}
-                className={`drop-effect-style-opt ${active ? "active" : ""}`}
-                onClick={() => {
-                  onChangeStyle(opt.id);
-                  playPreview(opt.id, 1);
-                }}
-              >
-                <span className="drop-effect-style-opt-head">
-                  <span>{opt.name}</span>
-                  {opt.recommended && <span className="drop-effect-rec-badge">推荐</span>}
+          {FEATURED_DROP_EFFECT_OPTIONS.map(renderStyleCard)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!enabled}
+            data-testid="drop-effect-style-off"
+            className={`drop-effect-style-opt drop-effect-style-off ${!enabled ? "active" : ""}`}
+            onClick={() => onToggleEnabled(false)}
+          >
+            <span className="drop-effect-style-opt-head">
+              <span>关闭</span>
+            </span>
+            <span className="drop-effect-style-opt-sub">零动效 · 极致静默</span>
+          </button>
+        </div>
+
+        <div className="drop-effect-more-wrap" data-testid="drop-effect-more-section">
+          <button
+            type="button"
+            className="drop-effect-more-toggle"
+            data-testid="drop-effect-more-toggle"
+            aria-expanded={moreExpanded}
+            onClick={() => setMoreExpanded((v) => !v)}
+          >
+            <span>
+              更多趣味风格（{MORE_DROP_EFFECT_OPTIONS.length} 套）
+              {enabled && selectedInMore && !moreExpanded && (
+                <span className="drop-effect-more-current" data-testid="drop-effect-more-current">
+                  当前已选：{activeOption.name}
                 </span>
-                <span className="drop-effect-style-opt-sub">
-                  {opt.mood} · {opt.duration}
-                </span>
-              </button>
-            );
-          })}
+              )}
+            </span>
+            <span className="drop-effect-more-chevron" aria-hidden="true">
+              {moreExpanded ? "收起 ▴" : "展开 ▾"}
+            </span>
+          </button>
+          {moreExpanded && (
+            <div
+              className="drop-effect-style-grid drop-effect-more-grid"
+              data-testid="drop-effect-more-grid"
+              role="radiogroup"
+              aria-label="更多趣味拖入特效样式"
+            >
+              {MORE_DROP_EFFECT_OPTIONS.map(renderStyleCard)}
+            </div>
+          )}
         </div>
 
         <div
           ref={stripRef}
-          className="drop-effect-preview-strip"
+          className={`drop-effect-preview-strip${enabled ? "" : " is-disabled"}`}
           data-testid="drop-effect-preview-strip"
         >
           <canvas ref={canvasRef} className="drop-effect-preview-canvas" aria-hidden="true" />
           <div className="drop-effect-preview-meta">
-            <div className="drop-effect-preview-title">实时预览：{activeOption.name}</div>
-            <div className="drop-effect-preview-sub">{activeOption.desc}</div>
+            <div className="drop-effect-preview-title">
+              {enabled ? `实时预览：${activeOption.name}` : "文件拖入特效已关闭"}
+            </div>
+            <div className="drop-effect-preview-sub">
+              {enabled ? activeOption.desc : "点上方任意风格即可重新开启并实时试播。"}
+            </div>
           </div>
         </div>
 
@@ -251,14 +313,13 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
           <div>
             <div className="setting-title">微音效反馈</div>
             <div className="setting-desc">
-              拖入松手时播放本地合成轻音效，默认关闭以免打扰办公环境。
+              拖入松手、0 残留自检通过、按住即焚时播放本地合成轻音效，默认静音以免打扰办公（底部状态栏也可随时一键开关）。
             </div>
           </div>
           <input
             type="checkbox"
             data-testid="drop-effect-sound-toggle"
             checked={soundEnabled}
-            disabled={!enabled}
             onChange={(e) => onToggleSound(e.target.checked)}
           />
         </div>
@@ -2246,6 +2307,13 @@ interface ExportSheetProps {
   redactExportFilename: boolean;
   redactionMode?: RedactionMode;
   metadataSummaries: DocumentMetadataSummary[];
+  exporting?: boolean;
+  exportCancelling?: boolean;
+  exportProgress?: BatchOperationProgress | null;
+  exportStageNote?: string | null;
+  sessionPassphrase?: string;
+  onClearSessionPassphrase?: () => void;
+  onCancelExport?: () => void;
   onToggleScrubOfficeMetadata: (checked: boolean) => void;
   onToggleRedactExportFilename: (checked: boolean) => void;
   onClose: () => void;
@@ -2280,6 +2348,13 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
   redactExportFilename,
   redactionMode = "placeholder",
   metadataSummaries,
+  exporting = false,
+  exportCancelling = false,
+  exportProgress = null,
+  exportStageNote = null,
+  sessionPassphrase = "",
+  onClearSessionPassphrase,
+  onCancelExport,
   onToggleScrubOfficeMetadata,
   onToggleRedactExportFilename,
   onClose,
@@ -2288,22 +2363,44 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
 }) => {
   const [alsoWmap, setAlsoWmap] = useState(true);
   const [passphrase, setPassphrase] = useState("");
+  const [passphraseFromSession, setPassphraseFromSession] = useState(false);
   const [customStems, setCustomStems] = useState<Record<string, string>>({});
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [showMetaDetail, setShowMetaDetail] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (!open) {
+      wasOpenRef.current = false;
       setPassphrase("");
+      setPassphraseFromSession(false);
       setEditingDocId(null);
       setEditingValue("");
       setCustomStems({});
       setShowMetaDetail(false);
       return;
     }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      if (sessionPassphrase) {
+        setPassphrase(sessionPassphrase);
+        setPassphraseFromSession(true);
+      } else {
+        setPassphrase("");
+        setPassphraseFromSession(false);
+      }
+    }
+  }, [open, sessionPassphrase]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (exporting) {
+          e.preventDefault();
+          return;
+        }
         if (editingDocId) {
           e.preventDefault();
           setEditingDocId(null);
@@ -2315,9 +2412,11 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, editingDocId, onClose]);
+  }, [open, editingDocId, exporting, onClose]);
 
-  const backdropDismiss = useBackdropDismiss(onClose);
+  const backdropDismiss = useBackdropDismiss(() => {
+    if (!exporting) onClose();
+  });
 
   if (!open) return null;
 
@@ -2453,7 +2552,11 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
       <div className="sheet export-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <span>批量脱敏导出 ({selected.length} 份)</span>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+          <button
+            className="btn btn-sm btn-ghost"
+            disabled={exporting}
+            onClick={onClose}
+          >
             ✕
           </button>
         </div>
@@ -2687,41 +2790,142 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                 {alsoWmap && <div>└─ 【勿发AI】还原钥匙.wmap</div>}
               </div>
               {alsoWmap && (
-                <input
-                  className="input"
-                  type="password"
-                  style={{ width: "100%", marginTop: 10 }}
-                  placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）"
-                  value={passphrase}
-                  onChange={(e) => setPassphrase(e.target.value)}
-                />
+                <div className="export-passphrase-wrap">
+                  <div className="export-passphrase-row">
+                    <input
+                      className="input"
+                      type="password"
+                      data-testid="export-passphrase-input"
+                      style={{ flex: 1 }}
+                      disabled={exporting}
+                      placeholder="设置 .wmap 还原口令（跨天还原时需输入此口令）"
+                      value={passphrase}
+                      onChange={(e) => {
+                        setPassphrase(e.target.value);
+                        setPassphraseFromSession(false);
+                      }}
+                    />
+                    {passphrase.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        data-testid="export-passphrase-clear-btn"
+                        disabled={exporting}
+                        onClick={() => {
+                          setPassphrase("");
+                          setPassphraseFromSession(false);
+                          onClearSessionPassphrase?.();
+                        }}
+                      >
+                        清空
+                      </button>
+                    )}
+                  </div>
+                  {passphraseFromSession && passphrase.length > 0 && (
+                    <div
+                      className="export-passphrase-session-hint"
+                      data-testid="export-passphrase-session-hint"
+                    >
+                      已沿用本次会话口令（仅保存在内存，按住即焚或关闭软件立即清零）
+                    </div>
+                  )}
+                </div>
               )}
             </>
           )}
         </div>
+
+        {exporting && (
+          <div
+            className="export-progress-panel export-progress-pinned"
+            data-testid="export-progress-panel"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="export-progress-head">
+              <span className="export-progress-stage" data-testid="export-progress-stage">
+                {exportCancelling
+                  ? "正在取消并清理临时文件…"
+                  : exportStageNote
+                  ? exportStageNote
+                  : exportProgress && exportProgress.total > 0
+                  ? exportProgress.stage === "auditing"
+                    ? `正在写入脱敏稿 ${exportProgress.current}/${exportProgress.total} → 零残留反向自检中…`
+                    : `正在写入脱敏稿 ${exportProgress.current}/${exportProgress.total}${
+                        exportProgress.fileName ? `：${exportProgress.fileName}` : ""
+                      }`
+                  : `正在准备导出 ${selected.length} 份脱敏稿…`}
+              </span>
+              {onCancelExport && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="export-cancel-btn"
+                  disabled={exportCancelling}
+                  onClick={onCancelExport}
+                >
+                  {exportCancelling ? "取消中…" : "取消导出"}
+                </button>
+              )}
+            </div>
+            <div className="export-progress-track">
+              <div
+                className="export-progress-fill"
+                style={{
+                  width:
+                    exportProgress && exportProgress.total > 0
+                      ? `${Math.max(
+                          8,
+                          Math.min(
+                            100,
+                            Math.round(
+                              ((exportProgress.current - (exportProgress.stage === "writing" ? 0.5 : 0)) /
+                                exportProgress.total) *
+                                100
+                            )
+                          )
+                        )}%`
+                      : "24%",
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="sheet-footer">
-          <button className="btn" onClick={onGoToRestoreDemo}>
+          <button className="btn" disabled={exporting} onClick={onGoToRestoreDemo}>
             去批量还原演示
           </button>
           <button
             className={`btn${pendingTotal > 0 ? "" : " btn-primary"}`}
             data-testid="export-confirm-btn"
-            disabled={redactionMode !== "mask" && alsoWmap && passphrase.trim().length === 0}
-            onClick={() =>
+            disabled={
+              exporting ||
+              (redactionMode !== "mask" && alsoWmap && passphrase.trim().length === 0)
+            }
+            onClick={() => {
+              if (exporting) return;
               onConfirmExport(
                 redactionMode !== "mask" && alsoWmap,
                 redactionMode !== "mask" ? passphrase.trim() : "",
                 customStems
-              )
-            }
+              );
+            }}
           >
-            {pendingTotal > 0 ? "保留原文并导出" : "立即导出"}
+            {exporting
+              ? exportCancelling
+                ? "正在取消…"
+                : "导出中…"
+              : pendingTotal > 0
+              ? "保留原文并导出"
+              : "立即导出"}
           </button>
           {pendingTotal > 0 && (
             <button
               type="button"
               className="btn btn-primary"
               data-testid="export-review-btn"
+              disabled={exporting}
               onClick={() => onReviewDoc(pending.find((p) => p.count > 0)!.id)}
             >
               去确认
@@ -3579,15 +3783,79 @@ export const ExportAuditModal: React.FC<ExportAuditModalProps> = ({
             className={`audit-summary-banner ${audit.passed ? "pass" : "fail"}`}
             data-testid="audit-summary-banner"
           >
-            <div className="audit-summary-title">
-              {audit.passed
-                ? "零残留反向自检通过 · 可放心交给外部 AI"
-                : `检测到 ${audit.totalResidualHits} 处敏感原文残留 · 请核查后再外发`}
-            </div>
-            <div className="audit-summary-desc">
-              {audit.passed
-                ? `已对落盘的 ${audit.totalFiles} 份脱敏文件（共扫描 ${audit.totalScannedParts} 个内部 XML / 关系 / 嵌入式表格部件）执行独立反向扫描，未发现任何本次映射原文残留。`
-                : `已扫描 ${audit.totalScannedParts} 个内部部件，在以下非标准或只读对象中检出原文残留，已暂停自动打开文件夹。`}
+            <div className="audit-summary-top">
+              <div className="audit-summary-head-text">
+                <div className="audit-summary-title">
+                  {audit.passed
+                    ? "零残留反向自检通过 · 可放心交给外部 AI"
+                    : `检测到 ${audit.totalResidualHits} 处敏感原文残留 · 请核查后再外发`}
+                </div>
+                <div className="audit-summary-desc">
+                  {audit.passed
+                    ? `已对落盘的 ${audit.totalFiles} 份脱敏文件（共扫描 ${audit.totalScannedParts} 个内部 XML / 关系 / 嵌入式表格部件）执行独立反向扫描，未发现任何本次映射原文残留。`
+                    : `已扫描 ${audit.totalScannedParts} 个内部部件，在以下非标准或只读对象中检出原文残留，已暂停自动打开文件夹。`}
+                </div>
+              </div>
+              {audit.passed && (
+                <div
+                  className="audit-pass-seal"
+                  data-testid="audit-pass-seal"
+                  aria-label="0 残留 · 已验讫"
+                >
+                  <svg
+                    width="82"
+                    height="38"
+                    viewBox="0 0 82 38"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="79"
+                      height="35"
+                      rx="5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                    <rect
+                      x="4"
+                      y="4"
+                      width="74"
+                      height="30"
+                      rx="3"
+                      stroke="currentColor"
+                      strokeWidth="0.7"
+                      strokeDasharray="2 2"
+                    />
+                    <path
+                      d="M11 19.5l3.2 3.2L20.5 16"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <text
+                      x="25"
+                      y="17"
+                      fill="currentColor"
+                      fontSize="9.5"
+                      fontWeight="600"
+                    >
+                      0 残留
+                    </text>
+                    <text
+                      x="25"
+                      y="28"
+                      fill="currentColor"
+                      fontSize="8.5"
+                      letterSpacing="0.8"
+                    >
+                      已验讫
+                    </text>
+                  </svg>
+                </div>
+              )}
             </div>
             <div className="audit-stat-grid">
               <div className="audit-stat-card">

@@ -1,4 +1,4 @@
-import { DropEffectStyle } from "../types";
+import type { DropEffectStyle } from "../types";
 
 export interface DropEffectOption {
   id: DropEffectStyle;
@@ -7,9 +7,18 @@ export interface DropEffectOption {
   duration: string;
   desc: string;
   recommended?: boolean;
+  featured?: boolean;
 }
 
 export const DEFAULT_DROP_EFFECT_STYLE: DropEffectStyle = "redact-swipe";
+
+/** Curated top-4 redaction-themed styles displayed prominently in Settings. */
+export const FEATURED_DROP_EFFECT_IDS: readonly DropEffectStyle[] = [
+  "redact-swipe",
+  "ink-stamp",
+  "vault-shield",
+  "mechanical-caps",
+] as const;
 
 /** Ordered from most domain-fitting (redaction & local security) to universal tactile/playful styles. */
 export const DROP_EFFECT_OPTIONS: readonly DropEffectOption[] = [
@@ -20,20 +29,7 @@ export const DROP_EFFECT_OPTIONS: readonly DropEffectOption[] = [
     duration: "800ms",
     desc: "三条墨条左→右滑抹，浮现〔人〕〔单〕〔金〕占位符，原件无损",
     recommended: true,
-  },
-  {
-    id: "vault-shield",
-    name: "护盾落锁",
-    mood: "安全落锁",
-    duration: "840ms",
-    desc: "双层精密圆环反向旋转落锁，点亮对勾护盾与安心光圈",
-  },
-  {
-    id: "privacy-scan",
-    name: "激光扫描",
-    mood: "科技安心",
-    duration: "820ms",
-    desc: "扫描光束自上而下掠过，命中点亮起靶环与翠绿确认点",
+    featured: true,
   },
   {
     id: "ink-stamp",
@@ -41,6 +37,30 @@ export const DROP_EFFECT_OPTIONS: readonly DropEffectOption[] = [
     mood: "受理仪式",
     duration: "780ms",
     desc: "回弹落印「已受理」印章 + 微墨点扩散，契合脱敏仪式感",
+    featured: true,
+  },
+  {
+    id: "vault-shield",
+    name: "护盾落锁",
+    mood: "安全落锁",
+    duration: "840ms",
+    desc: "双层精密圆环反向旋转落锁，点亮对勾护盾与安心光圈",
+    featured: true,
+  },
+  {
+    id: "mechanical-caps",
+    name: "机械键帽",
+    mood: "极客彩蛋",
+    duration: "900ms",
+    desc: "纸墨键帽（人/单/金/密/⌘）抛物线弹跳落地",
+    featured: true,
+  },
+  {
+    id: "privacy-scan",
+    name: "激光扫描",
+    mood: "科技安心",
+    duration: "820ms",
+    desc: "扫描光束自上而下掠过，命中点亮起靶环与翠绿确认点",
   },
   {
     id: "ink-ripple",
@@ -64,13 +84,6 @@ export const DROP_EFFECT_OPTIONS: readonly DropEffectOption[] = [
     desc: "悬停鼓起气泡格，松手连锁啵啵爆裂圈",
   },
   {
-    id: "mechanical-caps",
-    name: "机械键帽",
-    mood: "极客彩蛋",
-    duration: "900ms",
-    desc: "纸墨键帽（人/单/金/密/⌘）抛物线弹跳落地",
-  },
-  {
     id: "paper-confetti",
     name: "折纸轻礼花",
     mood: "轻盈欢快",
@@ -78,6 +91,16 @@ export const DROP_EFFECT_OPTIONS: readonly DropEffectOption[] = [
     desc: "低饱和度品牌色折纸片翻面飘散，克制不花哨",
   },
 ] as const;
+
+export const FEATURED_DROP_EFFECT_OPTIONS: readonly DropEffectOption[] =
+  DROP_EFFECT_OPTIONS.filter((o) => o.featured);
+
+export const MORE_DROP_EFFECT_OPTIONS: readonly DropEffectOption[] =
+  DROP_EFFECT_OPTIONS.filter((o) => !o.featured);
+
+export function isMoreDropEffectStyle(style: DropEffectStyle): boolean {
+  return MORE_DROP_EFFECT_OPTIONS.some((o) => o.id === style);
+}
 
 const VALID_STYLE_IDS = new Set<string>(DROP_EFFECT_OPTIONS.map((o) => o.id));
 
@@ -325,6 +348,74 @@ export function playDropEffectSound(style: DropEffectStyle, count: number, enabl
         osc.stop(t + 0.18);
       });
     }
+  } catch {
+    // Ignore audio context limitations.
+  }
+}
+
+/** Subtle local lock-click sound when 0-residual export audit passes (never played on residual alerts). */
+export function playAuditPassSound(enabled: boolean): void {
+  const ctx = getAudioContext(enabled);
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  try {
+    [
+      { offset: 0, startFreq: 260, endFreq: 115, gainPeak: 0.11, dur: 0.048 },
+      { offset: 0.072, startFreq: 520, endFreq: 780, gainPeak: 0.065, dur: 0.085 },
+    ].forEach((step) => {
+      const t = now + step.offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(step.startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(step.endFreq, t + step.dur * 0.75);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(step.gainPeak, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + step.dur);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + step.dur + 0.01);
+    });
+  } catch {
+    // Ignore audio context limitations.
+  }
+}
+
+/** Subtle crisp paper-shred + latch sound when 0.8s hold-to-burn completes. */
+export function playBurnSound(enabled: boolean): void {
+  const ctx = getAudioContext(enabled);
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  try {
+    const len = Math.floor(ctx.sampleRate * 0.15);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      const env = Math.pow(1 - i / len, 1.4);
+      data[i] = (Math.random() * 2 - 1) * env * 0.42;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.11, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    noise.connect(filter).connect(ng).connect(ctx.destination);
+    noise.start(now);
+
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(185, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(62, now + 0.16);
+    og.gain.setValueAtTime(0.14, now + 0.06);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.175);
+    osc.connect(og).connect(ctx.destination);
+    osc.start(now + 0.06);
+    osc.stop(now + 0.185);
   } catch {
     // Ignore audio context limitations.
   }
