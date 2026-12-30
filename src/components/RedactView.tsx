@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
+  BatchOperationProgress,
   CATEGORY_CODE,
   CUSTOM_DICT_CODE,
   CustomTag,
@@ -13,6 +14,7 @@ import {
   MappingEntry,
   MatchSource,
   OfflineModelInfo,
+  PlaceholderColorMode,
   QueueDoc,
   RedactionMode,
   RedactionProfileSummary,
@@ -21,6 +23,7 @@ import {
   SESSION_TEMP_CODE,
   exportExt,
   formatFidelityBadgeInfo,
+  getCategoryColorGroup,
   isLegacyOfficeExt,
   isOfficeExt,
   isPresentationExt,
@@ -44,6 +47,8 @@ import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinke
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
+import { countTotalPendingAcrossDocs, findNextPendingDoc } from "../utils/crossDocReview";
+import { countPreviewSearchMatches, findTextMatches, splitTextByMatches } from "../utils/inDocSearch";
 import { AmountScaleControl } from "./AmountScaleControl";
 import { formatScaleFactor, scaleAmountText } from "../utils/synthetic";
 
@@ -143,6 +148,15 @@ interface RedactViewProps {
   onOpenSourceFile?: (path: string) => void;
   onRevealSourceFile?: (path: string) => void;
   onReadOnlyEditAttempt?: (sourcePath?: string, ext?: string) => void;
+  isRedactingSlow?: boolean;
+  loadProgress?: BatchOperationProgress | null;
+  onCancelLoadFiles?: () => void;
+  placeholderColorMode?: PlaceholderColorMode;
+  onChangePlaceholderColorMode?: (mode: PlaceholderColorMode) => void;
+  inDocSearchOpen?: boolean;
+  inDocSearchFocusTick?: number;
+  onCloseInDocSearch?: () => void;
+  anyModalOpen?: boolean;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -240,6 +254,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
   onOpenSourceFile,
   onRevealSourceFile,
   onReadOnlyEditAttempt,
+  isRedactingSlow = false,
+  loadProgress = null,
+  onCancelLoadFiles,
+  placeholderColorMode = "source",
+  onChangePlaceholderColorMode,
+  inDocSearchOpen = false,
+  inDocSearchFocusTick = 0,
+  onCloseInDocSearch,
+  anyModalOpen = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -561,6 +584,81 @@ export const RedactView: React.FC<RedactViewProps> = ({
     [activeRes, reviewedTerms]
   );
 
+  const totalQueuePending = useMemo(
+    () => countTotalPendingAcrossDocs(docs, resultsMap, reviewedTerms),
+    [docs, resultsMap, reviewedTerms]
+  );
+
+  const pendingCrossDocFocusRef = useRef<{ docId: string; position: "first" | "last" } | null>(
+    null
+  );
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<"preview" | "source">("preview");
+  const [searchMatchIdx, setSearchMatchIdx] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const previewSearchCount = useMemo(
+    () =>
+      inDocSearchOpen && searchQuery.trim()
+        ? countPreviewSearchMatches(activeRes?.segments, searchQuery)
+        : 0,
+    [inDocSearchOpen, activeRes?.segments, searchQuery]
+  );
+
+  const sourceSearchMatches = useMemo(
+    () =>
+      inDocSearchOpen && searchQuery.trim() && activeDoc
+        ? findTextMatches(activeDoc.content, searchQuery)
+        : [],
+    [inDocSearchOpen, activeDoc, searchQuery]
+  );
+
+  const activeSearchCount =
+    searchScope === "preview" ? previewSearchCount : sourceSearchMatches.length;
+
+  useEffect(() => {
+    if (!inDocSearchOpen) return;
+    const t = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [inDocSearchOpen, inDocSearchFocusTick]);
+
+  useEffect(() => {
+    setSearchMatchIdx(0);
+  }, [searchQuery, searchScope, activeDocId]);
+
+  useEffect(() => {
+    if (!inDocSearchOpen || !searchQuery.trim() || activeSearchCount === 0) return;
+    const safeIdx = Math.min(searchMatchIdx, activeSearchCount - 1);
+    if (searchScope === "preview") {
+      const target = previewSurfaceRef.current?.querySelector<HTMLElement>(
+        `[data-preview-match-idx="${safeIdx}"]`
+      );
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      const span = sourceSearchMatches[safeIdx];
+      const textarea = sourceTextareaRef.current;
+      if (span && textarea) {
+        const rect = measureTextareaSelectionRect(textarea, span.start, span.end);
+        if (rect) {
+          const targetTop = Math.max(0, rect.top - textarea.clientHeight * 0.4);
+          textarea.scrollTo({ top: targetTop, behavior: "smooth" });
+        }
+      }
+    }
+  }, [inDocSearchOpen, searchQuery, searchScope, searchMatchIdx, activeSearchCount, sourceSearchMatches]);
+
+  const stepSearchMatch = useCallback(
+    (delta: 1 | -1) => {
+      if (activeSearchCount === 0) return;
+      setSearchMatchIdx((prev) => (prev + delta + activeSearchCount) % activeSearchCount);
+    },
+    [activeSearchCount]
+  );
+
   const focusItem = useCallback(
     (index: number) => {
       const item = pendingItems[index];
@@ -580,14 +678,52 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const jumpToPending = useCallback(
     (delta: 1 | -1) => {
       const total = pendingItems.length;
-      if (total === 0) return;
+      if (total === 0) {
+        const cross = findNextPendingDoc(docs, resultsMap, reviewedTerms, activeDocId, delta);
+        if (cross && cross.docId !== activeDocId) {
+          pendingCrossDocFocusRef.current = { docId: cross.docId, position: cross.position };
+          setReviewing(true);
+          onSelectDoc(cross.docId);
+        }
+        return;
+      }
+
+      const atEndGoingForward = delta > 0 && reviewCursor >= total - 1;
+      const atStartGoingBackward = delta < 0 && reviewCursor === 0;
+      if (atEndGoingForward || atStartGoingBackward) {
+        const cross = findNextPendingDoc(docs, resultsMap, reviewedTerms, activeDocId, delta);
+        if (cross && cross.docId !== activeDocId) {
+          pendingCrossDocFocusRef.current = { docId: cross.docId, position: cross.position };
+          setReviewing(true);
+          onSelectDoc(cross.docId);
+          return;
+        }
+      }
+
       setReviewing(true);
       focusItem(
         reviewCursor < 0 ? (delta > 0 ? 0 : total - 1) : (reviewCursor + delta + total) % total
       );
     },
-    [focusItem, pendingItems.length, reviewCursor]
+    [
+      activeDocId,
+      docs,
+      focusItem,
+      onSelectDoc,
+      pendingItems.length,
+      resultsMap,
+      reviewCursor,
+      reviewedTerms,
+    ]
   );
+
+  useEffect(() => {
+    const req = pendingCrossDocFocusRef.current;
+    if (!req || req.docId !== activeDocId || pendingItems.length === 0) return;
+    pendingCrossDocFocusRef.current = null;
+    setReviewing(true);
+    focusItem(req.position === "first" ? 0 : pendingItems.length - 1);
+  }, [activeDocId, pendingItems, focusItem]);
 
   const closeReview = useCallback(() => {
     setReviewing(false);
@@ -603,11 +739,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
     decidedKeyRef.current = null;
     if (pendingItems.length === 0) {
       setReviewCursor(-1);
-      closeReview();
+      const nextDoc = findNextPendingDoc(docs, resultsMap, reviewedTerms, activeDocId, 1);
+      if (nextDoc && nextDoc.docId !== activeDocId) {
+        pendingCrossDocFocusRef.current = { docId: nextDoc.docId, position: "first" };
+        onSelectDoc(nextDoc.docId);
+      } else {
+        closeReview();
+      }
     } else {
       focusItem(Math.min(Math.max(reviewCursor, 0), pendingItems.length - 1));
     }
-  }, [pendingItems, reviewCursor, focusItem, closeReview]);
+  }, [pendingItems, reviewCursor, focusItem, closeReview, docs, resultsMap, reviewedTerms, activeDocId, onSelectDoc]);
 
   const decide = (key: string, apply: () => void) => {
     setActiveSuspect(null);
@@ -623,7 +765,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, [reviewSignal, pendingItems, focusItem]);
 
   useEffect(() => {
-    if (pendingItems.length === 0 || addDictDraft !== null) return;
+    if (totalQueuePending === 0 || addDictDraft !== null || anyModalOpen) return;
     const onArrowKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -634,7 +776,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
     };
     window.addEventListener("keydown", onArrowKey);
     return () => window.removeEventListener("keydown", onArrowKey);
-  }, [jumpToPending, pendingItems.length, addDictDraft]);
+  }, [jumpToPending, totalQueuePending, addDictDraft, anyModalOpen]);
 
   const handlePreviewSelection = useCallback(() => {
     const surface = previewSurfaceRef.current;
@@ -1116,6 +1258,39 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </div>
             )}
 
+            {loadProgress && !loadProgress.done && (
+              <div className="batch-load-progress" data-testid="batch-load-progress" role="status">
+                <div className="batch-load-progress-row">
+                  <span className="batch-load-progress-text">
+                    正在导入 {loadProgress.current}/{Math.max(loadProgress.total, 1)}
+                    {loadProgress.fileName ? `：${loadProgress.fileName}` : ""}
+                  </span>
+                  {onCancelLoadFiles && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost batch-load-cancel-btn"
+                      data-testid="batch-load-cancel-btn"
+                      onClick={onCancelLoadFiles}
+                    >
+                      取消
+                    </button>
+                  )}
+                </div>
+                <div className="batch-load-progress-track">
+                  <div
+                    className="batch-load-progress-fill"
+                    style={{
+                      width: `${
+                        loadProgress.total > 0
+                          ? Math.max(8, Math.min(100, Math.round((loadProgress.current / loadProgress.total) * 100)))
+                          : 20
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="queue-list">
               {docs.map((doc) => {
                 const res = resultsMap[doc.id];
@@ -1335,6 +1510,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 sourceFilter={sourceFilter}
                 reviewedTerms={reviewedTerms}
                 sessionOnlyTermSet={sessionOnlyTermSet}
+                placeholderColorMode={placeholderColorMode}
+                redactionMode={rules.redactionMode}
+                searchQuery={inDocSearchOpen && searchScope === "source" ? searchQuery : ""}
+                activeSearchIndex={
+                  inDocSearchOpen && searchScope === "source" && sourceSearchMatches.length > 0
+                    ? Math.min(searchMatchIdx, sourceSearchMatches.length - 1)
+                    : -1
+                }
               />
             )}
             <textarea
@@ -1394,7 +1577,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
             />
           )}
           <div className="pane-footer">
-            <span className="pane-meta">
+            <span
+              className="pane-meta"
+              title={
+                isReadOnlyOffice
+                  ? "导出按原文件 XML 安全替换（含页眉页脚、文本框、批注修订，并清理作者与文档属性）"
+                  : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"
+              }
+            >
               {isReadOnlyOffice
                 ? "导出按原文件 XML 安全替换（含页眉页脚、文本框、批注修订，并清理作者与文档属性）"
                 : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"}
@@ -1420,16 +1610,17 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   {neuralBackendSummary.text}
                 </span>
               )}
-              {pendingItems.length > 0 && (
+              {(pendingItems.length > 0 || totalQueuePending > 0) && (
                 <button
                   type="button"
                   className="btn btn-sm low-conf-nav-btn tabular-nums"
                   data-testid="next-low-conf-btn"
-                  title="逐条查看软件拿不准的内容（支持 ↑/↓ 键跳转）"
+                  title="逐条查看待确认内容（支持 ↑/↓ 键跨文档连续跳转）"
                   onClick={() => jumpToPending(1)}
                 >
-                  下一处待确认 ({reviewCursor >= 0 ? `${Math.min(reviewCursor + 1, pendingItems.length)}/` : ""}
-                  {pendingItems.length})
+                  {pendingItems.length > 0
+                    ? `下一处待确认 (${reviewCursor >= 0 ? `${Math.min(reviewCursor + 1, pendingItems.length)}/` : ""}${pendingItems.length})`
+                    : `下一份待确认 (${totalQueuePending})`}
                 </button>
               )}
               {sessionIgnoredTerms.size > 0 && (
@@ -1613,6 +1804,22 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 </div>
               )}
 
+            {rules.redactionMode === "placeholder" && onChangePlaceholderColorMode && (
+              <button
+                type="button"
+                className={`mode-color-chip${placeholderColorMode === "category" ? " active" : ""}`}
+                data-testid="placeholder-color-mode-btn"
+                title="切换占位符着色方式：按识别来源（词库/正则/模型）或按实体类别（人名/机构/金额/证照/通用）"
+                onClick={() =>
+                  onChangePlaceholderColorMode(
+                    placeholderColorMode === "category" ? "source" : "category"
+                  )
+                }
+              >
+                {placeholderColorMode === "category" ? "按类别着色" : "按来源着色"}
+              </button>
+            )}
+
             {rules.redactionMode === "mask" && (
               <span
                 className="mode-mask-notice"
@@ -1623,6 +1830,103 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </span>
             )}
           </div>
+
+          {isRedactingSlow && (
+            <div
+              className="redact-slow-bar"
+              data-testid="redact-slow-progress"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="redact-slow-track" aria-hidden="true">
+                <div className="redact-slow-runner" />
+              </div>
+              <span className="redact-slow-label">识别计算中… 当前正文可继续浏览</span>
+            </div>
+          )}
+
+          {inDocSearchOpen && (
+            <div
+              className="indoc-search-bar"
+              data-testid="indoc-search-bar"
+              role="search"
+              aria-label="文内快速查词"
+            >
+              <input
+                ref={searchInputRef}
+                type="text"
+                className="input indoc-search-input"
+                data-testid="indoc-search-input"
+                placeholder="查找关键词，核对是否漏脱…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onCloseInDocSearch?.();
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    stepSearchMatch(e.shiftKey ? -1 : 1);
+                  }
+                }}
+              />
+              <div className="indoc-search-scope" role="group" aria-label="查找范围">
+                <button
+                  type="button"
+                  className={`indoc-scope-btn${searchScope === "preview" ? " active" : ""}`}
+                  data-testid="indoc-search-scope-preview"
+                  onClick={() => setSearchScope("preview")}
+                >
+                  预览{searchQuery.trim() ? ` ${previewSearchCount}` : ""}
+                </button>
+                <button
+                  type="button"
+                  className={`indoc-scope-btn${searchScope === "source" ? " active" : ""}`}
+                  data-testid="indoc-search-scope-source"
+                  onClick={() => setSearchScope("source")}
+                >
+                  原文{searchQuery.trim() ? ` ${sourceSearchMatches.length}` : ""}
+                </button>
+              </div>
+              <span className="indoc-search-count tabular-nums" data-testid="indoc-search-count">
+                {searchQuery.trim()
+                  ? activeSearchCount > 0
+                    ? `${Math.min(searchMatchIdx + 1, activeSearchCount)}/${activeSearchCount}`
+                    : "0 命中"
+                  : ""}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost indoc-nav-btn"
+                data-testid="indoc-search-prev"
+                aria-label="上一处命中"
+                disabled={activeSearchCount === 0}
+                onClick={() => stepSearchMatch(-1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost indoc-nav-btn"
+                data-testid="indoc-search-next"
+                aria-label="下一处命中"
+                disabled={activeSearchCount === 0}
+                onClick={() => stepSearchMatch(1)}
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost indoc-close-btn"
+                data-testid="indoc-search-close"
+                aria-label="关闭查找"
+                onClick={() => onCloseInDocSearch?.()}
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {modelWarnings.length > 0 && (
             <div
@@ -1672,14 +1976,50 @@ export const RedactView: React.FC<RedactViewProps> = ({
               onMouseUp={handlePreviewSelection}
               onKeyUp={handlePreviewSelection}
             >
-              {activeRes ? (
-                activeRes.segments.map((seg, idx) => {
+              {activeRes ? (() => {
+                const previewQuery =
+                  inDocSearchOpen && searchScope === "preview" ? searchQuery.trim() : "";
+                const activePreviewMatch =
+                  previewQuery && previewSearchCount > 0
+                    ? Math.min(searchMatchIdx, previewSearchCount - 1)
+                    : -1;
+                let previewMatchCursor = 0;
+                const renderHighlightedText = (text: string): React.ReactNode => {
+                  if (!previewQuery) return text;
+                  const { chunks, nextMatchIndex } = splitTextByMatches(
+                    text,
+                    previewQuery,
+                    previewMatchCursor
+                  );
+                  previewMatchCursor = nextMatchIndex;
+                  if (chunks.length === 1 && !chunks[0].isMatch) return text;
+                  return chunks.map((chunk, cIdx) =>
+                    chunk.isMatch ? (
+                      <mark
+                        key={cIdx}
+                        className={`search-hit${
+                          chunk.matchIndex === activePreviewMatch ? " active" : ""
+                        }`}
+                        data-testid="preview-search-hit"
+                        data-preview-match-idx={chunk.matchIndex}
+                      >
+                        {chunk.text}
+                      </mark>
+                    ) : (
+                      <React.Fragment key={cIdx}>{chunk.text}</React.Fragment>
+                    )
+                  );
+                };
+                const useCategoryColors =
+                  rules.redactionMode === "placeholder" && placeholderColorMode === "category";
+
+                return activeRes.segments.map((seg, idx) => {
                   if (seg.kind === "plain") {
-                    return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                    return <React.Fragment key={idx}>{renderHighlightedText(seg.text)}</React.Fragment>;
                   }
                   if (seg.kind === "suspect") {
                     if (reviewedTerms.has(seg.text)) {
-                      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                      return <React.Fragment key={idx}>{renderHighlightedText(seg.text)}</React.Fragment>;
                     }
                     return (
                       <span
@@ -1706,7 +2046,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                           });
                         }}
                       >
-                        {seg.text}
+                        {renderHighlightedText(seg.text)}
                       </span>
                     );
                   }
@@ -1736,10 +2076,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       : isAliasTok
                       ? "tok-alias"
                       : "";
+                  const catGroupClass =
+                    useCategoryColors && !isSessionOnly && !isScaledAmt
+                      ? `color-by-category cat-${getCategoryColorGroup(seg.category)}`
+                      : "";
                   return (
                     <span
                       key={idx}
                       data-seg-idx={idx}
+                      data-cat-group={getCategoryColorGroup(seg.category)}
                       title={
                         isLowConf && typeof seg.confidence === "number"
                           ? `已脱敏，但把握只有 ${Math.round(seg.confidence * 100)}%，建议点击核对`
@@ -1755,7 +2100,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                       }
                       className={`tok source-${seg.source} ${isSessionOnly ? "source-session" : ""} ${
                         suffixedMatch ? "has-suffix" : ""
-                      } ${modeClass} ${isSelected ? "selected" : ""} ${
+                      } ${modeClass} ${catGroupClass} ${isSelected ? "selected" : ""} ${
                         isDimmed ? "dimmed" : ""
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
@@ -1772,16 +2117,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     >
                       {suffixedMatch ? (
                         <>
-                          <span className="tok-core">{suffixedMatch[1]}</span>
-                          <span className="tok-suffix">{suffixedMatch[2]}</span>
+                          <span className="tok-core">{renderHighlightedText(suffixedMatch[1])}</span>
+                          <span className="tok-suffix">{renderHighlightedText(suffixedMatch[2])}</span>
                         </>
                       ) : (
-                        seg.token
+                        renderHighlightedText(seg.token)
                       )}
                     </span>
                   );
-                })
-              ) : (
+                });
+              })() : (
                 <span style={{ color: "var(--ink-muted)" }}>请在左侧选择、拖入或粘贴文档。</span>
               )}
             </div>
@@ -2223,15 +2568,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           )}
 
-          <div className="pane-footer">
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={appendGuardPrompt}
-                onChange={(e) => onToggleAppendGuard(e.target.checked)}
-              />
-              <span>复制附带防改写提示</span>
-            </label>
+          <div className="pane-footer preview-pane-footer" data-testid="preview-pane-footer">
+            <div className="preview-footer-left">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appendGuardPrompt}
+                  onChange={(e) => onToggleAppendGuard(e.target.checked)}
+                />
+                <span>复制附带防改写提示</span>
+              </label>
+              {rules.redactionMode === "placeholder" && placeholderColorMode === "category" && (
+                <div className="cat-color-legend" data-testid="category-color-legend">
+                  <span className="cat-legend-item cat-identity">人名</span>
+                  <span className="cat-legend-item cat-org">机构/地名</span>
+                  <span className="cat-legend-item cat-finance">金额/日期</span>
+                  <span className="cat-legend-item cat-credential">证照/号码</span>
+                  <span className="cat-legend-item cat-custom">通用/自定</span>
+                </div>
+              )}
+            </div>
             <button
               className="btn btn-sm btn-primary"
               disabled={!activeRes}

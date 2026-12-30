@@ -55,6 +55,7 @@ import {
   ActiveModelBackendInfo,
   AppSettings,
   BatchLegacyConvertResult,
+  BatchOperationProgress,
   BatchRedactionOutput,
   BurnSessionReport,
   CATEGORY_CODE,
@@ -1598,6 +1599,13 @@ export async function redactBatchApi(params: {
   if (isTauriRuntime()) {
     return invoke<BatchRedactionOutput>("cmd_redact_batch", { req: params });
   }
+  const mockDelayMs = Number(
+    (window as unknown as { __WUMING_MOCK_REDACT_DELAY_MS__?: number })
+      .__WUMING_MOCK_REDACT_DELAY_MS__ ?? 0
+  );
+  if (mockDelayMs > 0) {
+    await new Promise((r) => window.setTimeout(r, mockDelayMs));
+  }
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
   const output = browserFallbackRedactBatch(
     params.docs,
@@ -1663,21 +1671,104 @@ export function isWmapFilePath(filePath: string): boolean {
   return /\.wmap$/i.test(filePath.trim());
 }
 
+export interface LoadFilesBatchResult {
+  items: Array<{ ok?: LoadedFile; err?: string }>;
+  cancelled: boolean;
+}
+
+const browserFileLoadProgressListeners = new Set<(progress: BatchOperationProgress) => void>();
+const browserExportProgressListeners = new Set<(progress: BatchOperationProgress) => void>();
+let browserExportCancelled = false;
+let browserFileLoadCancelled = false;
+
+export function emitBrowserFileLoadProgress(progress: BatchOperationProgress): void {
+  for (const listener of browserFileLoadProgressListeners) {
+    listener(progress);
+  }
+}
+
+export function isBrowserFileLoadCancelled(): boolean {
+  return browserFileLoadCancelled;
+}
+
+export function resetBrowserFileLoadCancel(): void {
+  browserFileLoadCancelled = false;
+}
+
+function emitBrowserExportProgress(progress: BatchOperationProgress): void {
+  for (const listener of browserExportProgressListeners) {
+    listener(progress);
+  }
+}
+
+export async function listenFileLoadProgress(
+  handler: (progress: BatchOperationProgress) => void
+): Promise<() => void> {
+  if (isTauriRuntime()) {
+    return listen<BatchOperationProgress>("file-load-progress", (event) => {
+      handler(event.payload);
+    });
+  }
+  browserFileLoadProgressListeners.add(handler);
+  return () => {
+    browserFileLoadProgressListeners.delete(handler);
+  };
+}
+
+export async function listenExportProgress(
+  handler: (progress: BatchOperationProgress) => void
+): Promise<() => void> {
+  if (isTauriRuntime()) {
+    return listen<BatchOperationProgress>("export-progress", (event) => {
+      handler(event.payload);
+    });
+  }
+  browserExportProgressListeners.add(handler);
+  return () => {
+    browserExportProgressListeners.delete(handler);
+  };
+}
+
+export async function cancelLoadFilesApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<void>("cmd_cancel_load_files");
+    return;
+  }
+  browserFileLoadCancelled = true;
+}
+
+export async function cancelExportApi(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<void>("cmd_cancel_export");
+    return;
+  }
+  browserExportCancelled = true;
+}
+
 export async function loadFilesByPathsApi(
   paths: string[],
   options?: { skipRestoredSubdir?: boolean }
-): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+): Promise<LoadFilesBatchResult> {
   if (!isTauriRuntime() || paths.length === 0) {
-    return [];
+    return { items: [], cancelled: false };
   }
-  const raw = await invoke<Array<{ Ok?: LoadedFile; Err?: string }>>("cmd_load_files", {
+  const raw = await invoke<
+    | { items: Array<{ Ok?: LoadedFile; Err?: string }>; cancelled: boolean }
+    | Array<{ Ok?: LoadedFile; Err?: string }>
+  >("cmd_load_files", {
     paths,
     skipRestoredSubdir: options?.skipRestoredSubdir ?? false,
   });
-  return raw.map((item) => ({
-    ok: item.Ok,
-    err: item.Err,
-  }));
+  if (Array.isArray(raw)) {
+    return {
+      items: raw.map((item) => ({ ok: item.Ok, err: item.Err })),
+      cancelled: false,
+    };
+  }
+  return {
+    items: (raw.items ?? []).map((item) => ({ ok: item.Ok, err: item.Err })),
+    cancelled: Boolean(raw.cancelled),
+  };
 }
 
 export async function findWmapsInDirsApi(paths: string[]): Promise<string[]> {
@@ -1811,17 +1902,17 @@ export async function pickFolderPaths(options?: PickDialogOptions): Promise<stri
 
 export async function pickAndLoadDocuments(
   options?: PickDialogOptions
-): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+): Promise<LoadFilesBatchResult> {
   const paths = await pickDocumentPaths(options);
-  if (paths.length === 0) return [];
+  if (paths.length === 0) return { items: [], cancelled: false };
   return loadFilesByPathsApi(paths, { skipRestoredSubdir: options?.mode === "restore" });
 }
 
 export async function pickAndLoadFolders(
   options?: PickDialogOptions
-): Promise<Array<{ ok?: LoadedFile; err?: string }>> {
+): Promise<LoadFilesBatchResult> {
   const paths = await pickFolderPaths(options);
-  if (paths.length === 0) return [];
+  if (paths.length === 0) return { items: [], cancelled: false };
   return loadFilesByPathsApi(paths, { skipRestoredSubdir: options?.mode === "restore" });
 }
 
@@ -1923,10 +2014,12 @@ export async function exportRedactedApi(params: {
   exportedPaths: string[];
   batchDir?: string;
   audit?: ExportAuditSummary | null;
+  cancelled?: boolean;
 }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_redacted", { req: params });
   }
+  browserExportCancelled = false;
   const settings = loadBrowserSettings();
   const redactFilename = params.redactExportFilename ?? true;
   const runAudit = params.runPostExportAudit ?? settings.postExportAuditEnabled;
@@ -1944,15 +2037,82 @@ export async function exportRedactedApi(params: {
   const batchName = buildBrowserBatchDirName(effectiveStems);
   const batchDir = `${resolveBrowserExportRootDir()}/${batchName}`;
   const outputDir = `${batchDir}/脱敏稿`;
-  const exportedPaths = params.items.map(
-    (i, idx) => `${outputDir}/${effectiveStems[idx]}_已脱敏.${exportExt(i.ext)}`
+  const exportedPaths: string[] = [];
+  const files: FileAuditResult[] = [];
+  const wl = new Set((params.whitelist ?? []).map((s) => s.trim()).filter(Boolean));
+  const total = params.items.length;
+  const stepDelayMs = Number(
+    (window as unknown as { __WUMING_MOCK_EXPORT_STEP_MS__?: number })
+      .__WUMING_MOCK_EXPORT_STEP_MS__ ?? 0
   );
 
-  let audit: ExportAuditSummary | null = null;
-  if (runAudit) {
-    const wl = new Set((params.whitelist ?? []).map((s) => s.trim()).filter(Boolean));
-    const files: FileAuditResult[] = params.items.map((item, idx) => {
-      const fileName = `${effectiveStems[idx]}_已脱敏.${exportExt(item.ext)}`;
+  for (let idx = 0; idx < total; idx += 1) {
+    const item = params.items[idx];
+    const fileName = `${effectiveStems[idx]}_已脱敏.${exportExt(item.ext)}`;
+    if (browserExportCancelled) {
+      emitBrowserExportProgress({
+        op: "export_redacted",
+        current: idx,
+        total,
+        fileName,
+        stage: "cancelled",
+        done: true,
+        cancelled: true,
+      });
+      return { outputDir, exportedPaths: [], cancelled: true };
+    }
+    emitBrowserExportProgress({
+      op: "export_redacted",
+      current: idx + 1,
+      total,
+      fileName,
+      stage: "writing",
+      done: false,
+      cancelled: false,
+    });
+    if (stepDelayMs > 0) {
+      await new Promise((r) => window.setTimeout(r, stepDelayMs));
+    }
+    if (browserExportCancelled) {
+      emitBrowserExportProgress({
+        op: "export_redacted",
+        current: idx + 1,
+        total,
+        fileName,
+        stage: "cancelled",
+        done: true,
+        cancelled: true,
+      });
+      return { outputDir, exportedPaths: [], cancelled: true };
+    }
+    const outPath = `${outputDir}/${fileName}`;
+    exportedPaths.push(outPath);
+
+    if (runAudit) {
+      emitBrowserExportProgress({
+        op: "export_redacted",
+        current: idx + 1,
+        total,
+        fileName,
+        stage: "auditing",
+        done: false,
+        cancelled: false,
+      });
+      if (stepDelayMs > 0) {
+        await new Promise((r) => window.setTimeout(r, Math.max(40, Math.floor(stepDelayMs / 2))));
+      }
+      if (browserExportCancelled) {
+        emitBrowserExportProgress({
+          op: "export_redacted",
+          current: idx + 1,
+          total,
+          fileName,
+          stage: "cancelled",
+          done: true,
+          cancelled: true,
+        });
+        return { outputDir, exportedPaths: [], cancelled: true };
+      }
       const residuals: ResidualFinding[] = [];
       for (const m of sortedMappings) {
         const orig = m.orig.trim();
@@ -1974,16 +2134,20 @@ export async function exportRedactedApi(params: {
       const isOffice = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "wps", "et", "dps"].includes(
         item.ext.toLowerCase()
       );
-      return {
+      files.push({
         fileName,
-        outputPath: exportedPaths[idx],
+        outputPath: outPath,
         scannedParts: isOffice ? 8 : 1,
         scrubbedMetadataCount: isOffice && (params.scrubOfficeMetadata ?? true) ? 3 : 0,
         strippedExifCount: 0,
         unhandledImageCount: 0,
         residuals,
-      };
-    });
+      });
+    }
+  }
+
+  let audit: ExportAuditSummary | null = null;
+  if (runAudit) {
     const totalResidualHits = files.reduce(
       (sum, f) => sum + f.residuals.reduce((s, r) => s + r.count, 0),
       0
@@ -2002,11 +2166,22 @@ export async function exportRedactedApi(params: {
     browserTelemetry.lastExportAudit = audit;
   }
 
+  emitBrowserExportProgress({
+    op: "export_redacted",
+    current: total,
+    total,
+    fileName: "",
+    stage: "done",
+    done: true,
+    cancelled: false,
+  });
+
   return {
     outputDir,
     batchDir,
     exportedPaths,
     audit,
+    cancelled: false,
   };
 }
 
@@ -2022,26 +2197,85 @@ export async function exportRestoredApi(params: {
   mappings: MappingEntry[];
   autoOpenFolder: boolean;
   targetBatchDir?: string;
-}): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string }> {
+}): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string; cancelled?: boolean }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_restored", { req: params });
   }
+  browserExportCancelled = false;
   const outputDir = params.targetBatchDir
     ? `${params.targetBatchDir}/已还原`
     : `${resolveBrowserExportRootDir()}/已还原`;
   const sortedMappings = [...params.mappings].sort((a, b) => b.token.length - a.token.length);
+  const exportedPaths: string[] = [];
+  const total = params.items.length;
+  const stepDelayMs = Number(
+    (window as unknown as { __WUMING_MOCK_EXPORT_STEP_MS__?: number })
+      .__WUMING_MOCK_EXPORT_STEP_MS__ ?? 0
+  );
+
+  for (let idx = 0; idx < total; idx += 1) {
+    const i = params.items[idx];
+    const origStem = i.name.replace(/\.[^.]+$/, "");
+    const baseStem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
+    const stem = singlePassReplace(
+      baseStem,
+      sortedMappings.map((m) => ({ from: m.token, to: m.orig }))
+    );
+    const fileName = `${stem}_已还原.${exportExt(i.ext)}`;
+    if (browserExportCancelled) {
+      emitBrowserExportProgress({
+        op: "export_restored",
+        current: idx,
+        total,
+        fileName,
+        stage: "cancelled",
+        done: true,
+        cancelled: true,
+      });
+      return { outputDir, batchDir: params.targetBatchDir, exportedPaths: [], cancelled: true };
+    }
+    emitBrowserExportProgress({
+      op: "export_restored",
+      current: idx + 1,
+      total,
+      fileName,
+      stage: "writing",
+      done: false,
+      cancelled: false,
+    });
+    if (stepDelayMs > 0) {
+      await new Promise((r) => window.setTimeout(r, stepDelayMs));
+    }
+    if (browserExportCancelled) {
+      emitBrowserExportProgress({
+        op: "export_restored",
+        current: idx + 1,
+        total,
+        fileName,
+        stage: "cancelled",
+        done: true,
+        cancelled: true,
+      });
+      return { outputDir, batchDir: params.targetBatchDir, exportedPaths: [], cancelled: true };
+    }
+    exportedPaths.push(`${outputDir}/${fileName}`);
+  }
+
+  emitBrowserExportProgress({
+    op: "export_restored",
+    current: total,
+    total,
+    fileName: "",
+    stage: "done",
+    done: true,
+    cancelled: false,
+  });
+
   return {
     outputDir,
     batchDir: params.targetBatchDir,
-    exportedPaths: params.items.map((i) => {
-      const origStem = i.name.replace(/\.[^.]+$/, "");
-      const baseStem = origStem.endsWith("_已脱敏") ? origStem.slice(0, -"_已脱敏".length) : origStem;
-      const stem = singlePassReplace(
-        baseStem,
-        sortedMappings.map((m) => ({ from: m.token, to: m.orig }))
-      );
-      return `${outputDir}/${stem}_已还原.${exportExt(i.ext)}`;
-    }),
+    exportedPaths,
+    cancelled: false,
   };
 }
 
@@ -2650,6 +2884,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   mappingHistoryStorage: "memory_only",
   postExportAuditEnabled: true,
   legacyImportPromptMode: "ask_on_degraded",
+  placeholderColorMode: "source",
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -2746,6 +2981,8 @@ function loadBrowserSettings(): AppSettings {
         parsed.legacyImportPromptMode === "never"
           ? parsed.legacyImportPromptMode
           : "ask_on_degraded",
+      placeholderColorMode:
+        parsed.placeholderColorMode === "category" ? "category" : "source",
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };
@@ -3118,6 +3355,7 @@ export async function burnSessionApi(): Promise<BurnSessionReport> {
     clearedMemoryHistoryEntries: memCount,
     removedDiskHistory: removedDisk,
     clearedLegacyConverters: 0,
+    clearedOnnxSessions: 0,
   };
 }
 

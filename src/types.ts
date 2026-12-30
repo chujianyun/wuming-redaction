@@ -331,6 +331,50 @@ export type ComputePreference = "auto" | "cpu_only";
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type PlaceholderColorMode = "source" | "category";
+
+export type CategoryColorGroup = "identity" | "org" | "finance" | "credential" | "custom";
+
+export function getCategoryColorGroup(category: EntityCategory): CategoryColorGroup {
+  switch (category) {
+    case "person":
+    case "account":
+      return "identity";
+    case "org":
+    case "project":
+    case "region":
+    case "address":
+      return "org";
+    case "amount":
+    case "date":
+    case "bank_card":
+      return "finance";
+    case "phone":
+    case "id_card":
+    case "credit_code":
+    case "email":
+    case "license_plate":
+    case "doc_no":
+    case "secret":
+    case "ip":
+    case "domain":
+    case "url":
+      return "credential";
+    default:
+      return "custom";
+  }
+}
+
+export interface BatchOperationProgress {
+  op: "load" | "export_redacted" | "export_restored";
+  current: number;
+  total: number;
+  fileName: string;
+  stage: "scanning" | "loading" | "writing" | "auditing" | "done" | "cancelled";
+  done: boolean;
+  cancelled: boolean;
+}
+
 export type DropEffectStyle =
   | "redact-swipe"
   | "vault-shield"
@@ -381,6 +425,7 @@ export interface BurnSessionReport {
   clearedMemoryHistoryEntries: number;
   removedDiskHistory: boolean;
   clearedLegacyConverters: number;
+  clearedOnnxSessions?: number;
 }
 
 export interface MappingHistoryStats {
@@ -489,6 +534,7 @@ export interface AppSettings {
   mappingHistoryStorage: MappingHistoryStorage;
   postExportAuditEnabled: boolean;
   legacyImportPromptMode: LegacyImportPromptMode;
+  placeholderColorMode?: PlaceholderColorMode;
 }
 
 export interface OutboundRequestRecord {

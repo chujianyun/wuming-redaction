@@ -1,5 +1,12 @@
-import { RefObject, useLayoutEffect, useMemo, useRef } from "react";
-import type { MatchSource, RedactedSegment } from "../types";
+import React, { RefObject, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  getCategoryColorGroup,
+  type MatchSource,
+  type PlaceholderColorMode,
+  type RedactedSegment,
+  type RedactionMode,
+} from "../types";
+import { splitTextByMatches } from "../utils/inDocSearch";
 import { isLowConfidence } from "../utils/review";
 import { sourceRuns } from "../utils/sourceMarks";
 
@@ -13,6 +20,10 @@ interface SourceBackdropProps {
   sourceFilter: MatchSource | null;
   reviewedTerms: ReadonlySet<string>;
   sessionOnlyTermSet?: ReadonlySet<string>;
+  placeholderColorMode?: PlaceholderColorMode;
+  redactionMode?: RedactionMode;
+  searchQuery?: string;
+  activeSearchIndex?: number;
 }
 
 /**
@@ -30,6 +41,10 @@ export function SourceBackdrop({
   sourceFilter,
   reviewedTerms,
   sessionOnlyTermSet,
+  placeholderColorMode = "source",
+  redactionMode = "placeholder",
+  searchQuery = "",
+  activeSearchIndex = -1,
 }: SourceBackdropProps) {
   const innerRef = useRef<HTMLDivElement>(null);
   const alignRef = useRef<() => void>(() => {});
@@ -62,21 +77,33 @@ export function SourceBackdrop({
   // Longer text can bring in a scrollbar without resizing the editor.
   useLayoutEffect(() => alignRef.current(), [runs]);
 
+  const useCategoryColors =
+    redactionMode === "placeholder" && placeholderColorMode === "category";
+
   const markClass = (seg: RedactedSegment): string | undefined => {
     if (seg.kind === "plain") return undefined;
     if (seg.kind === "suspect") {
       if (reviewedTerms.has(seg.text)) return undefined;
       return `src-suspect ${selectedSuspect === seg.text ? "selected" : ""}`;
     }
+    const isSessionOnly = Boolean(sessionOnlyTermSet?.has(seg.orig));
     return [
       "src-tok",
       `source-${seg.source}`,
-      sessionOnlyTermSet?.has(seg.orig) ? "source-session" : "",
+      isSessionOnly ? "source-session" : "",
+      useCategoryColors && !isSessionOnly
+        ? `color-by-category cat-${getCategoryColorGroup(seg.category)}`
+        : "",
       selectedToken === seg.token ? "selected" : "",
       sourceFilter !== null && seg.source !== sourceFilter ? "dimmed" : "",
       isLowConfidence(seg) && !reviewedTerms.has(seg.orig) ? "low-confidence" : "",
-    ].join(" ");
+    ]
+      .filter(Boolean)
+      .join(" ");
   };
+
+  const trimmedQuery = searchQuery.trim();
+  let matchCursor = 0;
 
   return (
     <div className={`editor-backdrop ${readOnly ? "readonly" : ""}`} aria-hidden="true">
@@ -85,12 +112,34 @@ export function SourceBackdrop({
           // Textareas show every kind of line break as one.
           const text = run.text.replace(/\r\n?/g, "\n");
           const cls = run.segIdx === null ? undefined : markClass(segments[run.segIdx]);
+          let contentNode: React.ReactNode = text;
+          if (trimmedQuery) {
+            const { chunks, nextMatchIndex } = splitTextByMatches(text, trimmedQuery, matchCursor);
+            matchCursor = nextMatchIndex;
+            if (chunks.length > 1 || chunks[0]?.isMatch) {
+              contentNode = chunks.map((chunk, cIdx) =>
+                chunk.isMatch ? (
+                  <mark
+                    key={cIdx}
+                    className={`search-hit${
+                      chunk.matchIndex === activeSearchIndex ? " active" : ""
+                    }`}
+                    data-source-match-idx={chunk.matchIndex}
+                  >
+                    {chunk.text}
+                  </mark>
+                ) : (
+                  <React.Fragment key={cIdx}>{chunk.text}</React.Fragment>
+                )
+              );
+            }
+          }
           return cls ? (
             <span key={i} className={cls}>
-              {text}
+              {contentNode}
             </span>
           ) : (
-            text
+            <React.Fragment key={i}>{contentNode}</React.Fragment>
           );
         })}
       </div>

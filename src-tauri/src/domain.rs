@@ -835,6 +835,28 @@ pub struct BurnSessionReport {
     pub cleared_memory_history_entries: usize,
     pub removed_disk_history: bool,
     pub cleared_legacy_converters: usize,
+    #[serde(default)]
+    pub cleared_onnx_sessions: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchOperationProgress {
+    pub op: String,
+    pub current: usize,
+    pub total: usize,
+    pub file_name: String,
+    pub stage: String,
+    pub done: bool,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaceholderColorMode {
+    #[default]
+    Source,
+    Category,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -931,6 +953,8 @@ pub struct AppSettings {
     pub post_export_audit_enabled: bool,
     #[serde(default)]
     pub legacy_import_prompt_mode: LegacyImportPromptMode,
+    #[serde(default)]
+    pub placeholder_color_mode: PlaceholderColorMode,
 }
 
 impl Default for AppSettings {
@@ -966,6 +990,7 @@ impl Default for AppSettings {
             mapping_history_storage: MappingHistoryStorage::MemoryOnly,
             post_export_audit_enabled: true,
             legacy_import_prompt_mode: LegacyImportPromptMode::AskOnDegraded,
+            placeholder_color_mode: PlaceholderColorMode::Source,
         }
     }
 }
