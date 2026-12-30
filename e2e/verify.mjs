@@ -658,7 +658,10 @@ async function run() {
         0,
         "clicking 稍后 must hide top update banner"
       );
-      assert.ok(await page.locator(".preview-surface").isVisible(), "main workspace must remain undisturbed");
+      assert.ok(
+        await page.locator('.preview-surface, [data-testid="empty-workspace-pane"]').first().isVisible(),
+        "main workspace must remain undisturbed"
+      );
 
       // Re-open Settings -> 通用与关于 to confirm ready_to_install button is still accessible
       await page.locator(".titlebar button", { hasText: "设置" }).click();

@@ -42,7 +42,6 @@ import {
   detectSelectionSessionHint,
 } from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
-import { EmptySandboxCard } from "./EmptySandboxCard";
 import {
   readRuleBarExpanded,
   summarizeRuleConfig,
@@ -163,9 +162,6 @@ interface RedactViewProps {
   inDocSearchFocusTick?: number;
   onCloseInDocSearch?: () => void;
   anyModalOpen?: boolean;
-  whitelist?: string[];
-  outboundRequestCount?: number;
-  onOpenSecurityWhitebox?: () => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -272,9 +268,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   inDocSearchFocusTick = 0,
   onCloseInDocSearch,
   anyModalOpen = false,
-  whitelist = [],
-  outboundRequestCount = 0,
-  onOpenSecurityWhitebox,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1440,18 +1433,79 @@ export const RedactView: React.FC<RedactViewProps> = ({
         </aside>
 
         {isEmptyQueue ? (
-          <EmptySandboxCard
-            rules={rules}
-            activeDictRaw={activeDictRaw}
-            whitelist={whitelist}
-            offlineModelEnabled={offlineModelEnabled}
-            placeholderColorMode={placeholderColorMode}
-            outboundRequestCount={outboundRequestCount}
-            isDraggingFile={isDraggingFile}
-            onLoadSampleDocs={onLoadSampleDocs}
-            onOpenSecurityWhitebox={onOpenSecurityWhitebox}
-            onDropLocalFiles={onDropLocalFiles}
-          />
+          <section
+            className={`pane empty-workspace-pane${isDraggingFile ? " drag-over" : ""}`}
+            data-testid="empty-workspace-pane"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (
+                !("__TAURI_INTERNALS__" in window) &&
+                e.dataTransfer.files &&
+                e.dataTransfer.files.length > 0
+              ) {
+                onDropLocalFiles(e.dataTransfer.files, false, { x: e.clientX, y: e.clientY });
+              }
+            }}
+          >
+            <div className="empty-workspace-stage">
+              <div
+                className="empty-workspace-box"
+                data-testid="empty-workspace-box"
+                data-tour="preview"
+              >
+                <div className="empty-workspace-icon" aria-hidden="true">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="12" y1="18" x2="12" y2="12" />
+                    <polyline points="9 15 12 12 15 15" />
+                  </svg>
+                </div>
+                <div className="empty-workspace-title">
+                  {isDraggingFile ? "松开即可导入文档" : "拖入文档即可开始脱敏"}
+                </div>
+                <p className="empty-workspace-desc">
+                  支持 Word、Excel、PPT、WPS、PDF 与纯文本
+                  <br />
+                  全部在本机离线处理
+                </p>
+                <div className="empty-workspace-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="empty-add-files-btn"
+                    onClick={() => {
+                      if ("__TAURI_INTERNALS__" in window) {
+                        onAddFiles();
+                      } else {
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                  >
+                    选择文档
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="empty-load-sample-btn"
+                    onClick={onLoadSampleDocs}
+                  >
+                    加载示例文档
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
         ) : (
           <>
         <section className="pane" ref={sourcePaneRef}>

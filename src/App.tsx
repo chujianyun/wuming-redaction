@@ -4100,7 +4100,7 @@ export const App: React.FC = () => {
         const targetEl = e.target instanceof Element ? e.target : null;
         const insideWhitebox = Boolean(
           targetEl?.closest(
-            '[data-testid="security-whitebox-popover"], [data-testid="security-whitebox-trigger"], [data-testid="sandbox-open-whitebox-btn"]'
+            '[data-testid="security-whitebox-popover"], [data-testid="security-whitebox-trigger"]'
           )
         );
         trustDismissArmedRef.current = !insideWhitebox;
@@ -4508,14 +4508,6 @@ export const App: React.FC = () => {
           inDocSearchFocusTick={inDocSearchFocusTick}
           onCloseInDocSearch={() => setInDocSearchOpen(false)}
           anyModalOpen={anyModalOpen}
-          whitelist={effectiveWhitelistWithSession}
-          outboundRequestCount={strictOfflineMode ? 0 : securityStatus.outboundRequestCount}
-          onOpenSecurityWhitebox={() => {
-            setTrustOpen(true);
-            void getSecurityStatusApi()
-              .then((status) => setSecurityStatus(status))
-              .catch(() => undefined);
-          }}
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}

@@ -103,13 +103,13 @@ try {
     const tech = group(emptyPage, "tech");
     await contact.locator(".rule-group-trigger").click();
     assert.equal(await contact.locator(".rule-menu").count(), 1);
-    const sandboxBox = await emptyPage.locator('[data-testid="empty-sandbox-pane"]').boundingBox();
+    const emptyBox = await emptyPage.locator('[data-testid="empty-workspace-pane"]').boundingBox();
     const menuBox = await contact.locator(".rule-menu").boundingBox();
-    // 菜单盖住了试玩区上方，点试玩区右下角，确保点到的是菜单外面
-    const spot = { x: sandboxBox.x + sandboxBox.width - 24, y: sandboxBox.y + sandboxBox.height - 24 };
+    // 菜单盖住了空态区上方，点空态区右下角，确保点到的是菜单外面
+    const spot = { x: emptyBox.x + emptyBox.width - 24, y: emptyBox.y + emptyBox.height - 24 };
     assert.ok(spot.x > menuBox.x + menuBox.width || spot.y > menuBox.y + menuBox.height, "点击位置应在菜单外");
     await emptyPage.mouse.click(spot.x, spot.y);
-    assert.equal(await contact.locator(".rule-menu").count(), 0, "点空态试玩区应关闭证件联系下拉");
+    assert.equal(await contact.locator(".rule-menu").count(), 0, "点空态工作区应关闭证件联系下拉");
 
     await tech.locator(".rule-group-trigger").click();
     assert.equal(await tech.locator(".rule-menu").count(), 1);

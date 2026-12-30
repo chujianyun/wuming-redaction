@@ -231,8 +231,6 @@ pub struct RedactBatchRequest {
     pub compute_preference: Option<ComputePreference>,
     #[serde(default)]
     pub session_terms: Vec<DictGroup>,
-    #[serde(default)]
-    pub skip_telemetry: bool,
 }
 
 #[tauri::command]
@@ -314,14 +312,12 @@ fn run_redact_batch(req: RedactBatchRequest) -> BatchRedactionOutput {
         (model_label, backend_label)
     };
 
-    if !req.skip_telemetry {
-        TelemetryState::global().record_redaction_run(
-            elapsed_ms,
-            total_layers,
-            active_model_name,
-            active_backend,
-        );
-    }
+    TelemetryState::global().record_redaction_run(
+        elapsed_ms,
+        total_layers,
+        active_model_name,
+        active_backend,
+    );
 
     output
 }
@@ -2897,38 +2893,5 @@ mod tests {
         );
         assert!(wrapped.contains("OA导出_html.doc"));
         let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn run_redact_batch_with_skip_telemetry_preserves_security_whitebox_stats() {
-        let before = TelemetryState::global().snapshot();
-        let out = run_redact_batch(RedactBatchRequest {
-            docs: vec![DocInput {
-                id: "__sandbox_test__".to_string(),
-                name: "示例公文.txt".to_string(),
-                content: "关于海湾二期风电项目追加投资的请示（华东能发〔2026〕18号）\n华东能源集团有限公司拟追加资本金投资 4850.5 万元。\n项目联系人：李明华，电话 13812345678，请集团财务部协助审核。".to_string(),
-                table_fields: None,
-            }],
-            whitelist: vec!["财务部".to_string()],
-            dict_raw: "海湾二期风电项目 => 项\n华东能源集团有限公司 => 企".to_string(),
-            auto_dict_terms: vec![],
-            rules: RuleConfig::default(),
-            offline_model_enabled: true,
-            enabled_model_ids: Some(vec!["astrlink".to_string()]),
-            compute_preference: Some(ComputePreference::CpuOnly),
-            session_terms: vec![],
-            skip_telemetry: true,
-        });
-        assert_eq!(out.results.len(), 1);
-        assert!(
-            out.results[0].mappings.len() >= 6,
-            "expected >= 6 real hits in sandbox sample, got {}",
-            out.results[0].mappings.len()
-        );
-        let after = TelemetryState::global().snapshot();
-        assert_eq!(after.last_redact_duration_ms, before.last_redact_duration_ms);
-        assert_eq!(after.last_layer_counts.dict_count, before.last_layer_counts.dict_count);
-        assert_eq!(after.last_layer_counts.regex_count, before.last_layer_counts.regex_count);
-        assert_eq!(after.last_layer_counts.model_count, before.last_layer_counts.model_count);
     }
 }
