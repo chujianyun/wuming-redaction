@@ -248,4 +248,14 @@ test("preview footer has narrow-container responsive guard preventing legend wra
     /@container\s*\(max-width:\s*540px\)\s*\{[^}]*\.cat-color-legend\s*\{[^}]*display:\s*none;/s,
     "category legend must collapse cleanly when preview footer inline width <= 540px"
   );
+  assert.match(
+    css,
+    /\.pane-footer\s*>\s*\.pane-meta\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/s,
+    "pane footer meta text must truncate cleanly on narrow windows so action buttons never clip"
+  );
+  assert.match(
+    css,
+    /\.pane-footer\s*>\s*\.btn\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s,
+    "pane footer action buttons must never shrink or clip at 1060x680"
+  );
 });

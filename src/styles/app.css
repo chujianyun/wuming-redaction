@@ -985,6 +985,17 @@ textarea {
   flex-shrink: 0;
 }
 
+.pane-footer > .pane-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-footer > .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* Queue */
 .dropzone {
   margin: 10px 10px 8px;
