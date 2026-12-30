@@ -283,3 +283,61 @@ fn feedback_98_bare_amount_suspect_scales_proportionally_and_restores_losslessly
     assert_eq!(restored.restored_text, text);
     assert!(zero_residual_gate_passes(&[restored]));
 }
+
+/// A place name next to an org is redacted on its own; what is left of the org must still be hinted.
+#[test]
+fn org_left_over_next_to_a_redacted_place_is_still_hinted() {
+    let raw = std::fs::read_to_string(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../e2e/fixtures-suspect-cases.json"),
+    )
+    .unwrap();
+    let cases: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let on = RuleConfig::default();
+    let off = RuleConfig { org_general: false, ..RuleConfig::default() };
+    let no_org = RuleConfig { org: false, org_general: false, ..RuleConfig::default() };
+    let mut failures = Vec::new();
+    let mut check = |text: &str, rules: &RuleConfig, want: Vec<&str>, label: &str| {
+        let res = run(text, &[], rules, false);
+        let got: Vec<String> = suspects(&res).into_iter().map(|(t, _)| t).collect();
+        if got != want {
+            failures.push(format!("{label}: {text} -> {got:?}, want {want:?} / {}", res.redacted_text));
+        }
+        // Hints never redact on their own.
+        for w in want {
+            assert!(res.redacted_text.contains(w), "{label}: {text} -> {}", res.redacted_text);
+        }
+    };
+    let wants = |case: &serde_json::Value| -> (String, Vec<String>) {
+        (
+            case[0].as_str().unwrap().into(),
+            case[1].as_array().unwrap().iter().map(|w| w.as_str().unwrap().into()).collect(),
+        )
+    };
+    for case in cases["orgNextToPlaceWhenGeneralOrgOff"].as_array().unwrap() {
+        let (text, want) = wants(case);
+        check(&text, &off, want.iter().map(String::as_str).collect(), "general org off");
+        check(&text, &no_org, vec![], "all org rules off");
+    }
+    for case in cases["orgNextToPlaceByDefault"].as_array().unwrap() {
+        let (text, want) = wants(case);
+        check(&text, &on, want.iter().map(String::as_str).collect(), "default");
+    }
+    for text in cases["noHintNextToPlace"].as_array().unwrap() {
+        let text = text.as_str().unwrap();
+        check(text, &off, vec![], "no hint, general org off");
+        check(text, &on, vec![], "no hint, default");
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// Confirming the hinted remainder redacts it, and a whitelisted remainder is left alone.
+#[test]
+fn org_remainder_can_be_confirmed_or_whitelisted() {
+    let off = RuleConfig { org_general: false, ..RuleConfig::default() };
+    let text = "楚雄州统计如下\n楚雄小白兔口腔诊所";
+    let (res, exported) = run_session(text, group("小白兔口腔诊所", EntityCategory::Org), &off);
+    assert!(suspects(&res).is_empty());
+    assert!(!exported.contains("小白兔"), "{exported}");
+    let res = run(text, &["小白兔口腔诊所".into()], &off, false);
+    assert!(suspects(&res).is_empty() && res.redacted_text.contains("小白兔口腔诊所"));
+}

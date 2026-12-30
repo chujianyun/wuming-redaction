@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useRef } from "react";
+import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** One run of text as it appears on each side: unchanged text, or a keyword and its placeholder. */
 export interface LinkedPiece {
@@ -289,9 +289,25 @@ export function useLinkedScroll({
   const syncRef = useRef<((from: keyof Anchor) => void) | null>(null);
   const lastDriverRef = useRef<keyof Anchor>("left");
 
-  useEffect(() => {
+  // The panes come and go with the queue, and refs do not announce that: check after every render.
+  const [panes, setPanes] = useState<{
+    textarea: HTMLTextAreaElement | null;
+    scroller: HTMLElement | null;
+    surface: HTMLElement | null;
+  }>({ textarea: null, scroller: null, surface: null });
+  useLayoutEffect(() => {
     const textarea = textareaRef.current;
     const scroller = scrollerRef.current;
+    const surface = surfaceRef.current;
+    setPanes((prev) =>
+      prev.textarea === textarea && prev.scroller === scroller && prev.surface === surface
+        ? prev
+        : { textarea, scroller, surface }
+    );
+  });
+
+  useEffect(() => {
+    const { textarea, scroller, surface: paneSurface } = panes;
     if (!textarea || !scroller) return;
 
     const elements: Record<keyof Anchor, HTMLElement> = { left: textarea, right: scroller };
@@ -347,7 +363,7 @@ export function useLinkedScroll({
     });
     observer.observe(textarea);
     observer.observe(scroller);
-    if (surfaceRef.current) observer.observe(surfaceRef.current);
+    if (paneSurface) observer.observe(paneSurface);
 
     return () => {
       textarea.removeEventListener("scroll", onLeft);
@@ -355,8 +371,9 @@ export function useLinkedScroll({
       textarea.removeEventListener("input", onInput);
       observer.disconnect();
       syncRef.current = null;
+      anchorsRef.current = null;
     };
-  }, [textareaRef, scrollerRef, surfaceRef]);
+  }, [panes, surfaceRef]);
 
   useEffect(() => {
     if (textareaRef.current) textareaRef.current.scrollTop = 0;

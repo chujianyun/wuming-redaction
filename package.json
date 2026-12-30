@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node e2e/verify.mjs"
+    "test:e2e": "node e2e/verify.mjs && node e2e/verify-linked-scroll-import.mjs && node e2e/verify-date-and-scroll.mjs && node e2e/verify-feedback-60-to-62.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",

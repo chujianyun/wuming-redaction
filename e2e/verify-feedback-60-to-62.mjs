@@ -162,10 +162,38 @@ try {
   };
   await setGeneralOrg(false);
   const suspects61 = await page.locator(".preview-surface .suspect").allInnerTexts();
-  assert.deepEqual(suspects61, ["楚雄小白兔口腔诊所"], `unexpected suspects: ${JSON.stringify(suspects61)}`);
+  // 反馈 #102 起，同文档有「楚雄州…」时「楚雄」单独脱敏，剩下的机构名仍要标黄
+  assert.deepEqual(suspects61, ["小白兔口腔诊所"], `unexpected suspects: ${JSON.stringify(suspects61)}`);
+  const line61 = (await page.locator(".preview-surface").innerText()).split("\n")[7].trim();
+  assert.match(line61, /^〔区\d{2}〕小白兔口腔诊所$/, `only the place may be redacted, got: ${line61}`);
   await page.screenshot({ path: path.join(OUT_DIR, "02-feedback-61-medical.png") });
   await setGeneralOrg(true);
   console.log("PASS #61-A medical double-layer recognition");
+
+  // 与 Rust 共用的用例：地名脱敏后剩余的机构名要标黄，普通说法不标黄（浏览器这一侧）
+  const placeCases = JSON.parse(fs.readFileSync(path.resolve("e2e/fixtures-suspect-cases.json"), "utf8"));
+  const wrongHints = await page.evaluate(async (cases) => {
+    const { redactBatchApi } = await import("/src/api.ts");
+    const { DEFAULT_RULE_CONFIG } = await import("/src/utils/ruleSwitches.ts");
+    const hints = async (content, orgGeneral) => {
+      const out = await redactBatchApi({
+        docs: [{ id: "x", name: "x", content }], whitelist: [], dictRaw: "", autoDictTerms: [],
+        rules: { ...DEFAULT_RULE_CONFIG, orgGeneral }, offlineModelEnabled: false, enabledModelIds: [], computePreference: "auto",
+      });
+      return out.results[0].segments.filter((x) => x.kind === "suspect").map((x) => x.text);
+    };
+    const wrong = [];
+    const check = async (text, orgGeneral, want) => {
+      const got = await hints(text, orgGeneral);
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push({ text, orgGeneral, got, want });
+    };
+    for (const [text, want] of cases.orgNextToPlaceWhenGeneralOrgOff) await check(text, false, want);
+    for (const [text, want] of cases.orgNextToPlaceByDefault) await check(text, true, want);
+    for (const text of cases.noHintNextToPlace) for (const on of [false, true]) await check(text, on, []);
+    return wrong;
+  }, placeCases);
+  assert.deepEqual(wrongHints, []);
+  console.log("PASS org names next to a redacted place are hinted, generic wording is not");
 
   // ---------- 3. 反馈 #62：保留类型后缀默认开启 -> 切回验证全脱与开启 -> 切换拟真可用/掩码置灰 ----------
   const sample62 = [
@@ -204,13 +232,13 @@ try {
   assert.equal(stripOverflow, false, "preview-mode-strip must not overflow horizontally");
   await page.screenshot({ path: path.join(OUT_DIR, "04-feedback-62-suffix-on.png") });
 
-  // 切换拟真假数据 -> 开关仍可用；不可逆掩码 -> 自动置灰禁用
+  // 切换拟真假数据 -> 开关仍可用；不可逆掩码 -> 不显示该开关
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(150);
   assert.equal(await keepToggle.isDisabled(), false, "keep-suffix must stay enabled in synthetic mode");
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(150);
-  assert.equal(await keepToggle.isDisabled(), true, "keep-suffix must be disabled in mask mode");
+  assert.equal(await keepToggle.count(), 0, "keep-suffix is hidden in mask mode, where it has no effect");
   await page.getByTestId("mode-btn-placeholder").click();
   await page.waitForTimeout(200);
   assert.equal(await keepToggle.isDisabled(), false);

@@ -26,7 +26,7 @@ use crate::redactor::rules::{
 };
 use crate::redactor::session_registry::ModelSessionRegistry;
 use crate::redactor::suffix::extract_kept_entity_suffix;
-use crate::redactor::suspects::{find_suspect_spans, SuspectSpan};
+use crate::redactor::suspects::{find_org_remainders, find_suspect_spans, SuspectSpan};
 use crate::redactor::table_fields::{
     allowed, fields_in_text, judge, known_parts, normalize_label, replaced_anywhere, whole_cell_only, whole_cells, TableField,
 };
@@ -1038,6 +1038,8 @@ fn redact_batch_internal(
             }
         }
         let accepted = expand_sandwich_date_spans(accepted, config);
+        let mut suspects = suspects;
+        suspects.extend(find_org_remainders(&doc.content, config, &accepted));
         let suspects = open_suspects(&doc.content, suspects, &accepted, &whitelist_set);
         let secret_hits = detect_secret_markers(&doc.content);
 

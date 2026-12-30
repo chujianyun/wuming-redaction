@@ -42,6 +42,7 @@ import {
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import { DEFAULT_DROP_EFFECT_STYLE, normalizeDropEffectStyle } from "./utils/dropEffects";
 import {
+  findOrgRemainders,
   findSuspectRanges,
   ID_CARD_RE,
   isGenericTitle,
@@ -842,7 +843,7 @@ function browserFallbackRedactBatch(
     }
   }
 
-  const results: DocRedactionResult[] = pass1Docs.map(({ doc, primaryAccepted, suspects }) => {
+  const results: DocRedactionResult[] = pass1Docs.map(({ doc, primaryAccepted, suspects: found }) => {
     let finalAccepted = primaryAccepted;
     let docAnchorStems = batchAnchorStems;
     if (rules.regionAdmin) {
@@ -864,6 +865,7 @@ function browserFallbackRedactBatch(
       }
     }
 
+    const suspects = [...found, ...findOrgRemainders(doc.content, rules, finalAccepted)];
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const wlRanges = findWhitelistRanges(doc.content, wl);
     const touchesWl = (start: number, end: number) =>

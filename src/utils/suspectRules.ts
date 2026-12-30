@@ -218,6 +218,60 @@ export function splitsNumber(
   );
 }
 
+/** Words that tie a common noun to the place before them (`楚雄州|辖区内诊所`), so nothing is named. */
+const AFTER_PLACE = [
+  "境内", "辖区", "辖内", "省内", "市内", "州内", "县内", "区内", "内", "全省", "全市", "全州", "全县",
+  "全区", "属", "所辖", "直属", "城区",
+];
+
+/**
+ * Orgs left over once the place name inside or beside them is redacted: `〔区01〕小白兔口腔诊所`.
+ *
+ * Suspects are found in the original text, where the place and the org read as one name, and one that
+ * touches a redacted span is dropped. So the text on each side of a redacted place is checked again,
+ * as if it stood on its own line. `redacted` is in document order.
+ */
+export function findOrgRemainders(
+  text: string,
+  rules: RuleConfig,
+  redacted: ReadonlyArray<{ start: number; end: number; category: EntityCategory }>
+): SuspectRange[] {
+  if (!ruleAllows(rules, "org")) return [];
+  const wholeNames = orgRanges(text);
+  const found: Array<[number, number]> = [];
+  redacted.forEach((place, i) => {
+    if (place.category !== "region" && place.category !== "address") return;
+    const before = i === 0 ? 0 : redacted[i - 1].end;
+    const after = redacted[i + 1]?.start ?? text.length;
+    if (before > place.start || place.end > after) return;
+    const left = text.slice(before, place.start);
+    const right = text.slice(place.end, after);
+    const lastLeft = orgRanges(left).at(-1);
+    const leftOrg = lastLeft?.[1] === left.length ? lastLeft : undefined;
+    const firstRight = orgRanges(right)[0];
+    if (leftOrg) found.push([before + leftOrg[0], before + leftOrg[1]]);
+    if (firstRight?.[0] === 0 && !/^[（(]/.test(right) && !AFTER_PLACE.some((w) => right.startsWith(w))) {
+      found.push([place.end, place.end + firstRight[1]]);
+    }
+
+    // `小白兔（楚雄）口腔诊所`: the name stands before the bracket, away from its suffix.
+    const nameEnd = before + left.replace(/[（(]+$/, "").length;
+    if (nameEnd === place.start || leftOrg) return;
+    const whole = wholeNames.find(([s, e]) => s < nameEnd && place.end < e);
+    if (!whole) return;
+    const start = Math.max(whole[0], before);
+    const name = text.slice(start, nameEnd);
+    if (name.length >= 2 && !isWeakOrgGeneric(name, "")) found.push([start, nameEnd]);
+  });
+  return found.map(([start, end]) => ({
+    start,
+    end,
+    text: text.slice(start, end),
+    category: "org",
+    reason: "像单位名称",
+  }));
+}
+
 export function findSuspectRanges(
   text: string,
   rules: RuleConfig,

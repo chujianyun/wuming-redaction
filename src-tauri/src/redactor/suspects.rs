@@ -4,7 +4,7 @@
 //! recall here: a document full of hints gets ignored. Mirrored by `src/utils/suspectRules.ts` for
 //! browser preview; `e2e/fixtures-suspect-cases.json` is checked against both.
 
-use crate::domain::{EntityCategory, RuleConfig};
+use crate::domain::{EntityCategory, RuleConfig, Span};
 use crate::redactor::general_org::{
     is_weak_org_generic, GENERIC_ORGS, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD,
 };
@@ -253,6 +253,65 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
         }
     }
     out
+}
+
+/// Words that tie a common noun to the place before them (`楚雄州|辖区内诊所`), so nothing is named.
+const AFTER_PLACE: &[&str] = &[
+    "境内", "辖区", "辖内", "省内", "市内", "州内", "县内", "区内", "内", "全省", "全市", "全州", "全县",
+    "全区", "属", "所辖", "直属", "城区",
+];
+
+/// Orgs left over once the place name inside or beside them is redacted: `〔区01〕小白兔口腔诊所`.
+///
+/// Suspects are found in the original text, where the place and the org read as one name, and one that
+/// touches a redacted span is dropped. So the text on each side of a redacted place is checked again,
+/// as if it stood on its own line.
+pub fn find_org_remainders(text: &str, config: &RuleConfig, redacted: &[Span]) -> Vec<SuspectSpan> {
+    if !config.allows(EntityCategory::Org) {
+        return Vec::new();
+    }
+    let is_place = |s: &Span| matches!(s.category, EntityCategory::Region | EntityCategory::Address);
+    let whole_names = org_spans(text);
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for (i, place) in redacted.iter().enumerate().filter(|(_, s)| is_place(s)) {
+        let before = if i == 0 { 0 } else { redacted[i - 1].end };
+        let after = redacted.get(i + 1).map_or(text.len(), |s| s.start);
+        if before > place.start || place.end > after {
+            continue;
+        }
+        let (left, right) = (&text[before..place.start], &text[place.end..after]);
+        let left_org = org_spans(left).last().copied().filter(|&(_, e)| e == left.len());
+        let right_org = org_spans(right)
+            .first()
+            .copied()
+            .filter(|&(s, _)| s == 0 && !right.starts_with(['（', '(']))
+            .filter(|_| !AFTER_PLACE.iter().any(|w| right.starts_with(w)));
+        found.extend(left_org.map(|(s, e)| (before + s, before + e)));
+        found.extend(right_org.map(|(s, e)| (place.end + s, place.end + e)));
+
+        // `小白兔（楚雄）口腔诊所`: the name stands before the bracket, away from its suffix.
+        let name_end = before + left.trim_end_matches(['（', '(']).len();
+        if name_end == place.start || left_org.is_some() {
+            continue;
+        }
+        if let Some(&(start, _)) = whole_names.iter().find(|&&(s, e)| s < name_end && place.end < e) {
+            let start = start.max(before);
+            let name = &text[start..name_end];
+            if name.chars().count() >= 2 && !is_weak_org_generic(name, "") {
+                found.push((start, name_end));
+            }
+        }
+    }
+    found
+        .into_iter()
+        .map(|(start, end)| SuspectSpan {
+            start,
+            end,
+            text: text[start..end].to_string(),
+            category: EntityCategory::Org,
+            reason: "像单位名称".to_string(),
+        })
+        .collect()
 }
 
 pub fn find_suspect_spans(
