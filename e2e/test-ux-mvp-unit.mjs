@@ -189,3 +189,63 @@ test("category color groups stay strictly within 5 restrained semantic groups", 
   assert.equal(getCategoryColorGroup("phone"), "credential");
   assert.equal(getCategoryColorGroup("custom"), "custom");
 });
+
+test("category coloring CSS uses unified tokens across light/dark/system-dark and styles both tok-core and tok-suffix", () => {
+  const css = fs.readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  const groups = ["identity", "org", "finance", "credential", "custom"];
+
+  for (const g of groups) {
+    assert.match(
+      css,
+      new RegExp(`\\.cat-${g}\\s*\\{[^}]*--cat-bg:[^;]+;[^}]*--cat-ink:[^;]+;[^}]*--cat-border:[^;]+;`, "s"),
+      `Light theme .cat-${g} must define --cat-bg, --cat-ink, --cat-border`
+    );
+    assert.match(
+      css,
+      new RegExp(`:root\\[data-theme="dark"\\]\\s*\\.cat-${g}\\s*\\{[^}]*--cat-bg:[^;]+;[^}]*--cat-ink:[^;]+;[^}]*--cat-border:[^;]+;`, "s"),
+      `Dark theme .cat-${g} must define --cat-bg, --cat-ink, --cat-border`
+    );
+    assert.match(
+      css,
+      new RegExp(`:root:not\\(\\[data-theme="light"\\]\\)\\s*\\.cat-${g}\\s*\\{[^}]*--cat-bg:[^;]+;[^}]*--cat-ink:[^;]+;[^}]*--cat-border:[^;]+;`, "s"),
+      `System dark theme .cat-${g} must define --cat-bg, --cat-ink, --cat-border`
+    );
+  }
+
+  // Unified category token selector must beat :root[data-theme="dark"] .tok.tok-alias (specificity >= 0,5,0)
+  assert.match(
+    css,
+    /:root\s+\.preview-surface\s+\.tok\.color-by-category\[data-cat-group\][\s\S]*?background:\s*var\(--cat-bg\);[\s\S]*?color:\s*var\(--cat-ink\);[\s\S]*?border-color:\s*var\(--cat-border\);/,
+    "category token rule must beat :root[data-theme=dark] .tok.tok-alias specificity"
+  );
+  // Suffixed compound tokens must apply category vars to BOTH .tok-core AND .tok-suffix with higher specificity than .source-dict
+  assert.match(
+    css,
+    /:root\s+\.preview-surface\s+\.tok\.has-suffix\.color-by-category\[data-cat-group\]\s+\.tok-core\s*\{[^}]*background:\s*var\(--cat-bg\);[^}]*color:\s*var\(--cat-ink\);[^}]*border-color:\s*var\(--cat-border\);/s,
+    "tok-core inside suffixed category token must consume --cat-bg/--cat-ink/--cat-border with [data-cat-group] specificity"
+  );
+  assert.match(
+    css,
+    /:root\s+\.preview-surface\s+\.tok\.has-suffix\.color-by-category\[data-cat-group\]\s+\.tok-suffix\s*\{[^}]*color:\s*var\(--cat-ink\);[^}]*border-color:\s*var\(--cat-border\);/s,
+    "tok-suffix inside suffixed category token must consume --cat-ink and --cat-border (never blue --accent-border)"
+  );
+  assert.match(
+    css,
+    /mark\.search-hit\s*\{[^}]*color:\s*inherit;/s,
+    "in-doc search highlight must preserve inherited category color inside tok-core and tok-suffix"
+  );
+});
+
+test("preview footer has narrow-container responsive guard preventing legend wrap/overflow at 1060x680", () => {
+  const css = fs.readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  assert.match(
+    css,
+    /\.preview-pane-footer\s*\{[^}]*container-type:\s*inline-size;/s,
+    "preview pane footer must declare container-type: inline-size for narrow-width adaptation"
+  );
+  assert.match(
+    css,
+    /@container\s*\(max-width:\s*540px\)\s*\{[^}]*\.cat-color-legend\s*\{[^}]*display:\s*none;/s,
+    "category legend must collapse cleanly when preview footer inline width <= 540px"
+  );
+});

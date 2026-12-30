@@ -2561,7 +2561,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </div>
           )}
 
-          <div className="pane-footer">
+          <div className="pane-footer preview-pane-footer" data-testid="preview-pane-footer">
             <div className="preview-footer-left">
               <label className="checkbox-row">
                 <input
