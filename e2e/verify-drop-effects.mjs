@@ -13,15 +13,19 @@ const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SETTINGS_KEY = "wuming_redaction_settings_v1";
 
-const EXPECTED_ORDER = [
+const EXPECTED_FEATURED_ORDER = [
   "redact-swipe",
-  "vault-shield",
-  "privacy-scan",
   "ink-stamp",
+  "vault-shield",
+  "mechanical-caps",
+  "off",
+];
+
+const EXPECTED_MORE_ORDER = [
+  "privacy-scan",
   "ink-ripple",
   "magnetic-vortex",
   "bubble-pop",
-  "mechanical-caps",
   "paper-confetti",
 ];
 
@@ -124,7 +128,15 @@ try {
       soundChecked: document.querySelector('[data-testid="drop-effect-sound-toggle"]')?.checked,
     };
   });
-  assert.deepEqual(settingsInfo.ids, EXPECTED_ORDER, "偏好设置 3×3 顺序必须与确认方案一致");
+  assert.deepEqual(settingsInfo.ids, EXPECTED_FEATURED_ORDER, "主推 4+关闭 顺序必须与确认方案一致");
+  await page.click('[data-testid="drop-effect-more-toggle"]');
+  await page.waitForSelector('[data-testid="drop-effect-more-grid"]');
+  const moreIds = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-testid="drop-effect-more-grid"] [role="radio"]'))
+      .map((el) => el.getAttribute("data-testid")?.replace("drop-effect-style-", ""))
+  );
+  assert.deepEqual(moreIds, EXPECTED_MORE_ORDER, "更多趣味风格 5 套顺序必须与确认方案一致");
+  await page.click('[data-testid="drop-effect-more-toggle"]');
   assert.equal(settingsInfo.html.includes("碎纸机"), false, "正式设置中不得出现已移除的碎纸机");
   assert.equal(settingsInfo.html.includes("shredder"), false, "正式设置中不得出现 shredder");
   assert.equal(settingsInfo.enabledChecked, true);

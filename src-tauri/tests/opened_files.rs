@@ -1,6 +1,7 @@
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use tempfile::tempdir;
-use wuming_redaction_lib::commands::cmd_load_files;
+use wuming_redaction_lib::commands::run_load_files_with_progress;
 use wuming_redaction_lib::opened_files::{paths_from_args, OpenedFiles};
 
 #[test]
@@ -59,19 +60,33 @@ fn cmd_load_files_expands_folders_and_reports_empty_folder() {
     std::fs::write(docs_dir.join("a.txt"), "张三 13800138000").unwrap();
     std::fs::write(docs_dir.join("b.png"), b"img").unwrap();
 
-    let results = cmd_load_files(
+    let cancel = AtomicBool::new(false);
+    let mut progress_stages = Vec::new();
+    let batch = run_load_files_with_progress(
         vec![
             docs_dir.to_string_lossy().into_owned(),
             empty_dir.to_string_lossy().into_owned(),
         ],
-        None,
+        false,
+        &cancel,
+        |p| progress_stages.push(p.stage),
     );
-    assert_eq!(results.len(), 2);
-    let loaded = results[0].as_ref().expect("supported file in folder should load");
+    assert!(!batch.cancelled);
+    assert_eq!(batch.items.len(), 2);
+    let loaded = batch
+        .items
+        .iter()
+        .find_map(|r| r.as_ref().ok())
+        .expect("supported file in folder should load");
     assert_eq!(loaded.name, "a.txt");
     assert!(loaded.content.contains("张三"));
-    let err = results[1].as_ref().expect_err("empty folder should return friendly error");
+    let err = batch
+        .items
+        .iter()
+        .find_map(|r| r.as_ref().err())
+        .expect("empty folder should return friendly error");
     assert!(err.contains("空目录") && err.contains("未找到支持的文档文件"), "got: {err}");
+    assert!(progress_stages.iter().any(|s| s == "done"));
 }
 
 #[test]

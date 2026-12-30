@@ -1335,19 +1335,27 @@ async function run() {
       await exportSheet.getByTestId("export-confirm-btn").click();
       await exportSheet.waitFor({ state: "detached" });
 
-      // Toast should show export summary with "清空队列" shortcut
+      // Toast should show export summary (with "查看自检详情" when audit passes, or "清空队列")
       const toast = tourPage.locator('[data-testid="toast"]');
       const toastAction = tourPage.locator('[data-testid="toast-action"]');
       await toast.waitFor({ state: "visible" });
       await toastAction.waitFor({ state: "visible" });
       assert.ok(/(已导出|已按批次导出)/.test(await toast.innerText()), `expected export toast, got: ${await toast.innerText()}`);
-      assert.equal((await toastAction.innerText()).trim(), "清空队列");
+      const toastActionText = (await toastAction.innerText()).trim();
+      assert.ok(
+        toastActionText === "查看自检详情" || toastActionText === "清空队列",
+        `unexpected export toast action: ${toastActionText}`
+      );
 
       await tourPage.screenshot({ path: path.join(OUT_DIR, "29a-export-toast-clear-btn.png"), fullPage: false });
 
-      // Click "清空队列" from export toast
-      await toastAction.click();
+      // Clear queue (from toast if "清空队列", otherwise via queue header clear button)
       const clearBtn = tourPage.locator('[data-testid="queue-clear-btn"]');
+      if (toastActionText === "清空队列") {
+        await toastAction.click();
+      } else {
+        await clearBtn.click();
+      }
       await clearBtn.waitFor({ state: "detached" });
       assert.equal(await tourPage.locator(".queue-item").count(), 0);
 
@@ -1368,8 +1376,17 @@ async function run() {
       // Capture screenshot of fresh batch after clear + re-upload
       await tourPage.screenshot({ path: path.join(OUT_DIR, "29b-reupload-after-export-clear.png"), fullPage: false });
 
-      // Finally verify "阅后即焚" still wipes both queue AND session mappings
-      await tourPage.getByRole("button", { name: "阅后即焚" }).click();
+      // Finally verify "按住即焚" (0.8s press-and-hold): short click must NOT burn, 0.8s hold wipes queue + session mappings
+      const burnBtn = tourPage.locator('[data-testid="burn-hold-btn"]');
+      await burnBtn.click();
+      await tourPage.waitForTimeout(120);
+      assert.equal(await tourPage.locator(".queue-item").count(), 1, "short click on burn button must not clear queue");
+      const burnBox = await burnBtn.boundingBox();
+      assert.ok(burnBox, "burn-hold-btn must be visible");
+      await tourPage.mouse.move(burnBox.x + burnBox.width / 2, burnBox.y + burnBox.height / 2);
+      await tourPage.mouse.down();
+      await tourPage.waitForTimeout(950);
+      await tourPage.mouse.up();
       await clearBtn.waitFor({ state: "detached" });
       assert.equal(await tourPage.locator(".queue-item").count(), 0);
       const statusBurn = await tourPage.locator(".statusbar").innerText();

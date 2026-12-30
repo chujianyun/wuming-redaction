@@ -420,7 +420,7 @@ pub fn cmd_cancel_export() {
     EXPORT_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-pub(crate) fn run_load_files_with_progress<F>(
+pub fn run_load_files_with_progress<F>(
     paths: Vec<String>,
     skip_restored: bool,
     cancel: &std::sync::atomic::AtomicBool,
