@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.78</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.79</span>
         </a>
 
         <button
@@ -162,12 +162,80 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.79 -->
+        <article class="release-entry is-latest" id="v0.3.79">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.79">v0.3.79</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-30">2026-12-30</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.79"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">交互质感全面升级：异步批量进度与安全取消、0.8 秒按住即焚、跨文档核对与文内搜索、按类别着色与 4+5 拖入特效</h2>
+            <p class="release-summary">围绕大批量文档处理与防误触体验完成一轮系统打磨：导入与导出改为后台异步进度并支持无半成品安全取消，底部阅后即焚升级为 0.8 秒长按防误触，新增跨文档连续核对、原文/预览文内搜索、快捷键速查与克制的 5 组按类别着色，并将拖入特效收敛为主推 4 套 + 展开 5 套。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增与改进</span>
+              <ul class="change-list">
+                <li><strong>异步批量导入/导出进度与安全取消</strong>：多文件拖入、脱敏导出与批量还原均切到后台异步执行，实时显示当前文件进度与阶段状态，支持随时取消且不遗留半成品文件。</li>
+                <li><strong>0.8 秒「按住即焚」防误触</strong>：底部状态栏清空操作升级为长按 0.8 秒触发（支持鼠标与键盘 Enter/空格，松手即取消），避免误点直接清空当前会话文档、内存映射与口令。</li>
+                <li><strong>跨文档待确认核对、文内搜索与快捷键速查</strong>：支持使用 ↑/↓ 键在同一份或跨文档连续跳转待确认项；新增 <code>Cmd/Ctrl+F</code> 原文/预览文内查找与高亮跳转，以及 <code>?</code> 快捷键速查表。</li>
+                <li><strong>按类别着色（5 组克制语义色）与克制微动效</strong>：预览区支持切换「按来源着色 / 按类别着色」，浅色、深色与跟随系统主题下统一配色令牌，连带保留前后缀的复合词与别名标记同步生效；补齐 0 残留自检通过轻印章反馈与可选本地合成轻音效。</li>
+                <li><strong>拖入特效收敛为 4+5 结构</strong>：偏好设置默认展示 4 套常用无损风格与「关闭」开关，其余 5 套趣味风格收入折叠区，完整保留全部 9 套历史配置兼容。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>修复窄窗（1060×680）底栏裁边与换行</strong>：预览底栏补充容器宽度自适应守卫避免图例挤压；中栏底栏提示文案支持窄窗省略号截断并补全悬浮提示，确保「复制原文」等操作按钮在最小窗口宽度下完整不裁切。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.79_macos-arm64.dmg"
+                download="wuming-redaction_0.3.79_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.79_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.79_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.79_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.79_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.78 -->
-        <article class="release-entry is-latest" id="v0.3.78">
+        <article class="release-entry" id="v0.3.78">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.78">v0.3.78</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-30">2026-12-30</time>
             <a
@@ -200,10 +268,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.78_macos-arm64.dmg"
                 download="wuming-redaction_0.3.78_macos-arm64.dmg"
               >
@@ -211,7 +278,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.78_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.78_windows-x64-setup.exe"
               >
@@ -219,7 +285,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.78_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.78_windows-arm64-setup.exe"
               >
