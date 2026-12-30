@@ -689,8 +689,8 @@ impl OnnxTokenClassifier {
             review.extend(unsure);
         }
 
-        let spans = deduplicate_candidates(confident);
-        let mut unsure = deduplicate_candidates(review);
+        let spans = filter_spans_inside_whitelist(text, deduplicate_candidates(confident), whitelist);
+        let mut unsure = filter_spans_inside_whitelist(text, deduplicate_candidates(review), whitelist);
         unsure.retain(|u| !spans.iter().any(|s| u.start < s.end && s.start < u.end));
         Ok((spans, unsure))
     }
@@ -1051,6 +1051,26 @@ fn build_candidate_span(
         score_sum,
         token_count,
     })
+}
+
+/// Drops model spans that match a whitelist term exactly or fall strictly inside a whitelisted
+/// phrase range in `text` (Feedback #105).
+pub fn filter_spans_inside_whitelist(
+    text: &str,
+    spans: Vec<Span>,
+    whitelist: &HashSet<String>,
+) -> Vec<Span> {
+    if whitelist.is_empty() || spans.is_empty() {
+        return spans;
+    }
+    let wl_ranges = crate::redactor::regions::find_whitelist_ranges(text, whitelist);
+    spans
+        .into_iter()
+        .filter(|s| {
+            !whitelist.contains(s.text.trim())
+                && !wl_ranges.iter().any(|&(ws, we)| ws <= s.start && s.end <= we)
+        })
+        .collect()
 }
 
 impl ModelDetector for OnnxTokenClassifier {

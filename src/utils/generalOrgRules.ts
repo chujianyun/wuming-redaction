@@ -5,19 +5,20 @@ import { endsWithVerbAndLevel, isLevelOnly, stripActions } from "./placeGuard";
 import type { EntityCategory, MatchSource } from "../types";
 import type { MergeableSpan } from "./regionRules";
 
-const ORG_ALWAYS_LEAD = [
+export const ORG_ALWAYS_LEAD = [
   "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
-  "供应商", "名称", "单位", "隶属于", "收购", "来自", "位于", "坐落于", "就职于", "任职于",
-  "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐", "接触过", "一些", "许多",
-  "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系", "通知", "通报", "抄送",
-  "报送", "印发", "召开", "举办", "开展", "联合", "协调", "指导", "检查", "督导", "毕业于",
-  "就读于", "供职于", "受雇于", "由", "的", "了", "在", "是", "将", "从", "给", "把", "被",
-  "赴", "请",
+  "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
+  "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
+  "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
+  "通知", "通报", "抄送", "报送", "印发", "召开", "举办", "开展", "联合", "协调", "指导",
+  "检查", "督导", "毕业于", "就读于", "供职于", "受雇于", "仅限于", "仅限", "限于", "面向",
+  "针对", "涉及", "属于", "归属", "按照", "依据", "严厉打击", "打击", "由", "的", "了",
+  "在", "是", "将", "从", "给", "把", "被", "赴", "请",
 ];
 
-const ORG_UNLESS_SHORT_LEAD = ["与", "和", "及", "向", "对", "为", "到", "至", "于", "去"];
+export const ORG_UNLESS_SHORT_LEAD = ["与", "和", "及", "向", "对", "为", "到", "至", "于", "去"];
 
-const GENERIC_ORGS = new Set([
+export const GENERIC_ORGS = new Set([
   "商业", "人民", "中央", "综合", "三甲", "二甲", "一甲", "三级", "二级", "一级", "重点",
   "国有", "上市", "大型", "中型", "小型", "跨国", "附属", "专科", "社区", "私立", "公立",
   "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款", "收款", "发卡",
@@ -35,7 +36,7 @@ const GENERIC_ORGS = new Set([
   "肝病", "肿瘤", "康复", "美容", "整形", "医美", "体检", "健康", "儿童", "妇幼",
 ]);
 
-const GENERIC_ORG_PREFIXES = [
+export const GENERIC_ORG_PREFIXES = [
   "三甲", "二甲", "一甲", "三级", "二级", "公立", "私立", "公办", "民办", "民营", "普通",
   "重点", "名牌", "知名", "国有", "外资", "合资", "大型", "中型", "小型", "附近", "周边",
   "当地", "本地", "地方", "省级", "市级", "州级", "县级", "区级", "各级", "各地", "主流",
@@ -43,6 +44,67 @@ const GENERIC_ORG_PREFIXES = [
   "那家", "各类", "各大", "多个", "所有", "全部", "相关", "有关", "所在", "下属", "所属",
   "国家级", "乡级", "镇级", "村级",
 ];
+
+const KNOWN_PROPER_BANK_EXACT = new Set([
+  "建设", "中国建设", "农业发展", "中国农业发展", "农村商业", "村镇",
+  "邮政储蓄", "中国邮政储蓄", "国家开发", "进出口", "中国进出口",
+]);
+
+export function isKnownProperBankBody(body: string): boolean {
+  return (
+    KNOWN_PROPER_BANK_EXACT.has(body) ||
+    body.endsWith("农村商业") ||
+    body.endsWith("村镇") ||
+    body.endsWith("农业发展") ||
+    body.endsWith("邮政储蓄")
+  );
+}
+
+const GENERIC_BANK_EXACT_BODIES = new Set([
+  "储蓄", "合作", "政策性", "股份制", "城市商业", "地方商业", "大型商业", "国有商业",
+  "外资商业", "中资", "民营商业", "虚拟", "影子", "系统重要性", "主要", "其他", "其余",
+  "各家", "境内外", "境外", "境内", "同业", "往来", "对接", "签约", "理财", "按揭",
+  "贴现", "承兑", "保函", "融资", "转账", "汇款", "收付", "基本户", "一般户", "账户",
+  "业务", "资金",
+]);
+
+const GENERIC_BANK_TAIL_MODIFIERS = [
+  "定期存款", "活期存款", "协定存款", "通知存款", "结构性存款", "大额存单", "存款",
+  "财政资金存放", "资金存放", "公款存放", "存放", "开户", "结算", "清算", "托管",
+  "监管", "经办", "代理", "代发", "主办", "承销", "分销", "代销", "代扣", "代收",
+  "代付", "归集", "专户", "贷款", "放款", "借款", "授信", "收单", "收款", "付款",
+  "发卡", "指定", "入选", "候选", "备选", "中标", "拟选", "承贷", "业务合作",
+  "战略合作", "金融合作", "银企合作",
+];
+
+export function isGenericBankBody(body: string): boolean {
+  if (isKnownProperBankBody(body)) return false;
+  return (
+    body.includes("银行") ||
+    (body.endsWith("合作") && !body.endsWith("农村合作")) ||
+    GENERIC_BANK_EXACT_BODIES.has(body) ||
+    GENERIC_BANK_TAIL_MODIFIERS.some((tail) => body.endsWith(tail))
+  );
+}
+
+const GENERIC_GROUP_EXACT_BODIES = new Set([
+  "利益", "犯罪", "黑恶", "恐怖", "涉黑", "涉恶", "传销", "诈骗", "走私", "贩毒",
+  "邪教", "政治", "军事", "武装", "反对", "内部", "企业", "产业", "行业", "商业",
+  "金融", "资本", "跨国", "大型", "中型", "小型", "国有", "民营", "私营", "外资",
+  "合资", "上市", "控股", "龙头", "头部", "骨干", "核心", "相关", "有关",
+]);
+
+const GENERIC_GROUP_TAIL_MODIFIERS = [
+  "利益", "犯罪", "黑恶", "恐怖", "涉黑", "涉恶", "传销", "诈骗", "走私", "贩毒",
+  "邪教", "企业", "产业", "行业", "跨国", "垄断",
+];
+
+export function isGenericGroupBody(body: string): boolean {
+  return (
+    GENERIC_GROUP_EXACT_BODIES.has(body) ||
+    GENERIC_GROUP_TAIL_MODIFIERS.some((tail) => body.endsWith(tail))
+  );
+}
 
 /** A verb and a kind of org, as in `建成县级医院`: nothing is named. */
 export function isGenericAfterVerb(body: string): boolean {
@@ -55,6 +117,20 @@ export function isGenericAfterVerb(body: string): boolean {
         GENERIC_ORGS.has(rest) ||
         GENERIC_ORG_PREFIXES.some((p) => rest.startsWith(p))))
   );
+}
+
+/** Shared Channel-2 / weak-suffix generic-phrase guard mirrored 1:1 from `general_org.rs`. */
+export function isWeakOrgGeneric(body: string, suffix: string): boolean {
+  if (suffix === "银行" && isKnownProperBankBody(body)) return false;
+  const bareSuffix =
+    /[和与及或为对向到大小些流于自限]$/.test(body) && !isKnownBrandEnding(body);
+  const genericStart = /^[某各该本每这那两几多一其等家所个此]/.test(body);
+  const genericPrefix =
+    GENERIC_ORG_PREFIXES.some((p) => body.startsWith(p)) || isGenericAfterVerb(body);
+  const suffixSpecific =
+    (suffix === "银行" && isGenericBankBody(body)) ||
+    (suffix === "集团" && isGenericGroupBody(body));
+  return bareSuffix || genericStart || genericPrefix || GENERIC_ORGS.has(body) || suffixSpecific;
 }
 
 const GENERAL_ORG_SUFFIX_RE =
@@ -159,7 +235,7 @@ function trimLead(text: string, start: number, bodyEnd: number): number {
   return cut;
 }
 
-function findWhitelistRanges(text: string, whitelist: ReadonlySet<string>): Array<[number, number]> {
+export function findWhitelistRanges(text: string, whitelist: ReadonlySet<string>): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   for (const term of whitelist) {
     const t = term.trim();
@@ -179,8 +255,17 @@ function insideWhitelist(start: number, end: number, wlRanges: Array<[number, nu
   return wlRanges.some(([ws, we]) => ws <= start && end <= we);
 }
 
-function scanGeneralOrgRanges(text: string): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
+function wrapsWhitelistedTail(
+  start: number,
+  end: number,
+  suffixLen: number,
+  wlRanges: Array<[number, number]>
+): boolean {
+  return wlRanges.some(([ws, we]) => start < ws && we === end && we - ws > suffixLen);
+}
+
+function scanGeneralOrgRanges(text: string): Array<[number, number, boolean, number]> {
+  const out: Array<[number, number, boolean, number]> = [];
   for (const m of text.matchAll(GENERAL_ORG_SUFFIX_RE)) {
     const suffix = m[0];
     const suffixAt = m.index;
@@ -236,12 +321,10 @@ function scanGeneralOrgRanges(text: string): Array<[number, number]> {
       continue;
     }
 
-    const bareSuffix =
-      weak && /[和与及或为对向到大小些流]$/.test(body) && !isKnownBrandEnding(body);
-    const genericStart = /^[某各该本每这那两几多一其等家所个此]/.test(body);
-    const genericPrefix =
-      weak && (GENERIC_ORG_PREFIXES.some((p) => body.startsWith(p)) || isGenericAfterVerb(body));
-    if (bareSuffix || genericStart || genericPrefix || GENERIC_ORGS.has(body)) {
+    const generic = weak
+      ? isWeakOrgGeneric(body, suffix)
+      : /^[某各该本每这那两几多一其等家所个此]/.test(body) || GENERIC_ORGS.has(body);
+    if (generic) {
       continue;
     }
 
@@ -256,7 +339,7 @@ function scanGeneralOrgRanges(text: string): Array<[number, number]> {
       continue;
     }
 
-    out.push([start, end]);
+    out.push([start, end, weak, suffix.length]);
   }
   return out;
 }
@@ -274,9 +357,15 @@ export function findGeneralOrgRanges(
 ): GeneralOrgRange[] {
   const wlRanges = findWhitelistRanges(text, whitelist);
   const out: GeneralOrgRange[] = [];
-  for (const [start, end] of scanGeneralOrgRanges(text)) {
+  for (const [start, end, weak, suffixLen] of scanGeneralOrgRanges(text)) {
     const val = text.slice(start, end);
-    if (whitelist.has(val) || insideWhitelist(start, end, wlRanges)) continue;
+    if (
+      whitelist.has(val) ||
+      insideWhitelist(start, end, wlRanges) ||
+      (weak && wrapsWhitelistedTail(start, end, suffixLen, wlRanges))
+    ) {
+      continue;
+    }
     out.push({ start, end, text: val, category: "org" });
   }
   return out;

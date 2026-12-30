@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CUSTOM_DICT_CODE, CustomTag, RuleConfig } from "../types";
 import { validateCustomReplacement } from "../utils/customReplaceGuard";
+import { suggestCustomReplacements } from "../utils/customReplaceSuggestions";
 import {
   MORE_REGULAR_DICT_CATS,
   SELECTION_QUICK_CATS,
@@ -46,7 +47,9 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
   const [replaceExpanded, setReplaceExpanded] = useState(false);
   const [replaceValue, setReplaceValue] = useState("");
   const [persistToDict, setPersistToDict] = useState(false);
+  const [menuOpenUpward, setMenuOpenUpward] = useState(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const customMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setCustomMenuOpen(false);
@@ -54,7 +57,27 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
     setReplaceExpanded(false);
     setReplaceValue("");
     setPersistToDict(false);
+    setMenuOpenUpward(false);
   }, [term, pane]);
+
+  useLayoutEffect(() => {
+    if (!customMenuOpen) {
+      setMenuOpenUpward(false);
+      return;
+    }
+    const menuEl = customMenuRef.current;
+    if (!menuEl) return;
+    const anchorEl = menuEl.parentElement;
+    if (!anchorEl) return;
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const menuHeight = menuEl.offsetHeight;
+    const paneEl = anchorEl.closest(".pane") as HTMLElement | null;
+    const boundsBottom = paneEl ? paneEl.getBoundingClientRect().bottom : window.innerHeight;
+    const boundsTop = paneEl ? paneEl.getBoundingClientRect().top : 0;
+    const spaceBelow = boundsBottom - anchorRect.bottom - 8;
+    const spaceAbove = anchorRect.top - boundsTop - 8;
+    setMenuOpenUpward(spaceBelow < menuHeight && spaceAbove > spaceBelow);
+  }, [customMenuOpen, replaceExpanded, term, replaceValue]);
 
   useEffect(() => {
     if (customMenuOpen && replaceExpanded) {
@@ -87,6 +110,20 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
       }),
     [term, replaceValue, corpusText, usedTokensMap]
   );
+
+  const suggestions = useMemo(
+    () =>
+      suggestCustomReplacements(term, {
+        corpusText,
+        usedTokensMap,
+      }),
+    [term, corpusText, usedTokensMap]
+  );
+
+  const replacePlaceholder =
+    suggestions.length > 0
+      ? `输入替换词，如 ${suggestions[0].text}`
+      : "输入替换词，如 一县一策";
 
   const sessionCodeBadge =
     hintKind === "date" ? "〔日〕" : hintKind === "amount" ? "〔金〕" : "〔临〕";
@@ -134,7 +171,8 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
             </button>
             {customMenuOpen && (
               <div
-                className="selection-custom-menu"
+                ref={customMenuRef}
+                className={`selection-custom-menu${menuOpenUpward ? " open-upward" : ""}`}
                 data-testid="selection-custom-menu"
               >
                 <button
@@ -183,7 +221,7 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
                         type="text"
                         className="selection-replace-input"
                         data-testid="selection-replace-input"
-                        placeholder="输入替换词，如 一县一策"
+                        placeholder={replacePlaceholder}
                         value={replaceValue}
                         onChange={(e) => setReplaceValue(e.target.value)}
                         onKeyDown={(e) => {
@@ -202,6 +240,36 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
                         确定
                       </button>
                     </div>
+                    {suggestions.length > 0 && (
+                      <div
+                        className="selection-replace-suggestions"
+                        data-testid="selection-replace-suggestions"
+                        aria-label="智能备选词"
+                      >
+                        <span className="selection-replace-suggestions-label">备选：</span>
+                        {suggestions.map((item) => (
+                          <button
+                            key={item.text}
+                            type="button"
+                            className={`selection-replace-chip${
+                              item.inCorpus ? " in-corpus" : ""
+                            }${replaceValue.trim() === item.text ? " selected" : ""}`}
+                            data-testid="selection-replace-suggestion-chip"
+                            title={
+                              item.inCorpus
+                                ? "原文已有该词，还原时会一并换回"
+                                : `点击填入「${item.text}」`
+                            }
+                            onClick={() => {
+                              setReplaceValue(item.text);
+                              replaceInputRef.current?.focus();
+                            }}
+                          >
+                            {item.text}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <label className="selection-replace-persist">
                       <input
                         type="checkbox"

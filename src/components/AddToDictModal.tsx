@@ -3,6 +3,7 @@ import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_NAME } from "../api";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { CustomTag, CUSTOM_DICT_CODE, RedactionProfileSummary } from "../types";
 import { validateCustomReplacement } from "../utils/customReplaceGuard";
+import { suggestCustomReplacements } from "../utils/customReplaceSuggestions";
 import {
   findDictTermMatch,
   formatDictRightSide,
@@ -39,6 +40,8 @@ interface AddToDictModalProps {
   activeProfileId: string;
   activeDictRaw: string;
   defaultDictRaw: string;
+  corpusText?: string;
+  usedTokensMap?: ReadonlyMap<string, string>;
   onConfirm: (payload: AddToDictConfirmPayload) => void;
   onRemove?: (targetProfileId: string) => void;
   onClose: () => void;
@@ -57,6 +60,8 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
   activeProfileId,
   activeDictRaw,
   defaultDictRaw,
+  corpusText,
+  usedTokensMap,
   onConfirm,
   onRemove,
   onClose,
@@ -178,8 +183,20 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
   const trimmedReplacement = customReplacementInput.trim();
   const replacementValidation = useMemo(() => {
     if (!trimmedReplacement) return { ok: true as const };
-    return validateCustomReplacement(trimmedPrimary, trimmedReplacement);
-  }, [trimmedPrimary, trimmedReplacement]);
+    return validateCustomReplacement(trimmedPrimary, trimmedReplacement, {
+      corpusText,
+      usedTokensMap,
+    });
+  }, [trimmedPrimary, trimmedReplacement, corpusText, usedTokensMap]);
+
+  const replacementSuggestions = useMemo(
+    () =>
+      suggestCustomReplacements(trimmedPrimary, {
+        corpusText,
+        usedTokensMap,
+      }),
+    [trimmedPrimary, corpusText, usedTokensMap]
+  );
 
   const previewDsl = useMemo(() => {
     const left = trimmedPrimary
@@ -343,9 +360,40 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 data-testid="add-dict-replacement-input"
                 className="input"
                 value={customReplacementInput}
-                placeholder="如：一县一策"
+                placeholder={
+                  replacementSuggestions.length > 0
+                    ? `如：${replacementSuggestions[0].text}`
+                    : "如：一县一策"
+                }
                 onChange={(e) => setCustomReplacementInput(e.target.value)}
               />
+              {replacementSuggestions.length > 0 && (
+                <div
+                  className="selection-replace-suggestions add-dict-replace-suggestions"
+                  data-testid="add-dict-replace-suggestions"
+                  aria-label="智能备选词"
+                >
+                  <span className="selection-replace-suggestions-label">备选：</span>
+                  {replacementSuggestions.map((item) => (
+                    <button
+                      key={item.text}
+                      type="button"
+                      className={`selection-replace-chip${
+                        item.inCorpus ? " in-corpus" : ""
+                      }${trimmedReplacement === item.text ? " selected" : ""}`}
+                      data-testid="add-dict-replace-suggestion-chip"
+                      title={
+                        item.inCorpus
+                          ? "原文已有该词，还原时会一并换回"
+                          : `点击填入「${item.text}」`
+                      }
+                      onClick={() => setCustomReplacementInput(item.text)}
+                    >
+                      {item.text}
+                    </button>
+                  ))}
+                </div>
+              )}
               {trimmedReplacement && !replacementValidation.ok && (
                 <div
                   className="selection-replace-guard is-error"
@@ -353,6 +401,15 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                   role="alert"
                 >
                   {replacementValidation.error}
+                </div>
+              )}
+              {trimmedReplacement && replacementValidation.ok && replacementValidation.warning && (
+                <div
+                  className="selection-replace-guard is-warn"
+                  data-testid="add-dict-replacement-warn"
+                  role="note"
+                >
+                  {replacementValidation.warning}
                 </div>
               )}
             </div>

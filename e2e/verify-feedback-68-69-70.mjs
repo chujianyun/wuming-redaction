@@ -287,7 +287,10 @@ try {
   await wlTitle.waitFor({ state: "visible" });
   assert.equal((await wlTitle.innerText()).trim(), "永不脱敏白名单（保留公开词与易误识别词句）");
   const wlTitleTip = await wlTitle.getAttribute("title");
-  assert.ok(wlTitleTip && wlTitleTip.includes("定期存款银行"), `missing hover title: ${wlTitleTip}`);
+  assert.ok(
+    wlTitleTip && wlTitleTip.includes("财政部") && wlTitleTip.includes("集团党组"),
+    `missing hover title: ${wlTitleTip}`
+  );
 
   const wlInput = page.getByTestId("whitelist-add-input");
   assert.equal(

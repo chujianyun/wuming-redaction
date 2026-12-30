@@ -2116,7 +2116,7 @@ textarea {
   left: 0;
   right: auto;
   top: calc(100% + 6px);
-  width: 236px;
+  width: 244px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2127,6 +2127,11 @@ textarea {
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
   z-index: 27;
   white-space: normal;
+}
+
+.selection-custom-menu.open-upward {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .selection-custom-item {
@@ -2203,6 +2208,52 @@ textarea {
   height: 26px;
   padding: 0 10px;
   flex-shrink: 0;
+}
+
+.selection-replace-suggestions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.add-dict-replace-suggestions {
+  margin-top: 6px;
+}
+
+.selection-replace-suggestions-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.selection-replace-chip {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.selection-replace-chip:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.selection-replace-chip.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.selection-replace-chip.in-corpus {
+  border-style: dashed;
+  color: var(--ink-muted);
 }
 
 .selection-replace-persist {

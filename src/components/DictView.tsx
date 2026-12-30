@@ -1954,7 +1954,7 @@ export const DictView: React.FC<DictViewProps> = ({
             <span
               className="pane-title"
               data-testid="whitelist-pane-title"
-              title="放入这里的词句、短语或公开机构名将始终保留原文，防止被规则或模型误识别（如「定期存款银行」「财政部」「集团党组」）。"
+              title="放入这里的公开机构名或固定词句将始终保留原文，不会被脱敏（如「财政部」「国务院」「集团党组」）。"
             >
               永不脱敏白名单（保留公开词与易误识别词句）
             </span>

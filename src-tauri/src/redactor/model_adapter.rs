@@ -383,11 +383,30 @@ pub fn builtin_model_catalog() -> Vec<OfflineModelInfo> {
 
 const TITLES: &str = "经理|主任|部长|处长|局长|科长|院长|书记|总工|总监";
 
+/// Characters that form a verb compound with `任` before an official title (`担任院长`,
+/// `拟任院长`, `现任院长`, `兼任院长`, `新任院长`, `原任院长`, `出任院长`, etc.).
+const REN_VERB_PREV_CHARS: &str = "担拟现兼新原出接继留续转改升调挂委聘选曾历连卸离前代暂复再后并已将欲";
+
 fn title_prefix(hit: &str) -> &str {
     TITLES
         .split('|')
         .find_map(|t| hit.strip_suffix(t))
         .unwrap_or(hit)
+}
+
+fn is_ren_verb_title(text: &str, start: usize, hit: &str) -> bool {
+    let prefix = title_prefix(hit);
+    if prefix == "任" {
+        return text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|c| REN_VERB_PREV_CHARS.contains(c));
+    }
+    let mut chars = prefix.chars();
+    matches!(
+        (chars.next(), chars.next(), chars.next()),
+        (Some(first), Some('任'), None) if REN_VERB_PREV_CHARS.contains(first)
+    )
 }
 
 fn person_with_title() -> &'static Regex {
@@ -405,7 +424,11 @@ fn person_with_title() -> &'static Regex {
 pub fn generic_title_spans(text: &str, whitelist: &HashSet<String>) -> Vec<SuspectSpan> {
     person_with_title()
         .find_iter(text)
-        .filter(|m| is_generic_title(title_prefix(m.as_str())) && !whitelist.contains(m.as_str()))
+        .filter(|m| {
+            !is_ren_verb_title(text, m.start(), m.as_str())
+                && is_generic_title(title_prefix(m.as_str()))
+                && !whitelist.contains(m.as_str())
+        })
         .map(|m| SuspectSpan {
             start: m.start(),
             end: m.end(),
@@ -622,10 +645,16 @@ impl ModelDetector for BaselineLocalDetector {
             }
         }
 
+        let wl_ranges = crate::redactor::regions::find_whitelist_ranges(text, whitelist);
+
         for caps in person_with_title().captures_iter(text) {
             if let Some(m) = caps.get(1) {
                 let name = m.as_str();
-                if !whitelist.contains(name) && !is_generic_title(title_prefix(name)) {
+                if !whitelist.contains(name)
+                    && !wl_ranges.iter().any(|&(ws, we)| ws <= m.start() && m.end() <= we)
+                    && !is_ren_verb_title(text, m.start(), name)
+                    && !is_generic_title(title_prefix(name))
+                {
                     discovered_names.insert(name.to_string());
                     spans.push(Span {
                         start: m.start(),
@@ -645,6 +674,11 @@ impl ModelDetector for BaselineLocalDetector {
         for name in &discovered_names {
             for (idx, _) in text.match_indices(name.as_str()) {
                 let end = idx + name.len();
+                if is_ren_verb_title(text, idx, name)
+                    || wl_ranges.iter().any(|&(ws, we)| ws <= idx && end <= we)
+                {
+                    continue;
+                }
                 if !spans.iter().any(|s| s.start == idx && s.end == end) {
                     spans.push(Span {
                         start: idx,

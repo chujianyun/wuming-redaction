@@ -2257,6 +2257,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
           activeProfileId={activeProfileId}
           activeDictRaw={activeDictRaw}
           defaultDictRaw={defaultDictRaw}
+          corpusText={selectionGuardCorpusText}
+          usedTokensMap={selectionUsedTokensMap}
           onClose={() => setAddDictDraft(null)}
           onRemove={
             addDictDraft.mode === "edit"

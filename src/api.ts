@@ -21,7 +21,7 @@ import {
   mergeAdjacentRegionSpans,
 } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
-import { resolveGeneralOrgSpans } from "./utils/generalOrgRules";
+import { findWhitelistRanges, resolveGeneralOrgSpans } from "./utils/generalOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseScaleFactor,
@@ -438,20 +438,37 @@ function browserFallbackRedactBatch(
           `((?:(?:${compound})|[王李张刘陈杨黄赵周吴徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤])[\\u4e00-\\u9fa5]{0,2}(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监))`,
           "g"
         );
-        for (const [re, conf] of [
-          [reLabel, 0.92],
-          [reTitle, 0.78],
-        ] as Array<[RegExp, number]>) {
+        const REN_VERB_PREV_CHARS =
+          "担拟现兼新原出接继留续转改升调挂委聘选曾历连卸离前代暂复再后并已将欲";
+        const isRenVerbTitle = (text: string, start: number, hit: string): boolean => {
+          const prefix = hit.replace(/(?:经理|主任|部长|处长|局长|科长|院长|书记|总工|总监)$/, "");
+          if (prefix === "任") {
+            return start > 0 && REN_VERB_PREV_CHARS.includes(text.charAt(start - 1));
+          }
+          return prefix.length === 2 && prefix[1] === "任" && REN_VERB_PREV_CHARS.includes(prefix[0]);
+        };
+        const wlRangesForModel = findWhitelistRanges(doc.content, wl);
+        for (const [re, conf, isTitleRe] of [
+          [reLabel, 0.92, false],
+          [reTitle, 0.78, true],
+        ] as Array<[RegExp, number, boolean]>) {
           let m: RegExpExecArray | null;
           while ((m = re.exec(doc.content)) !== null) {
             const val = m[1];
-            if (!wl.has(val)) {
-              const start = m.index + m[0].length - val.length;
-              const range = { start, end: start + val.length, text: val, category: "person" as const };
+            const start = m.index + m[0].length - val.length;
+            const end = start + val.length;
+            if (
+              !wl.has(val) &&
+              !wlRangesForModel.some(([ws, we]) => ws <= start && end <= we) &&
+              !(isTitleRe && isRenVerbTitle(doc.content, start, val))
+            ) {
+              const range = { start, end, text: val, category: "person" as const };
               if (isGenericTitle(val)) {
                 suspects.push({ ...range, reason: "可能只是职位，不是人名" });
               } else {
-                cands.push({ ...range, source: "model", confidence: conf });
+                const effConf =
+                  isTitleRe && /^[任向于]/.test(val) ? 0.6 : conf;
+                cands.push({ ...range, source: "model", confidence: effConf });
               }
             }
           }
@@ -847,12 +864,17 @@ function browserFallbackRedactBatch(
     }
 
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
+    const wlRanges = findWhitelistRanges(doc.content, wl);
+    const touchesWl = (start: number, end: number) =>
+      wlRanges.some(([ws, we]) => start < we && ws < end);
     const repeats: SuspectRange[] = [];
     for (const s of new Map(suspects.map((x) => [x.text, x])).values()) {
       let at = -1;
       while ((at = doc.content.indexOf(s.text, at + 1)) !== -1) {
         const end = at + s.text.length;
-        if (!splitsNumber(doc.content, at, end, s.category)) repeats.push({ ...s, start: at, end });
+        if (!splitsNumber(doc.content, at, end, s.category) && !touchesWl(at, end)) {
+          repeats.push({ ...s, start: at, end });
+        }
       }
     }
     const openSuspects: SuspectRange[] = [];
@@ -873,7 +895,11 @@ function browserFallbackRedactBatch(
           s = { ...s, start, text: tail };
         }
       }
-      if (![...finalAccepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)) {
+      if (
+        !wl.has(s.text) &&
+        !touchesWl(s.start, s.end) &&
+        ![...finalAccepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)
+      ) {
         openSuspects.push(s);
       }
     }

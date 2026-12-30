@@ -1,7 +1,13 @@
 // Browser-preview mirror of `src-tauri/src/redactor/suspects.rs`. Keep both in sync;
 // `e2e/fixtures-suspect-cases.json` is checked against both.
 
-import { isGenericAfterVerb } from "./generalOrgRules";
+import {
+  findWhitelistRanges,
+  GENERIC_ORGS,
+  isWeakOrgGeneric,
+  ORG_ALWAYS_LEAD,
+  ORG_UNLESS_SHORT_LEAD,
+} from "./generalOrgRules";
 import { findUnclearRegions } from "./regionRules";
 import type { EntityCategory, RuleConfig } from "../types";
 import { anyContact, ruleAllows } from "./ruleSwitches";
@@ -22,23 +28,6 @@ const NOT_NAMES = [
   "武汉", "黄金", "林业", "许可", "许多", "陆运", "任课", "任何", "何人", "周边", "方法", "曾经", "余温", "周期", "周末",
   "严格", "白皮书", "段落", "马上", "万一", "余下", "田间", "于是", "向导", "高等", "钱包", "龙头",
 ];
-
-const GENERIC_ORGS = [
-  "商业", "人民", "中央", "综合", "三甲", "重点", "国有", "上市", "大型", "跨国", "附属", "专科", "社区", "私立", "公立",
-  "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款", "收款", "发卡", "头部", "科技", "股份", "网上",
-  "手机", "企业", "外资", "地方", "律师", "会计师", "知名", "国内", "国外", "海外", "老年", "高等", "职业", "二级", "所在",
-  "相关", "互联网", "全资", "省级", "市级", "县级", "区级", "各级", "主流", "官方", "本地", "新闻",
-  "附近", "周边", "当地", "乡镇", "基层", "民营", "个体", "定点", "便民",
-  "口腔", "牙科", "眼科", "骨科", "儿科", "妇科", "产科", "妇产", "男科", "脑科", "胸科",
-  "中医", "西医", "精神", "精神病", "传染病", "皮肤病", "肾脏病", "肿瘤", "康复",
-];
-
-const ORG_ALWAYS = [
-  "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方", "供应商", "名称", "单位", "隶属于",
-  "收购", "来自", "位于", "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐", "接触过", "一些",
-  "许多", "很多", "由", "的", "了", "在", "是", "将", "从", "给", "把", "被",
-];
-const ORG_UNLESS_SHORT = ["与", "和", "及", "向", "对", "为", "到", "至", "于"];
 
 const H = "\\u4e00-\\u9fa5";
 const URL_RE = /(?:https?:\/\/|www\.)[^\s一-龥，。；、）》"'<>]+/g;
@@ -159,14 +148,6 @@ const WEAK_SUFFIX = new Set([
   "大学", "学院", "研究所", "研究院", "事务所", "中心支公司", "分公司", "支公司", "营业部", "中心支行", "分行", "支行", "中心血站",
   "广播电视台", "电视台", "日报社", "晚报社", "晨报社", "早报社", "商报社", "时报社", "报社", "出版社", "杂志社", "通讯社",
 ]);
-const BRAND_HE_PREV = "万协仁太泰嘉颐祥康永益致润恒顺惠瑞宏景博福";
-const BRAND_ENDINGS = ["光大", "恒大", "正大", "远大", "华大", "盛大", "北大", "浙大", "交大", "复大", "中大", "华为"];
-function isKnownBrandEnding(body: string): boolean {
-  if (body.endsWith("和") && body.length >= 2 && BRAND_HE_PREV.includes(body.charAt(body.length - 2))) {
-    return true;
-  }
-  return BRAND_ENDINGS.some((b) => body.endsWith(b));
-}
 const SUFFIX_CONTINUES: Record<string, string> = {
   大学: "生里毕城英期时课校习霸问",
   银行: "卡业家账流款存贷汇行界系间股从协监",
@@ -187,13 +168,13 @@ function orgRanges(text: string): Array<[number, number]> {
     }
     if (last && start === floor && suffixAt - start <= 8) {
       const gap = text.slice(start, suffixAt);
-      if (![...ORG_UNLESS_SHORT, ...ORG_ALWAYS].some((c) => gap.includes(c))) {
+      if (![...ORG_UNLESS_SHORT_LEAD, ...ORG_ALWAYS_LEAD].some((c) => gap.includes(c))) {
         last[1] = end;
         continue;
       }
     }
     const sentenceStart = start;
-    start = trimLead(text, start, suffixAt, ORG_ALWAYS, ORG_UNLESS_SHORT, 2);
+    start = trimLead(text, start, suffixAt, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD, 2);
     while (start < suffixAt) {
       const c = text[start];
       const body = text.slice(start, suffixAt);
@@ -204,11 +185,9 @@ function orgRanges(text: string): Array<[number, number]> {
     }
     const body = text.slice(start, suffixAt);
     const weak = WEAK_SUFFIX.has(m[0]);
-    const generic =
-      (weak && /[和与及或为对向到大小些流]$/.test(body) && !isKnownBrandEnding(body)) ||
-      /^[某各该本每这那两几多一其等家所个此]/.test(body) ||
-      GENERIC_ORGS.includes(body) ||
-      (weak && isGenericAfterVerb(body));
+    const generic = weak
+      ? isWeakOrgGeneric(body, m[0])
+      : /^[某各该本每这那两几多一其等家所个此]/.test(body) || GENERIC_ORGS.has(body);
     const continues = inSet(SUFFIX_CONTINUES[m[0]] ?? "", text.charAt(end));
     const runOn = weak && body.length > (start === sentenceStart ? 8 : 10);
     if (body.length >= 2 && !generic && !continues && !runOn) out.push([start, end]);
@@ -245,6 +224,7 @@ export function findSuspectRanges(
   whitelist: ReadonlySet<string>
 ): SuspectRange[] {
   const urls = [...text.matchAll(URL_RE)].map((m) => [m.index, m.index + m[0].length]);
+  const wlRanges = findWhitelistRanges(text, whitelist);
   const out: SuspectRange[] = [];
   const push = (start: number, end: number, category: EntityCategory, reason: string) => {
     const value = text.slice(start, end);
@@ -252,6 +232,7 @@ export function findSuspectRanges(
       !value ||
       !ruleAllows(rules, category) ||
       whitelist.has(value) ||
+      wlRanges.some(([ws, we]) => start < we && ws < end) ||
       urls.some(([s, e]) => start < e && s < end) ||
       out.some((o) => start < o.end && o.start < end)
     ) {

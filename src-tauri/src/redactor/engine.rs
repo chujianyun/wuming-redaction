@@ -13,11 +13,12 @@ use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
-use crate::redactor::onnx_engine::OnnxTokenClassifier;
+use crate::redactor::onnx_engine::{filter_spans_inside_whitelist, OnnxTokenClassifier};
 use crate::redactor::public_org::resolve_public_org_spans;
 use crate::redactor::regions::{
     extract_anchor_region_stems_from_mappings, extract_anchor_region_stems_from_spans,
-    find_contextual_short_region_spans, is_bare_short_region, merge_adjacent_region_spans,
+    find_contextual_short_region_spans, find_whitelist_ranges, is_bare_short_region,
+    merge_adjacent_region_spans,
 };
 use crate::redactor::rules::{
     find_phone_spans,
@@ -131,18 +132,8 @@ fn detect_with_review_cached(
             result
         }
     };
-    let spans = raw
-        .0
-        .iter()
-        .filter(|s| !whitelist.contains(s.text.trim()))
-        .cloned()
-        .collect();
-    let unsure = raw
-        .1
-        .iter()
-        .filter(|s| !whitelist.contains(s.text.trim()))
-        .cloned()
-        .collect();
+    let spans = filter_spans_inside_whitelist(text, raw.0.clone(), whitelist);
+    let unsure = filter_spans_inside_whitelist(text, raw.1.clone(), whitelist);
     Ok((spans, unsure))
 }
 
@@ -188,9 +179,15 @@ fn resolve_overlaps(mut candidates: Vec<Span>) -> Vec<Span> {
     accepted
 }
 
-/// Keeps suspects that touch neither a redacted span nor an earlier suspect, in document order.
-/// Confirming a term replaces it everywhere, so every other occurrence is marked too.
-fn open_suspects(content: &str, mut found: Vec<SuspectSpan>, accepted: &[Span]) -> Vec<SuspectSpan> {
+/// Keeps suspects that touch neither a redacted span, a whitelist range, nor an earlier suspect,
+/// in document order. Confirming a term replaces it everywhere, so every other occurrence is marked too.
+fn open_suspects(
+    content: &str,
+    mut found: Vec<SuspectSpan>,
+    accepted: &[Span],
+    whitelist: &HashSet<String>,
+) -> Vec<SuspectSpan> {
+    let wl_ranges = find_whitelist_ranges(content, whitelist);
     let mut seen = HashSet::new();
     let mut repeats = Vec::new();
     for s in &found {
@@ -199,7 +196,9 @@ fn open_suspects(content: &str, mut found: Vec<SuspectSpan>, accepted: &[Span]) 
         }
         for (start, _) in content.match_indices(s.text.as_str()) {
             let end = start + s.text.len();
-            if !splits_number(content, start, end, s.category) {
+            if !splits_number(content, start, end, s.category)
+                && !wl_ranges.iter().any(|&(ws, we)| start < we && ws < end)
+            {
                 repeats.push(SuspectSpan { start, end, ..s.clone() });
             }
         }
@@ -229,7 +228,9 @@ fn open_suspects(content: &str, mut found: Vec<SuspectSpan>, accepted: &[Span]) 
                 continue;
             }
         }
-        if !accepted.iter().any(|a| s.start < a.end && a.start < s.end)
+        if !whitelist.contains(s.text.as_str())
+            && !wl_ranges.iter().any(|&(ws, we)| s.start < we && ws < s.end)
+            && !accepted.iter().any(|a| s.start < a.end && a.start < s.end)
             && !open.iter().any(|o| s.start < o.end && o.start < s.end)
         {
             open.push(s);
@@ -1037,7 +1038,7 @@ fn redact_batch_internal(
             }
         }
         let accepted = expand_sandwich_date_spans(accepted, config);
-        let suspects = open_suspects(&doc.content, suspects, &accepted);
+        let suspects = open_suspects(&doc.content, suspects, &accepted, &whitelist_set);
         let secret_hits = detect_secret_markers(&doc.content);
 
         let mut local_allocator = TokenAllocator::new(

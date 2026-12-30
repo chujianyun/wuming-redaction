@@ -5,7 +5,10 @@
 //! browser preview; `e2e/fixtures-suspect-cases.json` is checked against both.
 
 use crate::domain::{EntityCategory, RuleConfig};
-use crate::redactor::regions::{find_unclear_regions, RegionRuleOptions};
+use crate::redactor::general_org::{
+    is_weak_org_generic, GENERIC_ORGS, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD,
+};
+use crate::redactor::regions::{find_unclear_regions, find_whitelist_ranges, RegionRuleOptions};
 use crate::redactor::rules::{is_valid_luhn, is_valid_uscc, looks_like_cn_id_card};
 use regex::Regex;
 use std::collections::HashSet;
@@ -27,18 +30,6 @@ const NOT_NAMES: &[&str] = &[
     "高级", "高层", "高中", "高校", "高管", "金融", "金属", "金牌", "石化", "石油", "方案", "方面",
     "程序", "江苏", "江西", "武汉", "黄金", "林业", "许可", "许多", "陆运", "任课", "任何", "何人",
     "周边", "方法", "曾经", "余温", "周期", "周末", "严格", "白皮书", "段落", "马上", "万一", "余下", "田间", "于是", "向导", "高等", "钱包", "龙头",
-];
-
-/// Words that describe a kind of organisation instead of naming one.
-const GENERIC_ORGS: &[&str] = &[
-    "商业", "人民", "中央", "综合", "三甲", "重点", "国有", "上市", "大型", "跨国", "附属", "专科",
-    "社区", "私立", "公立", "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款",
-    "收款", "发卡", "头部", "科技", "股份", "网上", "手机", "企业", "外资", "地方", "律师", "会计师",
-    "知名", "国内", "国外", "海外", "老年", "高等", "职业", "二级", "所在", "相关", "互联网", "全资",
-    "省级", "市级", "县级", "区级", "各级", "主流", "官方", "本地", "新闻",
-    "附近", "周边", "当地", "乡镇", "基层", "民营", "个体", "定点", "便民",
-    "口腔", "牙科", "眼科", "骨科", "儿科", "妇科", "产科", "妇产", "男科", "脑科", "胸科",
-    "中医", "西医", "精神", "精神病", "传染病", "皮肤病", "肾脏病", "肿瘤", "康复",
 ];
 
 const BUILDING_HEADS: &[&str] = &[
@@ -163,31 +154,7 @@ pub(crate) fn category_for_label(label: &str) -> EntityCategory {
     }
 }
 
-fn is_known_brand_ending(body: &str) -> bool {
-    if let Some(before_he) = body.strip_suffix('和') {
-        if before_he
-            .chars()
-            .next_back()
-            .is_some_and(|c| "万协仁太泰嘉颐祥康永益致润恒顺惠瑞宏景博福".contains(c))
-        {
-            return true;
-        }
-    }
-    const BRAND_ENDINGS: &[&str] = &[
-        "光大", "恒大", "正大", "远大", "华大", "盛大", "北大", "浙大", "交大", "复大", "中大",
-        "华为",
-    ];
-    BRAND_ENDINGS.iter().any(|b| body.ends_with(b))
-}
-
 fn org_spans(text: &str) -> Vec<(usize, usize)> {
-    const ALWAYS: &[&str] = &[
-        "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方", "供应商",
-        "名称", "单位", "隶属于", "收购", "来自", "位于", "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐", "接触过", "一些", "许多", "很多", "由",
-        "的", "了", "在", "是", "将", "从", "给", "把", "被",
-    ];
-    const UNLESS_SHORT: &[&str] = &["与", "和", "及", "向", "对", "为", "到", "至", "于"];
-
     let mut out: Vec<(usize, usize)> = Vec::new();
     for m in patterns().org_suffix.find_iter(text) {
         let floor = out.last().map_or(0, |&(_, end)| end);
@@ -201,13 +168,15 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
         // `华东集团能源有限公司`, `某公司上海分公司`: one name with two suffixes.
         if floor > 0 && start == floor && text[start..m.start()].chars().count() <= 8 {
             let gap = &text[start..m.start()];
-            if !UNLESS_SHORT.iter().any(|c| gap.contains(c)) && !ALWAYS.iter().any(|c| gap.contains(c)) {
+            if !ORG_UNLESS_SHORT_LEAD.iter().any(|c| gap.contains(c))
+                && !ORG_ALWAYS_LEAD.iter().any(|c| gap.contains(c))
+            {
                 out.last_mut().unwrap().1 = m.end();
                 continue;
             }
         }
         let sentence_start = start;
-        start = trim_lead(text, start, m.start(), ALWAYS, UNLESS_SHORT, 2);
+        start = trim_lead(text, start, m.start(), ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD, 2);
         // A bracket without its partner belongs to the sentence: `（普林斯顿大学`, `）某公司`.
         while let Some(c) = next_char(text, start).filter(|_| start < m.start()) {
             let body = &text[start..m.start()];
@@ -271,13 +240,12 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
             "学院" => "派风制奖路".contains(c),
             _ => false,
         });
-        // `渠道和银行`, `专门为大学`: the suffix is the whole noun, unless the body ends with a known brand morpheme (`万和`, `协和`, `光大`, `华为`).
-        let bare_suffix = weak
-            && body.ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流'])
-            && !is_known_brand_ending(body);
-        let generic = bare_suffix || body.starts_with(['某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家', '所', '个', '此'])
-            || GENERIC_ORGS.contains(&body)
-            || (weak && crate::redactor::general_org::is_generic_after_verb(body));
+        let generic = if weak {
+            is_weak_org_generic(body, m.as_str())
+        } else {
+            body.starts_with(['某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家', '所', '个', '此'])
+                || GENERIC_ORGS.contains(&body)
+        };
         // Without a suffix as strong as `有限公司`, a long untrimmed run is a sentence, not a name.
         let run_on = weak && body_len > if start == sentence_start { 8 } else { 10 };
         if body_len >= 2 && !generic && !continues && !run_on {
@@ -294,6 +262,7 @@ pub fn find_suspect_spans(
 ) -> Vec<SuspectSpan> {
     let p = patterns();
     let urls: Vec<(usize, usize)> = p.url.find_iter(text).map(|m| (m.start(), m.end())).collect();
+    let wl_ranges = find_whitelist_ranges(text, whitelist);
     let mut out: Vec<SuspectSpan> = Vec::new();
     let mut push = |start: usize, end: usize, category: EntityCategory, reason: &str| {
         if !config.allows(category) {
@@ -302,6 +271,7 @@ pub fn find_suspect_spans(
         let value = &text[start..end];
         if value.is_empty()
             || whitelist.contains(value)
+            || wl_ranges.iter().any(|&(ws, we)| start < we && ws < end)
             || urls.iter().any(|&(s, e)| start < e && s < end)
             || out.iter().any(|o| start < o.end && o.start < end)
         {

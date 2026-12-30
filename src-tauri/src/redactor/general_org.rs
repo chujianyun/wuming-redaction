@@ -29,20 +29,22 @@ use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-const ORG_ALWAYS_LEAD: &[&str] = &[
+pub(crate) const ORG_ALWAYS_LEAD: &[&str] = &[
     "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
-    "供应商", "名称", "单位", "隶属于", "收购", "来自", "位于", "坐落于", "就职于", "任职于",
-    "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐", "接触过", "一些", "许多",
-    "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系", "通知", "通报", "抄送",
-    "报送", "印发", "召开", "举办", "开展", "联合", "协调", "指导", "检查", "督导", "毕业于",
-    "就读于", "供职于", "受雇于", "由", "的", "了", "在", "是", "将", "从", "给", "把", "被",
-    "赴", "请",
+    "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
+    "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
+    "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
+    "通知", "通报", "抄送", "报送", "印发", "召开", "举办", "开展", "联合", "协调", "指导",
+    "检查", "督导", "毕业于", "就读于", "供职于", "受雇于", "仅限于", "仅限", "限于", "面向",
+    "针对", "涉及", "属于", "归属", "按照", "依据", "严厉打击", "打击", "由", "的", "了",
+    "在", "是", "将", "从", "给", "把", "被", "赴", "请",
 ];
 
-const ORG_UNLESS_SHORT_LEAD: &[&str] = &["与", "和", "及", "向", "对", "为", "到", "至", "于", "去"];
+pub(crate) const ORG_UNLESS_SHORT_LEAD: &[&str] =
+    &["与", "和", "及", "向", "对", "为", "到", "至", "于", "去"];
 
 /// Exact generic stems that describe a category of org rather than naming a specific entity.
-const GENERIC_ORGS: &[&str] = &[
+pub(crate) const GENERIC_ORGS: &[&str] = &[
     "商业", "人民", "中央", "综合", "三甲", "二甲", "一甲", "三级", "二级", "一级", "重点",
     "国有", "上市", "大型", "中型", "小型", "跨国", "附属", "专科", "社区", "私立", "公立",
     "公办", "民办", "普通", "名牌", "投资", "开放", "合作", "开户", "付款", "收款", "发卡",
@@ -65,7 +67,7 @@ const GENERIC_ORGS: &[&str] = &[
 /// `公立眼科医院`, `地方日报社`, `普通本科大学`, `国有商业银行`, `附近口腔诊所`),
 /// while never blocking Channel-1 statutory corporate names or real names starting with
 /// `中国`/`人民`/`中央`/`北京`/`楚雄`.
-const GENERIC_ORG_PREFIXES: &[&str] = &[
+pub(crate) const GENERIC_ORG_PREFIXES: &[&str] = &[
     "三甲", "二甲", "一甲", "三级", "二级", "公立", "私立", "公办", "民办", "民营", "普通",
     "重点", "名牌", "知名", "国有", "外资", "合资", "大型", "中型", "小型", "附近", "周边",
     "当地", "本地", "地方", "省级", "市级", "州级", "县级", "区级", "各级", "各地", "主流",
@@ -74,16 +76,109 @@ const GENERIC_ORG_PREFIXES: &[&str] = &[
     "国家级", "乡级", "镇级", "村级",
 ];
 
+/// Well-known proper bank stems that may collide with verbs or generic modifiers (e.g. `建设银行`,
+/// `农业发展银行`, `农村商业银行`, `村镇银行`) and must never be dropped as generic phrases.
+pub(crate) fn is_known_proper_bank_body(body: &str) -> bool {
+    matches!(
+        body,
+        "建设"
+            | "中国建设"
+            | "农业发展"
+            | "中国农业发展"
+            | "农村商业"
+            | "村镇"
+            | "邮政储蓄"
+            | "中国邮政储蓄"
+            | "国家开发"
+            | "进出口"
+            | "中国进出口"
+    ) || body.ends_with("农村商业")
+        || body.ends_with("村镇")
+        || body.ends_with("农业发展")
+        || body.ends_with("邮政储蓄")
+}
+
+/// Exact non-name operational roles before `银行` (`储蓄银行`, `合作银行`, `政策性银行`, etc.).
+const GENERIC_BANK_EXACT_BODIES: &[&str] = &[
+    "储蓄", "合作", "政策性", "股份制", "城市商业", "地方商业", "大型商业", "国有商业",
+    "外资商业", "中资", "民营商业", "虚拟", "影子", "系统重要性", "主要", "其他", "其余",
+    "各家", "境内外", "境外", "境内", "同业", "往来", "对接", "签约", "理财", "按揭",
+    "贴现", "承兑", "保函", "融资", "转账", "汇款", "收付", "基本户", "一般户", "账户",
+    "业务", "资金",
+];
+
+/// Operational / governance modifiers at the tail of a `银行` body (`定期存款银行`,
+/// `严格规范资金存放银行`, `充分评估资金存放银行`, `加强协定存款银行`, `开户银行`, `托管银行`, etc.).
+const GENERIC_BANK_TAIL_MODIFIERS: &[&str] = &[
+    "定期存款", "活期存款", "协定存款", "通知存款", "结构性存款", "大额存单", "存款",
+    "财政资金存放", "资金存放", "公款存放", "存放", "开户", "结算", "清算", "托管",
+    "监管", "经办", "代理", "代发", "主办", "承销", "分销", "代销", "代扣", "代收",
+    "代付", "归集", "专户", "贷款", "放款", "借款", "授信", "收单", "收款", "付款",
+    "发卡", "指定", "入选", "候选", "备选", "中标", "拟选", "承贷", "业务合作",
+    "战略合作", "金融合作", "银企合作",
+];
+
+pub(crate) fn is_generic_bank_body(body: &str) -> bool {
+    if is_known_proper_bank_body(body) {
+        return false;
+    }
+    body.contains("银行")
+        || (body.ends_with("合作") && !body.ends_with("农村合作"))
+        || GENERIC_BANK_EXACT_BODIES.contains(&body)
+        || GENERIC_BANK_TAIL_MODIFIERS
+            .iter()
+            .any(|tail| body.ends_with(tail))
+}
+
+/// Non-name modifiers before bare `集团` in suspects (`利益集团`, `犯罪集团`, `大型企业集团`, etc.).
+const GENERIC_GROUP_EXACT_BODIES: &[&str] = &[
+    "利益", "犯罪", "黑恶", "恐怖", "涉黑", "涉恶", "传销", "诈骗", "走私", "贩毒",
+    "邪教", "政治", "军事", "武装", "反对", "内部", "企业", "产业", "行业", "商业",
+    "金融", "资本", "跨国", "大型", "中型", "小型", "国有", "民营", "私营", "外资",
+    "合资", "上市", "控股", "龙头", "头部", "骨干", "核心", "相关", "有关",
+];
+
+const GENERIC_GROUP_TAIL_MODIFIERS: &[&str] = &[
+    "利益", "犯罪", "黑恶", "恐怖", "涉黑", "涉恶", "传销", "诈骗", "走私", "贩毒",
+    "邪教", "企业", "产业", "行业", "跨国", "垄断",
+];
+
+pub(crate) fn is_generic_group_body(body: &str) -> bool {
+    GENERIC_GROUP_EXACT_BODIES.contains(&body)
+        || GENERIC_GROUP_TAIL_MODIFIERS
+            .iter()
+            .any(|tail| body.ends_with(tail))
+}
+
 /// `建成县级`, `新建市`, `筹建县中`: a verb and a kind of org, so nothing is named. Verbs are never cut
 /// off a specific name.
 pub(crate) fn is_generic_after_verb(body: &str) -> bool {
     let rest = strip_actions(body);
     ends_with_verb_and_level(body)
         || rest.len() < body.len()
-        && (rest.is_empty()
-            || is_level_only(rest)
-            || GENERIC_ORGS.contains(&rest)
-            || GENERIC_ORG_PREFIXES.iter().any(|p| rest.starts_with(p)))
+            && (rest.is_empty()
+                || is_level_only(rest)
+                || GENERIC_ORGS.contains(&rest)
+                || GENERIC_ORG_PREFIXES.iter().any(|p| rest.starts_with(p)))
+}
+
+/// Shared Channel-2 / weak-suffix generic-phrase guard used by both `general_org` and `suspects`.
+pub(crate) fn is_weak_org_generic(body: &str, suffix: &str) -> bool {
+    if suffix == "银行" && is_known_proper_bank_body(body) {
+        return false;
+    }
+    let bare_suffix = body
+        .ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流', '于', '自', '限'])
+        && !is_known_brand_ending(body);
+    let generic_start = body.starts_with([
+        '某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家',
+        '所', '个', '此',
+    ]);
+    let generic_prefix = GENERIC_ORG_PREFIXES.iter().any(|p| body.starts_with(p))
+        || is_generic_after_verb(body);
+    let suffix_specific = (suffix == "银行" && is_generic_bank_body(body))
+        || (suffix == "集团" && is_generic_group_body(body));
+    bare_suffix || generic_start || generic_prefix || GENERIC_ORGS.contains(&body) || suffix_specific
 }
 
 struct GeneralOrgMatchers {
@@ -225,11 +320,22 @@ fn inside_whitelist(start: usize, end: usize, wl_ranges: &[(usize, usize)]) -> b
         .any(|&(ws, we)| ws <= start && end <= we)
 }
 
-fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
-    let mut out: Vec<(usize, usize)> = Vec::new();
+fn wraps_whitelisted_tail(
+    start: usize,
+    end: usize,
+    suffix_len: usize,
+    wl_ranges: &[(usize, usize)],
+) -> bool {
+    wl_ranges
+        .iter()
+        .any(|&(ws, we)| start < ws && we == end && (we - ws) > suffix_len)
+}
+
+fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize, bool, usize)> {
+    let mut out: Vec<(usize, usize, bool, usize)> = Vec::new();
     for m in matchers().suffix_re.find_iter(text) {
         let suffix = m.as_str();
-        let floor = out.last().map_or(0, |&(_, end)| end);
+        let floor = out.last().map_or(0, |&(_, end, _, _)| end);
         let mut start = m.start();
         for (count, (idx, c)) in text[floor..m.start()].char_indices().rev().enumerate() {
             if count >= 20 || !(is_han(c) || "（）()".contains(c)) {
@@ -242,7 +348,7 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
         // e.g. `中国人民健康保险股份有限公司` + `云南` + `分公司`,
         //      `杭州云启科技有限公司` + `上海` + `分公司`,
         //      `光大银行` + `昆明` + `分行`.
-        if let Some(&(prev_start, prev_end)) = out.last() {
+        if let Some(&(prev_start, prev_end, _, _)) = out.last() {
             if start == prev_end && text[start..m.start()].chars().count() <= 10 {
                 let prev_text = &text[prev_start..prev_end];
                 let gap = &text[start..m.start()];
@@ -291,17 +397,14 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
             continue;
         }
 
-        let bare_suffix = weak
-            && body.ends_with(['和', '与', '及', '或', '为', '对', '向', '到', '大', '小', '些', '流'])
-            && !is_known_brand_ending(body);
-        let generic_start = body.starts_with([
-            '某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家',
-            '所', '个', '此',
-        ]);
-        let generic_prefix =
-            weak && (GENERIC_ORG_PREFIXES.iter().any(|p| body.starts_with(p)) || is_generic_after_verb(body));
-        let generic =
-            bare_suffix || generic_start || generic_prefix || GENERIC_ORGS.contains(&body);
+        let generic = if weak {
+            is_weak_org_generic(body, suffix)
+        } else {
+            body.starts_with([
+                '某', '各', '该', '本', '每', '这', '那', '两', '几', '多', '一', '其', '等', '家',
+                '所', '个', '此',
+            ]) || GENERIC_ORGS.contains(&body)
+        };
         if generic {
             continue;
         }
@@ -320,7 +423,7 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
             continue;
         }
 
-        out.push((start, m.end()));
+        out.push((start, m.end(), weak, suffix.len()));
     }
     out
 }
@@ -328,9 +431,12 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize)> {
 pub fn find_general_org_spans(text: &str, whitelist: &HashSet<String>) -> Vec<Span> {
     let wl_ranges = find_whitelist_ranges(text, whitelist);
     let mut out = Vec::new();
-    for (start, end) in scan_general_org_ranges(text) {
+    for (start, end, weak, suffix_len) in scan_general_org_ranges(text) {
         let val = &text[start..end];
-        if whitelist.contains(val) || inside_whitelist(start, end, &wl_ranges) {
+        if whitelist.contains(val)
+            || inside_whitelist(start, end, &wl_ranges)
+            || (weak && wraps_whitelisted_tail(start, end, suffix_len, &wl_ranges))
+        {
             continue;
         }
         out.push(Span {
