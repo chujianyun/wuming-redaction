@@ -100,7 +100,6 @@ import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { FeedbackModal } from "./components/FeedbackModal";
 import { LegacyImportSheet } from "./components/LegacyImportSheet";
-import { ShortcutCheatSheetModal } from "./components/ShortcutCheatSheetModal";
 import {
   LegacyDecisionItem,
   partitionLoadedLegacyBatch,
@@ -349,7 +348,6 @@ export const App: React.FC = () => {
   const [burnConfirmArmed, setBurnConfirmArmed] = useState<boolean>(false);
   const [inDocSearchOpen, setInDocSearchOpen] = useState<boolean>(false);
   const [inDocSearchFocusTick, setInDocSearchFocusTick] = useState<number>(0);
-  const [shortcutSheetOpen, setShortcutSheetOpen] = useState<boolean>(false);
   const exportingRedactedRef = useRef<boolean>(false);
   const exportingRestoredRef = useRef<boolean>(false);
   const burnConfirmTimerRef = useRef<number | null>(null);
@@ -671,7 +669,7 @@ export const App: React.FC = () => {
         message: msg,
         actionLabel: options?.actionLabel,
         onAction: options?.onAction,
-        durationMs: options?.durationMs ?? (options?.actionLabel ? 3500 : 2500),
+        durationMs: options?.durationMs ?? (options?.actionLabel ? 2800 : 2000),
       });
     },
     []
@@ -1083,7 +1081,7 @@ export const App: React.FC = () => {
 
       showToast(message, {
         actionLabel: "撤销",
-        durationMs: 3500,
+        durationMs: 2800,
         onAction: () => {
           if (activeProfileIdRef.current === capturedProfileId) {
             dictRawRef.current = prevDictRaw;
@@ -1214,7 +1212,7 @@ export const App: React.FC = () => {
       const capturedProfileId = activeProfileIdRef.current;
       showToast(message, {
         actionLabel: "撤销",
-        durationMs: 5000,
+        durationMs: 2800,
         onAction: () => {
           setSessionOnlyTerms(prevSessionOnlyTerms);
           if (isWritingDefaultWhileCustomActive) {
@@ -1328,7 +1326,7 @@ export const App: React.FC = () => {
       const capturedProfileId = activeProfileIdRef.current;
       showToast(msg, {
         actionLabel: "撤销",
-        durationMs: 5000,
+        durationMs: 2800,
         onAction: () => {
           if (isEditingDefaultWhileCustomActive) {
             void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
@@ -1392,7 +1390,7 @@ export const App: React.FC = () => {
       const displayTerm = removedPrimary ?? originalTerm;
       showToast(`已将「${displayTerm}」移出自定义词库`, {
         actionLabel: "撤销",
-        durationMs: 5000,
+        durationMs: 2800,
         onAction: () => {
           if (isEditingDefaultWhileCustomActive) {
             void persistDefaultProfileImmediate(prevDefaultDictRaw, prevDefaultWhitelist);
@@ -1462,7 +1460,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), toast.durationMs ?? 2200);
+    const t = window.setTimeout(() => setToast(null), toast.durationMs ?? 2000);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -2924,7 +2922,7 @@ export const App: React.FC = () => {
     showToast(`已清空 ${currentDocs.length} 份文档`, {
       actionLabel: "撤销",
       onAction: handleUndoClearQueue,
-      durationMs: 3500,
+      durationMs: 2800,
     });
   }, [handleUndoClearQueue, showToast]);
 
@@ -3049,7 +3047,7 @@ export const App: React.FC = () => {
         setSelectedMapping(null);
         showToast(`已替换「${term}」→「${replacement}」`, {
           actionLabel: "撤销",
-          durationMs: 3500,
+          durationMs: 2800,
           onAction: () => {
             setSessionOnlyTerms(prevSessionOnlyTerms);
             if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
@@ -3097,7 +3095,7 @@ export const App: React.FC = () => {
 
       showToast(`已存入词库「${term}」`, {
         actionLabel: "撤销",
-        durationMs: 3500,
+        durationMs: 2800,
         onAction: () => {
           setSessionOnlyTerms(prevSessionOnlyTerms);
           if (activeProfileIdRef.current === capturedProfileId) {
@@ -3523,7 +3521,7 @@ export const App: React.FC = () => {
           {
             actionLabel: "清空队列",
             onAction: handleClearQueue,
-            durationMs: 3500,
+            durationMs: 2800,
           }
         );
       }
@@ -3839,10 +3837,9 @@ export const App: React.FC = () => {
     contactOpen ||
     feedbackOpen ||
     profileModalMode !== null ||
-    auditModalOpen ||
-    shortcutSheetOpen;
+    auditModalOpen;
 
-  // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C, Cmd/Ctrl+F, Cmd/Ctrl+/)
+  // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C, Cmd/Ctrl+F)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (anyModalOpen) return;
@@ -3850,11 +3847,6 @@ export const App: React.FC = () => {
       if (!mod) return;
       const key = e.key.toLowerCase();
 
-      if (key === "/") {
-        e.preventDefault();
-        setShortcutSheetOpen(true);
-        return;
-      }
       if (key === "f") {
         if (tab === "redact") {
           e.preventDefault();
@@ -4016,14 +4008,24 @@ export const App: React.FC = () => {
         soundEnabled={dropEffectSoundEnabled}
       />
       {toast && (
-        <div className="toast" role="status" data-testid="toast">
+        <div
+          className={`toast${
+            tab === "redact" && docs.length > 0 && discoveredTerms.length > 0 && !autoAddModelTerms
+              ? " toast-above-discover"
+              : ""
+          }`}
+          role="status"
+          data-testid="toast"
+          onClick={() => setToast(null)}
+        >
           <span>{toast.message}</span>
           {toast.actionLabel && toast.onAction && (
             <button
               type="button"
               className="toast-action"
               data-testid="toast-action"
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 const action = toast.onAction;
                 setToast(null);
                 action?.();
@@ -4032,6 +4034,19 @@ export const App: React.FC = () => {
               {toast.actionLabel}
             </button>
           )}
+          <button
+            type="button"
+            className="toast-close"
+            data-testid="toast-close"
+            aria-label="关闭提示"
+            title="关闭提示"
+            onClick={(e) => {
+              e.stopPropagation();
+              setToast(null);
+            }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -4077,7 +4092,11 @@ export const App: React.FC = () => {
           <button
             className="btn"
             data-testid="quick-clipboard-btn"
-            title="从剪贴板极速脱敏或一键速还"
+            title={`从剪贴板极速脱敏或一键速还${
+              globalShortcutEnabled
+                ? ` (${IS_WIN_UI ? globalShortcut : globalShortcut.replace("Alt+", "Option+")})`
+                : ""
+            }`}
             onClick={() => void openQuickClipboard("redact")}
           >
             剪贴板速脱
@@ -4095,7 +4114,7 @@ export const App: React.FC = () => {
             className={`btn${tab === "dict" ? " btn-active" : ""}`}
             data-testid="dict-tab-btn"
             aria-pressed={tab === "dict"}
-            title="管理自定义脱敏词库与白名单"
+            title={`管理自定义脱敏词库与白名单 (${IS_WIN_UI ? "Ctrl+3" : "⌘3"})`}
             onClick={() => handleSwitchTab("dict")}
           >
             词库
@@ -4157,20 +4176,6 @@ export const App: React.FC = () => {
                   <span>用户交流群</span>
                   <span className="dropdown-item-hint">加群 / 联系作者</span>
                 </button>
-                <div className="dropdown-divider" />
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  role="menuitem"
-                  data-testid="shortcut-cheatsheet-btn"
-                  onClick={() => {
-                    setHelpMenuOpen(false);
-                    setShortcutSheetOpen(true);
-                  }}
-                >
-                  <span>快捷键速查</span>
-                  <span className="dropdown-item-hint">{IS_WIN_UI ? "Ctrl+/" : "⌘/"}</span>
-                </button>
               </div>
             )}
           </div>
@@ -4178,7 +4183,7 @@ export const App: React.FC = () => {
             className="btn btn-ghost titlebar-icon-btn"
             data-testid="settings-btn"
             aria-label="设置"
-            title="设置"
+            title={`设置 (${IS_WIN_UI ? "Ctrl+," : "⌘,"})`}
             onClick={() => {
               setSettingsTab("models");
               setSettingsOpen(true);
@@ -4347,6 +4352,13 @@ export const App: React.FC = () => {
           placeholderColorMode={placeholderColorMode}
           inDocSearchOpen={inDocSearchOpen}
           inDocSearchFocusTick={inDocSearchFocusTick}
+          onToggleInDocSearch={() => {
+            setInDocSearchOpen((prev) => {
+              const next = !prev;
+              if (next) setInDocSearchFocusTick((v) => v + 1);
+              return next;
+            });
+          }}
           onCloseInDocSearch={() => setInDocSearchOpen(false)}
           anyModalOpen={anyModalOpen}
           profiles={profiles}
@@ -5571,14 +5583,6 @@ export const App: React.FC = () => {
         onDelete={handleDeleteProfile}
         onExportJson={handleExportProfileJson}
         onImportJson={handleImportProfileJson}
-      />
-
-      <ShortcutCheatSheetModal
-        open={shortcutSheetOpen}
-        isMac={!IS_WIN_UI}
-        globalShortcutEnabled={globalShortcutEnabled}
-        globalShortcut={globalShortcut}
-        onClose={() => setShortcutSheetOpen(false)}
       />
     </div>
   );

@@ -181,10 +181,10 @@ try {
   await page.screenshot({ path: path.join(OUT_DIR, "04-synthetic-off.png") });
   console.log("PASS 04 synthetic OFF neutral strong-privacy substitutes");
 
-  // ---------- 5. 不可逆掩码置灰禁用 & 设置页白盒联动 ----------
+  // ---------- 5. 不可逆掩码隐藏预览区失效开关 & 设置页白盒联动 ----------
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(200);
-  assert.equal(await keepToggle.isDisabled(), true, "mask mode must disable keep-suffix toggle");
+  assert.equal(await keepToggle.count(), 0, "mask mode must hide disabled keep-suffix toggle from preview strip");
 
   await page.getByTestId("settings-btn").click();
   await page.getByTestId("settings-nav-rules").click();

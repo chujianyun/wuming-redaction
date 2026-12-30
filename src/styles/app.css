@@ -4608,12 +4608,17 @@ textarea {
   background: var(--bg-surface);
   color: var(--ink-primary);
   border: 1px solid var(--border-strong);
-  padding: 7px 12px;
+  padding: 7px 10px 7px 12px;
   border-radius: 8px;
   font-size: 12.5px;
   line-height: 1.4;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
   z-index: 100;
+}
+
+.toast.toast-above-discover {
+  bottom: 142px;
 }
 
 .toast-action {
@@ -4628,11 +4633,36 @@ textarea {
   line-height: 1.5;
   white-space: nowrap;
   flex-shrink: 0;
+  cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
 
 .toast-action:hover {
   background: color-mix(in srgb, var(--accent-soft) 72%, var(--accent) 28%);
+}
+
+.toast-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.toast-close:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
 }
 
 /* Non-disruptive App Update Banner */
@@ -6100,13 +6130,89 @@ textarea {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-height: 40px;
   box-sizing: border-box;
   padding: 5px 10px;
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   flex-shrink: 0;
+}
+
+.preview-search-btn {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.preview-search-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.preview-search-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.preview-mode-strip input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1200px) {
+  .preview-mode-strip {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+
+  .preview-mode-strip .mode-seg-group {
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .preview-mode-strip .mode-seg-btn {
+    font-size: 11px;
+    padding: 3px 4px;
+  }
+
+  .preview-mode-strip .mode-scale-chip {
+    font-size: 11px;
+    padding: 2px 4px;
+    gap: 2px;
+  }
+
+  .preview-mode-strip .mode-scale-chip-check {
+    gap: 2px;
+  }
+
+  .preview-mode-strip input[type="checkbox"] {
+    width: 12px;
+    height: 12px;
+  }
+
+  .preview-mode-strip .mode-scale-factor {
+    font-size: 10px;
+    padding: 0 3px;
+  }
+
+  .preview-mode-strip .mode-mask-notice {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
 }
 
 .mode-seg-group {
@@ -7231,87 +7337,6 @@ mark.search-hit.active {
     background: rgba(240, 180, 90, 0.55);
     outline-color: #f6c978;
   }
-}
-
-/* 4b. Shortcut Cheat Sheet modal (Cmd/Ctrl + /) */
-.shortcut-sheet {
-  width: 520px;
-  max-width: calc(100vw - 32px);
-}
-
-.shortcut-sheet-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.shortcut-group-title {
-  font-size: 11.5px;
-  font-weight: var(--fw-semibold);
-  color: var(--ink-muted);
-  margin-bottom: 6px;
-}
-
-.shortcut-list {
-  border: 1px solid var(--border-hairline);
-  border-radius: 7px;
-  background: var(--bg-surface);
-  overflow: hidden;
-}
-
-.shortcut-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-hairline);
-  font-size: 13px;
-  color: var(--ink-primary);
-}
-
-.shortcut-row:last-child {
-  border-bottom: none;
-}
-
-.shortcut-desc {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.shortcut-note {
-  font-size: 11px;
-  color: var(--ink-muted);
-}
-
-.shortcut-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.shortcut-plus {
-  font-size: 11px;
-  color: var(--ink-muted);
-}
-
-.shortcut-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid var(--border-strong);
-  border-bottom-width: 2px;
-  background: var(--bg-subtle);
-  color: var(--ink-primary);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1;
 }
 
 /* 4c. Optional Enhancement: Restrained 5-tone Paper-Ink Placeholder Category Coloring (Settings-only) */

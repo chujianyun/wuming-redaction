@@ -59,7 +59,7 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
 
   // 1. 加载示例文档，校验别名组关联（华东能源集团有限公司 -> 〔企01〕，华东能源 -> 〔企01a〕）+ 开启金额保比例缩放
-  await page.getByRole("button", { name: "加载示例" }).click();
+  await page.getByTestId("empty-load-sample-btn").click();
   await page.locator(".queue-item").first().waitFor({ state: "visible" });
   await page.waitForTimeout(300);
 
@@ -102,7 +102,7 @@ try {
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(250);
   await page.getByTestId("mode-mask-notice").waitFor({ state: "visible" });
-  assert.equal(await page.getByTestId("amount-scale-toggle").isDisabled(), true);
+  assert.equal(await page.getByTestId("amount-scale-toggle").count(), 0);
   const maskPreview = await page.locator(".preview-surface").innerText();
   assert.ok(maskPreview.includes("138****5678"), `expected masked phone, got:\n${maskPreview}`);
   assert.ok(maskPreview.includes("****"), "expected masked amount");

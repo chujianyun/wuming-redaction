@@ -1,10 +1,10 @@
 // Plan B (极简做减法) end-to-end verification:
 // 1. Single-row 36px 8-group direct rule switches (no summary collapse bar) at 1440px and 1060px
 // 2. Minimal empty workspace (no sandbox card) & first-launch disclaimer gate -> ZERO auto onboarding tour
-// 3. Help menu strictly 3 items, no `?` blue/red hint dot, no statusbar sound icon, no preview 5-color button/legend
-// 4. Silent mode/checkbox toggles (ZERO Toast); bottom-right subtle light Toast with Undo on selection-add & clear
+// 3. Help menu strictly 2 items (问题反馈 / 用户交流群), no shortcut modal, no `?` blue/red hint dot, no statusbar sound icon, no preview 5-color button/legend
+// 4. Silent mode/checkbox toggles (ZERO Toast); bottom-right subtle light Toast with Undo & close button on selection-add & clear
 // 5. Two-click 阅后即焚 -> 确认清空？ (3s auto-reset, second click wipes queue & mappings)
-// 6. High-value features preserved: Settings placeholder color mode, Cmd/Ctrl+F search, ⌘/ shortcut modal
+// 6. High-value features preserved: Settings placeholder color mode, preview magnifier search button + Cmd/Ctrl+F search
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -112,13 +112,13 @@ try {
     assert.equal(ruleMetrics.rows, 1, "rule switches must fit on one single row");
     assert.ok(ruleMetrics.height <= 42, `rule bar height must be ~36px, got ${ruleMetrics.height}`);
 
-    // Help menu must have strictly 3 items: 问题反馈 / 用户交流群 / 快捷键速查
+    // Help menu must have strictly 2 items: 问题反馈 / 用户交流群 (ID 112 removed shortcut cheatsheet)
     await page.locator('[data-testid="help-menu-btn"]').click();
     const helpItems = await page.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]').allInnerTexts();
-    assert.equal(helpItems.length, 3, `expected 3 help menu items, got: ${JSON.stringify(helpItems)}`);
+    assert.equal(helpItems.length, 2, `expected 2 help menu items, got: ${JSON.stringify(helpItems)}`);
     assert.ok(helpItems[0].includes("问题反馈"), helpItems[0]);
     assert.ok(helpItems[1].includes("用户交流群"), helpItems[1]);
-    assert.ok(helpItems[2].includes("快捷键速查"), helpItems[2]);
+    assert.equal(await page.locator('[data-testid="shortcut-cheatsheet-btn"]').count(), 0);
     await page.keyboard.press("Escape");
 
     // Load sample docs -> clean workspace
@@ -199,15 +199,18 @@ try {
     );
     await page.keyboard.press("Escape");
 
-    // Shortcut modal still opens via ⌘/ or Help menu
-    await page.locator('[data-testid="help-menu-btn"]').click();
-    await page.locator('[data-testid="shortcut-cheatsheet-btn"]').click();
-    await page.locator('[data-testid="shortcut-cheatsheet-modal"]').waitFor({ state: "visible" });
-    await page.keyboard.press("Escape");
+    // Shortcut modal is completely removed; Ctrl+/ does nothing
+    await page.keyboard.press("Control+/");
+    await page.waitForTimeout(120);
+    assert.equal(await page.locator('[data-testid="shortcut-cheatsheet-modal"]').count(), 0);
 
-    // Cmd/Ctrl+F search still works
+    // Preview magnifier search button & Cmd/Ctrl+F search both work
     await page.locator('[data-testid="empty-load-sample-btn"]').click();
     await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
+    await page.locator('[data-testid="preview-search-btn"]').click();
+    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
+    await page.locator('[data-testid="preview-search-btn"]').click();
+    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "detached" });
     await page.keyboard.press("Control+f");
     await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
     await page.keyboard.press("Escape");

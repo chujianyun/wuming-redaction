@@ -991,14 +991,14 @@ async function run() {
       assert.equal(await tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(), 0, "disclaimer gate must not re-appear after reload");
     });
 
-    await checkTour("E2E-25", "精简「?」帮助菜单仅保留 3 项且无引导红/蓝点", "25-help-menu-simplified.png", async () => {
+    await checkTour("E2E-25", "精简「?」帮助菜单仅保留 2 项且无引导红/蓝点", "25-help-menu-simplified.png", async () => {
       assert.equal(await tourPage.locator(".titlebar-hint-dot").count(), 0, "no hint dot on help icon");
       const helpMenuBtn = tourPage.locator('[data-testid="help-menu-btn"]');
       await helpMenuBtn.click();
       const menuItems = tourPage.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]');
-      assert.equal(await menuItems.count(), 3, "help menu must contain exactly 3 items");
+      assert.equal(await menuItems.count(), 2, "help menu must contain exactly 2 items");
       const labels = await menuItems.allInnerTexts();
-      assert.ok(labels[0].includes("问题反馈") && labels[1].includes("用户交流群") && labels[2].includes("快捷键速查"), JSON.stringify(labels));
+      assert.ok(labels[0].includes("问题反馈") && labels[1].includes("用户交流群"), JSON.stringify(labels));
       await tourPage.screenshot({ path: path.join(OUT_DIR, "25-help-menu-simplified.png"), fullPage: false });
       await tourPage.keyboard.press("Escape");
 

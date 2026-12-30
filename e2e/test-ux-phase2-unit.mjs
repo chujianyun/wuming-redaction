@@ -46,6 +46,7 @@ test("Plan B removes sandbox card, onboarding tour, 10s walkthrough, and press-a
     "../src/utils/onboardingSteps.ts",
     "../src/components/WalkthroughModal.tsx",
     "../src/components/BurnHoldButton.tsx",
+    "../src/components/ShortcutCheatSheetModal.tsx",
   ];
   for (const rel of removedFiles) {
     assert.equal(
@@ -75,6 +76,9 @@ test("Plan B CSS restores single-row rule-bar, bottom-right subtle light toast, 
     /\.toast\s*\{[^}]*bottom:\s*78px;[^}]*right:\s*18px;[^}]*background:\s*var\(--bg-surface\);/s,
     "toast must be downgraded to bottom-right subtle light surface bar above pane footer"
   );
+  assert.match(css, /\.toast-close\s*\{/, "toast must provide a subtle close button style");
+  assert.match(css, /\.toast\.toast-above-discover\s*\{/, "toast must elevate when model-discover-bar is visible");
+  assert.match(css, /\.preview-search-btn\s*\{/, "preview mode strip must style the 26x26 magnifier search button");
   assert.match(css, /\.btn-danger-confirm\s*\{/, "two-click burn confirmation style must exist");
 
   const removedSelectors = [
@@ -89,8 +93,43 @@ test("Plan B CSS restores single-row rule-bar, bottom-right subtle light toast, 
     /\.tok-restored-reveal\s*\{/,
     /\.titlebar-hint-dot\s*\{/,
     /\.btn-attention\s*\{/,
+    /\.shortcut-sheet\s*\{/,
+    /\.shortcut-kbd\s*\{/,
   ];
   for (const re of removedSelectors) {
     assert.doesNotMatch(css, re, `removed selector ${re} must not remain in app.css`);
   }
+});
+
+test("Feedback 106/111/112 source invariants: magnifier toggle, shortcut modal removed, toast durations converged", () => {
+  const appSrc = fs.readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const redactSrc = fs.readFileSync(new URL("../src/components/RedactView.tsx", import.meta.url), "utf8");
+
+  // ID 106: magnifier button in preview mode strip
+  assert.match(redactSrc, /data-testid="preview-search-btn"/);
+  assert.match(redactSrc, /onToggleInDocSearch/);
+
+  // ID 112: shortcut cheatsheet modal & menu item completely removed, underlying shortcuts kept
+  assert.doesNotMatch(appSrc, /ShortcutCheatSheetModal/);
+  assert.doesNotMatch(appSrc, /shortcut-cheatsheet-btn/);
+  assert.match(appSrc, /if \(key === "f"\)/);
+
+  // ID 111: toast durations converged to 2800ms (with action) / 2000ms (plain), no 5000ms left on dict undo toasts
+  assert.match(appSrc, /options\?\.actionLabel \? 2800 : 2000/);
+  assert.match(appSrc, /data-testid="toast-close"/);
+  assert.doesNotMatch(
+    appSrc,
+    /handleAddEntryToDict[\s\S]*?actionLabel:\s*"撤销",\s*\n\s*durationMs:\s*5000/,
+    "handleAddEntryToDict undo toast must not remain 5000ms"
+  );
+  assert.doesNotMatch(
+    appSrc,
+    /handleEditEntryInDict[\s\S]*?actionLabel:\s*"撤销",\s*\n\s*durationMs:\s*5000/,
+    "handleEditEntryInDict undo toast must not remain 5000ms"
+  );
+  assert.doesNotMatch(
+    appSrc,
+    /handleRemoveEntryFromDict[\s\S]*?actionLabel:\s*"撤销",\s*\n\s*durationMs:\s*5000/,
+    "handleRemoveEntryFromDict undo toast must not remain 5000ms"
+  );
 });

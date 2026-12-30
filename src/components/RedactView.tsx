@@ -154,6 +154,7 @@ interface RedactViewProps {
   placeholderColorMode?: PlaceholderColorMode;
   inDocSearchOpen?: boolean;
   inDocSearchFocusTick?: number;
+  onToggleInDocSearch?: () => void;
   onCloseInDocSearch?: () => void;
   anyModalOpen?: boolean;
 }
@@ -259,6 +260,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   placeholderColorMode = "source",
   inDocSearchOpen = false,
   inDocSearchFocusTick = 0,
+  onToggleInDocSearch,
   onCloseInDocSearch,
   anyModalOpen = false,
 }) => {
@@ -623,6 +625,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
     }, 0);
     return () => window.clearTimeout(t);
   }, [inDocSearchOpen, inDocSearchFocusTick]);
+
+  useEffect(() => {
+    if (!inDocSearchOpen || anyModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (selectionPopover || scalePopOpen || activeSuspect || selectedMapping) return;
+      e.preventDefault();
+      onCloseInDocSearch?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    inDocSearchOpen,
+    anyModalOpen,
+    selectionPopover,
+    scalePopOpen,
+    activeSuspect,
+    selectedMapping,
+    onCloseInDocSearch,
+  ]);
 
   useEffect(() => {
     setSearchMatchIdx(0);
@@ -1768,70 +1790,66 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </button>
             </div>
 
-            <label
-              className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
-                rules.keepEntitySuffix && rules.redactionMode !== "mask" ? "active" : ""
-              }`}
-              data-testid="keep-suffix-label"
-              title="同时作用于占位符与仿真替换模式（仅不可逆掩码下禁用）：开启后，仿真模式保留法定机构前缀（如「中国共产党」）及行业/机构/行政级别/小区楼宇/职务等通用后缀，占位符模式保留通用类型后缀；人名姓氏、地名、证件号绝不保留。关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
-            >
-              <input
-                type="checkbox"
-                data-testid="keep-suffix-toggle"
-                disabled={rules.redactionMode === "mask"}
-                checked={rules.keepEntitySuffix && rules.redactionMode !== "mask"}
-                onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
-              />
-              <span>保留前后缀</span>
-            </label>
+            {rules.redactionMode !== "mask" && (
+              <>
+                <label
+                  className={`mode-scale-chip ${rules.keepEntitySuffix ? "active" : ""}`}
+                  data-testid="keep-suffix-label"
+                  title="同时作用于占位符与仿真替换模式：开启后，仿真模式保留法定机构前缀（如「中国共产党」）及行业/机构/行政级别/小区楼宇/职务等通用后缀，占位符模式保留通用类型后缀；人名姓氏、地名、证件号绝不保留。关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="keep-suffix-toggle"
+                    checked={rules.keepEntitySuffix}
+                    onChange={(e) => onToggleKeepEntitySuffix(e.target.checked)}
+                  />
+                  <span>保留前后缀</span>
+                </label>
 
-            <div
-              className={`mode-scale-chip ${rules.redactionMode === "mask" ? "disabled" : ""} ${
-                rules.amountProportionalScale && rules.redactionMode !== "mask" ? "active" : ""
-              }`}
-              data-testid="amount-scale-label"
-              title="将原文中的金额按设定比例统一放大或缩小（还原时自动换回原值，点右侧倍率可修改）"
-            >
-              <label className="mode-scale-chip-check">
-                <input
-                  type="checkbox"
-                  data-testid="amount-scale-toggle"
-                  disabled={rules.redactionMode === "mask"}
-                  checked={rules.amountProportionalScale && rules.redactionMode !== "mask"}
-                  onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
-                />
-                <span>金额缩放</span>
-              </label>
-              {rules.amountProportionalScale &&
-                rules.redactionMode !== "mask" &&
-                typeof amountScaleFactor === "number" && (
-                  <button
-                    ref={scaleBadgeRef}
-                    type="button"
-                    className={`mode-scale-factor editable ${scalePopOpen ? "open" : ""}`}
-                    data-testid="amount-scale-badge"
-                    aria-expanded={scalePopOpen}
-                    title={
-                      rules.amountScaleCustomFactor !== null
-                        ? `当前自定义倍率 ×${formatScaleFactor(amountScaleFactor)}（点击修改或切回自动倍率）`
-                        : `当前自动倍率 ×${formatScaleFactor(amountScaleFactor)}（点击自定义倍率或换一个）`
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openScalePopover();
-                    }}
-                  >
-                    {rules.amountScaleCustomFactor !== null && (
-                      <span
-                        className="mode-scale-custom-dot"
-                        data-testid="amount-scale-custom-dot"
-                        aria-hidden="true"
-                      />
-                    )}
-                    ×{formatScaleFactor(amountScaleFactor)}
-                  </button>
-                )}
-            </div>
+                <div
+                  className={`mode-scale-chip ${rules.amountProportionalScale ? "active" : ""}`}
+                  data-testid="amount-scale-label"
+                  title="将原文中的金额按设定比例统一放大或缩小（还原时自动换回原值，点右侧倍率可修改）"
+                >
+                  <label className="mode-scale-chip-check">
+                    <input
+                      type="checkbox"
+                      data-testid="amount-scale-toggle"
+                      checked={rules.amountProportionalScale}
+                      onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
+                    />
+                    <span>金额缩放</span>
+                  </label>
+                  {rules.amountProportionalScale && typeof amountScaleFactor === "number" && (
+                    <button
+                      ref={scaleBadgeRef}
+                      type="button"
+                      className={`mode-scale-factor editable ${scalePopOpen ? "open" : ""}`}
+                      data-testid="amount-scale-badge"
+                      aria-expanded={scalePopOpen}
+                      title={
+                        rules.amountScaleCustomFactor !== null
+                          ? `当前自定义倍率 ×${formatScaleFactor(amountScaleFactor)}（点击修改或切回自动倍率）`
+                          : `当前自动倍率 ×${formatScaleFactor(amountScaleFactor)}（点击自定义倍率或换一个）`
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openScalePopover();
+                      }}
+                    >
+                      {rules.amountScaleCustomFactor !== null && (
+                        <span
+                          className="mode-scale-custom-dot"
+                          data-testid="amount-scale-custom-dot"
+                          aria-hidden="true"
+                        />
+                      )}
+                      ×{formatScaleFactor(amountScaleFactor)}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             {scalePopOpen &&
               scalePopPos &&
@@ -1888,6 +1906,33 @@ export const RedactView: React.FC<RedactViewProps> = ({
               >
                 不生成 .wmap
               </span>
+            )}
+
+            {onToggleInDocSearch && (
+              <button
+                type="button"
+                className={`preview-search-btn${inDocSearchOpen ? " active" : ""}`}
+                data-testid="preview-search-btn"
+                aria-label="文内查词"
+                aria-pressed={inDocSearchOpen}
+                title={`文内查词 (${navigator.userAgent.toLowerCase().includes("mac") ? "⌘F" : "Ctrl+F"})`}
+                onClick={onToggleInDocSearch}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+              </button>
             )}
           </div>
 
