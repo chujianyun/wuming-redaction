@@ -129,7 +129,15 @@ import {
   QuickClipboardSheet,
   SettingsSheet,
 } from "./components/Modals";
-import { OnboardingTour, TourStep } from "./components/OnboardingTour";
+import { OnboardingTour } from "./components/OnboardingTour";
+import {
+  AppTourStep,
+  ONBOARDING_STEPS,
+  OnboardingMode,
+  QUICK_ONBOARDING_STEPS,
+  RESTORE_ONBOARDING_STEPS,
+  getOnboardingSteps,
+} from "./utils/onboardingSteps";
 import { RedactView } from "./components/RedactView";
 import { RestoreView } from "./components/RestoreView";
 import {
@@ -215,105 +223,6 @@ const IS_WIN_UI =
   IS_WIN_TAURI ||
   (typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("os") === "win");
-
-type AppTourStep = TourStep & { tab: "redact" | "restore" };
-
-const ONBOARDING_STEPS: AppTourStep[] = [
-  {
-    id: "import",
-    chapter: "redact",
-    tab: "redact",
-    targetSelector: '[data-tour="import"]',
-    title: "导入待脱敏文档",
-    description:
-      "拖入或点此添加 Word（.docx/.doc）、Excel（.xlsx/.xls）、PPT（.pptx/.ppt）、WPS（.wps/.et/.dps）、CSV、文字版 PDF、Markdown 或纯文本，也支持直接选择或拖入文件夹，或在文件/文件夹上右键选「加入悟鸣脱敏队列」。",
-    preferredPlacement: "right",
-  },
-  {
-    id: "rules-model",
-    chapter: "redact",
-    tab: "redact",
-    targetSelector: '[data-tour="rules-model"]',
-    title: "逐项规则、项目配置与离线模型",
-    description:
-      "人名、单位、金额、文号、日期可直接勾选，「证件联系」等可展开逐项开关；右侧支持按项目切换独立配置（Profile）与管理本机离线模型，全程离线运行。",
-    preferredPlacement: "bottom",
-  },
-  {
-    id: "preview",
-    chapter: "redact",
-    tab: "redact",
-    targetSelector: '[data-tour="preview"]',
-    title: "同色对照、划词补脱与待确认核对",
-    description:
-      "左右两栏同步滚动且同色标记对照。点击占位符可核对原文并一键放行或存为词库；划选漏词可即时补脱，黄底「待确认」项由你决定是否脱敏，外发前务必人工复核。",
-    preferredPlacement: "left",
-  },
-  {
-    id: "export",
-    chapter: "redact",
-    tab: "redact",
-    targetSelector: '[data-tour="export"]',
-    title: "导出脱敏稿，自动附带还原钥匙",
-    description:
-      "勾选后点「批量脱敏导出」保留原格式输出，同一文件夹会自动生成加密的 .wmap「还原钥匙」，请记住导出时设置的口令，AI 改完后靠它还原。也可点右侧「复制当前份」直接发给外部 AI。",
-    preferredPlacement: "right",
-  },
-  {
-    id: "nav-tabs",
-    chapter: "restore",
-    tab: "restore",
-    targetSelector: '[data-tour="nav-tabs"]',
-    title: "AI 改完了？切到「批量还原」",
-    description:
-      "把脱敏稿交给外部 AI 处理后，回到软件点「批量还原」，把 AI 返回的内容换回原词。还原全程在本机完成，原词不会离开电脑。",
-    preferredPlacement: "bottom",
-  },
-  {
-    id: "restore-queue",
-    chapter: "restore",
-    tab: "restore",
-    targetSelector: '[data-tour="restore-queue"]',
-    title: "导入 AI 返回稿与还原钥匙",
-    description:
-      "拖入 AI 改好的文档，或直接把 AI 回复粘贴到中间栏。当天没关软件可直接还原；跨天还原时，同目录的 .wmap 钥匙会自动匹配，输入导出时设置的口令即可载入。",
-    preferredPlacement: "right",
-  },
-  {
-    id: "restore-result",
-    chapter: "restore",
-    tab: "restore",
-    targetSelector: '[data-tour="restore-result"]',
-    title: "核对还原结果，AI 改写也能认出",
-    description:
-      "绿色为已回填的原词。AI 把〔人01〕改写成 [人01]、人01 等形式时会被智能召回并标黄，逐个确认或一键全部确认即可。",
-    preferredPlacement: "left",
-  },
-  {
-    id: "restore-export",
-    chapter: "restore",
-    tab: "restore",
-    targetSelector: '[data-tour="restore-export"]',
-    title: "核对提示，再导出终稿",
-    description:
-      "顶部会显示还原了多少处、还有哪些没找到。核对后按原格式批量导出。",
-    preferredPlacement: "right",
-  },
-  {
-    id: "titlebar-tools",
-    chapter: "more",
-    tab: "redact",
-    targetSelector: '[data-tour="titlebar-tools"]',
-    title: "剪贴板速脱 / 速还、词库与帮助",
-    description:
-      "零散文字点「剪贴板速脱」，AI 回复贴回来切到「速还」一键还原；「词库」管理自定义词库与白名单；随时点「?」重看完整引导或只看还原部分。",
-    preferredPlacement: "bottom",
-  },
-];
-
-const RESTORE_ONBOARDING_STEPS: AppTourStep[] = ONBOARDING_STEPS.filter(
-  (step) => step.chapter === "restore"
-);
 
 /** Per-device hint flag: shows a one-time dot on the help button after the restore tour shipped. */
 const RESTORE_TOUR_HINT_KEY = "wuming_redaction_restore_tour_seen_v1";
@@ -759,10 +668,9 @@ export const App: React.FC = () => {
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState(0);
-  const [onboardingMode, setOnboardingMode] = useState<"full" | "restore">("full");
+  const [onboardingMode, setOnboardingMode] = useState<OnboardingMode>("quick");
   const [restoreTourHintVisible, setRestoreTourHintVisible] = useState(false);
-  const activeOnboardingSteps =
-    onboardingMode === "restore" ? RESTORE_ONBOARDING_STEPS : ONBOARDING_STEPS;
+  const activeOnboardingSteps = getOnboardingSteps(onboardingMode);
   const [trustOpen, setTrustOpen] = useState(false);
   const trustDismissArmedRef = useRef(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -1697,13 +1605,6 @@ export const App: React.FC = () => {
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
         if (loadedSettings.onboardingCompleted && !readRestoreTourHintSeen()) {
           setRestoreTourHintVisible(true);
-        }
-        if (!loadedSettings.onboardingCompleted) {
-          setDocs((prev) => {
-            if (prev.length > 0) return prev;
-            return INITIAL_DOCS.map((d) => ({ ...d }));
-          });
-          setActiveDocId((prev) => prev ?? INITIAL_DOCS[0].id);
         }
         if (loadedSettings.rules) {
           setRules(normalizeRules(loadedSettings.rules));
@@ -4110,7 +4011,7 @@ export const App: React.FC = () => {
     [restoreDocs.length, docs, buildRestoreDemoFromSelected]
   );
 
-  const startOnboardingTour = useCallback((mode: "full" | "restore" = "full") => {
+  const startOnboardingTour = useCallback((mode: OnboardingMode = "quick") => {
     setSettingsOpen(false);
     setExportOpen(false);
     setDiscoverOpen(false);
@@ -4122,7 +4023,7 @@ export const App: React.FC = () => {
     setProfileModalMode(null);
     setWalkthroughOpen(false);
     setSelectedMapping(null);
-    const steps = mode === "restore" ? RESTORE_ONBOARDING_STEPS : ONBOARDING_STEPS;
+    const steps = getOnboardingSteps(mode);
     setOnboardingMode(mode);
     applyOnboardingStep(steps, 0);
     setOnboardingOpen(true);
@@ -4132,7 +4033,7 @@ export const App: React.FC = () => {
 
   const finishOnboardingTour = useCallback(() => {
     setOnboardingOpen(false);
-    setOnboardingMode("full");
+    setOnboardingMode("quick");
     if (!settingsRef.current.onboardingCompleted) {
       setOnboardingCompleted(true);
       void persistSettings({ onboardingCompleted: true });
@@ -4144,7 +4045,7 @@ export const App: React.FC = () => {
     setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
     await persistSettings({ acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION });
     if (shouldStartOnboarding) {
-      startOnboardingTour();
+      startOnboardingTour("quick");
     }
   }, [persistSettings, startOnboardingTour]);
 
@@ -4199,7 +4100,7 @@ export const App: React.FC = () => {
         const targetEl = e.target instanceof Element ? e.target : null;
         const insideWhitebox = Boolean(
           targetEl?.closest(
-            '[data-testid="security-whitebox-popover"], [data-testid="security-whitebox-trigger"]'
+            '[data-testid="security-whitebox-popover"], [data-testid="security-whitebox-trigger"], [data-testid="sandbox-open-whitebox-btn"]'
           )
         );
         trustDismissArmedRef.current = !insideWhitebox;
@@ -4376,13 +4277,26 @@ export const App: React.FC = () => {
                   type="button"
                   className="dropdown-item"
                   role="menuitem"
+                  data-testid="onboarding-quick-btn"
+                  onClick={() => {
+                    setHelpMenuOpen(false);
+                    startOnboardingTour("quick");
+                  }}
+                >
+                  <span>快速入门引导</span>
+                  <span className="dropdown-item-hint">精简 {QUICK_ONBOARDING_STEPS.length} 步</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
                   data-testid="onboarding-replay-btn"
                   onClick={() => {
                     setHelpMenuOpen(false);
                     startOnboardingTour("full");
                   }}
                 >
-                  <span>新手引导</span>
+                  <span>完整新手引导</span>
                   <span className="dropdown-item-hint">完整 {ONBOARDING_STEPS.length} 步</span>
                 </button>
                 <button
@@ -4594,6 +4508,14 @@ export const App: React.FC = () => {
           inDocSearchFocusTick={inDocSearchFocusTick}
           onCloseInDocSearch={() => setInDocSearchOpen(false)}
           anyModalOpen={anyModalOpen}
+          whitelist={effectiveWhitelistWithSession}
+          outboundRequestCount={strictOfflineMode ? 0 : securityStatus.outboundRequestCount}
+          onOpenSecurityWhitebox={() => {
+            setTrustOpen(true);
+            void getSecurityStatusApi()
+              .then((status) => setSecurityStatus(status))
+              .catch(() => undefined);
+          }}
           profiles={profiles}
           activeProfileId={activeProfileId}
           onSelectProfile={(id) => void handleSelectProfile(id)}

@@ -34,6 +34,10 @@ async function open({ rules, width = 1320, colorScheme = "light" } = {}) {
     [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, rules })]
   );
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
+  const ruleToggle = page.locator('[data-testid="rule-bar-toggle"]');
+  if ((await ruleToggle.getAttribute("aria-expanded")) !== "true") {
+    await ruleToggle.click();
+  }
   await page.getByRole("button", { name: "+ 空白" }).click();
   await page.locator("textarea.editor-textarea").fill(TEXT);
   await page.waitForTimeout(400);
@@ -93,18 +97,19 @@ try {
       [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true })]
     );
     await emptyPage.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
+    await emptyPage.locator('[data-testid="rule-bar-toggle"]').click();
 
     const contact = group(emptyPage, "contact");
     const tech = group(emptyPage, "tech");
     await contact.locator(".rule-group-trigger").click();
     assert.equal(await contact.locator(".rule-menu").count(), 1);
-    const textareaBox = await emptyPage.locator("textarea.editor-textarea").boundingBox();
+    const sandboxBox = await emptyPage.locator('[data-testid="empty-sandbox-pane"]').boundingBox();
     const menuBox = await contact.locator(".rule-menu").boundingBox();
-    // 菜单盖住了编辑区中间，点编辑区左下角，确保点到的是菜单外面
-    const spot = { x: textareaBox.x + 20, y: textareaBox.y + textareaBox.height - 20 };
-    assert.ok(spot.x < menuBox.x || spot.y > menuBox.y + menuBox.height, "点击位置应在菜单外");
+    // 菜单盖住了试玩区上方，点试玩区右下角，确保点到的是菜单外面
+    const spot = { x: sandboxBox.x + sandboxBox.width - 24, y: sandboxBox.y + sandboxBox.height - 24 };
+    assert.ok(spot.x > menuBox.x + menuBox.width || spot.y > menuBox.y + menuBox.height, "点击位置应在菜单外");
     await emptyPage.mouse.click(spot.x, spot.y);
-    assert.equal(await contact.locator(".rule-menu").count(), 0, "点禁用编辑区应关闭证件联系下拉");
+    assert.equal(await contact.locator(".rule-menu").count(), 0, "点空态试玩区应关闭证件联系下拉");
 
     await tech.locator(".rule-group-trigger").click();
     assert.equal(await tech.locator(".rule-menu").count(), 1);
@@ -161,8 +166,9 @@ try {
       page = await open({ width, colorScheme });
       const layout = await page.evaluate(() => {
         const bar = document.querySelector(".rule-bar");
+        const panel = document.querySelector('[data-testid="rule-bar-expanded-panel"]');
         const header = document.querySelector(".titlebar");
-        const tops = [...bar.querySelectorAll("input")].map((el) => Math.round(el.getBoundingClientRect().top));
+        const tops = [...panel.querySelectorAll("input")].map((el) => Math.round(el.getBoundingClientRect().top));
         return { rows: new Set(tops).size, height: bar.offsetHeight, overflow: header.scrollWidth > header.clientWidth };
       });
       assert.deepEqual([layout.rows, layout.overflow], [1, false], `${width}`);
