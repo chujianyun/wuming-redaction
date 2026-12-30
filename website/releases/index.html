@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.81</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.82</span>
         </a>
 
         <button
@@ -162,12 +162,72 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.82 -->
+        <article class="release-entry is-latest" id="v0.3.82">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.82">v0.3.82</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-30">2026-12-30</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.82"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">预览工具栏新增放大镜查词、移除快捷键弹窗与轻提示收尾打磨</h2>
+            <p class="release-summary">继续听取用户反馈，补齐文内查词的鼠标直达入口并保证窄窗三模式稳态，移除用不到的快捷键速查弹窗，同时让右下角轻提示支持随手点关且不再遮挡底部操作按钮。</p>
+
+            <div class="change-group">
+              <span class="change-label">体验优化与细节打磨</span>
+              <ul class="change-list">
+                <li><strong>脱敏预览右侧新增放大镜查词按钮</strong>：无需记忆快捷键，点一下预览模式栏最右侧的放大镜即可展开或收起文内查词条，核对原文与脱敏预览是否漏脱；支持任意焦点下按 Esc 关闭。</li>
+                <li><strong>窄窗三模式单行稳态</strong>：在「不可逆掩码」模式下自动隐藏已失效的「保留前后缀」与「金额缩放」开关，仅保留「不生成 .wmap」提示，确保 1060px 窄窗下三种模式全部单行显示、放大镜位置不跳动。</li>
+                <li><strong>帮助菜单进一步精简</strong>：移除「快捷键速查」独立弹窗与菜单项，右上角「?」菜单回归纯粹的「问题反馈」与「用户交流群」2 项；底层常用快捷键静默保留，悬停按钮可看对应键位。</li>
+                <li><strong>右下角轻提示更克制、可随手关闭</strong>：提示条新增关闭按钮并支持轻点收起（不误触「撤销」），停留时长缩短至 2.8 秒（纯提示 2.0 秒）；底部出现「本地模型新发现词」提示条时自动避让，不遮挡「全部收入词库」与「复制当前份」。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_macos-arm64.dmg"
+                download="wuming-redaction_0.3.82_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.82_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.82_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.81 -->
-        <article class="release-entry is-latest" id="v0.3.81">
+        <article class="release-entry" id="v0.3.81">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.81">v0.3.81</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-30">2026-12-30</time>
             <a
@@ -195,10 +255,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_macos-arm64.dmg"
                 download="wuming-redaction_0.3.81_macos-arm64.dmg"
               >
@@ -206,7 +265,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.81_windows-x64-setup.exe"
               >
@@ -214,7 +272,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.81_windows-arm64-setup.exe"
               >

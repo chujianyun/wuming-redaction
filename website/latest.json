@@ -1,19 +1,19 @@
 {
-  "version": "0.3.81",
-  "notes": "v0.3.81 回归极简纯净界面：移除空态试玩卡、恢复单行 8 组直排规则开关、取消首次黑幕引导与开关类弹窗提示、精简阅后即焚与底栏装饰，同时完整保留异步取消、口令沿用与文内查词等效率能力。",
-  "pub_date": "2026-12-30T12:55:05Z",
+  "version": "0.3.82",
+  "notes": "悟鸣文档脱敏专家 v0.3.82：脱敏预览工具栏新增放大镜查词按钮并实现 1060px 窄窗三模式单行稳态；移除快捷键速查弹窗并精简帮助菜单至 2 项；右下角轻提示支持手动关闭、自动避让底部新发现词条并缩短停留时长。",
+  "pub_date": "2026-12-30T13:31:29Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG9jMVZGc3FOenFrMVNaTmNyd0w0T3B0S2lYSVAzSEcva0I4YnRieW9LWFB0b1hKRHhtNkI4MTBRWktjR2xpdVk4ajZHamNKbUR6MXdYRlYzaHpCTVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM1MzU4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuODEKSi91K0V4MGc4MnlZeENFc0Z0Y0Q2SVo4NHJ5UnFDYjhRa25xcWRoNHVHOU9Ca3NyV0ZWZjlQTFJqYzhqdU9Nby9LQUFYYnR0ZWgxb0YyWnNiSUxZQUE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpNUHpPNEVGZE00QWF6VmxKUVl1Mk5COWFFTkZ5QTZyQlk5UjJia1UrYmRmQUlrWWxhVDE1RkU4OC9hTkpib1BQdlpkb2grNThnLzFhc2s5RTFBVWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM3NTQ0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuODIKc29DZGxqMXVNNU4vTTEya1hleXJacllyLzJmR1NKZHlic0FVd0FjdUFGSzFvU0U0ZEw1WEN5a29UZFJTdjRmYVdPblhoSXFFSjkxdkUxT21vZXFyQ0E9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG52bkJoaFZ2Umtyck5tZmNhR0tkZVVrZ1RHN2I2YkUyeXA0TitjS21aTU8ydUZPbTBoQXdyVGQ3RWFmWmxMSzc4Vkh2UmpzeE13T0JUNENEdTIrWndnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM1NDA4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44MV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjgxCnhpSWNPelhFT0hOZmZDRzRvVDcrVmJQcWdOd2FUenpvcXNNQzU5WHg5eFI3RFBUcSt5TWpMQ0NLNCtYS3VaVURhZENEZ2tMc0c0QVgyMElXeWdHRUR3PT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHQrdVBLdXhuQy9iY0ZyNUpmTEN3R0RxNklJWU0xUWN4S1FERndLa0hnZjZrUyszREh4ZXhCaTRZM1E2RnZYMWJhWlpXaW1jY1FhUGNwQlpaTjFSU1FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM3NTkxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44Ml94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjgyCms3eEhldVoxaUI4bkw3Y0wxQTIwak9ZRGhRaFZpMHJYVFBrWVRiMmw4VkFndGltM1o0V2NxZGxOOEhHcGd5ODhwdlRkTGU3RlVPMXhPbTI2S2ZYaUJ3PT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHRieWRMNzRvNnlPL3NHQUE5L1JQNzh3d1kvZHZjeFBsa3B0Y0ZJN3U4WnR1dDJyT1FzemR0ZlJEeXR1dVY3N0Y2enUvMFBsZmErKzhOamVuSjJ1b3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM1NDU0CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44MV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuODEKM242QkxMbnlYb05Qc2RDb3YyZDVwam4zSm9kTlJnWE1JOWd0c28wcjNvV09oa0hqNEcvcituKzJ5V1ZYTU5kR29nMFNuZ1VpOW4zMG1wRWxWclptQWc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.81_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGdmd01nVjhjcjFLQjRZMEFaNFBXTXFZeXpBeXVLMXBqNE1aUjJPeCtucHI1ekdmMlBFc0xhUTNDbzFqc0ptcHI4SUhsMkd1RDhGTTBEUXRLVnFROUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjM3NjM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44Ml9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuODIKM1VXUWoxSjJOcE1Jd2ZJY1pkbmZ4aGlDRFgxT2F0ZEJBR0dNaG9LMC9zditoYlZpbElIdHZ2Yyt0VkVPTXgwcWlXU1dKcWN6Zjc3T1VsMzN1RVl1QlE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.82_windows-arm64-setup.exe"
     }
   }
 }
