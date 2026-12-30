@@ -1,7 +1,7 @@
-// 端到端验证「新手引导补充还原 + Windows 界面统一」（v0.3.40）：
-// 1. 新用户 9 步引导：脱敏 4 / 还原 4 / 更多 1，章节标签、步骤计数、自动切页、高亮框与卡片不越界不遮挡
-// 2. 帮助菜单「还原引导」：只走还原 4 步，结束后回到完整引导模式
-// 3. 老用户一次性小红点：首次出现，点开帮助菜单后消失，刷新后不再出现
+// 端到端验证「使用引导 + Windows 界面统一」：
+// 1. 新用户 3 步引导：步骤计数、始终停在脱敏页、高亮框与卡片不越界不遮挡
+// 2. 帮助菜单只有一个引导入口，浅色和深色都能重看
+// 3. 老用户没有小红点，也不自动弹引导
 // 4. Windows 界面（?os=win）：中粗字重渲染为常规、弹窗大标题保留粗体、等宽字体、占位符内边距、窗口按钮
 // 5. macOS 界面字重保持不变（500/600）
 import assert from "node:assert/strict";
@@ -17,7 +17,6 @@ const OUT_DIR = path.resolve(
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SETTINGS_KEY = "wuming_redaction_settings_v1";
-const HINT_KEY = "wuming_redaction_restore_tour_seen_v1";
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const vite = spawn(path.resolve("node_modules/.bin/vite"), [
@@ -40,7 +39,6 @@ async function openApp({
   query = "",
   colorScheme = "light",
   settings = { version: 1, acceptedDisclaimerVersion: 1, onboardingCompleted: true },
-  hintSeen = true,
   width = 1320,
   height = 840,
 } = {}) {
@@ -53,15 +51,13 @@ async function openApp({
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.addInitScript(
-    ([sKey, sVal, hKey, seen]) => {
+    ([sKey, sVal]) => {
       if (!sessionStorage.getItem("__seeded")) {
         localStorage.setItem(sKey, sVal);
-        if (seen) localStorage.setItem(hKey, "1");
-        else localStorage.removeItem(hKey);
         sessionStorage.setItem("__seeded", "1");
       }
     },
-    [SETTINGS_KEY, JSON.stringify(settings), HINT_KEY, hintSeen]
+    [SETTINGS_KEY, JSON.stringify(settings)]
   );
   await page.goto(`http://127.0.0.1:${PORT}/${query}`, { waitUntil: "networkidle" });
   return { context, page };
@@ -73,16 +69,13 @@ async function shot(page, name, caption) {
   shots.push({ name, caption });
 }
 
-async function assertStep(page, { indicator, chapter, tab, fragments }) {
-  const ind = page.locator('[data-testid="onboarding-step-indicator"]');
+async function assertStep(page, { indicator, fragments }) {
+  const ind = page.locator('[data-testid="onboarding-step"]');
   await ind.waitFor({ state: "visible" });
   assert.equal((await ind.innerText()).trim(), indicator);
   await page.waitForTimeout(260);
-  const chip = page.locator('[data-testid="onboarding-chapter"]');
-  assert.equal((await chip.innerText()).trim(), chapter, `chapter chip at ${indicator}`);
-
   const activeTab = (await page.locator(".segmented .seg-btn.active span").first().innerText()).trim();
-  assert.equal(activeTab, tab === "restore" ? "批量还原" : "批量脱敏", `active tab at ${indicator}`);
+  assert.equal(activeTab, "批量脱敏", `active tab at ${indicator}`);
 
   const card = page.locator('[data-testid="onboarding-card"]');
   const spot = page.locator('[data-testid="onboarding-spotlight"]');
@@ -103,90 +96,52 @@ async function assertStep(page, { indicator, chapter, tab, fragments }) {
   }
 }
 
-const FULL = [
-  { indicator: "1 / 9", chapter: "脱敏 1/4", tab: "redact", fragments: ["导入待脱敏文档"] },
-  { indicator: "2 / 9", chapter: "脱敏 2/4", tab: "redact", fragments: ["逐项规则"] },
-  { indicator: "3 / 9", chapter: "脱敏 3/4", tab: "redact", fragments: ["划词补脱"] },
-  { indicator: "4 / 9", chapter: "脱敏 4/4", tab: "redact", fragments: [".wmap", "口令"] },
-  { indicator: "5 / 9", chapter: "还原 1/4", tab: "restore", fragments: ["批量还原", "原词不会离开电脑"] },
-  { indicator: "6 / 9", chapter: "还原 2/4", tab: "restore", fragments: ["导入 AI 返回稿", "口令"] },
-  { indicator: "7 / 9", chapter: "还原 3/4", tab: "restore", fragments: ["智能召回"] },
-  { indicator: "8 / 9", chapter: "还原 4/4", tab: "restore", fragments: ["还有哪些没找到"] },
-  { indicator: "9 / 9", chapter: "更多", tab: "redact", fragments: ["速还", "还原部分"] },
+const STEPS = [
+  { indicator: "1/3", fragments: ["先把文件拖进来"] },
+  { indicator: "2/3", fragments: ["原文件不动", "口令要记住"] },
+  { indicator: "3/3", fragments: ["批量还原", "换回原词"] },
 ];
 
 try {
-  // ---------- 1. new-user full tour (light) ----------
+  // ---------- 1. new-user guide (light) ----------
   {
     const { context, page } = await openApp({
       settings: { version: 1, acceptedDisclaimerVersion: 0, onboardingCompleted: false },
-      hintSeen: false,
     });
     await page.locator('[data-testid="disclaimer-accept-checkbox"]').check();
     await page.locator('[data-testid="disclaimer-accept-btn"]').click();
-    const shotAt = { 0: ["01-full-step1.png", "第 1 步：脱敏章节起点（章节标签「脱敏 1/4」，进度点按章节分组）"],
-      3: ["02-full-step4-export.png", "第 4 步：导出时说明 .wmap 还原钥匙与口令"],
-      4: ["03-full-step5-switch-restore.png", "第 5 步：自动切到「批量还原」，章节标签变为绿色「还原 1/4」"],
-      5: ["04-full-step6-restore-queue.png", "第 6 步：高亮待还原队列，讲导入 AI 返回稿与钥匙"],
-      6: ["05-full-step7-restore-result.png", "第 7 步：高亮还原终稿，讲绿色回填与 AI 改写召回"],
-      7: ["06-full-step8-restore-export.png", "第 8 步：高亮「批量导出还原终稿」，讲还原结果提示"],
-      8: ["07-full-step9-more.png", "第 9 步：回到脱敏页，高亮右上角剪贴板速脱 / 词库 / 帮助"] };
-    for (let i = 0; i < FULL.length; i++) {
-      await assertStep(page, FULL[i]);
-      if (shotAt[i]) await shot(page, ...shotAt[i]);
-      if (i === 4) {
-        // ArrowLeft returns to the redact chapter and the redact tab
-        await page.keyboard.press("ArrowLeft");
-        await assertStep(page, FULL[3]);
-        await page.keyboard.press("ArrowRight");
-        await assertStep(page, FULL[4]);
-      }
-      if (i < FULL.length - 1) await page.locator('[data-testid="onboarding-next"]').click();
+    for (let i = 0; i < STEPS.length; i++) {
+      await assertStep(page, STEPS[i]);
+      await shot(page, `0${i + 1}-guide-step${i + 1}.png`, `首次引导第 ${i + 1} 步`);
+      await page.locator('[data-testid="onboarding-next"]').click();
     }
-    assert.equal(await page.locator('[data-testid="onboarding-skip"]').count(), 0, "last step hides skip");
-    await page.locator('[data-testid="onboarding-next"]').click();
     await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
-    // new users saw the whole tour, so no hint dot afterwards
-    assert.equal(await page.locator('[data-testid="restore-tour-hint-dot"]').count(), 0, "no dot after full tour");
     await context.close();
   }
 
-  // ---------- 2. restore-only tour from help menu (light + dark) ----------
+  // ---------- 2. single guide entry in help menu (light + dark) ----------
   for (const scheme of ["light", "dark"]) {
     const { context, page } = await openApp({ colorScheme: scheme });
     await page.locator('[data-testid="help-menu-btn"]').click();
     const menuText = await page.locator('[role="menu"][aria-label="帮助与反馈"]').innerText();
-    assert.ok(menuText.includes("完整 9 步") && menuText.includes("只看还原 4 步"), menuText);
-    if (scheme === "light") await shot(page, "08-help-menu.png", "帮助菜单：新手引导「完整 9 步」+ 新增「还原引导 · 只看还原 4 步」");
-    await page.locator('[data-testid="onboarding-restore-btn"]').click();
-    const R = FULL.slice(4, 8).map((s, i) => ({ ...s, indicator: `${i + 1} / 4` }));
-    for (let i = 0; i < R.length; i++) {
-      await assertStep(page, R[i]);
-      if (scheme === "dark" && i === 2) await shot(page, "09-restore-tour-dark.png", "深色模式：还原引导第 3 步（还原 3/4）");
-      if (i < R.length - 1) await page.keyboard.press("ArrowRight");
+    assert.equal(menuText.match(/引导/g)?.length, 1, `exactly one guide entry: ${menuText}`);
+    if (scheme === "light") await shot(page, "08-help-menu.png", "帮助菜单：使用引导");
+    await page.locator('[data-testid="onboarding-open-btn"]').click();
+    for (let i = 0; i < STEPS.length; i++) {
+      await assertStep(page, STEPS[i]);
+      if (scheme === "dark" && i === 2) await shot(page, "09-guide-dark.png", "深色模式：引导第 3 步");
+      await page.locator('[data-testid="onboarding-next"]').click();
     }
-    await page.keyboard.press("ArrowRight");
     await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
-    // replaying the full tour afterwards goes back to 9 steps
-    await page.locator('[data-testid="help-menu-btn"]').click();
-    await page.locator('[data-testid="onboarding-replay-btn"]').click();
-    await assertStep(page, FULL[0]);
-    await page.keyboard.press("Escape");
     await context.close();
   }
 
-  // ---------- 3. existing-user hint dot ----------
+  // ---------- 3. existing user: no dot, no automatic guide ----------
   {
-    const { context, page } = await openApp({ hintSeen: false });
-    const dot = page.locator('[data-testid="restore-tour-hint-dot"]');
-    await dot.waitFor({ state: "visible" });
-    assert.ok((await page.locator('[data-testid="help-menu-btn"]').getAttribute("aria-label")).includes("新增还原引导"));
-    await page.locator(".titlebar-right").screenshot({ path: path.join(OUT_DIR, "10-hint-dot.png") });
-    shots.push({ name: "10-hint-dot.png", caption: "老用户升级后：「?」右上角一次性小红点" });
-    await page.locator('[data-testid="help-menu-btn"]').click();
-    assert.equal(await dot.count(), 0, "dot disappears after opening help");
-    await page.reload({ waitUntil: "networkidle" });
-    assert.equal(await page.locator('[data-testid="restore-tour-hint-dot"]').count(), 0, "dot stays gone after reload");
+    const { context, page } = await openApp();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-testid="onboarding-tour"]').count(), 0);
+    assert.equal(await page.locator('[data-testid="restore-tour-hint-dot"], .titlebar-hint-dot').count(), 0);
     await context.close();
   }
 
@@ -242,10 +197,10 @@ try {
   {
     const { context, page } = await openApp({ query: "?os=win", colorScheme: "dark" });
     await page.locator('[data-testid="help-menu-btn"]').click();
-    await page.locator('[data-testid="onboarding-replay-btn"]').click();
-    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
-    await assertStep(page, FULL[5]);
-    await shot(page, "13-win-dark-restore-step.png", "Windows 深色：完整引导第 6 步（还原 2/4）");
+    await page.locator('[data-testid="onboarding-open-btn"]').click();
+    for (let i = 0; i < 2; i++) await page.locator('[data-testid="onboarding-next"]').click();
+    await assertStep(page, STEPS[2]);
+    await shot(page, "13-win-dark-guide.png", "Windows 深色：引导第 3 步");
     await context.close();
   }
   {
@@ -261,7 +216,7 @@ try {
 
   assert.deepEqual(errors, [], `console/page errors: ${errors.join("; ")}`);
   fs.writeFileSync(path.join(OUT_DIR, "shots.json"), JSON.stringify(shots, null, 2));
-  console.log(`PASS: onboarding restore + Windows UI verified (${shots.length} screenshots in ${OUT_DIR})`);
+  console.log(`PASS: onboarding guide + Windows UI verified (${shots.length} screenshots in ${OUT_DIR})`);
 } finally {
   await browser.close();
   vite.kill();

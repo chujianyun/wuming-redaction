@@ -8,7 +8,9 @@ import { chromium } from "playwright-core";
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const REPORT_DIR = path.resolve("docs/test-reports/20261215-docs-and-onboarding");
+const REPORT_DIR = path.resolve(
+  process.env.SCREENSHOT_DIR || "docs/test-reports/20261215-docs-and-onboarding"
+);
 const WEBSITE_DIR = path.resolve("website");
 fs.mkdirSync(REPORT_DIR, { recursive: true });
 
@@ -68,7 +70,7 @@ async function waitForUrl(url, timeoutMs = 15000) {
 }
 
 async function assertStepLayout(page, expectedIndicator, expectedTextFragments) {
-  const indicator = page.locator('[data-testid="onboarding-step-indicator"]');
+  const indicator = page.locator('[data-testid="onboarding-step"]');
   await indicator.waitFor({ state: "visible" });
   assert.equal((await indicator.innerText()).trim(), expectedIndicator);
   await page.waitForTimeout(240);
@@ -107,13 +109,10 @@ async function assertStepLayout(page, expectedIndicator, expectedTextFragments) 
       `button "${b.text}" overflows onboarding card at ${expectedIndicator}: btn=${JSON.stringify(b.rect)}, card=${JSON.stringify(cBox)}`
     );
   }
-  if (expectedIndicator === "9 / 9") {
-    assert.equal(await card.locator('[data-testid="onboarding-skip"]').count(), 0, "last step should hide 跳过引导");
-  }
 }
 
 async function run() {
-  const port = 4179;
+  const port = Number(process.env.E2E_PORT || 4179);
   const appUrl = `http://127.0.0.1:${port}/`;
   const previewProc = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
     stdio: "pipe",
@@ -130,7 +129,7 @@ async function run() {
       args: ["--no-sandbox", "--disable-gpu"],
     });
 
-    // 1. Verify 9-step onboarding tour & keyboard navigation (Light)
+    // 1. First run: 3-step guide after the disclaimer (Light)
     const ctx = await browser.newContext({ viewport: { width: 1320, height: 840 }, colorScheme: "light" });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(`app pageerror: ${e}`));
@@ -142,52 +141,33 @@ async function run() {
     await page.locator('[data-testid="disclaimer-accept-checkbox"]').check();
     await page.locator('[data-testid="disclaimer-accept-btn"]').click();
 
-    await assertStepLayout(page, "1 / 9", [".wps/.et", ".docx/.doc", ".xlsx/.xls", "加入悟鸣脱敏队列"]);
+    await assertStepLayout(page, "1/3", ["先把文件拖进来", "全部在你的电脑上处理", "跳过"]);
     await page.screenshot({ path: path.join(REPORT_DIR, "01-onboarding-step1-light.png") });
 
-    // Test ArrowRight keyboard navigation to step 2
-    await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "2 / 9", ["证件联系", "Profile"]);
-
-    // Test ArrowLeft back to step 1, then ArrowRight to step 2 & 3
-    await page.keyboard.press("ArrowLeft");
-    await assertStepLayout(page, "1 / 9", [".wps/.et"]);
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "3 / 9", ["同步滚动", "同色标记", "待确认"]);
-    await page.screenshot({ path: path.join(REPORT_DIR, "02-onboarding-step3-light.png") });
-
-    await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "4 / 9", ["批量脱敏导出", ".wmap", "口令"]);
-
-    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
-    await assertStepLayout(page, "9 / 9", ["速还", "词库与白名单", "剪贴板速脱"]);
-    await page.screenshot({ path: path.join(REPORT_DIR, "03-onboarding-step9-light.png") });
-
-    // ArrowRight on last step completes tour
-    await page.keyboard.press("ArrowRight");
+    // Forward, back, forward again
+    const next = page.locator('[data-testid="onboarding-next"]');
+    await next.click();
+    await assertStepLayout(page, "2/3", ["看一遍，再导出", "原文件不动", "口令要记住"]);
+    await page.locator('[data-testid="onboarding-prev"]').click();
+    await assertStepLayout(page, "1/3", ["先把文件拖进来"]);
+    await next.click();
+    await next.click();
+    await assertStepLayout(page, "3/3", ["批量还原", "开始使用"]);
+    await page.screenshot({ path: path.join(REPORT_DIR, "03-onboarding-step3-light.png") });
+    await next.click();
     await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
-    // Test replay from another tab + walkthrough keyboard navigation
+    // Reopen from the dictionary page; Esc closes it and returns there
     await page.locator('[data-testid="dict-tab-btn"]').click();
     await page.locator('[data-testid="help-menu-btn"]').click();
-    await page.locator('[data-testid="onboarding-replay-btn"]').click();
-    await assertStepLayout(page, "1 / 9", [".wps/.et"]);
-
-    // Open 10-second walkthrough from tour and test ArrowRight/ArrowLeft
-    await page.locator('[data-testid="onboarding-open-walkthrough"]').click();
-    await page.locator('[data-testid="walkthrough-stage-1"]').waitFor({ state: "visible" });
-    await page.keyboard.press("ArrowRight");
-    await page.locator('[data-testid="walkthrough-stage-2"]').waitFor({ state: "visible" });
-    const wt2 = await page.locator('[data-testid="walkthrough-modal"]').innerText();
-    assert.ok(wt2.includes("16 类规则"), "Walkthrough step 2 should mention 16 类规则");
-    await page.keyboard.press("ArrowLeft");
-    await page.locator('[data-testid="walkthrough-stage-1"]').waitFor({ state: "visible" });
+    await page.locator('[data-testid="onboarding-open-btn"]').click();
+    await assertStepLayout(page, "1/3", ["先把文件拖进来"]);
     await page.keyboard.press("Escape");
-    await page.locator('[data-testid="walkthrough-modal"]').waitFor({ state: "detached" });
+    await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
+    assert.equal(await page.locator('[data-testid="dict-tab-btn"]').getAttribute("aria-pressed"), "true");
     await ctx.close();
 
-    // 2. Verify Dark mode onboarding step 5 (centered nav tabs, restore chapter)
+    // 2. Dark mode, last step (centered nav tabs)
     const darkCtx = await browser.newContext({ viewport: { width: 1320, height: 840 }, colorScheme: "dark" });
     const darkPage = await darkCtx.newPage();
     await darkPage.addInitScript(() => {
@@ -195,10 +175,10 @@ async function run() {
     });
     await darkPage.goto(appUrl, { waitUntil: "networkidle" });
     await darkPage.locator('[data-testid="help-menu-btn"]').click();
-    await darkPage.locator('[data-testid="onboarding-replay-btn"]').click();
-    for (let i = 0; i < 4; i++) await darkPage.keyboard.press("ArrowRight");
-    await assertStepLayout(darkPage, "5 / 9", ["批量还原"]);
-    await darkPage.screenshot({ path: path.join(REPORT_DIR, "04-onboarding-step5-dark.png") });
+    await darkPage.locator('[data-testid="onboarding-open-btn"]').click();
+    for (let i = 0; i < 2; i++) await darkPage.locator('[data-testid="onboarding-next"]').click();
+    await assertStepLayout(darkPage, "3/3", ["批量还原"]);
+    await darkPage.screenshot({ path: path.join(REPORT_DIR, "04-onboarding-step3-dark.png") });
     await darkCtx.close();
 
     // 3. Verify all website docs pages
@@ -210,7 +190,7 @@ async function run() {
     });
 
     const pagesToCheck = [
-      { path: "/docs/", mustHave: ["9 步聚光灯新手引导", "还原引导", "底部状态栏", "同色标记", "待确认", "已脱敏文件", "词库与白名单"] },
+      { path: "/docs/", mustHave: ["使用引导", "底部状态栏", "同色标记", "待确认", "已脱敏文件", "词库与白名单"] },
       { path: "/docs/features/", mustHave: ["已删除的修订：", "文本框：", "同色标记与同步滚动", "黄底「待确认」提示", "已脱敏文件"], shot: "05-docs-features.png" },
       { path: "/docs/privacy/", mustHave: ["WPS", "底部状态栏"] },
       { path: "/docs/faq/", mustHave: ["已删除的修订：", "文本框：", "待确认", "已脱敏文件", "词库与白名单"], shot: "06-docs-faq.png" },

@@ -963,7 +963,7 @@ async function run() {
       console.log(`PASS [${id}] ${name} (${ms}ms) -> ${screenshotFile}`);
     }
 
-    await checkTour("E2E-24", "首次同意免责门禁后直接进入极简空态工作区（无自动黑幕引导）", "24d-onboarding-completed.png", async () => {
+    await checkTour("E2E-24", "首次同意免责门禁后出现 3 步引导，跳过后进入空工作区且不再弹", "24d-onboarding-completed.png", async () => {
       await tourPage.goto(URL, { waitUntil: "networkidle" });
       // Accept disclaimer gate on fresh launch
       const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
@@ -973,8 +973,10 @@ async function run() {
       await gateSheet.waitFor({ state: "detached" });
       await tourPage.waitForTimeout(250);
 
-      // Plan B: zero automatic onboarding overlay; clean empty workspace appears immediately
-      assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "no auto onboarding overlay after disclaimer");
+      // Brand-new user: the 3-step guide follows the disclaimer and can be skipped at once
+      assert.equal(await tourPage.locator('[data-testid="onboarding-step"]').innerText(), "1/3");
+      await tourPage.locator('[data-testid="onboarding-skip"]').click();
+      await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
       await tourPage.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
 
       // Verify onboardingCompleted persisted in localStorage
@@ -991,14 +993,14 @@ async function run() {
       assert.equal(await tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(), 0, "disclaimer gate must not re-appear after reload");
     });
 
-    await checkTour("E2E-25", "精简「?」帮助菜单仅保留 2 项且无引导红/蓝点", "25-help-menu-simplified.png", async () => {
+    await checkTour("E2E-25", "「?」帮助菜单为 3 项且无引导红/蓝点", "25-help-menu-simplified.png", async () => {
       assert.equal(await tourPage.locator(".titlebar-hint-dot").count(), 0, "no hint dot on help icon");
       const helpMenuBtn = tourPage.locator('[data-testid="help-menu-btn"]');
       await helpMenuBtn.click();
       const menuItems = tourPage.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]');
-      assert.equal(await menuItems.count(), 2, "help menu must contain exactly 2 items");
+      assert.equal(await menuItems.count(), 3, "help menu must contain exactly 3 items");
       const labels = await menuItems.allInnerTexts();
-      assert.ok(labels[0].includes("问题反馈") && labels[1].includes("用户交流群"), JSON.stringify(labels));
+      assert.ok(labels[0].includes("使用引导") && labels[1].includes("问题反馈") && labels[2].includes("用户交流群"), JSON.stringify(labels));
       await tourPage.screenshot({ path: path.join(OUT_DIR, "25-help-menu-simplified.png"), fullPage: false });
       await tourPage.keyboard.press("Escape");
 

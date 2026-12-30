@@ -116,9 +116,10 @@ try {
     const helpItems = await page
       .locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]')
       .allInnerTexts();
-    assert.equal(helpItems.length, 2, `expected strictly 2 help menu items, got: ${JSON.stringify(helpItems)}`);
-    assert.ok(helpItems[0].includes("问题反馈"), helpItems[0]);
-    assert.ok(helpItems[1].includes("用户交流群"), helpItems[1]);
+    assert.equal(helpItems.length, 3, `expected strictly 3 help menu items, got: ${JSON.stringify(helpItems)}`);
+    assert.ok(helpItems[0].includes("使用引导"), helpItems[0]);
+    assert.ok(helpItems[1].includes("问题反馈"), helpItems[1]);
+    assert.ok(helpItems[2].includes("用户交流群"), helpItems[2]);
     assert.equal(await page.locator('[data-testid="shortcut-cheatsheet-btn"]').count(), 0);
     await page.keyboard.press("Escape");
 

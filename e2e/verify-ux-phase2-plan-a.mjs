@@ -1,7 +1,7 @@
 // Plan B (极简做减法) end-to-end verification:
 // 1. Single-row 36px 8-group direct rule switches (no summary collapse bar) at 1440px and 1060px
-// 2. Minimal empty workspace (no sandbox card) & first-launch disclaimer gate -> ZERO auto onboarding tour
-// 3. Help menu strictly 2 items (问题反馈 / 用户交流群), no shortcut modal, no `?` blue/red hint dot, no statusbar sound icon, no preview 5-color button/legend
+// 2. Minimal empty workspace (no sandbox card) & first-launch disclaimer gate -> skippable 3-step guide
+// 3. Help menu strictly 3 items (使用引导 / 问题反馈 / 用户交流群), no shortcut modal, no `?` blue/red hint dot, no statusbar sound icon, no preview 5-color button/legend
 // 4. Silent mode/checkbox toggles (ZERO Toast); bottom-right subtle light Toast with Undo & close button on selection-add & clear
 // 5. Two-click 阅后即焚 -> 确认清空？ (3s auto-reset, second click wipes queue & mappings)
 // 6. High-value features preserved: Settings placeholder color mode, preview magnifier search button + Cmd/Ctrl+F search
@@ -74,7 +74,7 @@ try {
   });
 
   // =========================================================================
-  // 1. First-launch disclaimer -> ZERO auto onboarding tour, clean minimal empty state
+  // 1. First-launch disclaimer -> 3-step guide -> clean minimal empty state
   // =========================================================================
   {
     const ctx = await browser.newContext({
@@ -88,7 +88,9 @@ try {
     await page.locator('[data-testid="disclaimer-sheet"]').waitFor({ state: "detached" });
     await page.waitForTimeout(300);
 
-    // Zero onboarding overlay, zero sandbox card, zero rule-bar collapse bar
+    await page.locator('[data-testid="onboarding-skip"]').click();
+
+    // After skipping: no overlay left, zero sandbox card, zero rule-bar collapse bar
     assert.equal(await page.locator('[data-testid="onboarding-tour"]').count(), 0);
     assert.equal(await page.locator('[data-testid="empty-sandbox-card"]').count(), 0);
     assert.equal(await page.locator('[data-testid="rule-bar-toggle"]').count(), 0);
@@ -112,12 +114,13 @@ try {
     assert.equal(ruleMetrics.rows, 1, "rule switches must fit on one single row");
     assert.ok(ruleMetrics.height <= 42, `rule bar height must be ~36px, got ${ruleMetrics.height}`);
 
-    // Help menu must have strictly 2 items: 问题反馈 / 用户交流群 (ID 112 removed shortcut cheatsheet)
+    // Help menu must have strictly 3 items: 使用引导 / 问题反馈 / 用户交流群 (ID 112 removed shortcut cheatsheet)
     await page.locator('[data-testid="help-menu-btn"]').click();
     const helpItems = await page.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]').allInnerTexts();
-    assert.equal(helpItems.length, 2, `expected 2 help menu items, got: ${JSON.stringify(helpItems)}`);
-    assert.ok(helpItems[0].includes("问题反馈"), helpItems[0]);
-    assert.ok(helpItems[1].includes("用户交流群"), helpItems[1]);
+    assert.equal(helpItems.length, 3, `expected 3 help menu items, got: ${JSON.stringify(helpItems)}`);
+    assert.ok(helpItems[0].includes("使用引导"), helpItems[0]);
+    assert.ok(helpItems[1].includes("问题反馈"), helpItems[1]);
+    assert.ok(helpItems[2].includes("用户交流群"), helpItems[2]);
     assert.equal(await page.locator('[data-testid="shortcut-cheatsheet-btn"]').count(), 0);
     await page.keyboard.press("Escape");
 

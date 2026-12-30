@@ -4753,6 +4753,59 @@ textarea {
   flex-shrink: 0;
 }
 
+/* First-run guide: dims the window and highlights one spot at a time */
+.guide-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.guide-spotlight {
+  position: absolute;
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.5);
+}
+
+.guide-card {
+  position: absolute;
+  width: 320px;
+  padding: 14px 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+}
+
+.guide-step {
+  font-size: 12px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-title {
+  margin: 2px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.guide-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+}
+
+.guide-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.guide-skip {
+  margin-right: auto;
+}
+
 /* Settings -> Software Update Section */
 .update-section {
   margin-top: 14px;

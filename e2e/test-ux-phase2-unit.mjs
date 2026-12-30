@@ -38,7 +38,7 @@ test("direct single-row rule switches keep 8 top-level entries and accurate defa
   assert.equal(normalized.publicIp, false);
 });
 
-test("Plan B removes sandbox card, onboarding tour, 10s walkthrough, and press-and-hold burn files", () => {
+test("Plan B removes sandbox card, the old 9-step onboarding tour, 10s walkthrough, and press-and-hold burn files", () => {
   const removedFiles = [
     "../src/components/EmptySandboxCard.tsx",
     "../src/utils/sandboxDemo.ts",

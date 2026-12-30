@@ -98,6 +98,8 @@ import { restoreStatus } from "./utils/restoreStatus";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
+import { OnboardingGuide } from "./components/OnboardingGuide";
+import { shouldAutoStartGuide } from "./utils/onboardingGuide";
 import { FeedbackModal } from "./components/FeedbackModal";
 import { LegacyImportSheet } from "./components/LegacyImportSheet";
 import {
@@ -601,6 +603,9 @@ export const App: React.FC = () => {
   );
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
   const helpMenuRef = useRef<HTMLDivElement | null>(null);
+  const helpMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  /** Open guide: current step, plus the page to go back to when it closes. */
+  const [guide, setGuide] = useState<{ step: number; returnTab: AppTab } | null>(null);
 
   useEffect(() => {
     if (!helpMenuOpen) return;
@@ -3826,7 +3831,7 @@ export const App: React.FC = () => {
   const disclaimerGateOpen =
     settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
 
-  const anyModalOpen =
+  const otherModalOpen =
     disclaimerGateOpen ||
     disclaimerOpen ||
     settingsOpen ||
@@ -3838,6 +3843,10 @@ export const App: React.FC = () => {
     feedbackOpen ||
     profileModalMode !== null ||
     auditModalOpen;
+
+  // The guide steps aside for any other dialog and continues once it closes.
+  const guideVisible = guide !== null && !otherModalOpen && pendingLegacyImport === null;
+  const anyModalOpen = otherModalOpen || guide !== null;
 
   // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C, Cmd/Ctrl+F)
   useEffect(() => {
@@ -3926,14 +3935,32 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  const handleDisclaimerAccepted = useCallback(async () => {
-    setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
+  const openGuide = useCallback(() => {
+    setHelpMenuOpen(false);
+    setTrustOpen(false);
+    setGuide({ step: 0, returnTab: tab });
+    // Plain setTab: handleSwitchTab may build restore demo documents.
+    setTab("redact");
+  }, [tab]);
+
+  const closeGuide = useCallback(() => {
+    if (guide) setTab(guide.returnTab);
+    setGuide(null);
+    helpMenuBtnRef.current?.focus();
+  }, [guide]);
+
+  // Recorded as soon as it is on screen, so quitting halfway never brings it back.
+  useEffect(() => {
+    if (!guideVisible || settingsRef.current.onboardingCompleted) return;
     setOnboardingCompleted(true);
-    await persistSettings({
-      acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION,
-      onboardingCompleted: true,
-    });
-  }, [persistSettings]);
+    void persistSettings({ onboardingCompleted: true });
+  }, [guideVisible, persistSettings]);
+
+  const handleDisclaimerAccepted = useCallback(async () => {
+    if (shouldAutoStartGuide(settingsRef.current)) openGuide();
+    setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
+    await persistSettings({ acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION });
+  }, [openGuide, persistSettings]);
 
   const handleDisclaimerDisagree = useCallback(async () => {
     return exitAppApi();
@@ -4122,6 +4149,7 @@ export const App: React.FC = () => {
           <span className="titlebar-sep" aria-hidden="true" />
           <div className="dropdown-wrap" ref={helpMenuRef}>
             <button
+              ref={helpMenuBtnRef}
               type="button"
               className={`btn btn-ghost titlebar-icon-btn${helpMenuOpen ? " btn-active" : ""}`}
               data-testid="help-menu-btn"
@@ -4150,6 +4178,16 @@ export const App: React.FC = () => {
             </button>
             {helpMenuOpen && (
               <div className="dropdown-menu dropdown-menu-wide" role="menu" aria-label="帮助与反馈">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  data-testid="onboarding-open-btn"
+                  onClick={openGuide}
+                >
+                  <span>使用引导</span>
+                  <span className="dropdown-item-hint">看 3 步讲解</span>
+                </button>
                 <button
                   type="button"
                   className="dropdown-item"
@@ -4281,7 +4319,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {updateStatus.kind === "ready_to_install" && !updateBannerDismissed && (
+      {updateStatus.kind === "ready_to_install" && !updateBannerDismissed && guide === null && (
         <div className="update-ready-banner" data-testid="update-ready-banner">
           <div className="update-ready-banner-text">
             <span className="update-ready-badge">新版本就绪</span>
@@ -5536,6 +5574,14 @@ export const App: React.FC = () => {
         onAccept={handleDisclaimerAccepted}
         onDisagree={handleDisclaimerDisagree}
       />
+
+      {guide && guideVisible && (
+        <OnboardingGuide
+          stepIndex={guide.step}
+          onStepChange={(step) => setGuide({ ...guide, step })}
+          onExit={closeGuide}
+        />
+      )}
 
       <ContactSheet
         open={contactOpen}
