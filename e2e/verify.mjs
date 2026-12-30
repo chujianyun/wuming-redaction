@@ -963,42 +963,7 @@ async function run() {
       console.log(`PASS [${id}] ${name} (${ms}ms) -> ${screenshotFile}`);
     }
 
-    async function assertSpotlightAndCardInViewport(p, expectedStepText) {
-      const indicator = p.locator('[data-testid="onboarding-step-indicator"]');
-      await indicator.waitFor({ state: "visible" });
-      assert.equal((await indicator.innerText()).trim(), expectedStepText, `expected step ${expectedStepText}`);
-
-      // Wait for spotlight & card CSS transition (180ms) to settle before measuring
-      await p.waitForTimeout(240);
-
-      const spotlight = p.locator('[data-testid="onboarding-spotlight"]');
-      const card = p.locator('[data-testid="onboarding-card"]');
-      await spotlight.waitFor({ state: "visible" });
-      await card.waitFor({ state: "visible" });
-
-      const sBox = await spotlight.boundingBox();
-      const cBox = await card.boundingBox();
-      const vp = p.viewportSize();
-      assert.ok(sBox && sBox.width > 20 && sBox.height > 20, `spotlight must have valid dimensions at ${expectedStepText}`);
-      assert.ok(cBox && cBox.width > 150 && cBox.height > 80, `card must have valid dimensions at ${expectedStepText}`);
-
-      // Card must be fully inside viewport
-      assert.ok(cBox.x >= 0 && cBox.y >= 0, `card top-left out of viewport at ${expectedStepText}: ${JSON.stringify(cBox)}`);
-      assert.ok(
-        cBox.x + cBox.width <= vp.width + 1 && cBox.y + cBox.height <= vp.height + 1,
-        `card bottom-right clipped at ${expectedStepText}: ${JSON.stringify(cBox)} vs ${JSON.stringify(vp)}`
-      );
-
-      // Card must not overlap spotlight
-      const overlaps =
-        cBox.x < sBox.x + sBox.width - 2 &&
-        cBox.x + cBox.width > sBox.x + 2 &&
-        cBox.y < sBox.y + sBox.height - 2 &&
-        cBox.y + cBox.height > sBox.y + 2;
-      assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedStepText}: card=${JSON.stringify(cBox)} spotlight=${JSON.stringify(sBox)}`);
-    }
-
-    await checkTour("E2E-24", "首次同意免责门禁后自动启动 3 步精简新手引导并完整走完", "24d-onboarding-completed.png", async () => {
+    await checkTour("E2E-24", "首次同意免责门禁后直接进入极简空态工作区（无自动黑幕引导）", "24d-onboarding-completed.png", async () => {
       await tourPage.goto(URL, { waitUntil: "networkidle" });
       // Accept disclaimer gate on fresh launch
       const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
@@ -1006,41 +971,11 @@ async function run() {
       await tourPage.locator('[data-testid="disclaimer-accept-checkbox"]').check();
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gateSheet.waitFor({ state: "detached" });
+      await tourPage.waitForTimeout(250);
 
-      // Tour must auto-start at 1 / 3 (Phase 2 Plan A concise first-launch tour)
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
-      assert.equal(
-        await tourPage.locator('[data-testid="onboarding-prev"]').count(),
-        0,
-        "prev button should not be shown on step 1"
-      );
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "24-onboarding-step1.png"), fullPage: false });
-
-      // Step 2 / 3
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 3");
-      assert.ok(await tourPage.locator('[data-testid="onboarding-prev"]').isVisible(), "prev button visible on step 2");
-
-      // Verify "上一步" goes back to 1 / 3, then forward to 2 / 3 again
-      await tourPage.locator('[data-testid="onboarding-prev"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 3");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "24a-onboarding-step2.png"), fullPage: false });
-
-      // Step 3 / 3
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "3 / 3");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
-      assert.ok(
-        (await tourPage.locator('[data-testid="onboarding-next"]').innerText()).includes("完成体验"),
-        "last step primary button should say 完成体验"
-      );
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "24c-onboarding-step5.png"), fullPage: false });
-
-      // Complete tour
-      await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
+      // Plan B: zero automatic onboarding overlay; clean empty workspace appears immediately
+      assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "no auto onboarding overlay after disclaimer");
+      await tourPage.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
 
       // Verify onboardingCompleted persisted in localStorage
       const saved = await tourPage.evaluate(() => {
@@ -1052,90 +987,31 @@ async function run() {
       // Reload and verify neither disclaimer nor tour re-appears
       await tourPage.reload({ waitUntil: "networkidle" });
       await tourPage.waitForSelector(".titlebar");
-      assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "tour must not re-appear after reload");
+      assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "tour must not appear after reload");
       assert.equal(await tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]').count(), 0, "disclaimer gate must not re-appear after reload");
     });
 
-    await checkTour("E2E-25", "跨 Tab 重看新手引导、窗口缩放自适应与 Esc/跳过退出", "25-onboarding-replay.png", async () => {
-      // Switch to 批量还原 and replay tour
-      await tourPage.locator(".seg-btn", { hasText: "批量还原" }).click();
-      await tourPage.waitForSelector(".restore-shell, .gate-bar, .pane");
-      // 新手引导 replay entry lives in the titlebar help menu
+    await checkTour("E2E-25", "精简「?」帮助菜单仅保留 3 项且无引导红/蓝点", "25-help-menu-simplified.png", async () => {
+      assert.equal(await tourPage.locator(".titlebar-hint-dot").count(), 0, "no hint dot on help icon");
       const helpMenuBtn = tourPage.locator('[data-testid="help-menu-btn"]');
-      const replayBtn = tourPage.locator('[data-testid="onboarding-replay-btn"]');
       await helpMenuBtn.click();
-      await replayBtn.waitFor({ state: "visible" });
-      await replayBtn.click();
-
-      // Must switch back to 批量脱敏 and open step 1 / 9
-      assert.ok(
-        (await tourPage.locator(".seg-btn.active").innerText()).includes("批量脱敏"),
-        "replay must switch active tab back to 批量脱敏"
-      );
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
-
-      // Resize viewport and verify spotlight/card stay clamped and non-overlapping
-      await tourPage.setViewportSize({ width: 1060, height: 700 });
-      await tourPage.waitForTimeout(250);
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
-      await tourPage.setViewportSize({ width: 1320, height: 840 });
-      await tourPage.waitForTimeout(250);
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
-
-      // Escape key dismisses tour
+      const menuItems = tourPage.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]');
+      assert.equal(await menuItems.count(), 3, "help menu must contain exactly 3 items");
+      const labels = await menuItems.allInnerTexts();
+      assert.ok(labels[0].includes("问题反馈") && labels[1].includes("用户交流群") && labels[2].includes("快捷键速查"), JSON.stringify(labels));
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "25-help-menu-simplified.png"), fullPage: false });
       await tourPage.keyboard.press("Escape");
-      await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
-
-      // Switch to 词库与白名单 and replay again, then dismiss via 跳过引导
-      await tourPage.locator('[data-testid="dict-tab-btn"]').click();
-      await tourPage.waitForSelector(".dict-list");
-      await helpMenuBtn.click();
-      await replayBtn.click();
-      assert.ok(
-        (await tourPage.locator(".seg-btn.active").innerText()).includes("批量脱敏"),
-        "replay from 词库与白名单 must switch active tab back to 批量脱敏"
-      );
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
-      await tourPage.screenshot({ path: path.join(OUT_DIR, "25-onboarding-replay.png"), fullPage: false });
-
-      await tourPage.locator('[data-testid="onboarding-skip"]').click();
-      await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
       // acceptedDisclaimerVersion must remain intact
       const saved = await tourPage.evaluate(() => {
         const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
         return raw ? JSON.parse(raw) : null;
       });
-      assert.ok(saved && saved.acceptedDisclaimerVersion >= 1, "replay must not reset acceptedDisclaimerVersion");
+      assert.ok(saved && saved.acceptedDisclaimerVersion >= 1, "acceptedDisclaimerVersion must remain intact");
     });
 
-    await checkTour("E2E-26", "首次跳过新手引导同样持久化，且版本升级重签门禁不复弹引导", "26-version-bump-no-tour.png", async () => {
-      // 1) Fresh state -> accept disclaimer -> click 跳过引导 -> reload does not re-show tour
-      await tourPage.evaluate(() => {
-        window.localStorage.removeItem("wuming_redaction_settings_v1");
-      });
-      await tourPage.reload({ waitUntil: "networkidle" });
-      const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
-      await gateSheet.waitFor({ state: "visible" });
-      await tourPage.locator('[data-testid="disclaimer-accept-checkbox"]').check();
-      await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
-      await gateSheet.waitFor({ state: "detached" });
-
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
-      await tourPage.locator('[data-testid="onboarding-skip"]').click();
-      await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
-
-      const afterSkip = await tourPage.evaluate(() => {
-        const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
-        return raw ? JSON.parse(raw) : null;
-      });
-      assert.equal(afterSkip?.onboardingCompleted, true, "skipping tour must persist onboardingCompleted=true");
-
-      await tourPage.reload({ waitUntil: "networkidle" });
-      await tourPage.waitForSelector(".titlebar");
-      assert.equal(await tourPage.locator('[data-testid="onboarding-tour"]').count(), 0, "skipped tour must not re-appear after reload");
-
-      // 2) Simulate disclaimer version bump while onboardingCompleted=true
+    await checkTour("E2E-26", "免责版本升级重签门禁后同样不弹引导", "26-version-bump-no-tour.png", async () => {
+      // Simulate disclaimer version bump
       await tourPage.evaluate(() => {
         const raw = window.localStorage.getItem("wuming_redaction_settings_v1");
         const parsed = raw ? JSON.parse(raw) : {};
@@ -1144,6 +1020,7 @@ async function run() {
         window.localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify(parsed));
       });
       await tourPage.reload({ waitUntil: "networkidle" });
+      const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
       await gateSheet.waitFor({ state: "visible" });
       await tourPage.locator('[data-testid="disclaimer-accept-checkbox"]').check();
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
@@ -1153,7 +1030,7 @@ async function run() {
       assert.equal(
         await tourPage.locator('[data-testid="onboarding-tour"]').count(),
         0,
-        "re-accepting disclaimer after version bump must NOT auto-start tour when onboardingCompleted is true"
+        "re-accepting disclaimer after version bump must NOT show tour"
       );
     });
 
@@ -1375,17 +1252,13 @@ async function run() {
       // Capture screenshot of fresh batch after clear + re-upload
       await tourPage.screenshot({ path: path.join(OUT_DIR, "29b-reupload-after-export-clear.png"), fullPage: false });
 
-      // Finally verify "按住即焚" (0.8s press-and-hold): short click must NOT burn, 0.8s hold wipes queue + session mappings
-      const burnBtn = tourPage.locator('[data-testid="burn-hold-btn"]');
+      // Finally verify two-click "阅后即焚": first click arms "确认清空？", second click wipes queue + session mappings
+      const burnBtn = tourPage.locator('[data-testid="burn-session-btn"]');
       await burnBtn.click();
-      await tourPage.waitForTimeout(120);
-      assert.equal(await tourPage.locator(".queue-item").count(), 1, "short click on burn button must not clear queue");
-      const burnBox = await burnBtn.boundingBox();
-      assert.ok(burnBox, "burn-hold-btn must be visible");
-      await tourPage.mouse.move(burnBox.x + burnBox.width / 2, burnBox.y + burnBox.height / 2);
-      await tourPage.mouse.down();
-      await tourPage.waitForTimeout(950);
-      await tourPage.mouse.up();
+      await tourPage.waitForTimeout(100);
+      assert.equal(await burnBtn.getAttribute("data-armed"), "true", "first click should arm burn button");
+      assert.equal(await tourPage.locator(".queue-item").count(), 1, "first click on burn button must not clear queue");
+      await burnBtn.click();
       await clearBtn.waitFor({ state: "detached" });
       assert.equal(await tourPage.locator(".queue-item").count(), 0);
       const statusBurn = await tourPage.locator(".statusbar").innerText();
@@ -1528,10 +1401,6 @@ async function run() {
 
       // Toggle a rule switch and verify persistence across reload
       // (single-key 文号 chip: the 网址技术 group is partially on by default because 公网 IPv4 is opt-in)
-      const ruleBarToggle = tourPage.locator('[data-testid="rule-bar-toggle"]');
-      if ((await ruleBarToggle.getAttribute("aria-expanded")) !== "true") {
-        await ruleBarToggle.click();
-      }
       const docNoCheckbox = tourPage.locator('[data-testid="rule-docNo"] input[type="checkbox"]');
       assert.equal(await docNoCheckbox.isChecked(), true);
       await docNoCheckbox.uncheck();
@@ -1643,7 +1512,7 @@ async function run() {
       const afterWhitelistConflict = await tourPage.locator(".preview-surface").innerText();
       assert.ok(!afterWhitelistConflict.includes("国务院"), "whitelisted term must be redacted after auto-removing from whitelist");
       const conflictToastText = await tourPage.locator(".toast").innerText();
-      assert.ok(conflictToastText.includes("从白名单移出"), `expected whitelist conflict message, got: ${conflictToastText}`);
+      assert.ok(conflictToastText.includes("移出白名单"), `expected whitelist conflict message, got: ${conflictToastText}`);
       await tourPage.screenshot({ path: path.join(OUT_DIR, "33b-preview-selection-whitelist-undo.png"), fullPage: false });
 
       // Click Undo on toast -> restores whitelist & un-redacts 国务院
@@ -1653,10 +1522,6 @@ async function run() {
       assert.ok(afterWhitelistUndo.includes("国务院"), "undo must restore 国务院 back to whitelist and plain text");
 
       // 6) 关闭「单位 → 词库与模型单位」后划选单位入库 -> 自动开启，撤销后恢复关闭；「人名」不受影响
-      const ruleToggle = tourPage.locator('[data-testid="rule-bar-toggle"]');
-      if ((await ruleToggle.getAttribute("aria-expanded")) !== "true") {
-        await ruleToggle.click();
-      }
       const orgGroupTrigger = tourPage.locator('[data-testid="rule-group-org"] .rule-group-trigger');
       const personSwitch = tourPage.locator('[data-testid="rule-person"] input');
       await orgGroupTrigger.click();
@@ -1683,7 +1548,7 @@ async function run() {
       assert.ok((await orgGroupTrigger.innerText()).trim().startsWith("3/3"), "org switch must re-enable to 3/3 when an org is added");
       assert.ok(!(await tourPage.locator(".preview-surface").innerText()).includes("星辰计划"));
       const autoEnableToast = await tourPage.locator(".toast").innerText();
-      assert.ok(autoEnableToast.includes("已自动开启「单位」"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
+      assert.ok(autoEnableToast.includes("开启单位"), `expected auto-enable hint in toast, got: ${autoEnableToast}`);
 
       await tourPage.locator(".toast .toast-action").click();
       await tourPage.waitForTimeout(250);
@@ -1808,7 +1673,7 @@ async function run() {
       await quickSheet.waitFor({ state: "detached" });
     });
 
-    await checkTour("E2E-35", "本地安全白盒浮层观测指标与 10 秒可交互原理演练（零队列污染）", "35-security-whitebox-walkthrough.png", async () => {
+    await checkTour("E2E-35", "本地安全白盒浮层观测指标（精简版，无 10 秒演练弹窗）", "35-security-whitebox.png", async () => {
       const queueCountBefore = await tourPage.locator(".queue-item").count();
       assert.ok(queueCountBefore > 0, "sample queue should already be loaded");
 
@@ -1828,39 +1693,12 @@ async function run() {
       const modelHits = Number((await tourPage.locator('[data-testid="security-layer-model"]').innerText()).trim());
       assert.ok(dictHits + regexHits + modelHits > 0, "3-layer hit counts should be > 0 after redaction");
 
-      // Open 10-second interactive walkthrough from popover
-      await tourPage.locator('[data-testid="open-walkthrough-btn"]').click();
-      const wtModal = tourPage.locator('[data-testid="walkthrough-modal"]');
-      await wtModal.waitFor({ state: "visible" });
-
-      // Step 1: 原文在本地
-      await tourPage.locator('[data-testid="walkthrough-stage-1"]').waitFor({ state: "visible" });
-      const stage1Text = await tourPage.locator('[data-testid="walkthrough-stage-1"]').innerText();
-      assert.ok(stage1Text.includes("星辰智造科技有限公司"), "step 1 should show local original text");
-
-      // Step 2: 本地确定性替换 + .wmap key boundary statement
-      await tourPage.locator('[data-testid="walkthrough-next"]').click();
-      await tourPage.locator('[data-testid="walkthrough-stage-2"]').waitFor({ state: "visible" });
-      const boundary2 = await tourPage.locator('[data-testid="walkthrough-boundary-tag"]').innerText();
-      assert.ok(boundary2.includes("原文与钥匙均未离开本机"), `expected boundary tag, got: ${boundary2}`);
-      const stage2Text = await tourPage.locator('[data-testid="walkthrough-stage-2"]').innerText();
-      assert.ok(stage2Text.includes("〔企01〕") && stage2Text.includes("〔人01〕") && stage2Text.includes("〔金01〕"));
-
-      // Step 3: 外部 AI 仅见占位符
-      await tourPage.locator('[data-testid="walkthrough-next"]').click();
-      await tourPage.locator('[data-testid="walkthrough-stage-3"]').waitFor({ state: "visible" });
-
-      // Step 4: 本地单遍无损还原
-      await tourPage.locator('[data-testid="walkthrough-next"]').click();
-      await tourPage.locator('[data-testid="walkthrough-stage-4"]').waitFor({ state: "visible" });
-      const stage4Text = await tourPage.locator('[data-testid="walkthrough-stage-4"]').innerText();
-      assert.ok(stage4Text.includes("星辰智造科技有限公司") && stage4Text.includes("380"), "step 4 should show restored entities");
-
-      // Close via Finish button and verify main queue is untouched
-      await tourPage.locator('[data-testid="walkthrough-finish"]').click();
-      await wtModal.waitFor({ state: "detached" });
+      // Plan B removes the 10s walkthrough modal entry
+      assert.equal(await tourPage.locator('[data-testid="open-walkthrough-btn"]').count(), 0, "10s walkthrough button must be removed");
+      await tourPage.keyboard.press("Escape");
+      await popover.waitFor({ state: "detached" });
       const queueCountAfter = await tourPage.locator(".queue-item").count();
-      assert.equal(queueCountAfter, queueCountBefore, "walkthrough must not pollute main document queue");
+      assert.equal(queueCountAfter, queueCountBefore, "security popover must not pollute main document queue");
     });
 
     await checkTour("E2E-36", "项目/客户级本地脱敏 Profile 增删改查与切换实时重脱生效", "36-profile-switcher-live-reredact.png", async () => {

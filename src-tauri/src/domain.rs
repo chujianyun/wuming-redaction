@@ -927,7 +927,7 @@ pub struct AppSettings {
     pub auto_add_model_terms: bool,
     #[serde(default)]
     pub theme_mode: ThemeMode,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub drop_effect_enabled: bool,
     #[serde(default)]
     pub drop_effect_style: DropEffectStyle,
@@ -977,7 +977,7 @@ impl Default for AppSettings {
             auto_open_folder: true,
             auto_add_model_terms: false,
             theme_mode: ThemeMode::System,
-            drop_effect_enabled: true,
+            drop_effect_enabled: false,
             drop_effect_style: DropEffectStyle::RedactSwipe,
             drop_effect_sound_enabled: false,
             custom_export_dir: None,

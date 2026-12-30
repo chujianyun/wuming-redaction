@@ -24,6 +24,7 @@ import {
   MappingHistoryStorage,
   ModelDownloadProgress,
   OfflineModelInfo,
+  PlaceholderColorMode,
   PlaceholderStyle,
   QueueDoc,
   RedactionMode,
@@ -313,7 +314,7 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
           <div>
             <div className="setting-title">微音效反馈</div>
             <div className="setting-desc">
-              拖入松手、0 残留自检通过、按住即焚时播放本地合成轻音效，默认静音以免打扰办公（底部状态栏也可随时一键开关）。
+              拖入松手时播放本地轻音效，默认静音。
             </div>
           </div>
           <input
@@ -358,6 +359,7 @@ interface SettingsSheetProps {
   exportStorageStats: ExportStorageStats | null;
   cleaningOldBatches: boolean;
   themeMode: ThemeMode;
+  placeholderColorMode: PlaceholderColorMode;
   dropEffectEnabled: boolean;
   dropEffectStyle: DropEffectStyle;
   dropEffectSoundEnabled: boolean;
@@ -403,6 +405,7 @@ interface SettingsSheetProps {
   onResetExportDir: () => void;
   onCleanupOldBatches: () => void;
   onChangeThemeMode: (mode: ThemeMode) => void;
+  onChangePlaceholderColorMode: (mode: PlaceholderColorMode) => void;
   onToggleDropEffectEnabled: (enabled: boolean) => void;
   onChangeDropEffectStyle: (style: DropEffectStyle) => void;
   onToggleDropEffectSound: (enabled: boolean) => void;
@@ -450,6 +453,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   exportStorageStats,
   cleaningOldBatches,
   themeMode,
+  placeholderColorMode,
   dropEffectEnabled,
   dropEffectStyle,
   dropEffectSoundEnabled,
@@ -495,6 +499,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onResetExportDir,
   onCleanupOldBatches,
   onChangeThemeMode,
+  onChangePlaceholderColorMode,
   onToggleDropEffectEnabled,
   onChangeDropEffectStyle,
   onToggleDropEffectSound,
@@ -2086,6 +2091,33 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
 
+                <div className="setting-row" data-testid="placeholder-color-setting">
+                  <div>
+                    <div className="setting-title">占位符着色方式</div>
+                    <div className="setting-desc">
+                      默认按识别来源着色（词库 / 正则 / 模型），也可切换为按实体类别着色。
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, fontSize: 13.5 }}>
+                    {(
+                      [
+                        { value: "source", label: "按来源（默认）" },
+                        { value: "category", label: "按类别" },
+                      ] as const
+                    ).map((opt) => (
+                      <label key={opt.value} className="checkbox-row">
+                        <input
+                          type="radio"
+                          data-testid={`placeholder-color-${opt.value}`}
+                          checked={placeholderColorMode === opt.value}
+                          onChange={() => onChangePlaceholderColorMode(opt.value)}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
                 <DropEffectSettingsSection
                   enabled={dropEffectEnabled}
                   style={dropEffectStyle}
@@ -2826,7 +2858,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                       className="export-passphrase-session-hint"
                       data-testid="export-passphrase-session-hint"
                     >
-                      已沿用本次会话口令（仅保存在内存，按住即焚或关闭软件立即清零）
+                      已沿用本次口令，关闭或阅后即焚后自动清除
                     </div>
                   )}
                 </div>
@@ -3783,79 +3815,15 @@ export const ExportAuditModal: React.FC<ExportAuditModalProps> = ({
             className={`audit-summary-banner ${audit.passed ? "pass" : "fail"}`}
             data-testid="audit-summary-banner"
           >
-            <div className="audit-summary-top">
-              <div className="audit-summary-head-text">
-                <div className="audit-summary-title">
-                  {audit.passed
-                    ? "零残留反向自检通过 · 可放心交给外部 AI"
-                    : `检测到 ${audit.totalResidualHits} 处敏感原文残留 · 请核查后再外发`}
-                </div>
-                <div className="audit-summary-desc">
-                  {audit.passed
-                    ? `已对落盘的 ${audit.totalFiles} 份脱敏文件（共扫描 ${audit.totalScannedParts} 个内部 XML / 关系 / 嵌入式表格部件）执行独立反向扫描，未发现任何本次映射原文残留。`
-                    : `已扫描 ${audit.totalScannedParts} 个内部部件，在以下非标准或只读对象中检出原文残留，已暂停自动打开文件夹。`}
-                </div>
-              </div>
-              {audit.passed && (
-                <div
-                  className="audit-pass-seal"
-                  data-testid="audit-pass-seal"
-                  aria-label="0 残留 · 已验讫"
-                >
-                  <svg
-                    width="82"
-                    height="38"
-                    viewBox="0 0 82 38"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="1.5"
-                      y="1.5"
-                      width="79"
-                      height="35"
-                      rx="5"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    />
-                    <rect
-                      x="4"
-                      y="4"
-                      width="74"
-                      height="30"
-                      rx="3"
-                      stroke="currentColor"
-                      strokeWidth="0.7"
-                      strokeDasharray="2 2"
-                    />
-                    <path
-                      d="M11 19.5l3.2 3.2L20.5 16"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <text
-                      x="25"
-                      y="17"
-                      fill="currentColor"
-                      fontSize="9.5"
-                      fontWeight="600"
-                    >
-                      0 残留
-                    </text>
-                    <text
-                      x="25"
-                      y="28"
-                      fill="currentColor"
-                      fontSize="8.5"
-                      letterSpacing="0.8"
-                    >
-                      已验讫
-                    </text>
-                  </svg>
-                </div>
-              )}
+            <div className="audit-summary-title">
+              {audit.passed
+                ? "零残留反向自检通过 · 可放心交给外部 AI"
+                : `检测到 ${audit.totalResidualHits} 处敏感原文残留 · 请核查后再外发`}
+            </div>
+            <div className="audit-summary-desc">
+              {audit.passed
+                ? `已对落盘的 ${audit.totalFiles} 份脱敏文件（共扫描 ${audit.totalScannedParts} 个内部 XML / 关系 / 嵌入式表格部件）执行独立反向扫描，未发现任何本次映射原文残留。`
+                : `已扫描 ${audit.totalScannedParts} 个内部部件，在以下非标准或只读对象中检出原文残留，已暂停自动打开文件夹。`}
             </div>
             <div className="audit-stat-grid">
               <div className="audit-stat-card">

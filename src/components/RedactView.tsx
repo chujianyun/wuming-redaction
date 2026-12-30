@@ -42,11 +42,6 @@ import {
   detectSelectionSessionHint,
 } from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
-import {
-  readRuleBarExpanded,
-  summarizeRuleConfig,
-  writeRuleBarExpanded,
-} from "../utils/ruleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
@@ -157,7 +152,6 @@ interface RedactViewProps {
   loadProgress?: BatchOperationProgress | null;
   onCancelLoadFiles?: () => void;
   placeholderColorMode?: PlaceholderColorMode;
-  onChangePlaceholderColorMode?: (mode: PlaceholderColorMode) => void;
   inDocSearchOpen?: boolean;
   inDocSearchFocusTick?: number;
   onCloseInDocSearch?: () => void;
@@ -263,7 +257,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   loadProgress = null,
   onCancelLoadFiles,
   placeholderColorMode = "source",
-  onChangePlaceholderColorMode,
   inDocSearchOpen = false,
   inDocSearchFocusTick = 0,
   onCloseInDocSearch,
@@ -321,15 +314,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [scalePopPos, setScalePopPos] = useState<{ left: number; top: number } | null>(null);
   const scaleBadgeRef = useRef<HTMLButtonElement>(null);
   const scalePopRef = useRef<HTMLDivElement>(null);
-  const [rulesExpanded, setRulesExpanded] = useState<boolean>(() => readRuleBarExpanded());
-  const ruleSummary = useMemo(() => summarizeRuleConfig(rules), [rules]);
-  const handleToggleRuleBar = useCallback(() => {
-    setRulesExpanded((prev) => {
-      const next = !prev;
-      writeRuleBarExpanded(next);
-      return next;
-    });
-  }, []);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
@@ -1103,67 +1087,28 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   return (
     <div className="main-area">
-      <div className="rule-bar-wrap" data-tour="rules-model">
-        <div className="rule-bar" data-testid="rule-bar-summary">
-          <div className="rule-summary-left">
-            <button
-              type="button"
-              className={`rule-summary-pill${rulesExpanded ? " is-expanded" : ""}`}
-              data-testid="rule-bar-toggle"
-              aria-expanded={rulesExpanded}
-              aria-controls="rule-bar-expanded-panel"
-              onClick={handleToggleRuleBar}
-            >
-              <span>
-                脱敏规则 · 已开{" "}
-                <strong className="tabular-nums" data-testid="rule-bar-enabled-count">
-                  {ruleSummary.enabledCount}/{ruleSummary.totalCount}
-                </strong>{" "}
-                项
-              </span>
-              <span className="rule-summary-toggle-label">
-                {rulesExpanded ? "收起 ▴" : "展开自定义 ▾"}
-              </span>
-            </button>
-            <span
-              className={`rule-bar-off-summary${ruleSummary.disabledLabels.length === 0 ? " is-all-on" : ""}`}
-              data-testid="rule-bar-off-summary"
-              title={ruleSummary.tooltipText}
-            >
-              {ruleSummary.summaryText}
-            </span>
-          </div>
+      <div className="rule-bar" data-testid="rule-bar">
+        <RuleSwitches rules={rules} onSetRules={onSetRules} />
 
-          <div className="rule-bar-right">
-            <ProfileSwitcher
-              profiles={profiles}
-              activeProfileId={activeProfileId}
-              onSelectProfile={onSelectProfile}
-              onOpenCreate={onOpenCreateProfile}
-              onOpenManage={onOpenManageProfile}
-              testIdPrefix="profile"
-            />
-            <button
-              className="model-pill"
-              data-testid="model-status-pill"
-              onClick={onOpenModelSettings}
-              title={modelPillTooltip}
-            >
-              <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
-              <span>{modelPillText}</span>
-            </button>
-          </div>
-        </div>
-
-        {rulesExpanded && (
-          <div
-            id="rule-bar-expanded-panel"
-            className="rule-expanded-panel"
-            data-testid="rule-bar-expanded-panel"
+        <div className="rule-bar-right">
+          <ProfileSwitcher
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            onSelectProfile={onSelectProfile}
+            onOpenCreate={onOpenCreateProfile}
+            onOpenManage={onOpenManageProfile}
+            testIdPrefix="profile"
+          />
+          <button
+            className="model-pill"
+            data-testid="model-status-pill"
+            onClick={onOpenModelSettings}
+            title={modelPillTooltip}
           >
-            <RuleSwitches rules={rules} onSetRules={onSetRules} />
-          </div>
-        )}
+            <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
+            <span>{modelPillText}</span>
+          </button>
+        </div>
       </div>
 
       {showSecretBanner && activeDoc && activeRes && (
@@ -1191,11 +1136,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </button>
               {docs.length > 0 && (
                 <button
-                  className={`btn btn-sm ${hasSampleDocs ? "btn-primary btn-attention" : "btn-ghost"}`}
+                  className="btn btn-sm btn-ghost"
                   data-testid="queue-clear-btn"
                   title={
                     hasSampleDocs
-                      ? "看完示例后点这里清空，再添加自己的文档"
+                      ? "清空示例文档"
                       : "清空待处理队列（保留会话还原映射）"
                   }
                   onClick={onClearQueue}
@@ -1514,7 +1459,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               原文 · {activeDoc ? activeDoc.name : "未选择文档"}
             </span>
             <span className="pane-meta" data-testid="source-selection-hint">
-              {activeDoc ? `划选可入库 · ${activeDoc.content.length} 字` : ""}
+              {activeDoc ? `${activeDoc.content.length} 字` : ""}
             </span>
           </div>
           {activeDoc && (isReadOnlyOffice || isPresentationExt(activeDoc.ext)) && (() => {
@@ -1726,9 +1671,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </section>
 
-        <section className="pane" data-tour="preview" ref={previewPaneRef}>
+        <section className="pane" ref={previewPaneRef}>
           <div className="pane-header">
-            <span className="pane-title">脱敏预览（点击标记核对 · 划选漏词入库）</span>
+            <span className="pane-title">脱敏预览</span>
             <div className="preview-header-right">
               {neuralBackendSummary && (
                 <span
@@ -1934,22 +1879,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   />
                 </div>
               )}
-
-            {rules.redactionMode === "placeholder" && onChangePlaceholderColorMode && (
-              <button
-                type="button"
-                className={`mode-color-chip${placeholderColorMode === "category" ? " active" : ""}`}
-                data-testid="placeholder-color-mode-btn"
-                title="切换占位符着色方式：按识别来源（词库/正则/模型）或按实体类别（人名/机构/金额/证照/通用）"
-                onClick={() =>
-                  onChangePlaceholderColorMode(
-                    placeholderColorMode === "category" ? "source" : "category"
-                  )
-                }
-              >
-                {placeholderColorMode === "category" ? "按类别着色" : "按来源着色"}
-              </button>
-            )}
 
             {rules.redactionMode === "mask" && (
               <span
@@ -2709,15 +2638,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 />
                 <span>复制附带防改写提示</span>
               </label>
-              {rules.redactionMode === "placeholder" && placeholderColorMode === "category" && (
-                <div className="cat-color-legend" data-testid="category-color-legend">
-                  <span className="cat-legend-item cat-identity">人名</span>
-                  <span className="cat-legend-item cat-org">机构/地名</span>
-                  <span className="cat-legend-item cat-finance">金额/日期</span>
-                  <span className="cat-legend-item cat-credential">证照/号码</span>
-                  <span className="cat-legend-item cat-custom">通用/自定</span>
-                </div>
-              )}
             </div>
             <button
               className="btn btn-sm btn-primary"

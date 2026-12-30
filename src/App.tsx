@@ -96,13 +96,11 @@ import {
 } from "./api";
 import { restoreStatus } from "./utils/restoreStatus";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
-import { BurnHoldButton } from "./components/BurnHoldButton";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { FeedbackModal } from "./components/FeedbackModal";
 import { LegacyImportSheet } from "./components/LegacyImportSheet";
 import { ShortcutCheatSheetModal } from "./components/ShortcutCheatSheetModal";
-import { playAuditPassSound } from "./utils/dropEffects";
 import {
   LegacyDecisionItem,
   partitionLoadedLegacyBatch,
@@ -111,7 +109,6 @@ import {
 const EMPTY_FEEDBACK_SCREENSHOTS: string[] = [];
 import { ProfileModal } from "./components/ProfileSwitcher";
 import { SecurityWhiteboxPopover } from "./components/SecurityWhiteboxPopover";
-import { WalkthroughModal } from "./components/WalkthroughModal";
 import {
   removeDictRawEntry,
   replaceDictRawEntry,
@@ -129,15 +126,6 @@ import {
   QuickClipboardSheet,
   SettingsSheet,
 } from "./components/Modals";
-import { OnboardingTour } from "./components/OnboardingTour";
-import {
-  AppTourStep,
-  ONBOARDING_STEPS,
-  OnboardingMode,
-  QUICK_ONBOARDING_STEPS,
-  RESTORE_ONBOARDING_STEPS,
-  getOnboardingSteps,
-} from "./utils/onboardingSteps";
 import { RedactView } from "./components/RedactView";
 import { RestoreView } from "./components/RestoreView";
 import {
@@ -224,25 +212,6 @@ const IS_WIN_UI =
   (typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("os") === "win");
 
-/** Per-device hint flag: shows a one-time dot on the help button after the restore tour shipped. */
-const RESTORE_TOUR_HINT_KEY = "wuming_redaction_restore_tour_seen_v1";
-
-function readRestoreTourHintSeen(): boolean {
-  try {
-    return window.localStorage.getItem(RESTORE_TOUR_HINT_KEY) === "1";
-  } catch {
-    return true;
-  }
-}
-
-function markRestoreTourHintSeen() {
-  try {
-    window.localStorage.setItem(RESTORE_TOUR_HINT_KEY, "1");
-  } catch {
-    // Storage unavailable: the hint simply shows again next launch.
-  }
-}
-
 function mergeModelsWithEnabled(
   catalog: OfflineModelInfo[],
   enabledModelIds: string[],
@@ -292,7 +261,6 @@ export const App: React.FC = () => {
   const [dictDataDir, setDictDataDir] = useState<string>("~/.wredaction");
   const [profileModalMode, setProfileModalMode] = useState<"create" | "manage" | null>(null);
   const [isWindowMaximized, setIsWindowMaximized] = useState<boolean>(false);
-  const [walkthroughOpen, setWalkthroughOpen] = useState<boolean>(false);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus>({
     outboundRequestCount: 0,
     recentOutboundRequests: [],
@@ -378,14 +346,13 @@ export const App: React.FC = () => {
   const [exportingRestored, setExportingRestored] = useState<boolean>(false);
   const [exportCancelling, setExportCancelling] = useState<boolean>(false);
   const [exportStageNote, setExportStageNote] = useState<string | null>(null);
-  const [auditPassStampPulse, setAuditPassStampPulse] = useState<boolean>(false);
-  const [restoreRevealTick, setRestoreRevealTick] = useState<number>(0);
+  const [burnConfirmArmed, setBurnConfirmArmed] = useState<boolean>(false);
   const [inDocSearchOpen, setInDocSearchOpen] = useState<boolean>(false);
   const [inDocSearchFocusTick, setInDocSearchFocusTick] = useState<number>(0);
   const [shortcutSheetOpen, setShortcutSheetOpen] = useState<boolean>(false);
   const exportingRedactedRef = useRef<boolean>(false);
   const exportingRestoredRef = useRef<boolean>(false);
-  const auditStampTimerRef = useRef<number | null>(null);
+  const burnConfirmTimerRef = useRef<number | null>(null);
   const [pendingLegacyImport, setPendingLegacyImport] = useState<{
     workspace: "redact" | "restore";
     confirmItems: LegacyDecisionItem[];
@@ -666,11 +633,6 @@ export const App: React.FC = () => {
     return submitFeedbackApi(submission);
   }, []);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
-  const [onboardingOpen, setOnboardingOpen] = useState(false);
-  const [onboardingStep, setOnboardingStep] = useState(0);
-  const [onboardingMode, setOnboardingMode] = useState<OnboardingMode>("quick");
-  const [restoreTourHintVisible, setRestoreTourHintVisible] = useState(false);
-  const activeOnboardingSteps = getOnboardingSteps(onboardingMode);
   const [trustOpen, setTrustOpen] = useState(false);
   const trustDismissArmedRef = useRef(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -709,7 +671,7 @@ export const App: React.FC = () => {
         message: msg,
         actionLabel: options?.actionLabel,
         onAction: options?.onAction,
-        durationMs: options?.durationMs ?? (options?.actionLabel ? 5000 : 2200),
+        durationMs: options?.durationMs ?? (options?.actionLabel ? 3500 : 2500),
       });
     },
     []
@@ -937,11 +899,6 @@ export const App: React.FC = () => {
         }
         setSelectedMapping(null);
         await refreshProfilesList();
-        showToast(
-          switched.id === DEFAULT_PROFILE_ID
-            ? "已切换至「通用」基础词库包"
-            : `已切换至项目词库「${switched.name}」（叠加「通用」基础词库）`
-        );
       } catch (e) {
         showToast(`切换词库包失败：${e instanceof Error ? e.message : String(e)}`);
       }
@@ -1114,19 +1071,19 @@ export const App: React.FC = () => {
 
       let message: string;
       if (wasInWhitelist || wasInDefaultWhitelist) {
-        message = `已将「${term}」从白名单移出，按 [${catCode}] 加入必脱词库`;
+        message = `已移出白名单并入库「${term}」`;
       } else if (action === "updated") {
-        message = `已将「${term}」分类更新为 [${catCode}]`;
+        message = `已更新「${term}」分类`;
       } else {
-        message = `已将「${term}」按 [${catCode}] 加入必脱词库`;
+        message = `已加入词库「${term}」`;
       }
       if (reEnabled) {
-        message += `（已自动开启「${reEnabled === "person" ? "人名" : "单位"}」）`;
+        message += `（开启${reEnabled === "person" ? "人名" : "单位"}）`;
       }
 
       showToast(message, {
         actionLabel: "撤销",
-        durationMs: 5000,
+        durationMs: 3500,
         onAction: () => {
           if (activeProfileIdRef.current === capturedProfileId) {
             dictRawRef.current = prevDictRaw;
@@ -1145,7 +1102,7 @@ export const App: React.FC = () => {
               return next;
             });
           }
-          showToast(`已撤销「${term}」的划词入库`);
+          showToast("已撤销划词入库");
         },
       });
     },
@@ -1603,9 +1560,6 @@ export const App: React.FC = () => {
         setAutoCheckUpdates(loadedSettings.autoCheckUpdates);
         setAcceptedDisclaimerVersion(loadedSettings.acceptedDisclaimerVersion);
         setOnboardingCompleted(loadedSettings.onboardingCompleted);
-        if (loadedSettings.onboardingCompleted && !readRestoreTourHintSeen()) {
-          setRestoreTourHintVisible(true);
-        }
         if (loadedSettings.rules) {
           setRules(normalizeRules(loadedSettings.rules));
         }
@@ -1614,7 +1568,7 @@ export const App: React.FC = () => {
         setAutoOpenFolder(loadedSettings.autoOpenFolder ?? true);
         setAutoAddModelTerms(Boolean(loadedSettings.autoAddModelTerms));
         setThemeMode(loadedSettings.themeMode ?? "system");
-        setDropEffectEnabled(loadedSettings.dropEffectEnabled ?? true);
+        setDropEffectEnabled(loadedSettings.dropEffectEnabled ?? false);
         setDropEffectStyle(loadedSettings.dropEffectStyle ?? "redact-swipe");
         setDropEffectSoundEnabled(Boolean(loadedSettings.dropEffectSoundEnabled));
         setCustomExportDir(loadedSettings.customExportDir);
@@ -1950,8 +1904,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     return () => {
-      if (auditStampTimerRef.current !== null) {
-        window.clearTimeout(auditStampTimerRef.current);
+      if (burnConfirmTimerRef.current !== null) {
+        window.clearTimeout(burnConfirmTimerRef.current);
       }
     };
   }, []);
@@ -2810,9 +2764,6 @@ export const App: React.FC = () => {
     setDocs(INITIAL_DOCS.map((d) => ({ ...d })));
     setActiveDocId(INITIAL_DOCS[0].id);
     setDismissedSecrets({});
-    showToast(`已加载 ${INITIAL_DOCS.length} 份示例文档，看完点「清空」再添加自己的文档`, {
-      durationMs: 5000,
-    });
   };
 
   const handleConvertOfficeToPlainText = useCallback(
@@ -2970,10 +2921,10 @@ export const App: React.FC = () => {
     setActiveDocId(null);
     setSelectedMapping(null);
     setDismissedSecrets({});
-    showToast(`已清空 ${currentDocs.length} 份待处理文档（已保留会话还原映射）`, {
+    showToast(`已清空 ${currentDocs.length} 份文档`, {
       actionLabel: "撤销",
       onAction: handleUndoClearQueue,
-      durationMs: 5000,
+      durationMs: 3500,
     });
   }, [handleUndoClearQueue, showToast]);
 
@@ -3055,7 +3006,7 @@ export const App: React.FC = () => {
         ];
       });
       setSelectedMapping(null);
-      showToast(`已仅在本次会话脱敏「${term}」（点占位符可补入词库）`, {
+      showToast(`已仅本次脱敏「${term}」`, {
         actionLabel: "撤销",
         onAction: () => {
           setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
@@ -3096,9 +3047,9 @@ export const App: React.FC = () => {
           },
         ]);
         setSelectedMapping(null);
-        showToast(`已仅本次将「${term}」替换为「${replacement}」`, {
+        showToast(`已替换「${term}」→「${replacement}」`, {
           actionLabel: "撤销",
-          durationMs: 5000,
+          durationMs: 3500,
           onAction: () => {
             setSessionOnlyTerms(prevSessionOnlyTerms);
             if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
@@ -3144,9 +3095,9 @@ export const App: React.FC = () => {
       }
       setSelectedMapping(null);
 
-      showToast(`已将「${term} → ${replacement}」存入【${CUSTOM_DICT_CODE}】词库`, {
+      showToast(`已存入词库「${term}」`, {
         actionLabel: "撤销",
-        durationMs: 5000,
+        durationMs: 3500,
         onAction: () => {
           setSessionOnlyTerms(prevSessionOnlyTerms);
           if (activeProfileIdRef.current === capturedProfileId) {
@@ -3558,45 +3509,22 @@ export const App: React.FC = () => {
       }
       void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
       setExportOpen(false);
-      const displayDir = summary.batchDir ?? summary.outputDir;
       if (summary.audit && !summary.audit.passed) {
-        // Hard red line: never play celebratory stamp animation or pass sound when residuals exist.
-        setAuditPassStampPulse(false);
         setAuditModalOpen(true);
         showToast(
-          `已按批次导出 ${summary.exportedPaths.length} 份文档，但自检发现 ${summary.audit.totalResidualHits} 处原文残留，请核查！`,
-          { durationMs: 6000 }
+          `导出完成，检出 ${summary.audit.totalResidualHits} 处残留，请核查`,
+          { durationMs: 5000 }
         );
       } else {
-        if (summary.audit?.passed) {
-          setAuditPassStampPulse(true);
-          if (auditStampTimerRef.current !== null) {
-            window.clearTimeout(auditStampTimerRef.current);
-          }
-          auditStampTimerRef.current = window.setTimeout(() => {
-            setAuditPassStampPulse(false);
-            auditStampTimerRef.current = null;
-          }, 360);
-          playAuditPassSound(dropEffectSoundEnabled);
-        }
-        const auditSuffix = summary.audit
-          ? ` · 0 残留已验讫（${summary.audit.totalScannedParts} 部件）`
-          : "";
         showToast(
           shouldAlsoExportWmap
-            ? `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档与还原钥匙至 ${displayDir}${auditSuffix}`
-            : `已按批次导出 ${summary.exportedPaths.length} 份脱敏文档至 ${displayDir}${auditSuffix}`,
-          summary.audit?.passed
-            ? {
-                actionLabel: "查看自检详情",
-                onAction: () => setAuditModalOpen(true),
-                durationMs: 5500,
-              }
-            : {
-                actionLabel: "清空队列",
-                onAction: handleClearQueue,
-                durationMs: 5000,
-              }
+            ? `已导出 ${summary.exportedPaths.length} 份脱敏稿与钥匙`
+            : `已导出 ${summary.exportedPaths.length} 份脱敏稿`,
+          {
+            actionLabel: "清空队列",
+            onAction: handleClearQueue,
+            durationMs: 3500,
+          }
         );
       }
     } catch (e) {
@@ -3695,8 +3623,7 @@ export const App: React.FC = () => {
         setActiveRestoreBatchDir(target.batchDir);
         sessionPassphraseRef.current = passphrase;
         setSessionWmapPassphrase(passphrase);
-        setRestoreRevealTick((v) => v + 1);
-        showToast(`已载入匹配钥匙：${target.fileName}（${loaded.length} 条）`);
+        showToast(`已载入钥匙（${loaded.length} 条）`);
         return;
       }
       const loaded = await importWmapApi(passphrase, await resolveRestoreDefaultDir());
@@ -3717,7 +3644,6 @@ export const App: React.FC = () => {
         setActiveRestoreBatchDir(!parentDir || isReservedSharedDir ? null : parentDir);
         sessionPassphraseRef.current = passphrase;
         setSessionWmapPassphrase(passphrase);
-        setRestoreRevealTick((v) => v + 1);
         showToast(`已导入 ${loaded.mappings.length} 条还原映射`);
       } else {
         showToast("请在桌面端窗口中导入本地 .wmap 文件");
@@ -3766,8 +3692,7 @@ export const App: React.FC = () => {
         showToast("已取消批量还原导出，未保留未完成的临时产物", { durationMs: 4000 });
         return;
       }
-      setRestoreRevealTick((v) => v + 1);
-      showToast(`已批量导出 ${summary.exportedPaths.length} 份还原终稿至 ${summary.outputDir}`);
+      showToast(`已导出 ${summary.exportedPaths.length} 份还原终稿`);
     } catch (e) {
       showToast(String(e));
     } finally {
@@ -3779,8 +3704,6 @@ export const App: React.FC = () => {
   };
 
   const handleBurn = () => {
-    const clearedDocCount = docs.length + restoreDocs.length;
-    const clearedMappingCount = effectiveRestoreMappings.length;
     clearUndoSnapshotRef.current = null;
     sessionPassphraseRef.current = null;
     setSessionWmapPassphrase("");
@@ -3808,7 +3731,6 @@ export const App: React.FC = () => {
     setLastQuickMappings([]);
     setLastExportAudit(null);
     setAuditModalOpen(false);
-    setAuditPassStampPulse(false);
     setInDocSearchOpen(false);
     void burnSessionApi()
       .then(() => Promise.all([getSecurityStatusApi(), getMappingHistoryStatsApi()]))
@@ -3817,10 +3739,27 @@ export const App: React.FC = () => {
         setMappingHistoryStats(hist);
       })
       .catch(() => undefined);
-    showToast(
-      `已清空 ${clearedDocCount} 份文档与 ${clearedMappingCount} 条内存映射，磁盘 0 残留`,
-      { durationMs: 4200 }
-    );
+    showToast("已清空会话与内存映射");
+  };
+
+  const handleBurnButtonClick = () => {
+    if (!burnConfirmArmed) {
+      setBurnConfirmArmed(true);
+      if (burnConfirmTimerRef.current !== null) {
+        window.clearTimeout(burnConfirmTimerRef.current);
+      }
+      burnConfirmTimerRef.current = window.setTimeout(() => {
+        setBurnConfirmArmed(false);
+        burnConfirmTimerRef.current = null;
+      }, 3000);
+      return;
+    }
+    if (burnConfirmTimerRef.current !== null) {
+      window.clearTimeout(burnConfirmTimerRef.current);
+      burnConfirmTimerRef.current = null;
+    }
+    setBurnConfirmArmed(false);
+    handleBurn();
   };
 
   const handleCheckForUpdate = useCallback(async () => {
@@ -3899,10 +3838,8 @@ export const App: React.FC = () => {
     quickClipOpen ||
     contactOpen ||
     feedbackOpen ||
-    onboardingOpen ||
     profileModalMode !== null ||
     auditModalOpen ||
-    walkthroughOpen ||
     shortcutSheetOpen;
 
   // Global desktop keyboard shortcuts (Cmd/Ctrl+1/2/3, Cmd/Ctrl+O, Cmd/Ctrl+E, Cmd/Ctrl+,, Cmd/Ctrl+Shift+C, Cmd/Ctrl+F, Cmd/Ctrl+/)
@@ -3997,57 +3934,14 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  const applyOnboardingStep = useCallback(
-    (steps: AppTourStep[], index: number) => {
-      const step = steps[index];
-      if (!step) return;
-      setTab(step.tab);
-      // Give the restore chapter something to point at: reuse the same demo the tab switch builds.
-      if (step.tab === "restore" && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
-        buildRestoreDemoFromSelected();
-      }
-      setOnboardingStep(index);
-    },
-    [restoreDocs.length, docs, buildRestoreDemoFromSelected]
-  );
-
-  const startOnboardingTour = useCallback((mode: OnboardingMode = "quick") => {
-    setSettingsOpen(false);
-    setExportOpen(false);
-    setDiscoverOpen(false);
-    setDisclaimerOpen(false);
-    setContactOpen(false);
-    setTrustOpen(false);
-    setQuickClipOpen(false);
-    setPassphraseMode(null);
-    setProfileModalMode(null);
-    setWalkthroughOpen(false);
-    setSelectedMapping(null);
-    const steps = getOnboardingSteps(mode);
-    setOnboardingMode(mode);
-    applyOnboardingStep(steps, 0);
-    setOnboardingOpen(true);
-    setRestoreTourHintVisible(false);
-    markRestoreTourHintSeen();
-  }, [applyOnboardingStep]);
-
-  const finishOnboardingTour = useCallback(() => {
-    setOnboardingOpen(false);
-    setOnboardingMode("quick");
-    if (!settingsRef.current.onboardingCompleted) {
-      setOnboardingCompleted(true);
-      void persistSettings({ onboardingCompleted: true });
-    }
-  }, [persistSettings]);
-
   const handleDisclaimerAccepted = useCallback(async () => {
-    const shouldStartOnboarding = !settingsRef.current.onboardingCompleted;
     setAcceptedDisclaimerVersion(CURRENT_DISCLAIMER_VERSION);
-    await persistSettings({ acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION });
-    if (shouldStartOnboarding) {
-      startOnboardingTour("quick");
-    }
-  }, [persistSettings, startOnboardingTour]);
+    setOnboardingCompleted(true);
+    await persistSettings({
+      acceptedDisclaimerVersion: CURRENT_DISCLAIMER_VERSION,
+      onboardingCompleted: true,
+    });
+  }, [persistSettings]);
 
   const handleDisclaimerDisagree = useCallback(async () => {
     return exitAppApi();
@@ -4212,21 +4106,12 @@ export const App: React.FC = () => {
               type="button"
               className={`btn btn-ghost titlebar-icon-btn${helpMenuOpen ? " btn-active" : ""}`}
               data-testid="help-menu-btn"
-              aria-label={restoreTourHintVisible ? "帮助与反馈（新增还原引导）" : "帮助与反馈"}
+              aria-label="帮助与反馈"
               aria-expanded={helpMenuOpen}
               aria-haspopup="menu"
-              title={restoreTourHintVisible ? "新增还原引导：点开看看" : "问题反馈、用户群与新手引导"}
-              onClick={() => {
-                setHelpMenuOpen((v) => !v);
-                if (restoreTourHintVisible) {
-                  setRestoreTourHintVisible(false);
-                  markRestoreTourHintSeen();
-                }
-              }}
+              title="帮助与反馈"
+              onClick={() => setHelpMenuOpen((v) => !v)}
             >
-              {restoreTourHintVisible && (
-                <span className="titlebar-hint-dot" data-testid="restore-tour-hint-dot" aria-hidden="true" />
-              )}
               <svg
                 width="15"
                 height="15"
@@ -4271,46 +4156,6 @@ export const App: React.FC = () => {
                 >
                   <span>用户交流群</span>
                   <span className="dropdown-item-hint">加群 / 联系作者</span>
-                </button>
-                <div className="dropdown-divider" />
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  role="menuitem"
-                  data-testid="onboarding-quick-btn"
-                  onClick={() => {
-                    setHelpMenuOpen(false);
-                    startOnboardingTour("quick");
-                  }}
-                >
-                  <span>快速入门引导</span>
-                  <span className="dropdown-item-hint">精简 {QUICK_ONBOARDING_STEPS.length} 步</span>
-                </button>
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  role="menuitem"
-                  data-testid="onboarding-replay-btn"
-                  onClick={() => {
-                    setHelpMenuOpen(false);
-                    startOnboardingTour("full");
-                  }}
-                >
-                  <span>完整新手引导</span>
-                  <span className="dropdown-item-hint">完整 {ONBOARDING_STEPS.length} 步</span>
-                </button>
-                <button
-                  type="button"
-                  className="dropdown-item"
-                  role="menuitem"
-                  data-testid="onboarding-restore-btn"
-                  onClick={() => {
-                    setHelpMenuOpen(false);
-                    startOnboardingTour("restore");
-                  }}
-                >
-                  <span>还原引导</span>
-                  <span className="dropdown-item-hint">只看还原 {RESTORE_ONBOARDING_STEPS.length} 步</span>
                 </button>
                 <div className="dropdown-divider" />
                 <button
@@ -4500,10 +4345,6 @@ export const App: React.FC = () => {
           loadProgress={loadProgress}
           onCancelLoadFiles={handleCancelLoadFiles}
           placeholderColorMode={placeholderColorMode}
-          onChangePlaceholderColorMode={(mode) => {
-            setPlaceholderColorMode(mode);
-            void persistSettings({ placeholderColorMode: mode });
-          }}
           inDocSearchOpen={inDocSearchOpen}
           inDocSearchFocusTick={inDocSearchFocusTick}
           onCloseInDocSearch={() => setInDocSearchOpen(false)}
@@ -4535,13 +4376,6 @@ export const App: React.FC = () => {
               void persistSettings({ rules: next });
               return next;
             });
-            showToast(
-              mode === "synthetic"
-                ? "已切换为「仿真替换（可逆）」模式"
-                : mode === "mask"
-                ? "已切换为「不可逆掩码（对外披露）」模式"
-                : "已切换为「占位符」模式"
-            );
           }}
           onToggleAmountProportionalScale={(enabled) => {
             setRules((prev) => {
@@ -4549,11 +4383,6 @@ export const App: React.FC = () => {
               void persistSettings({ rules: next });
               return next;
             });
-            showToast(
-              enabled
-                ? "已开启金额缩放（还原时自动换回原值）"
-                : "已关闭金额缩放"
-            );
           }}
           onChangeAmountScaleCustomFactor={(fixed) => {
             setRules((prev) => {
@@ -4561,11 +4390,6 @@ export const App: React.FC = () => {
               void persistSettings({ rules: next });
               return next;
             });
-            showToast(
-              fixed !== null
-                ? `已设置金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
-                : "已恢复自动倍率"
-            );
           }}
           onRerollAmountScaleFactor={() => {
             setRules((prev) => {
@@ -4584,11 +4408,6 @@ export const App: React.FC = () => {
               void persistSettings({ rules: next });
               return next;
             });
-            showToast(
-              enabled
-                ? "已开启保留前后缀（仿真模式保留通用前后缀，占位符保留类型后缀，仍支持 100% 无损还原）"
-                : "已关闭保留前后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务特征）"
-            );
           }}
           onOpenModelSettings={() => {
             setSettingsTab("models");
@@ -4637,7 +4456,7 @@ export const App: React.FC = () => {
               return next;
             });
             setSelectedMapping(null);
-            showToast(`已本次忽略「${term}」（仅当前会话有效，重启恢复）`, {
+            showToast(`已本次忽略「${term}」`, {
               actionLabel: "撤销",
               onAction: () => {
                 setSessionIgnoredTerms((prev) => {
@@ -4770,13 +4589,9 @@ export const App: React.FC = () => {
             setRestoreDocs((prev) =>
               prev.map((d) => (d.id === activeRestoreId ? { ...d, fuzzyConfirmed: true } : d))
             );
-            setRestoreRevealTick((v) => v + 1);
-            showToast("已确认当前文档疑似标记");
           }}
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
-            setRestoreRevealTick((v) => v + 1);
-            showToast("已确认全部文档疑似标记");
           }}
           onResetDemoDocs={() => {
             buildRestoreDemoFromSelected();
@@ -4803,7 +4618,6 @@ export const App: React.FC = () => {
           exportCancelling={exportCancelling}
           exportProgress={exportProgress}
           onCancelExport={handleCancelExport}
-          restoreRevealTick={restoreRevealTick}
         />
       )}
 
@@ -4953,106 +4767,21 @@ export const App: React.FC = () => {
           {lastExportAudit && (
             <button
               type="button"
-              className={`btn btn-sm status-audit-pill ${lastExportAudit.passed ? "pass" : "fail"}${
-                lastExportAudit.passed && auditPassStampPulse ? " stamp-pulse" : ""
-              }`}
+              className={`btn btn-sm status-audit-pill ${lastExportAudit.passed ? "pass" : "fail"}`}
               data-testid="status-audit-btn"
               data-audit-passed={lastExportAudit.passed ? "true" : "false"}
               title={
                 lastExportAudit.passed
-                  ? "零残留反向自检已验讫，点击查看自检详情"
+                  ? `零残留反向自检通过（已扫描 ${lastExportAudit.totalScannedParts} 个内部部件），点击查看详情`
                   : "检出原文残留，点击立即核查明细"
               }
               onClick={() => setAuditModalOpen(true)}
             >
-              {lastExportAudit.passed ? (
-                <>
-                  <svg
-                    className="status-seal-icon"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="1.5"
-                      y="1.5"
-                      width="13"
-                      height="13"
-                      rx="3"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                    />
-                    <path
-                      d="M4.6 8.3l2.2 2.2 4.6-4.8"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                  <span>0 残留 · 已验讫（{lastExportAudit.totalScannedParts} 部件）</span>
-                </>
-              ) : (
-                `残留告警 ${lastExportAudit.totalResidualHits} 处`
-              )}
+              {lastExportAudit.passed
+                ? "零残留通过"
+                : `残留告警 ${lastExportAudit.totalResidualHits} 处`}
             </button>
           )}
-          <button
-            type="button"
-            className={`btn btn-sm btn-ghost status-sound-btn${
-              dropEffectSoundEnabled ? " is-on" : ""
-            }`}
-            data-testid="status-sound-toggle"
-            aria-pressed={dropEffectSoundEnabled}
-            aria-label={dropEffectSoundEnabled ? "微音效已开启，点击静音" : "微音效已静音，点击开启"}
-            title={
-              dropEffectSoundEnabled
-                ? "微音效：已开启（拖入 / 0 残留验讫 / 即焚；点击静音）"
-                : "微音效：已静音（默认静音不打扰办公；点击开启）"
-            }
-            onClick={() => {
-              const next = !dropEffectSoundEnabled;
-              setDropEffectSoundEnabled(next);
-              void persistSettings({ dropEffectSoundEnabled: next });
-              showToast(next ? "已开启本地微音效" : "已静音微音效");
-            }}
-          >
-            {dropEffectSoundEnabled ? (
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-              </svg>
-            ) : (
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="22" y1="9" x2="16" y2="15" />
-                <line x1="16" y1="9" x2="22" y2="15" />
-              </svg>
-            )}
-          </button>
           <button
             type="button"
             className="btn btn-sm btn-ghost status-disclaimer-btn"
@@ -5062,11 +4791,25 @@ export const App: React.FC = () => {
           >
             免责声明
           </button>
-          <BurnHoldButton
-            soundEnabled={dropEffectSoundEnabled}
-            onBurn={handleBurn}
-            onShortTap={() => showToast("请按住 0.8 秒确认阅后即焚（防止误清空）")}
-          />
+          <button
+            type="button"
+            className={`btn btn-sm ${burnConfirmArmed ? "btn-danger-confirm" : "btn-danger-ghost"}`}
+            data-testid="burn-session-btn"
+            data-armed={burnConfirmArmed ? "true" : "false"}
+            title="清空当前会话文档、内存映射、模型缓存与口令（二次点击确认）"
+            onClick={handleBurnButtonClick}
+            onBlur={() => {
+              if (burnConfirmArmed) {
+                if (burnConfirmTimerRef.current !== null) {
+                  window.clearTimeout(burnConfirmTimerRef.current);
+                  burnConfirmTimerRef.current = null;
+                }
+                setBurnConfirmArmed(false);
+              }
+            }}
+          >
+            {burnConfirmArmed ? "确认清空？" : "阅后即焚"}
+          </button>
         </div>
       </footer>
 
@@ -5077,7 +4820,6 @@ export const App: React.FC = () => {
         securityStatus={securityStatus}
         globalMappingCount={globalMappings.length}
         onClose={() => setTrustOpen(false)}
-        onOpenWalkthrough={() => setWalkthroughOpen(true)}
         onOpenLastAudit={() => {
           if (securityStatus.lastExportAudit) {
             setLastExportAudit(securityStatus.lastExportAudit);
@@ -5116,6 +4858,7 @@ export const App: React.FC = () => {
         exportStorageStats={exportStorageStats}
         cleaningOldBatches={cleaningOldBatches}
         themeMode={themeMode}
+        placeholderColorMode={placeholderColorMode}
         dropEffectEnabled={dropEffectEnabled}
         dropEffectStyle={dropEffectStyle}
         dropEffectSoundEnabled={dropEffectSoundEnabled}
@@ -5141,7 +4884,6 @@ export const App: React.FC = () => {
               void Promise.allSettled(activeIds.map((id) => cancelModelDownloadApi(id)));
             }
           }
-          showToast(enabled ? "已开启严格纯离线模式" : "已关闭严格纯离线模式");
         }}
         onOpenDisclaimer={() => {
           setSettingsOpen(false);
@@ -5150,7 +4892,6 @@ export const App: React.FC = () => {
         onToggleAutoCheckUpdates={(enabled) => {
           setAutoCheckUpdates(enabled);
           void persistSettings({ autoCheckUpdates: enabled });
-          showToast(enabled ? "已开启启动时自动检测更新" : "已关闭启动时自动检测更新");
         }}
         onCheckForUpdate={handleCheckForUpdate}
         onInstallReadyUpdate={handleInstallReadyUpdate}
@@ -5204,11 +4945,6 @@ export const App: React.FC = () => {
           setComputePreference(pref);
           void persistSettings({ computePreference: pref });
           void getHardwareInfoApi(pref).then((hw) => setHardwareInfo(hw));
-          showToast(
-            pref === "auto"
-              ? "已切换为自动加速（优先 GPU，不可用时回退 CPU）"
-              : "已切换为仅 CPU 推理模式"
-          );
         }}
         onToggleModelEnabled={(id) => {
           const target = models.find((m) => m.id === id);
@@ -5321,13 +5057,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            mode === "synthetic"
-              ? "已切换为「仿真替换（可逆）」模式"
-              : mode === "mask"
-              ? "已切换为「不可逆掩码（对外披露）」模式"
-              : "已切换为「占位符」模式"
-          );
         }}
         onToggleAmountProportionalScale={(enabled) => {
           setRules((prev) => {
@@ -5342,11 +5071,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            fixed !== null
-              ? `已设置金额缩放倍率（×${(fixed / 10000).toFixed(4).replace(/\.?0+$/, "")}）`
-              : "已恢复自动倍率"
-          );
         }}
         onRerollAmountScaleFactor={() => {
           setRules((prev) => {
@@ -5365,11 +5089,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            enabled
-              ? "已开启保留前后缀（仿真模式保留通用前后缀，占位符保留类型后缀，仍支持 100% 无损还原）"
-              : "已关闭保留前后缀（切为强隐匿模式：占位符纯编号，仿真替换隐藏机构与职务特征）"
-          );
         }}
         onToggleLinkAliasTokens={(enabled) => {
           setRules((prev) => {
@@ -5377,11 +5096,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            enabled
-              ? "已开启词库别名组关联编号（同组全称/简称共享主编号）"
-              : "已关闭词库别名组关联编号（各自独立递增编号）"
-          );
         }}
         onToggleRegionMergeAdjacent={(enabled) => {
           setRules((prev) => {
@@ -5389,11 +5103,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            enabled
-              ? "已开启连续多级地域名合并（如「青松县晨曦镇」合为一个标记）"
-              : "已关闭连续多级地域名合并（按行政层级独立编号）"
-          );
         }}
         onToggleRegionMergeOrgSuffix={(enabled) => {
           setRules((prev) => {
@@ -5401,11 +5110,6 @@ export const App: React.FC = () => {
             void persistSettings({ rules: next });
             return next;
           });
-          showToast(
-            enabled
-              ? "已开启党政与公共机构整词识别（如「中共明湖市委宣传部」「明湖市人民政府」整词脱敏为单位标记）"
-              : "已关闭党政与公共机构整词识别（保留机关后缀明文，便于外部 AI 识别机构角色）"
-          );
         }}
         onChangeCustomTags={(next) => {
           setCustomTags(next);
@@ -5428,7 +5132,6 @@ export const App: React.FC = () => {
         onToggleGlobalShortcut={(enabled) => {
           setGlobalShortcutEnabled(enabled);
           void persistSettings({ globalShortcutEnabled: enabled });
-          showToast(enabled ? "已开启全局快捷键唤起剪贴板速脱" : "已关闭全局快捷键");
         }}
         onOpenExportDir={async () => {
           try {
@@ -5493,6 +5196,10 @@ export const App: React.FC = () => {
           setThemeMode(mode);
           void persistSettings({ themeMode: mode });
         }}
+        onChangePlaceholderColorMode={(mode) => {
+          setPlaceholderColorMode(mode);
+          void persistSettings({ placeholderColorMode: mode });
+        }}
         onToggleDropEffectEnabled={(enabled) => {
           setDropEffectEnabled(enabled);
           void persistSettings({ dropEffectEnabled: enabled });
@@ -5550,29 +5257,14 @@ export const App: React.FC = () => {
               })
               .catch(() => undefined)
           );
-          showToast(
-            mode === "memory_only"
-              ? "已切换为纯内存零落盘模式，并清除本地历史文件"
-              : "已开启剪贴板历史本地 AES-256-GCM 加密留存（0 明文）"
-          );
         }}
         onTogglePostExportAudit={(enabled) => {
           setPostExportAuditEnabled(enabled);
           void persistSettings({ postExportAuditEnabled: enabled });
-          showToast(
-            enabled ? "已开启导出后零残留反向自检" : "已关闭导出后自动自检"
-          );
         }}
         onChangeLegacyImportPromptMode={(mode) => {
           setLegacyImportPromptMode(mode);
           void persistSettings({ legacyImportPromptMode: mode });
-          showToast(
-            mode === "ask_on_degraded"
-              ? "已设为：排版可能有变化时提醒"
-              : mode === "always_ask"
-              ? "已设为：每次都提醒"
-              : "已设为：不提醒"
-          );
         }}
         onClearMappingHistory={async () => {
           const stats = await clearMappingHistoryApi();
@@ -5868,24 +5560,6 @@ export const App: React.FC = () => {
             }`
           )
         }
-      />
-
-      <OnboardingTour
-        open={onboardingOpen && !disclaimerGateOpen}
-        steps={activeOnboardingSteps}
-        stepIndex={onboardingStep}
-        onStepChange={(next) => applyOnboardingStep(activeOnboardingSteps, next)}
-        onComplete={finishOnboardingTour}
-        onSkip={finishOnboardingTour}
-        onOpenWalkthrough={() => {
-          finishOnboardingTour();
-          setWalkthroughOpen(true);
-        }}
-      />
-
-      <WalkthroughModal
-        open={walkthroughOpen}
-        onClose={() => setWalkthroughOpen(false)}
       />
 
       <ProfileModal

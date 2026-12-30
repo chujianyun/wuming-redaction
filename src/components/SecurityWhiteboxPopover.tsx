@@ -8,7 +8,6 @@ interface SecurityWhiteboxPopoverProps {
   securityStatus: SecurityStatus;
   globalMappingCount: number;
   onClose: () => void;
-  onOpenWalkthrough: () => void;
   onOpenLastAudit?: () => void;
 }
 
@@ -28,7 +27,6 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
   securityStatus,
   globalMappingCount,
   onClose,
-  onOpenWalkthrough,
   onOpenLastAudit,
 }) => {
   useEffect(() => {
@@ -243,17 +241,6 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
 
       <div className="wb-footer">
         <span className="wb-footnote">文档内容全程仅在本地处理</span>
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-testid="open-walkthrough-btn"
-          onClick={() => {
-            onClose();
-            onOpenWalkthrough();
-          }}
-        >
-          查看 10 秒原理演练
-        </button>
       </div>
     </div>
   );

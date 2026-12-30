@@ -2871,7 +2871,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autoOpenFolder: true,
   autoAddModelTerms: false,
   themeMode: "system",
-  dropEffectEnabled: true,
+  dropEffectEnabled: false,
   dropEffectStyle: DEFAULT_DROP_EFFECT_STYLE,
   dropEffectSoundEnabled: false,
   customExportDir: null,
@@ -2954,7 +2954,7 @@ function loadBrowserSettings(): AppSettings {
       autoOpenFolder: parsed.autoOpenFolder ?? true,
       autoAddModelTerms: Boolean(parsed.autoAddModelTerms),
       themeMode: normalizeThemeMode(parsed.themeMode),
-      dropEffectEnabled: parsed.dropEffectEnabled ?? true,
+      dropEffectEnabled: parsed.dropEffectEnabled ?? false,
       dropEffectStyle: normalizeDropEffectStyle(parsed.dropEffectStyle),
       dropEffectSoundEnabled: Boolean(parsed.dropEffectSoundEnabled),
       customExportDir:

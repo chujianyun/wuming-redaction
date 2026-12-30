@@ -315,7 +315,7 @@ mod tests {
         assert!(loaded.auto_open_folder);
         assert!(!loaded.auto_add_model_terms);
         assert_eq!(loaded.theme_mode, crate::domain::ThemeMode::System);
-        assert!(loaded.drop_effect_enabled);
+        assert!(!loaded.drop_effect_enabled);
         assert_eq!(
             loaded.drop_effect_style,
             crate::domain::DropEffectStyle::RedactSwipe

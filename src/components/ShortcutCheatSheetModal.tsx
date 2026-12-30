@@ -87,9 +87,8 @@ export const ShortcutCheatSheetModal: React.FC<ShortcutCheatSheetModalProps> = (
       title: "隐私与安全",
       items: [
         {
-          keys: ["按住 0.8s"],
-          label: "底部「按住即焚」清空会话队列、内存映射、缓存与口令",
-          note: "聚焦后可按住 Space / Enter",
+          keys: ["点击确认"],
+          label: "底部「阅后即焚」二次点击清空会话队列、内存映射与口令",
         },
       ],
     },

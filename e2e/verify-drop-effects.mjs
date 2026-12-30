@@ -102,7 +102,7 @@ async function simulateFileDrop(page, targetSelector, filename, content = "联�
 try {
   const { context, page } = await openApp();
 
-  // ==================== 场景 1：默认状态与 9 款样式顺序校验（浅色模式） ====================
+  // ==================== 场景 1：默认状态（默认关闭特效）与 9 款样式顺序校验（浅色模式） ====================
   const initialOverlay = await page.evaluate(() => {
     const el = document.querySelector('[data-testid="drop-effect-overlay"]');
     return {
@@ -112,7 +112,7 @@ try {
       triggers: el?.getAttribute("data-trigger-count"),
     };
   });
-  assert.equal(initialOverlay.enabled, "true", "默认应开启文件拖入特效");
+  assert.equal(initialOverlay.enabled, "false", "默认应关闭文件拖入特效（极简免打扰）");
   assert.equal(initialOverlay.style, "redact-swipe", "默认样式应为脱敏划抹");
   assert.equal(initialOverlay.sound, "false", "默认应关闭微音效");
   assert.equal(initialOverlay.triggers, "0");
@@ -139,9 +139,12 @@ try {
   await page.click('[data-testid="drop-effect-more-toggle"]');
   assert.equal(settingsInfo.html.includes("碎纸机"), false, "正式设置中不得出现已移除的碎纸机");
   assert.equal(settingsInfo.html.includes("shredder"), false, "正式设置中不得出现 shredder");
-  assert.equal(settingsInfo.enabledChecked, true);
+  assert.equal(settingsInfo.enabledChecked, false);
   assert.equal(settingsInfo.soundChecked, false);
 
+  // 手动开启特效后测试实时试播与文件拖入触发
+  await page.click('[data-testid="drop-effect-enabled-toggle"]');
+  await page.waitForTimeout(100);
   await page.click('[data-testid="drop-effect-preview-btn"]');
   await page.waitForTimeout(220);
   await page.screenshot({ path: path.join(OUT_DIR, "01-settings-general-light.png") });

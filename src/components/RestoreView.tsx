@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLinkedScroll } from "../hooks/useLinkedScroll";
 import {
   BatchOperationProgress,
@@ -13,7 +13,6 @@ import {
   isOfficeExt,
   resolveDocFormatFidelity,
 } from "../types";
-import { prefersReducedMotion } from "../utils/dropEffects";
 import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
@@ -63,7 +62,6 @@ interface RestoreViewProps {
   exportCancelling?: boolean;
   exportProgress?: BatchOperationProgress | null;
   onCancelExport?: () => void;
-  restoreRevealTick?: number;
 }
 
 export const RestoreView: React.FC<RestoreViewProps> = ({
@@ -105,7 +103,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   exportCancelling = false,
   exportProgress = null,
   onCancelExport,
-  restoreRevealTick = 0,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -136,64 +133,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
   const restoredScrollerRef = useRef<HTMLDivElement>(null);
   const restoredSurfaceRef = useRef<HTMLDivElement>(null);
-  const prevExactCountRef = useRef<{ docId: string | null; exactCount: number }>({
-    docId: null,
-    exactCount: 0,
-  });
-  const lastRevealTickRef = useRef<number>(restoreRevealTick);
-  const [revealPulse, setRevealPulse] = useState(0);
-
-  // Trigger lightweight reveal when restored terms increase on the active doc or on explicit reveal tick.
-  useEffect(() => {
-    const exactCount = activeRes?.exactCount ?? 0;
-    const prev = prevExactCountRef.current;
-    const sameDoc = prev.docId === activeRestoreId;
-    const grew = sameDoc && exactCount > prev.exactCount;
-    const externalTick = restoreRevealTick !== lastRevealTickRef.current;
-    prevExactCountRef.current = { docId: activeRestoreId, exactCount };
-    lastRevealTickRef.current = restoreRevealTick;
-    if ((grew || externalTick) && exactCount > 0) {
-      setRevealPulse((v) => v + 1);
-    }
-  }, [activeRestoreId, activeRes?.exactCount, restoreRevealTick]);
-
-  // Animate ONLY currently visible restored nodes inside viewport (capped to keep long docs 60fps).
-  useLayoutEffect(() => {
-    if (revealPulse === 0 || !highlightRestored || prefersReducedMotion()) return;
-    const scroller = restoredScrollerRef.current;
-    const surface = restoredSurfaceRef.current;
-    if (!scroller || !surface) return;
-    const scrollerRect = scroller.getBoundingClientRect();
-    const nodes = surface.querySelectorAll<HTMLElement>(".tok-restored");
-    const animated: HTMLElement[] = [];
-    const MAX_REVEAL_NODES = 48;
-    for (let i = 0; i < nodes.length && animated.length < MAX_REVEAL_NODES; i += 1) {
-      const el = nodes[i];
-      const rect = el.getBoundingClientRect();
-      if (rect.bottom < scrollerRect.top || rect.top > scrollerRect.bottom) continue;
-      const delayMs = Math.min(55, animated.length * 6);
-      el.style.setProperty("--reveal-delay", `${delayMs}ms`);
-      el.classList.remove("tok-restored-reveal");
-      // Force reflow only on first batch element would stall; queue class add on next frame instead.
-      animated.push(el);
-    }
-    if (animated.length === 0) return;
-    const raf = window.requestAnimationFrame(() => {
-      for (const el of animated) {
-        el.classList.add("tok-restored-reveal");
-      }
-    });
-    const timer = window.setTimeout(() => {
-      for (const el of animated) {
-        el.classList.remove("tok-restored-reveal");
-        el.style.removeProperty("--reveal-delay");
-      }
-    }, 340);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
-  }, [revealPulse, highlightRestored]);
 
   const aiText = activeDoc?.aiText ?? "";
   const linkedPieces = useMemo(

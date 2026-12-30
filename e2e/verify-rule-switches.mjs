@@ -34,10 +34,6 @@ async function open({ rules, width = 1320, colorScheme = "light" } = {}) {
     [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, rules })]
   );
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
-  const ruleToggle = page.locator('[data-testid="rule-bar-toggle"]');
-  if ((await ruleToggle.getAttribute("aria-expanded")) !== "true") {
-    await ruleToggle.click();
-  }
   await page.getByRole("button", { name: "+ 空白" }).click();
   await page.locator("textarea.editor-textarea").fill(TEXT);
   await page.waitForTimeout(400);
@@ -97,7 +93,6 @@ try {
       [KEY, JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true })]
     );
     await emptyPage.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
-    await emptyPage.locator('[data-testid="rule-bar-toggle"]').click();
 
     const contact = group(emptyPage, "contact");
     const tech = group(emptyPage, "tech");
@@ -166,9 +161,8 @@ try {
       page = await open({ width, colorScheme });
       const layout = await page.evaluate(() => {
         const bar = document.querySelector(".rule-bar");
-        const panel = document.querySelector('[data-testid="rule-bar-expanded-panel"]');
         const header = document.querySelector(".titlebar");
-        const tops = [...panel.querySelectorAll("input")].map((el) => Math.round(el.getBoundingClientRect().top));
+        const tops = [...bar.querySelectorAll("input")].map((el) => Math.round(el.getBoundingClientRect().top));
         return { rows: new Set(tops).size, height: bar.offsetHeight, overflow: header.scrollWidth > header.clientWidth };
       });
       assert.deepEqual([layout.rows, layout.overflow], [1, false], `${width}`);

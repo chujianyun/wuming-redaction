@@ -236,17 +236,17 @@ test("category coloring CSS uses unified tokens across light/dark/system-dark an
   );
 });
 
-test("preview footer has narrow-container responsive guard preventing legend wrap/overflow at 1060x680", () => {
+test("preview footer has narrow-container responsive guard and no 5-dot category legend clutter", () => {
   const css = fs.readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
   assert.match(
     css,
     /\.preview-pane-footer\s*\{[^}]*container-type:\s*inline-size;/s,
     "preview pane footer must declare container-type: inline-size for narrow-width adaptation"
   );
-  assert.match(
+  assert.doesNotMatch(
     css,
-    /@container\s*\(max-width:\s*540px\)\s*\{[^}]*\.cat-color-legend\s*\{[^}]*display:\s*none;/s,
-    "category legend must collapse cleanly when preview footer inline width <= 540px"
+    /\.cat-color-legend\s*\{/,
+    "5-dot category legend CSS should be removed from preview footer in Plan B"
   );
   assert.match(
     css,

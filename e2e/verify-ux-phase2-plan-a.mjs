@@ -1,7 +1,10 @@
-// Phase 2 Plan A (minimal empty state) end-to-end verification:
-// 1. Single-line 36px rule summary bar + expand/collapse persistence + narrow 1060x680 ellipsis & tooltip
-// 2. Clean minimal empty workspace (no 5s sandbox card, drag-drop zone + sample loader, zero-friction empty <-> 3-pane transition)
-// 3. First-launch 3-step concise onboarding auto-triggers cleanly over minimal empty state + Help menu retains quick/full/restore tours
+// Plan B (极简做减法) end-to-end verification:
+// 1. Single-row 36px 8-group direct rule switches (no summary collapse bar) at 1440px and 1060px
+// 2. Minimal empty workspace (no sandbox card) & first-launch disclaimer gate -> ZERO auto onboarding tour
+// 3. Help menu strictly 3 items, no `?` blue/red hint dot, no statusbar sound icon, no preview 5-color button/legend
+// 4. Silent mode/checkbox toggles (ZERO Toast); bottom-right subtle light Toast with Undo on selection-add & clear
+// 5. Two-click 阅后即焚 -> 确认清空？ (3s auto-reset, second click wipes queue & mappings)
+// 6. High-value features preserved: Settings placeholder color mode, Cmd/Ctrl+F search, ⌘/ shortcut modal
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -12,13 +15,12 @@ const PORT = Number(process.env.E2E_PORT || 4189);
 const URL = `http://127.0.0.1:${PORT}/`;
 const OUT_DIR = path.resolve(
   process.env.SCREENSHOT_DIR ||
-    "/Users/wuming/Library/Application Support/orca/chat-scratch/06f9969a4926dafd4e74fb7dfba1691c/phase2-e2e-screenshots"
+    "/Users/wuming/Library/Application Support/orca/chat-scratch/06f9969a4926dafd4e74fb7dfba1691c/plan-b-e2e-screenshots"
 );
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const SETTINGS_KEY = "wuming_redaction_settings_v1";
-const RULE_EXPANDED_KEY = "wuming_redaction_rule_bar_expanded_v1";
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -42,64 +44,25 @@ const preview = spawn(
 
 let browser;
 const errors = [];
-const shots = [];
 
-async function snap(page, filename, label) {
-  const fullPath = path.join(OUT_DIR, filename);
-  await page.screenshot({ path: fullPath, fullPage: false });
-  shots.push({ filename, fullPath, label });
-  console.log(`SHOT ${filename} -> ${label}`);
-}
-
-async function createSeededPage(context, { settings, ruleBarExpanded } = {}) {
+async function createSeededPage(context, { settings } = {}) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(`pageerror: ${e}`));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(`console.error: ${m.text()}`);
   });
   await page.addInitScript(
-    ([sKey, sVal, rKey, rVal]) => {
-      if (!sessionStorage.getItem("__phase2_seeded")) {
+    ([sKey, sVal]) => {
+      if (!sessionStorage.getItem("__planb_seeded")) {
         localStorage.clear();
         if (sVal !== null) localStorage.setItem(sKey, sVal);
-        if (rVal !== null) localStorage.setItem(rKey, rVal);
-        sessionStorage.setItem("__phase2_seeded", "1");
+        sessionStorage.setItem("__planb_seeded", "1");
       }
     },
-    [
-      SETTINGS_KEY,
-      settings ? JSON.stringify(settings) : null,
-      RULE_EXPANDED_KEY,
-      ruleBarExpanded === undefined ? null : ruleBarExpanded ? "1" : "0",
-    ]
+    [SETTINGS_KEY, settings ? JSON.stringify(settings) : null]
   );
   await page.goto(URL, { waitUntil: "networkidle" });
   return page;
-}
-
-async function assertOnboardingStep(page, expectedIndicator) {
-  const indicator = page.locator('[data-testid="onboarding-step-indicator"]');
-  await indicator.waitFor({ state: "visible" });
-  assert.equal((await indicator.innerText()).trim(), expectedIndicator);
-  await page.waitForTimeout(260);
-  const card = page.locator('[data-testid="onboarding-card"]');
-  const spot = page.locator('[data-testid="onboarding-spotlight"]');
-  await card.waitFor({ state: "visible" });
-  await spot.waitFor({ state: "visible" });
-  const vp = page.viewportSize();
-  const c = await card.boundingBox();
-  const s = await spot.boundingBox();
-  assert.ok(c && s, `card/spotlight must exist at ${expectedIndicator}`);
-  assert.ok(
-    c.x >= 0 && c.y >= 0 && c.x + c.width <= vp.width + 1 && c.y + c.height <= vp.height + 1,
-    `card inside viewport at ${expectedIndicator}`
-  );
-  const overlaps =
-    c.x < s.x + s.width - 2 &&
-    c.x + c.width > s.x + 2 &&
-    c.y < s.y + s.height - 2 &&
-    c.y + c.height > s.y + 2;
-  assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedIndicator}`);
 }
 
 try {
@@ -111,7 +74,7 @@ try {
   });
 
   // =========================================================================
-  // 1. Light 1440x900: Minimal empty workspace + rule summary collapse/expand persistence + sample/file transitions
+  // 1. First-launch disclaimer -> ZERO auto onboarding tour, clean minimal empty state
   // =========================================================================
   {
     const ctx = await browser.newContext({
@@ -119,122 +82,141 @@ try {
       colorScheme: "light",
       deviceScaleFactor: 2,
     });
-    const page = await createSeededPage(ctx, {
-      settings: {
-        version: 1,
-        acceptedDisclaimerVersion: 1,
-        showDisclaimerOnStartup: false,
-        onboardingCompleted: true,
-        themeMode: "light",
-        placeholderColorMode: "category",
-      },
-    });
+    const page = await createSeededPage(ctx, { settings: null });
+    await page.locator('[data-testid="disclaimer-accept-checkbox"]').check();
+    await page.locator('[data-testid="disclaimer-accept-btn"]').click();
+    await page.locator('[data-testid="disclaimer-sheet"]').waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
 
-    // Empty state must show clean empty-workspace-pane and ZERO sandbox card elements
-    await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
-    await page.locator('[data-testid="empty-workspace-box"]').waitFor({ state: "visible" });
+    // Zero onboarding overlay, zero sandbox card, zero rule-bar collapse bar
+    assert.equal(await page.locator('[data-testid="onboarding-tour"]').count(), 0);
     assert.equal(await page.locator('[data-testid="empty-sandbox-card"]').count(), 0);
-    assert.equal(await page.locator('[data-testid="sandbox-step-placeholder"]').count(), 0);
-    const emptyText = await page.locator('[data-testid="empty-workspace-box"]').innerText();
-    assert.ok(emptyText.includes("拖入文档即可开始脱敏"), emptyText);
-    assert.ok(emptyText.includes("加载示例文档"), emptyText);
+    assert.equal(await page.locator('[data-testid="rule-bar-toggle"]').count(), 0);
+    assert.equal(await page.locator('[data-testid="rule-bar-summary"]').count(), 0);
+    assert.equal(await page.locator(".titlebar-hint-dot").count(), 0);
+    assert.equal(await page.locator('[data-testid="status-sound-toggle"]').count(), 0);
+    await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
 
-    // Rule bar must default to collapsed (~36px single row)
-    assert.equal(
-      await page.locator('[data-testid="rule-bar-toggle"]').getAttribute("aria-expanded"),
-      "false"
-    );
-    assert.equal(await page.locator('[data-testid="rule-bar-expanded-panel"]').count(), 0);
-    const barHeight = await page
-      .locator('[data-testid="rule-bar-summary"]')
-      .evaluate((el) => el.offsetHeight);
-    assert.ok(barHeight >= 32 && barHeight <= 42, `expected compact rule bar ~36px, got ${barHeight}px`);
-    assert.equal(
-      (await page.locator('[data-testid="rule-bar-enabled-count"]').innerText()).trim(),
-      "24/25"
-    );
-    assert.equal(
-      (await page.locator('[data-testid="rule-bar-off-summary"]').innerText()).trim(),
-      "已关：公网 IPv4"
-    );
-    await snap(page, "01-light-1440-minimal-empty.png", "浅色 1440x900 极简空态首屏");
+    // Single-row 8-group direct rule switches visible right away
+    const ruleMetrics = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="rule-bar"]');
+      const inputs = [...bar.querySelectorAll("input")];
+      const tops = new Set(inputs.map((el) => Math.round(el.getBoundingClientRect().top)));
+      return {
+        height: Math.round(bar.getBoundingClientRect().height),
+        count: inputs.length,
+        rows: tops.size,
+      };
+    });
+    assert.equal(ruleMetrics.count, 8, "all 8 top-level rule switches must be directly visible");
+    assert.equal(ruleMetrics.rows, 1, "rule switches must fit on one single row");
+    assert.ok(ruleMetrics.height <= 42, `rule bar height must be ~36px, got ${ruleMetrics.height}`);
 
-    // Expand rule bar -> reload -> stays expanded; collapse -> reload -> stays collapsed
-    await page.locator('[data-testid="rule-bar-toggle"]').click();
-    await page.locator('[data-testid="rule-bar-expanded-panel"]').waitFor({ state: "visible" });
-    await page.reload({ waitUntil: "networkidle" });
-    assert.equal(
-      await page.locator('[data-testid="rule-bar-toggle"]').getAttribute("aria-expanded"),
-      "true",
-      "expanded rule bar preference must persist across reload"
-    );
-    await page.locator('[data-testid="rule-bar-toggle"]').click();
-    assert.equal(
-      await page.locator('[data-testid="rule-bar-toggle"]').getAttribute("aria-expanded"),
-      "false"
-    );
-    await page.reload({ waitUntil: "networkidle" });
-    assert.equal(
-      await page.locator('[data-testid="rule-bar-toggle"]').getAttribute("aria-expanded"),
-      "false",
-      "collapsed rule bar preference must persist across reload"
-    );
+    // Help menu must have strictly 3 items: 问题反馈 / 用户交流群 / 快捷键速查
+    await page.locator('[data-testid="help-menu-btn"]').click();
+    const helpItems = await page.locator('[role="menu"][aria-label="帮助与反馈"] [role="menuitem"]').allInnerTexts();
+    assert.equal(helpItems.length, 3, `expected 3 help menu items, got: ${JSON.stringify(helpItems)}`);
+    assert.ok(helpItems[0].includes("问题反馈"), helpItems[0]);
+    assert.ok(helpItems[1].includes("用户交流群"), helpItems[1]);
+    assert.ok(helpItems[2].includes("快捷键速查"), helpItems[2]);
+    await page.keyboard.press("Escape");
 
-    // Click "加载示例文档" in minimal empty state -> seamless switch to 3-pane workspace
+    // Load sample docs -> clean workspace
     await page.locator('[data-testid="empty-load-sample-btn"]').click();
     await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
-    assert.equal(await page.locator('[data-testid="empty-workspace-pane"]').count(), 0);
-    assert.equal(await page.locator(".queue-item").count(), 4);
-    await page.waitForTimeout(250);
-    await snap(page, "02-light-1440-loaded-workspace.png", "浅色 1440x900 载入示例文档主工作区");
+    await page.waitForTimeout(200);
 
-    // Clear queue -> returns to minimal empty state
+    // No 5-color toolbar button or footer legend; clean headers
+    assert.equal(await page.locator('[data-testid="placeholder-color-mode-btn"]').count(), 0);
+    assert.equal(await page.locator('[data-testid="cat-color-legend"]').count(), 0);
+    assert.equal((await page.locator(".pane").nth(2).locator(".pane-title").innerText()).trim(), "脱敏预览");
+    const origMeta = (await page.locator('[data-testid="source-selection-hint"]').innerText()).trim();
+    assert.match(origMeta, /^\d+\s*字$/);
+    assert.equal(origMeta.includes("划选可入库"), false);
+
+    // Mode switch & affix/amount checkboxes must NOT emit any Toast
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0);
+    await page.locator('[data-testid="mode-btn-synthetic"]').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0, "synthetic mode switch must not emit Toast");
+    await page.locator('[data-testid="mode-btn-mask"]').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0, "mask mode switch must not emit Toast");
+    await page.locator('[data-testid="mode-btn-placeholder"]').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0, "placeholder mode switch must not emit Toast");
+    const affixCheck = page.locator('[data-testid="keep-suffix-toggle"]');
+    await affixCheck.uncheck();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0, "affix toggle must not emit Toast");
+    await affixCheck.check();
+    const scaleCheck = page.locator('[data-testid="amount-scale-toggle"]');
+    await scaleCheck.check();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('[data-testid="toast"]').count(), 0, "amount scale toggle must not emit Toast");
+    await scaleCheck.uncheck();
+
+    // Clearing queue emits subtle bottom-right light Toast with Undo
     await page.locator('[data-testid="queue-clear-btn"]').click();
-    await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
-    assert.equal(await page.locator(".queue-item").count(), 0);
-
-    // Import real file -> enters 3-pane workspace
-    await page.locator('input[type="file"]').first().setInputFiles([
-      {
-        name: "真实合同测试.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("甲方：华东能源集团有限公司，联系人：李明华，电话 13812345678。\n"),
-      },
-    ]);
+    const toast = page.locator('[data-testid="toast"]');
+    await toast.waitFor({ state: "visible" });
+    const toastLayout = await toast.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return {
+        bottomDist: Math.round(window.innerHeight - r.bottom),
+        rightDist: Math.round(window.innerWidth - r.right),
+        top: Math.round(r.top),
+        bg: s.backgroundColor,
+      };
+    });
+    assert.ok(toastLayout.top > 500, `toast must sit in bottom-right, not top bar (top=${toastLayout.top})`);
+    assert.ok(toastLayout.rightDist <= 28, `toast must hug right edge (rightDist=${toastLayout.rightDist})`);
+    // Undo brings docs back
+    await page.locator('[data-testid="toast-action"]').click();
     await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
-    assert.equal(await page.locator(".queue-item").count(), 1);
-    assert.equal(await page.locator('[data-testid="empty-workspace-pane"]').count(), 0);
+    assert.equal(await page.locator(".queue-item").count(), 4);
 
-    await ctx.close();
-  }
-
-  // =========================================================================
-  // 2. Dark 1440x900: Minimal empty workspace
-  // =========================================================================
-  {
-    const ctx = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      colorScheme: "dark",
-      deviceScaleFactor: 2,
-    });
-    const page = await createSeededPage(ctx, {
-      settings: {
-        version: 1,
-        acceptedDisclaimerVersion: 1,
-        showDisclaimerOnStartup: false,
-        onboardingCompleted: true,
-        themeMode: "dark",
-        placeholderColorMode: "category",
-      },
-    });
+    // Two-click 阅后即焚: first click arms -> 确认清空？ (does not wipe), second click wipes
+    const burnBtn = page.locator('[data-testid="burn-session-btn"]');
+    assert.equal((await burnBtn.innerText()).trim(), "阅后即焚");
+    await burnBtn.click();
+    assert.equal(await burnBtn.getAttribute("data-armed"), "true");
+    assert.equal((await burnBtn.innerText()).trim(), "确认清空？");
+    assert.equal(await page.locator(".queue-item").count(), 4, "first click must only arm burn button");
+    await burnBtn.click();
     await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
-    assert.equal(await page.locator('[data-testid="empty-sandbox-card"]').count(), 0);
-    await snap(page, "03-dark-1440-minimal-empty.png", "深色 1440x900 极简空态首屏");
+    assert.equal(await page.locator(".queue-item").count(), 0, "second click must wipe queue");
+
+    // Settings general tab retains placeholder color mode radio + dropEffectEnabled default false
+    await page.locator('[data-testid="settings-btn"]').click();
+    await page.locator('[data-testid="settings-nav-general"]').click();
+    await page.locator('[data-testid="placeholder-color-setting"]').waitFor({ state: "visible" });
+    assert.equal(
+      await page.locator('[data-testid="drop-effect-enabled-toggle"]').isChecked(),
+      false,
+      "drop effects must default to off in Plan B"
+    );
+    await page.keyboard.press("Escape");
+
+    // Shortcut modal still opens via ⌘/ or Help menu
+    await page.locator('[data-testid="help-menu-btn"]').click();
+    await page.locator('[data-testid="shortcut-cheatsheet-btn"]').click();
+    await page.locator('[data-testid="shortcut-cheatsheet-modal"]').waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+
+    // Cmd/Ctrl+F search still works
+    await page.locator('[data-testid="empty-load-sample-btn"]').click();
+    await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
+    await page.keyboard.press("Control+f");
+    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+
     await ctx.close();
   }
 
   // =========================================================================
-  // 3. Light 1060x680 (minimum width): Minimal empty state + long disabled summary ellipsis & tooltip
+  // 2. Narrow 1060x680: single-row 8-group rule switches fit without wrap or overflow
   // =========================================================================
   {
     const ctx = await browser.newContext({
@@ -249,107 +231,26 @@ try {
         showDisclaimerOnStartup: false,
         onboardingCompleted: true,
         themeMode: "light",
-        placeholderColorMode: "category",
-        rules: {
-          url: false,
-          domain: false,
-          ip: false,
-          publicIp: false,
-          secret: false,
-          licensePlate: false,
-          socialAccount: false,
-          regionTown: false,
-          regionAddress: false,
-          passport: false,
-          bankCard: false,
-          creditCode: false,
-        },
       },
     });
     await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
-    await page.waitForTimeout(150);
-
-    const metrics = await page.evaluate(() => {
-      const bar = document.querySelector('[data-testid="rule-bar-summary"]');
-      const off = document.querySelector('[data-testid="rule-bar-off-summary"]');
-      const right = document.querySelector(".rule-bar-right");
-      const barR = bar.getBoundingClientRect();
-      const offR = off.getBoundingClientRect();
-      const rightR = right.getBoundingClientRect();
+    const narrow = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="rule-bar"]');
+      const inputs = [...bar.querySelectorAll("input")];
       return {
-        barHeight: Math.round(barR.height),
-        barOverflow: bar.scrollWidth > bar.clientWidth + 1,
-        offRight: offR.right,
-        rightLeft: rightR.left,
-        offTruncated: off.scrollWidth > off.clientWidth,
-        offTitle: off.getAttribute("title") || "",
+        height: Math.round(bar.getBoundingClientRect().height),
+        rows: new Set(inputs.map((el) => Math.round(el.getBoundingClientRect().top))).size,
+        overflow: bar.scrollWidth > bar.clientWidth + 1,
       };
     });
-
-    assert.ok(metrics.barHeight <= 42, `narrow rule bar must stay single-row (~36px), got ${metrics.barHeight}px`);
-    assert.equal(metrics.barOverflow, false, "narrow rule bar must not horizontally overflow");
-    assert.ok(metrics.offRight <= metrics.rightLeft + 1, "disabled summary must not overlap right meta controls");
-    assert.equal(metrics.offTruncated, true, "long disabled rule list must cleanly truncate with ellipsis at 1060px");
-    assert.ok(metrics.offTitle.includes("网址链接") && metrics.offTitle.includes("密钥与凭证"), metrics.offTitle);
-    assert.equal((await page.locator('[data-testid="rule-bar-enabled-count"]').innerText()).trim(), "13/25");
-    await ctx.close();
-  }
-
-  // =========================================================================
-  // 4. Light 1440x900: First-launch 3-step concise onboarding + Help menu full 9-step tour
-  // =========================================================================
-  {
-    const ctx = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      colorScheme: "light",
-      deviceScaleFactor: 2,
-    });
-    const page = await createSeededPage(ctx, { settings: null });
-    await page.locator('[data-testid="disclaimer-accept-checkbox"]').check();
-    await page.locator('[data-testid="disclaimer-accept-btn"]').click();
-    await page.locator('[data-testid="disclaimer-sheet"]').waitFor({ state: "detached" });
-
-    // Queue remains empty with clean empty workspace pane underneath (no sandbox card)
-    assert.equal(await page.locator(".queue-item").count(), 0);
-    await page.locator('[data-testid="empty-workspace-pane"]').waitFor({ state: "visible" });
-    assert.equal(await page.locator('[data-testid="empty-sandbox-card"]').count(), 0);
-
-    await assertOnboardingStep(page, "1 / 3");
-    await snap(page, "04-light-1440-onboarding-step1.png", "浅色 1440x900 首次启动 3 步引导 · 第 1/3 步");
-
-    await page.locator('[data-testid="onboarding-next"]').click();
-    await assertOnboardingStep(page, "2 / 3");
-
-    await page.locator('[data-testid="onboarding-next"]').click();
-    await assertOnboardingStep(page, "3 / 3");
-
-    await page.locator('[data-testid="onboarding-next"]').click();
-    await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
-
-    // Open ? Help menu and verify 3-step quick + 9-step full + 4-step restore entries
-    await page.locator('[data-testid="help-menu-btn"]').click();
-    const menu = page.locator('[role="menu"][aria-label="帮助与反馈"]');
-    await menu.waitFor({ state: "visible" });
-    const menuText = await menu.innerText();
-    assert.ok(
-      menuText.includes("精简 3 步") && menuText.includes("完整 9 步") && menuText.includes("只看还原 4 步"),
-      menuText
-    );
-
-    // Clicking full tour entry opens 1 / 9 and step 3 highlights [data-tour="preview"] cleanly on empty state
-    await page.locator('[data-testid="onboarding-replay-btn"]').click();
-    await assertOnboardingStep(page, "1 / 9");
-    await page.locator('[data-testid="onboarding-next"]').click();
-    await assertOnboardingStep(page, "2 / 9");
-    await page.locator('[data-testid="onboarding-next"]').click();
-    await assertOnboardingStep(page, "3 / 9");
-    await page.keyboard.press("Escape");
-    await page.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
+    assert.equal(narrow.rows, 1, "rule switches must stay single-row at 1060px");
+    assert.equal(narrow.overflow, false, "rule bar must not horizontally overflow at 1060px");
+    assert.ok(narrow.height <= 42, `narrow rule bar height must stay ~36px, got ${narrow.height}`);
     await ctx.close();
   }
 
   assert.deepEqual(errors, [], `Console/page errors detected: ${errors.join(" | ")}`);
-  console.log(`\nALL MINIMAL EMPTY + ONBOARDING + RULE BAR VERIFICATIONS PASSED (${shots.length} screenshots)`);
+  console.log("\nALL PLAN B VERIFICATIONS PASSED");
 } finally {
   if (browser) await browser.close();
   preview.kill("SIGTERM");
