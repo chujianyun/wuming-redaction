@@ -1595,6 +1595,8 @@ export async function redactBatchApi(params: {
   enabledModelIds?: string[];
   computePreference?: ComputePreference;
   sessionTerms?: DictGroup[];
+  /** True for read-only sandbox demos so real business whitebox telemetry is never polluted. */
+  skipTelemetry?: boolean;
 }): Promise<BatchRedactionOutput> {
   if (isTauriRuntime()) {
     return invoke<BatchRedactionOutput>("cmd_redact_batch", { req: params });
@@ -1603,7 +1605,7 @@ export async function redactBatchApi(params: {
     (window as unknown as { __WUMING_MOCK_REDACT_DELAY_MS__?: number })
       .__WUMING_MOCK_REDACT_DELAY_MS__ ?? 0
   );
-  if (mockDelayMs > 0) {
+  if (mockDelayMs > 0 && !params.skipTelemetry) {
     await new Promise((r) => window.setTimeout(r, mockDelayMs));
   }
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1618,26 +1620,28 @@ export async function redactBatchApi(params: {
     params.computePreference,
     params.sessionTerms
   );
-  const elapsedMs = Math.max(
-    1,
-    Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started)
-  );
-  const totalLayers = output.results.reduce(
-    (acc, r) => ({
-      dictCount: acc.dictCount + (r.layerStats?.dictCount ?? 0),
-      regexCount: acc.regexCount + (r.layerStats?.regexCount ?? 0),
-      modelCount: acc.modelCount + (r.layerStats?.modelCount ?? 0),
-      lowConfidenceCount: acc.lowConfidenceCount + (r.layerStats?.lowConfidenceCount ?? 0),
-    }),
-    { dictCount: 0, regexCount: 0, modelCount: 0, lowConfidenceCount: 0 }
-  );
-  recordBrowserRedactionTelemetry(
-    elapsedMs,
-    totalLayers,
-    params.offlineModelEnabled,
-    params.enabledModelIds,
-    output.activeInferenceBackends
-  );
+  if (!params.skipTelemetry) {
+    const elapsedMs = Math.max(
+      1,
+      Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - started)
+    );
+    const totalLayers = output.results.reduce(
+      (acc, r) => ({
+        dictCount: acc.dictCount + (r.layerStats?.dictCount ?? 0),
+        regexCount: acc.regexCount + (r.layerStats?.regexCount ?? 0),
+        modelCount: acc.modelCount + (r.layerStats?.modelCount ?? 0),
+        lowConfidenceCount: acc.lowConfidenceCount + (r.layerStats?.lowConfidenceCount ?? 0),
+      }),
+      { dictCount: 0, regexCount: 0, modelCount: 0, lowConfidenceCount: 0 }
+    );
+    recordBrowserRedactionTelemetry(
+      elapsedMs,
+      totalLayers,
+      params.offlineModelEnabled,
+      params.enabledModelIds,
+      output.activeInferenceBackends
+    );
+  }
   return output;
 }
 

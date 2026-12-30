@@ -995,7 +995,7 @@ async function run() {
       assert.equal(overlaps, false, `card must not overlap spotlight at ${expectedStepText}: card=${JSON.stringify(cBox)} spotlight=${JSON.stringify(sBox)}`);
     }
 
-    await checkTour("E2E-24", "首次同意免责门禁后自动启动 9 步聚光灯新手引导并完整走完", "24d-onboarding-completed.png", async () => {
+    await checkTour("E2E-24", "首次同意免责门禁后自动启动 3 步精简新手引导并完整走完", "24d-onboarding-completed.png", async () => {
       await tourPage.goto(URL, { waitUntil: "networkidle" });
       // Accept disclaimer gate on fresh launch
       const gateSheet = tourPage.locator('[data-testid="disclaimer-sheet"][data-mode="gate"]');
@@ -1004,8 +1004,8 @@ async function run() {
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gateSheet.waitFor({ state: "detached" });
 
-      // Tour must auto-start at 1 / 9
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
+      // Tour must auto-start at 1 / 3 (Phase 2 Plan A concise first-launch tour)
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
       assert.equal(
         await tourPage.locator('[data-testid="onboarding-prev"]').count(),
         0,
@@ -1013,26 +1013,22 @@ async function run() {
       );
       await tourPage.screenshot({ path: path.join(OUT_DIR, "24-onboarding-step1.png"), fullPage: false });
 
-      // Step 2 / 9
+      // Step 2 / 3
       await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 9");
+      await assertSpotlightAndCardInViewport(tourPage, "2 / 3");
       assert.ok(await tourPage.locator('[data-testid="onboarding-prev"]').isVisible(), "prev button visible on step 2");
 
-      // Verify "上一步" goes back to 1 / 9, then forward to 2 / 9 again
+      // Verify "上一步" goes back to 1 / 3, then forward to 2 / 3 again
       await tourPage.locator('[data-testid="onboarding-prev"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
       await tourPage.locator('[data-testid="onboarding-next"]').click();
-      await assertSpotlightAndCardInViewport(tourPage, "2 / 9");
+      await assertSpotlightAndCardInViewport(tourPage, "2 / 3");
       await tourPage.screenshot({ path: path.join(OUT_DIR, "24a-onboarding-step2.png"), fullPage: false });
 
-      // Steps 3 / 9 … 9 / 9 (redact chapter, restore chapter, then 更多)
-      for (let step = 3; step <= 9; step++) {
-        await tourPage.locator('[data-testid="onboarding-next"]').click();
-        await assertSpotlightAndCardInViewport(tourPage, `${step} / 9`);
-        if (step === 3) {
-          await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
-        }
-      }
+      // Step 3 / 3
+      await tourPage.locator('[data-testid="onboarding-next"]').click();
+      await assertSpotlightAndCardInViewport(tourPage, "3 / 3");
+      await tourPage.screenshot({ path: path.join(OUT_DIR, "24b-onboarding-step3.png"), fullPage: false });
       assert.ok(
         (await tourPage.locator('[data-testid="onboarding-next"]').innerText()).includes("完成体验"),
         "last step primary button should say 完成体验"
@@ -1122,7 +1118,7 @@ async function run() {
       await tourPage.locator('[data-testid="disclaimer-accept-btn"]').click();
       await gateSheet.waitFor({ state: "detached" });
 
-      await assertSpotlightAndCardInViewport(tourPage, "1 / 9");
+      await assertSpotlightAndCardInViewport(tourPage, "1 / 3");
       await tourPage.locator('[data-testid="onboarding-skip"]').click();
       await tourPage.locator('[data-testid="onboarding-tour"]').waitFor({ state: "detached" });
 
@@ -1529,6 +1525,10 @@ async function run() {
 
       // Toggle a rule switch and verify persistence across reload
       // (single-key 文号 chip: the 网址技术 group is partially on by default because 公网 IPv4 is opt-in)
+      const ruleBarToggle = tourPage.locator('[data-testid="rule-bar-toggle"]');
+      if ((await ruleBarToggle.getAttribute("aria-expanded")) !== "true") {
+        await ruleBarToggle.click();
+      }
       const docNoCheckbox = tourPage.locator('[data-testid="rule-docNo"] input[type="checkbox"]');
       assert.equal(await docNoCheckbox.isChecked(), true);
       await docNoCheckbox.uncheck();
@@ -1650,6 +1650,10 @@ async function run() {
       assert.ok(afterWhitelistUndo.includes("国务院"), "undo must restore 国务院 back to whitelist and plain text");
 
       // 6) 关闭「单位 → 词库与模型单位」后划选单位入库 -> 自动开启，撤销后恢复关闭；「人名」不受影响
+      const ruleToggle = tourPage.locator('[data-testid="rule-bar-toggle"]');
+      if ((await ruleToggle.getAttribute("aria-expanded")) !== "true") {
+        await ruleToggle.click();
+      }
       const orgGroupTrigger = tourPage.locator('[data-testid="rule-group-org"] .rule-group-trigger');
       const personSwitch = tourPage.locator('[data-testid="rule-person"] input');
       await orgGroupTrigger.click();

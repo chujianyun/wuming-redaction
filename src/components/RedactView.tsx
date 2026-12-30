@@ -42,6 +42,12 @@ import {
   detectSelectionSessionHint,
 } from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
+import { EmptySandboxCard } from "./EmptySandboxCard";
+import {
+  readRuleBarExpanded,
+  summarizeRuleConfig,
+  writeRuleBarExpanded,
+} from "../utils/ruleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
 import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
@@ -157,6 +163,9 @@ interface RedactViewProps {
   inDocSearchFocusTick?: number;
   onCloseInDocSearch?: () => void;
   anyModalOpen?: boolean;
+  whitelist?: string[];
+  outboundRequestCount?: number;
+  onOpenSecurityWhitebox?: () => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -263,6 +272,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
   inDocSearchFocusTick = 0,
   onCloseInDocSearch,
   anyModalOpen = false,
+  whitelist = [],
+  outboundRequestCount = 0,
+  onOpenSecurityWhitebox,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -316,6 +328,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [scalePopPos, setScalePopPos] = useState<{ left: number; top: number } | null>(null);
   const scaleBadgeRef = useRef<HTMLButtonElement>(null);
   const scalePopRef = useRef<HTMLDivElement>(null);
+  const [rulesExpanded, setRulesExpanded] = useState<boolean>(() => readRuleBarExpanded());
+  const ruleSummary = useMemo(() => summarizeRuleConfig(rules), [rules]);
+  const handleToggleRuleBar = useCallback(() => {
+    setRulesExpanded((prev) => {
+      const next = !prev;
+      writeRuleBarExpanded(next);
+      return next;
+    });
+  }, []);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
   const activeRes = activeDoc ? resultsMap[activeDoc.id] : undefined;
@@ -1085,30 +1106,71 @@ export const RedactView: React.FC<RedactViewProps> = ({
     activeRes.secretHits.length > 0 &&
     !dismissedSecrets[activeDoc.id];
 
+  const isEmptyQueue = docs.length === 0;
+
   return (
     <div className="main-area">
-      <div className="rule-bar" data-tour="rules-model">
-        <RuleSwitches rules={rules} onSetRules={onSetRules} />
+      <div className="rule-bar-wrap" data-tour="rules-model">
+        <div className="rule-bar" data-testid="rule-bar-summary">
+          <div className="rule-summary-left">
+            <button
+              type="button"
+              className={`rule-summary-pill${rulesExpanded ? " is-expanded" : ""}`}
+              data-testid="rule-bar-toggle"
+              aria-expanded={rulesExpanded}
+              aria-controls="rule-bar-expanded-panel"
+              onClick={handleToggleRuleBar}
+            >
+              <span>
+                脱敏规则 · 已开{" "}
+                <strong className="tabular-nums" data-testid="rule-bar-enabled-count">
+                  {ruleSummary.enabledCount}/{ruleSummary.totalCount}
+                </strong>{" "}
+                项
+              </span>
+              <span className="rule-summary-toggle-label">
+                {rulesExpanded ? "收起 ▴" : "展开自定义 ▾"}
+              </span>
+            </button>
+            <span
+              className={`rule-bar-off-summary${ruleSummary.disabledLabels.length === 0 ? " is-all-on" : ""}`}
+              data-testid="rule-bar-off-summary"
+              title={ruleSummary.tooltipText}
+            >
+              {ruleSummary.summaryText}
+            </span>
+          </div>
 
-        <div className="rule-bar-right">
-          <ProfileSwitcher
-            profiles={profiles}
-            activeProfileId={activeProfileId}
-            onSelectProfile={onSelectProfile}
-            onOpenCreate={onOpenCreateProfile}
-            onOpenManage={onOpenManageProfile}
-            testIdPrefix="profile"
-          />
-          <button
-            className="model-pill"
-            data-testid="model-status-pill"
-            onClick={onOpenModelSettings}
-            title={modelPillTooltip}
-          >
-            <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
-            <span>{modelPillText}</span>
-          </button>
+          <div className="rule-bar-right">
+            <ProfileSwitcher
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              onSelectProfile={onSelectProfile}
+              onOpenCreate={onOpenCreateProfile}
+              onOpenManage={onOpenManageProfile}
+              testIdPrefix="profile"
+            />
+            <button
+              className="model-pill"
+              data-testid="model-status-pill"
+              onClick={onOpenModelSettings}
+              title={modelPillTooltip}
+            >
+              <span className={`status-dot ${offlineModelEnabled && enabledModels.length > 0 ? "" : "off"}`} />
+              <span>{modelPillText}</span>
+            </button>
+          </div>
         </div>
+
+        {rulesExpanded && (
+          <div
+            id="rule-bar-expanded-panel"
+            className="rule-expanded-panel"
+            data-testid="rule-bar-expanded-panel"
+          >
+            <RuleSwitches rules={rules} onSetRules={onSetRules} />
+          </div>
+        )}
       </div>
 
       {showSecretBanner && activeDoc && activeRes && (
@@ -1122,7 +1184,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
         </div>
       )}
 
-      <div className="batch-shell">
+      <div className={`batch-shell${isEmptyQueue ? " batch-shell-empty-merged" : ""}`}>
         <aside className="pane queue-pane">
           <div className="pane-header">
             <span className="pane-title">待处理队列 ({docs.length})</span>
@@ -1377,6 +1439,21 @@ export const RedactView: React.FC<RedactViewProps> = ({
           </div>
         </aside>
 
+        {isEmptyQueue ? (
+          <EmptySandboxCard
+            rules={rules}
+            activeDictRaw={activeDictRaw}
+            whitelist={whitelist}
+            offlineModelEnabled={offlineModelEnabled}
+            placeholderColorMode={placeholderColorMode}
+            outboundRequestCount={outboundRequestCount}
+            isDraggingFile={isDraggingFile}
+            onLoadSampleDocs={onLoadSampleDocs}
+            onOpenSecurityWhitebox={onOpenSecurityWhitebox}
+            onDropLocalFiles={onDropLocalFiles}
+          />
+        ) : (
+          <>
         <section className="pane" ref={sourcePaneRef}>
           <div className="pane-header">
             <span className="pane-title">
@@ -2597,6 +2674,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
             </button>
           </div>
         </section>
+          </>
+        )}
       </div>
 
       {addDictDraft && (
