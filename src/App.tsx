@@ -2095,8 +2095,12 @@ export const App: React.FC = () => {
 
   const loadRestoreDemo = () => {
     setDemoResetAsking(false);
+    if (!docs.some((d) => d.selected)) {
+      showToast("请先在「批量脱敏」里勾选文件，再加载演示稿");
+      return;
+    }
     buildRestoreDemoFromSelected();
-    showToast("已重置 AI 润色演示稿");
+    showToast("已载入演示稿");
   };
 
   /** The demo replaces the whole queue, so ask first unless the queue is empty. */
@@ -4670,7 +4674,7 @@ export const App: React.FC = () => {
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
           }}
-          onResetDemoDocs={requestRestoreDemo}
+          onLoadDemo={loadRestoreDemo}
           onImportKey={handleImportWmapInteractive}
           onExportKey={handleExportWmapInteractive}
           onToggleHighlightRestored={(checked) => {
@@ -5543,7 +5547,6 @@ export const App: React.FC = () => {
       <DemoResetConfirm
         open={demoResetAsking}
         queueCount={restoreDocs.length}
-        hasDemo={docs.some((d) => d.selected)}
         onCancel={() => setDemoResetAsking(false)}
         onConfirm={loadRestoreDemo}
       />

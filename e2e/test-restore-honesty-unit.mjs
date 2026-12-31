@@ -31,7 +31,7 @@ async function render(texts, { mappings = KEY, highlight = true, active = 0 } = 
       status: restoreStatus(docs, results, mappings), mappings, globalMappingCount: mappings.length, highlightRestored: highlight,
       onSelectRestoreDoc: noop, onAddRestoreFiles: noop, onAddRestoreFolder: noop, onDropRestoreLocalFiles: noop,
       onAddBlankRestoreDoc: noop, onRemoveRestoreDoc: noop, onUpdateAiText: noop, onConfirmCurrentFuzzy: noop,
-      onConfirmAllFuzzy: noop, onResetDemoDocs: noop, onImportKey: noop, onExportKey: noop,
+      onConfirmAllFuzzy: noop, onLoadDemo: noop, onImportKey: noop, onExportKey: noop,
       onToggleHighlightRestored: noop, onCopyRestored: noop, onBatchRestoreExport: noop,
     })
   );

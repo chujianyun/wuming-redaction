@@ -48,7 +48,7 @@ interface RestoreViewProps {
   onRestoreRestoreOfficeFormat?: (id: string) => void;
   onConfirmCurrentFuzzy: () => void;
   onConfirmAllFuzzy: () => void;
-  onResetDemoDocs: () => void;
+  onLoadDemo: () => void;
   onImportKey: () => void;
   onExportKey: () => void;
   onToggleHighlightRestored: (checked: boolean) => void;
@@ -89,7 +89,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onRestoreRestoreOfficeFormat,
   onConfirmCurrentFuzzy,
   onConfirmAllFuzzy,
-  onResetDemoDocs,
+  onLoadDemo,
   onImportKey,
   onExportKey,
   onToggleHighlightRestored,
@@ -361,7 +361,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   type="button"
                   className="btn btn-sm btn-ghost"
                   data-testid="restore-load-demo-btn"
-                  onClick={onResetDemoDocs}
+                  onClick={onLoadDemo}
                 >
                   加载演示稿
                 </button>
@@ -669,12 +669,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 }
               }}
             />
-          </div>
-          <div className="pane-footer">
-            <span className="pane-meta">尝试把任意 〔企01〕 改成 [企01] 查看自动召回</span>
-            <button className="btn btn-sm" onClick={onResetDemoDocs}>
-              重置演示稿
-            </button>
           </div>
         </section>
 

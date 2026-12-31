@@ -1,4 +1,4 @@
-// 反馈 113–116 与「重置演示稿」：还原页如实显示状态、掩码说明、常驻查词框、替换队列前先询问。
+// 反馈 113–116：还原页如实显示状态、掩码说明、常驻查词框、替换队列前先询问。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -162,15 +162,20 @@ async function demoGroup() {
   await a.tab("批量还原");
   await a.clear();
   const names = () => a.page.locator(".queue-item-name").allInnerTexts();
-  await step("重置演示稿：队列为空时直接载入，不询问", async () => {
+  await step("加载演示稿：队列为空时直接载入，不询问", async () => {
     await a.id("restore-load-demo-btn").click();
     await a.page.locator(".queue-item").first().waitFor();
     assert.equal(await a.id("demo-reset-confirm").count(), 0);
   });
   await a.clear();
   await a.addRestore("我的稿件.txt", "甲方：〔企01〕。");
-  const reset = () => a.page.locator("button", { hasText: "重置演示稿" }).click();
-  await step("重置演示稿：队列里有稿件时先询问，取消后原样不动", async () => {
+  // v0.3.85 起还原页不再有「重置演示稿」按钮，替换队列只剩导出弹窗里的入口。
+  const reset = async () => {
+    await a.tab("批量脱敏");
+    await a.page.locator("button", { hasText: "批量脱敏导出" }).click();
+    await a.page.locator("button", { hasText: "去批量还原演示" }).click();
+  };
+  await step("去批量还原演示：队列里有稿件时先询问，取消后原样不动", async () => {
     await reset();
     await a.page.waitForTimeout(250);
     assert.deepEqual(await names(), ["我的稿件.txt"], "没有询问就替换了队列");
@@ -181,40 +186,20 @@ async function demoGroup() {
     assert.deepEqual(await names(), ["我的稿件.txt"]);
     assert.equal(await a.id("restore-ai-textarea").inputValue(), "甲方：〔企01〕。");
   });
-  await step("重置演示稿：按 Esc 等于取消", async () => {
+  await step("去批量还原演示：按 Esc 等于取消", async () => {
     await reset();
     await a.id("demo-reset-confirm").waitFor();
     await a.page.keyboard.press("Escape");
     await a.id("demo-reset-confirm").waitFor({ state: "detached" });
     assert.deepEqual(await names(), ["我的稿件.txt"]);
   });
-  await step("导出弹窗的「去批量还原演示」同样先询问，取消后队列不动", async () => {
-    await a.tab("批量脱敏");
-    await a.page.locator("button", { hasText: "批量脱敏导出" }).click();
-    await a.page.locator("button", { hasText: "去批量还原演示" }).click();
-    await a.id("demo-reset-confirm").waitFor();
-    await a.id("demo-reset-cancel-btn").click();
-    await a.tab("批量还原");
-    assert.deepEqual(await names(), ["我的稿件.txt"]);
-  });
-  await step("重置演示稿：确认后换成演示稿", async () => {
+  await step("去批量还原演示：确认后换成演示稿", async () => {
     await reset();
     await a.id("demo-reset-confirm-btn").click();
     await a.page.locator(".queue-item-name", { hasText: "示例" }).waitFor();
     assert.ok(!(await names()).includes("我的稿件.txt"));
   });
   await a.ctx.close();
-  const b = await open();
-  await b.tab("批量还原");
-  await b.addRestore("我的稿件.txt", "甲方：〔企01〕。");
-  await step("重置演示稿：没有可用演示稿时说明会清空，取消后不动", async () => {
-    await b.page.locator("button", { hasText: "重置演示稿" }).click();
-    await b.id("demo-reset-confirm").waitFor();
-    assert.match(await b.id("demo-reset-confirm").innerText(), /清空/);
-    await b.id("demo-reset-cancel-btn").click();
-    assert.equal(await b.page.locator(".queue-item").count(), 1);
-  });
-  await b.ctx.close();
 }
 
 async function maskGroup() {

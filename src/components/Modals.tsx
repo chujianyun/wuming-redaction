@@ -3764,11 +3764,9 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
 export const DemoResetConfirm: React.FC<{
   open: boolean;
   queueCount: number;
-  /** False when no document is selected for redaction, so there is nothing to build a demo from. */
-  hasDemo: boolean;
   onCancel: () => void;
   onConfirm: () => void;
-}> = ({ open, queueCount, hasDemo, onCancel, onConfirm }) => {
+}> = ({ open, queueCount, onCancel, onConfirm }) => {
   const backdropDismiss = useBackdropDismiss(onCancel);
 
   useEffect(() => {
@@ -3789,14 +3787,11 @@ export const DemoResetConfirm: React.FC<{
     <div className="sheet-backdrop" {...backdropDismiss}>
       <div className="sheet confirm-format-sheet" role="alertdialog" data-testid="demo-reset-confirm">
         <div className="sheet-header">
-          <span>{hasDemo ? "换成演示稿？" : "清空待还原队列？"}</span>
+          <span>换成演示稿？</span>
         </div>
         <div className="sheet-body">
           <p className="confirm-format-desc" style={{ margin: 0 }}>
-            {hasDemo
-              ? `待还原队列里的 ${queueCount} 份稿件会被移除，换成演示稿。`
-              : `「批量脱敏」里没有勾选文件，生成不了演示稿。继续会清空队列里的 ${queueCount} 份稿件。`}
-            粘贴的内容无法找回，电脑里的原文件不受影响。
+            待还原队列里的 {queueCount} 份稿件会被移除，换成演示稿。粘贴的内容无法找回，电脑里的原文件不受影响。
           </p>
         </div>
         <div className="sheet-footer">
@@ -3804,7 +3799,7 @@ export const DemoResetConfirm: React.FC<{
             取消
           </button>
           <button type="button" className="btn btn-primary" data-testid="demo-reset-confirm-btn" onClick={onConfirm}>
-            {hasDemo ? "换成演示稿" : "清空队列"}
+            换成演示稿
           </button>
         </div>
       </div>
