@@ -90,6 +90,24 @@ ego 浏览器，模拟 Windows 标识，1.5 倍缩放。「更多」高 262px，
 
 打包过程会自动替换 `/Applications` 里的应用，换上的是未正式签名的版本。发布时需用正式签名的版本重新安装。
 
+## 发布核实
+
+2026-12-31，v0.3.90，提交 `95c8f9f`。
+
+- [GitHub Release](https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.90) 有 4 个安装包。实际下载后，与 OSS、官网服务器、旧版更新镜像上的同名文件 SHA-256 全部一致。
+- 官网首页、文档页、更新日志、`releases.json` 和 `latest.json` 都是 v0.3.90，返回 200，地址不带端口。
+- 本机 `/Applications` 已安装 v0.3.90，签名有效，主程序与本次构建签名后的文件一致，正在运行。
+- 首次部署在向官网服务器传安装包时太慢，满 1 小时被终止。改为服务器从 OSS 下载并核对哈希，再重跑部署脚本，全部通过。
+- Intel Mac 版仍因上游缺少预编译库无法构建，官网标注「暂未提供」。
+- v0.3.89：GitHub Release 与 OSS 上的同名安装包不是同一份构建。官网更新日志已去掉它的下载按钮。官网服务器的 `downloads/v0.3.89` 是空目录，没有残留文件，未改动。
+
+| 安装包 | SHA-256 |
+|---|---|
+| `wuming-redaction_0.3.90_macos-arm64.app.tar.gz` | `bbde9e692173d1fd73fe8cbe8e7e8198c17d8d133980cd09e870e58eff2a82c4` |
+| `wuming-redaction_0.3.90_macos-arm64.dmg` | `99c0b0e253252e3d32c680c890a63868d33c1dafddd45ae789c595548dffac92` |
+| `wuming-redaction_0.3.90_windows-arm64-setup.exe` | `1f22fd2c1311609af63837d84f0bb66624edd8f7eedf757e4efe4c6641eb3ca0` |
+| `wuming-redaction_0.3.90_windows-x64-setup.exe` | `d6117ea25cb930ff2e96d8f2d5c6cabe2f084cbd5d4a448b5c5133dc8c61cad2` |
+
 ## 未验证
 
 - 没有 Windows 真机，Windows 只在浏览器里模拟了样式和窗口大小。
