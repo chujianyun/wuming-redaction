@@ -80,6 +80,14 @@
 - `scripts/check-ui-no-real-samples.mjs` 中仍存在 4 条早于本次的历史更新日志文案告警（`website/releases/index.html:815, 816, 1812`），本次新增代码与文档均零告警。
 - macOS Intel 包继续沿用既有状态（上游 `ort-sys` 无 Intel 预编译库），官网保留卡片标注。
 
-## 五、发布核实（发版后补录）
+## 五、发布核实
 
-- 待发版部署完成后补充 GitHub Release 链接、OSS SHA-256 核对、官网状态码、本机 `/Applications/悟鸣文档脱敏专家.app` 核实与管理中台 #123/#124 回读结果。
+- **GitHub Release**：https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.87 （非草稿，先创建并核实全部 4 个安装包与更新包产物齐全，再上线官网）。
+- **官网核验**：`https://redaction.wumingai.xyz/`、`/docs/`、`/docs/features/`、`/docs/privacy/`、`/docs/faq/`、`/releases/`、`/admin/`、`/api/health`、`/releases.json`、`/latest.json` 全部返回 `HTTP 200`，清单版本均为 `0.3.87`。
+- **OSS 独立重下载核验**（全部 4 个文件大小与 SHA-256 与 GitHub Release 逐字节一致）：
+  - `wuming-redaction_0.3.87_macos-arm64.dmg`：`21,339,401 B` / `9372c38131ea71e45d195bf4ab8496cf0fc2440c6cd9c1a38c2eb8946908bbf4`
+  - `wuming-redaction_0.3.87_macos-arm64.app.tar.gz`：`20,969,503 B` / `eb977b82c40ef84c7254682cd7fd9114cec987fb7a43b450de0bcdca949cf871`
+  - `wuming-redaction_0.3.87_windows-x64-setup.exe`：`22,224,869 B` / `8503dd38128435195d4f05b2b7c7a6ed60678b23c6e277fa203cfb2a6adba1ff`
+  - `wuming-redaction_0.3.87_windows-arm64-setup.exe`：`20,961,942 B` / `d69fd07f342fc2d554a465c6c4b5f66b19f0f4bf8940d154dacf7ef57f942607`
+- **本机安装核实**：`/Applications/悟鸣文档脱敏专家.app` 已更新至 `v0.3.87`，可执行文件 SHA-256（`06dc3231dd10a8aa096ee8544e4c0c7f8589f254254b5ff3fa14a1f8c078a76e`）与发布包一致，已正常启动，`~/Library/Application Support/com.wuming.redaction` 个人设置未改动。
+- **管理中台回写**：仅将 **#123** 与 **#124** 标注为 `resolved`，并已回读确认。
