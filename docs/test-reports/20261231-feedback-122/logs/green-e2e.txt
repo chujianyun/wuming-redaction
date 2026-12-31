@@ -4,19 +4,19 @@ PASS 单击命中：弹出操作窗，写明是哪个词、共几处、本份几
 PASS 「仅本次脱敏」只有一个入口，不再藏在菜单里
 PASS 单击只打开窗口，不会直接脱敏；Esc 关闭且保留查的词
 PASS 点别处关闭
-FAIL 回车仍是下一处；Ctrl+回车对当前命中打开操作窗
-     The expression evaluated to a falsy value: |  |   assert.ok(await a.page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => /via-keyboard button:focus(,|$)/.test(r.selectorText ?? "") && r.style.outlineWidth === "2px")))
+PASS 回车仍是下一处；Ctrl+回车对当前命中打开操作窗
 PASS 方向键在按钮间移动，Esc 回到查词框且不清空
 PASS 大小写：按点中的实际文字处理，另一种写法留下
 PASS 双击得到整个词，不是半个词
 PASS 键盘确认后回到查词框
-PASS 输入法选字时不触发
-PASS 当前命中在占位符里：Ctrl+回车打开核对窗
 PASS 数字夹在长数字里：说明只能用「自定义」，「仅本次」不可点
 PASS 仅本次脱敏：所有文件一起处理，数量与提示一致，撤销恢复
 PASS 原文栏：单击不弹窗，划选弹窗并写明数量
 PASS 加入词库：提示共几处，撤销恢复
 PASS 原文栏划选已脱敏的词：说明都已脱敏，不写 0 处
+PASS 联动滚动晚到时弹窗跟着词走，词移出视野才关闭
+PASS 输入法选字时不触发
+PASS 当前命中在占位符里：Ctrl+回车打开核对窗
 PASS 替换为：仍可用
 PASS 划词也显示同一行
 PASS 滚动预览会关闭弹窗
@@ -26,10 +26,10 @@ PASS 很多处：一次全部处理
 PASS 本次忽略过的词：可以重新点选脱敏
 PASS 取消勾选的文件也会一起处理，数量照算
 PASS 1283 Mac 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
-PASS 1283 Windows 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
 PASS 1283 Mac 深色 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 1283 Windows 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
 PASS 1060 Mac 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
 PASS 1060 Windows 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
 PASS 没有页面报错
 
-通过 31，失败 1
+通过 33，失败 0

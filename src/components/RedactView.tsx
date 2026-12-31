@@ -177,9 +177,6 @@ interface SelectionPopoverState {
   viaKeyboard?: boolean;
 }
 
-/** Linked scrolling settles a few pixels after a jump; anything more is the user scrolling. */
-const POPOVER_SCROLL_SLACK = 8;
-
 /** Room for the two-row popover above the text; below that it opens underneath. */
 const POPOVER_MIN_SPACE_ABOVE = 118;
 
@@ -323,7 +320,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const selectionPopoverPaneRef = useRef<"source" | "preview" | "hit" | null>(null);
-  const popoverScrollTopRef = useRef(0);
+  const popoverHitRef = useRef<HTMLElement | null>(null);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
   const [reviewing, setReviewing] = useState(false);
@@ -968,7 +965,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
       setReviewing(false);
       setActiveSuspect(null);
       selectionPopoverPaneRef.current = "hit";
-      popoverScrollTopRef.current = previewScrollerRef.current?.scrollTop ?? 0;
+      popoverHitRef.current = hit;
       setSelectionPopover({
         pane: "preview",
         term,
@@ -980,13 +977,30 @@ export const RedactView: React.FC<RedactViewProps> = ({
     [onSelectToken]
   );
 
+  const closeHitPopover = useCallback(() => {
+    if (selectionPopoverPaneRef.current === "hit") closeSelectionPopover();
+  }, [closeSelectionPopover]);
+
+  /** Linked scrolling can still move the text after the popover opens, so keep it next to its hit. */
+  const followHit = useCallback(() => {
+    const hit = popoverHitRef.current;
+    const pane = previewPaneRef.current;
+    const view = previewScrollerRef.current?.getBoundingClientRect();
+    const rect = hit?.isConnected ? hit.getBoundingClientRect() : null;
+    if (!pane || !view || !rect || rect.bottom <= view.top || rect.top >= view.bottom) {
+      closeSelectionPopover();
+      return;
+    }
+    setSelectionPopover((prev) => (prev?.fromHit ? { ...prev, ...placePopover(rect, pane) } : prev));
+  }, [closeSelectionPopover]);
+
   const openCurrentHit = useCallback(() => {
     if (searchScope !== "preview" || previewSearchCount === 0) return;
     const hit = previewSurfaceRef.current?.querySelector<HTMLElement>(
       `[data-preview-match-idx="${Math.min(searchMatchIdx, previewSearchCount - 1)}"]`
     );
     if (!hit) return;
-    // End a smooth scroll that is still running: the popover closes when the text moves under it.
+    // End a smooth scroll that is still running.
     const scroller = previewScrollerRef.current;
     scroller?.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
     hit.scrollIntoView({ behavior: "instant", block: "nearest" });
@@ -2179,9 +2193,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 closeSelectionPopover();
               }
             }}
-            onScroll={(e) => {
-              const moved = Math.abs(e.currentTarget.scrollTop - popoverScrollTopRef.current) > POPOVER_SCROLL_SLACK;
-              if (selectionPopoverPaneRef.current !== "hit" || moved) closeSelectionPopover();
+            onWheel={closeHitPopover}
+            onTouchMove={closeHitPopover}
+            onScroll={() => {
+              if (selectionPopoverPaneRef.current === "hit") followHit();
+              else closeSelectionPopover();
               scheduleRepositionInspector();
             }}
           >

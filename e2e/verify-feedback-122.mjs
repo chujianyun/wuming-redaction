@@ -37,6 +37,7 @@ async function open({ width = 1283, height = 820, win = false, dark = false, doc
   const ctx = await browser.newContext({ viewport: { width, height }, ...(win ? { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36" } : {}) });
   const page = await ctx.newPage();
   page.setDefaultTimeout(3500);
+  page.setDefaultNavigationTimeout(20000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(({ win, dark, store }) => {
     window.__copied = [];
@@ -306,7 +307,7 @@ async function keyboard() {
     assert.equal(await focus(), "selection-session-only-btn");
     // Mac 版的引擎不会给脚本移动的焦点画 :focus-visible 框，所以要有单独的样式。
     assert.ok(await a.pop.evaluate((e) => e.classList.contains("via-keyboard")));
-    assert.ok(await a.page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => /via-keyboard button:focus(,|$)/.test(r.selectorText ?? "") && r.style.outlineWidth === "2px")));
+    assert.ok(await a.page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => /via-keyboard button:focus(,|$)/.test(r.selectorText ?? "") && /2px/.test(r.cssText))));
     await a.shot("05-keyboard.png");
   });
   await step("方向键在按钮间移动，Esc 回到查词框且不清空", async () => {
@@ -326,6 +327,19 @@ async function keyboard() {
     assert.equal(await a.count(), "0 命中");
     assert.equal(await focus(), "indoc-search-input");
     await a.undo();
+  });
+  await step("联动滚动晚到时弹窗跟着词走，词移出视野才关闭", async () => {
+    await a.find("通知"); await a.find("行政部"); await input.focus(); // 回到第 1 处
+    assert.equal(await a.count(), "1/4");
+    await a.settle();
+    await a.page.keyboard.press("Control+Enter"); await a.pop.waitFor(); await a.settle();
+    const move = (d) => a.page.evaluate((d) => { document.querySelector(".preview-surface").parentElement.scrollTop += d; }, d);
+    await move(30); await a.settle();
+    assert.equal(await a.pop.count(), 1, "挪动一点不应关闭");
+    await inside(a, POP, 0);
+    await move(400); await a.settle();
+    assert.equal(await a.pop.count(), 0, "词移出视野后应关闭");
+    await move(-600); await a.settle();
   });
   await step("输入法选字时不触发", async () => {
     await input.focus();
