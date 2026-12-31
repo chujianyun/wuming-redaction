@@ -85,3 +85,13 @@
 - 掩码模式下「剪贴板速脱」的提示文字没有调整。
 - 队列为空且没有勾选文件时，点「加载演示稿」仍提示已重置。
 - 内置示例名为 .docx / .xlsx，内容是纯文本，导出后自检会误报「残留」。自检读不了非 Office 格式的内容才会这样，真实 Office 文件应不受影响（本次没有单独验证）。
+
+## 发布核实
+
+- GitHub Release：https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.84
+- 官网 `releases.json`、`latest.json` 均为 0.3.84；首页、使用说明、更新日志、管理端、健康检查都返回 200。
+- 4 个安装包重新从 OSS 下载，大小和 SHA-256 与 GitHub Release 一致，其中 3 个安装包也与官网清单一致。
+- 本机应用为 0.3.84，与发布包逐文件一致；启动正常，没有再弹首次声明，原设置未变。
+- 反馈 113、114、115、116 已回读为 resolved。
+
+![官网更新日志](screenshots/40-website-releases.png)
