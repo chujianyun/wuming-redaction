@@ -58,3 +58,13 @@
 - 没有 Windows 真机，只在浏览器里检查了 Windows 样式。
 - 桌面版这次没有走「导入 .wmap 钥匙」，由浏览器 e2e 覆盖。
 - Mac 包没有 Apple 公证，Intel Mac 暂不提供，都与以往一致。
+
+## 发布核实
+
+- GitHub Release：https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.85
+- 官网版本为 0.3.85，首页、使用说明、更新日志、管理端、健康检查都返回 200。
+- 4 个文件从 OSS 重新下载，大小和 SHA-256 与 GitHub Release 一致，安装包也与官网清单一致。
+- 本机应用已更新到 0.3.85，与发布包一致，启动正常，原设置未变。
+- 反馈 117、118、119、120、121 已回读为 resolved。
+
+![官网更新日志](screenshots/40-website-releases.png)
