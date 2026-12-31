@@ -1,0 +1,31 @@
+FAIL 加载演示稿：没有勾选文件时说明原因，不再说已重置
+     The input was expected to not match the regular expression /已重置|已载入/. Input: |  | '已重置 AI 润色演示稿\n✕'
+FAIL 1283 Windows 空队列：没有提示和按钮，底部对齐
+     空队列
+FAIL 1060 Mac 空队列：没有提示和按钮，底部对齐
+     空队列
+FAIL 1060 Windows 空队列：没有提示和按钮，底部对齐
+     空队列
+FAIL 1283 Mac 空队列：没有提示和按钮，底部对齐
+     空队列
+FAIL 1283 Windows 有文件、没有钥匙：底部对齐
+     有文件
+FAIL 1060 Mac 有文件、没有钥匙：底部对齐
+     有文件
+FAIL 1060 Windows 有文件、没有钥匙：底部对齐
+     有文件
+FAIL 1283 Mac 有文件、没有钥匙：底部对齐
+     有文件
+FAIL 1060 Windows 有疑似改写：底部对齐，颜色说明不变
+     疑似改写
+FAIL 1060 Mac 有疑似改写：底部对齐，颜色说明不变
+     疑似改写
+FAIL 1283 Windows 有疑似改写：底部对齐，颜色说明不变
+     疑似改写
+FAIL 1283 Mac 有疑似改写：底部对齐，颜色说明不变
+     疑似改写
+FAIL 加载演示稿：有勾选文件时载入并提示已载入
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for locator('.toast').filter({ hasText: '已载入演示稿' }) to be visible
+PASS 没有页面报错
+
+通过 1，失败 14
