@@ -1,0 +1,32 @@
+node:internal/test_runner/harness:124
+      throw err;
+      ^
+
+Error: Failed to load url /src/utils/restoreMarks.ts (resolved id: /src/utils/restoreMarks.ts). Does the file exist?
+    at loadAndTransform (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:36049:17) {
+  code: 'ERR_LOAD_URL',
+  runnerError: Error: RunnerError
+      at reviveInvokeError (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:552:18)
+      at Object.invoke (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:635:15)
+      at async SSRCompatModuleRunner.getModuleInformation (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1205:73)
+      at async SSRCompatModuleRunner.import (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1116:27)
+      at async instantiateModule (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:25550:12)
+      at async file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-123-124/e2e/test-restore-marks-unit.mjs:11:58
+}
+
+Node.js v26.8.1
+✖ e2e/test-restore-marks-unit.mjs (848.31175ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 851.711791
+
+✖ failing tests:
+
+test at e2e/test-restore-marks-unit.mjs:1:1
+✖ e2e/test-restore-marks-unit.mjs (848.31175ms)
+  'test failed'

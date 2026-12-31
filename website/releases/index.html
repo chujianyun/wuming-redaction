@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.86</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.87</span>
         </a>
 
         <button
@@ -162,12 +162,78 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.87 -->
+        <article class="release-entry is-latest" id="v0.3.87">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.87">v0.3.87</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-31">2026-12-31</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.87"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">还原页双栏同色对照，未还原项一点定位</h2>
+            <p class="release-summary">AI 返回稿也能同色标出对应词，长文档未还原项不再难找，底栏也不再被挤裁。</p>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>还原页中栏同色高亮与双向框选</strong>：AI 返回稿（含原格式只读 Office 与纯文本编辑模式）同步按绿/黄/红标出对应词，点任一栏的高亮词，两栏一起框出方便核对。</li>
+                <li><strong>底栏芯片一点定位 + 未还原项清单</strong>：点「已还原 / 疑似 / 未匹配」可直接逐处跳转；点「清单 ▴」展开全部疑似改写、未匹配标记和钥匙未出现项，点条目直达正文并可一键确认。</li>
+                <li><strong>脱敏预览查词框更顺手</strong>：查词框左移紧邻「脱敏预览」并收窄闲置宽度；模式按钮悬停直接给出替换前后示例，窄窗口下依然单行显示不挤压。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>还原页底栏三色徽标挤压截断</strong>：精简重复的颜色前缀后，同时存在大量已还原、疑似改写与未匹配项时，在 1280px 常规窗与 1060px 窄窗下均完整显示，且保留「复制当前终稿」在右下角原位。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.87_macos-arm64.dmg"
+                download="wuming-redaction_0.3.87_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.87_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.87_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.87_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.87_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.86 -->
-        <article class="release-entry is-latest" id="v0.3.86">
+        <article class="release-entry" id="v0.3.86">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.86">v0.3.86</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-31">2026-12-31</time>
             <a
@@ -201,10 +267,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_macos-arm64.dmg"
                 download="wuming-redaction_0.3.86_macos-arm64.dmg"
               >
@@ -212,7 +277,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.86_windows-x64-setup.exe"
               >
@@ -220,7 +284,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.86_windows-arm64-setup.exe"
               >

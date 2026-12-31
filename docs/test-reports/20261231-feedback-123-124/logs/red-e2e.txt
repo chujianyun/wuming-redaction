@@ -1,0 +1,36 @@
+FAIL 124 1060 Win 三色高密度(79/16/54)底栏零截断，复制按钮留原位，全局底栏不变
+     底栏图例截断: avail=261 need=390 text=绿色：已还原 79 处 黄色：疑似改写 16 处 红色：没有匹配 54 处 |  | true !== false
+FAIL 124 1280 Win 三色高密度(79/16/54)底栏零截断，复制按钮留原位，全局底栏不变
+     底栏图例截断: avail=371 need=390 text=绿色：已还原 79 处 黄色：疑似改写 16 处 红色：没有匹配 54 处 |  | true !== false
+FAIL 124 1280 Mac 三色高密度(79/16/54)底栏零截断，复制按钮留原位，全局底栏不变
+     底栏图例截断: avail=371 need=389 text=绿色：已还原 79 处 黄色：疑似改写 16 处 红色：没有匹配 54 处 |  | true !== false
+FAIL 124 1060 Mac 三色高密度(79/16/54)底栏零截断，复制按钮留原位，全局底栏不变
+     底栏图例截断: avail=261 need=389 text=绿色：已还原 79 处 黄色：疑似改写 16 处 红色：没有匹配 54 处 |  | true !== false
+FAIL 分组中断 locator.click: Timeout 6000ms exceeded.
+FAIL 123 ①② 中栏同色高亮 + 点击疑似/未匹配芯片步进 + 中右双向框选
+     locator.waitFor: Timeout 6000ms exceeded. | Call log: |   - waiting for getByTestId('restore-source-backdrop') to be visible
+FAIL 123 ② 点击「清单」展开未还原项浮层，支持切标签、点条目跳转与确认改写
+     locator.click: Timeout 6000ms exceeded. | Call log: |   - waiting for getByTestId('restore-unrestored-list-btn')
+FAIL 123 ① 关掉「高亮原词」同步隐藏中右两栏绿色高亮，保留红色未匹配
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 123 ① 纯文本可编辑模式：中栏可直接输入，着色层同步更新不报错
+     locator.innerText: Timeout 6000ms exceeded. | Call log: |   - waiting for getByTestId('restore-source-backdrop')
+FAIL 123 ③④ 1060 Win 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1230 Win 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1280 Win 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1440 Win 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1230 Mac 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1280 Mac 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1060 Mac 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+FAIL 123 ③④ 1440 Mac 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+     占位符悬停说明应含白盒示例: 标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆
+PASS 全流程零页面报错
+
+通过 1，失败 17

@@ -1,0 +1,165 @@
+PASS 116 无文件：底部没有颜色说明
+PASS 116 有文件无钥匙：底部没有颜色说明，状态条说明下一步
+PASS 加载演示稿：队列为空时直接载入，不询问
+PASS 113 宽窗：直接输入就能查，Enter / Shift+Enter / ↑↓ / 预览原文 / Esc
+PASS 114/115 徽标去掉，意思并进按钮说明，不再举例
+PASS 116 无钥匙的仿真稿：按钮和 Ctrl+E 都不能导出
+PASS 116 无钥匙的仿真稿：按钮和 Ctrl+Shift+C 都不能复制
+PASS 113 Ctrl+F 选中输入框；拖窄再拖宽保留已输入的词
+PASS 去批量还原演示：队列里有稿件时先询问，取消后原样不动
+PASS 113 窄窗：放大镜展开和收起，Ctrl+F 展开，Esc 收起
+PASS 114/115 掩码模式复制后提示无法还原，其他模式不提示
+PASS 去批量还原演示：按 Esc 等于取消
+PASS 114/115 导出前仍明确提醒无法还原
+PASS 113 Esc 先关弹出的小窗，再结束查词
+PASS 去批量还原演示：确认后换成演示稿
+PASS 116 有候选钥匙未输口令：底部没有绿色和黄色说明，不能导出
+PASS 116 全部还原：说明与正文一致，导出和复制仍可用
+PASS 116 关掉高亮原词：绿色说明一起消失
+PASS 113 清空队列后不留下查过的词
+PASS 116 部分还原：只有绿色说明
+PASS 116 有疑似改写：两种说明都在，复制时说明还有几处没还原
+PASS 116 有未匹配标记：导出提示如实说明
+PASS 116 有钥匙但还原 0 处：可以导出，提示没有还原任何内容
+PASS 113 1231 Mac 三种模式：输入框常驻，不折行
+PASS 113 1233 Mac 三种模式：输入框常驻，不折行
+PASS 113 1225 Mac 三种模式：收成放大镜，不折行
+PASS 113 1440 Mac 三种模式：输入框常驻，不折行
+PASS 113 1060 Mac 三种模式：收成放大镜，不折行
+PASS 113 1283 Mac 三种模式：输入框常驻，不折行
+PASS 113 1231 Mac 有「待确认」按钮：不折行
+PASS 113 1233 Mac 有「待确认」按钮：不折行
+PASS 113 1225 Mac 有「待确认」按钮：不折行
+PASS 113 1440 Mac 有「待确认」按钮：输入框仍常驻
+PASS 113 1060 Mac 有「待确认」按钮：不折行
+PASS 113 1283 Mac 有「待确认」按钮：输入框仍常驻
+PASS 113 1231 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1233 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1225 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1440 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1060 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1283 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1231 Windows 三种模式：输入框常驻，不折行
+PASS 113 1233 Windows 三种模式：输入框常驻，不折行
+PASS 113 1440 Windows 三种模式：输入框常驻，不折行
+PASS 113 1283 Windows 三种模式：输入框常驻，不折行
+PASS 113 1060 Windows 三种模式：收成放大镜，不折行
+PASS 113 1225 Windows 三种模式：收成放大镜，不折行
+PASS 113 1231 Windows 有「待确认」按钮：不折行
+PASS 113 1440 Windows 有「待确认」按钮：输入框仍常驻
+PASS 113 1233 Windows 有「待确认」按钮：不折行
+PASS 113 1283 Windows 有「待确认」按钮：输入框仍常驻
+PASS 113 1060 Windows 有「待确认」按钮：不折行
+PASS 113 1225 Windows 有「待确认」按钮：不折行
+PASS 113 1231 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1440 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1233 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1283 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1225 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 113 1060 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 没有页面报错
+
+通过 60，失败 0
+PASS 加载演示稿：没有勾选文件时说明原因，不再说已重置
+PASS 1060 Mac 空队列：没有提示和按钮，底部对齐
+PASS 1060 Windows 空队列：没有提示和按钮，底部对齐
+PASS 1283 Mac 空队列：没有提示和按钮，底部对齐
+PASS 1283 Windows 空队列：没有提示和按钮，底部对齐
+PASS 1060 Mac 有文件、没有钥匙：底部对齐
+PASS 1060 Windows 有文件、没有钥匙：底部对齐
+PASS 1283 Mac 有文件、没有钥匙：底部对齐
+PASS 1283 Windows 有文件、没有钥匙：底部对齐
+PASS 加载演示稿：有勾选文件时载入并提示已载入
+PASS 1060 Mac 有疑似改写：底部对齐，颜色说明不变
+PASS 1060 Windows 有疑似改写：底部对齐，颜色说明不变
+PASS 1283 Windows 有疑似改写：底部对齐，颜色说明不变
+PASS 1283 Mac 有疑似改写：底部对齐，颜色说明不变
+PASS 没有页面报错
+
+通过 15，失败 0
+  [01_placeholder_with_suffix] {"viewportW":1283,"viewportH":809,"rightStripW":506,"rightStripH":40,"leftBarH":40,"diffPx":0,"overflow":false,"childrenTops":[{"text":"占位符仿真替换不可逆掩码","top":132},{"text":"保留前后缀","top":134},{"text":"金额缩放","top":134}]}
+  screenshot: /tmp/wuming-reg-66-67/01-1283-placeholder-aligned.png
+  [02_placeholder_suffix_and_scale] {"viewportW":1283,"viewportH":809,"rightStripW":506,"rightStripH":40,"leftBarH":40,"diffPx":0,"overflow":false,"childrenTops":[{"text":"占位符仿真替换不可逆掩码","top":132},{"text":"保留前后缀","top":134},{"text":"金额缩放×0.43","top":134}]}
+  screenshot: /tmp/wuming-reg-66-67/02-1283-scale-badge-single-row.png
+  [03_synthetic_replace] {"viewportW":1283,"viewportH":809,"rightStripW":506,"rightStripH":40,"leftBarH":40,"diffPx":0,"overflow":false,"childrenTops":[{"text":"占位符仿真替换不可逆掩码","top":132},{"text":"保留前后缀","top":134},{"text":"金额缩放×0.43","top":134}]}
+  screenshot: /tmp/wuming-reg-66-67/03-1283-synthetic-replace.png
+  [04_mask_with_notice] {"viewportW":1283,"viewportH":809,"rightStripW":506,"rightStripH":40,"leftBarH":40,"diffPx":0,"overflow":false,"childrenTops":[{"text":"占位符仿真替换不可逆掩码","top":132}]}
+  screenshot: /tmp/wuming-reg-66-67/04-1283-mask-single-row.png
+  screenshot: /tmp/wuming-reg-66-67/05-settings-dropdown.png
+  screenshot: /tmp/wuming-reg-66-67/06-restore-synthetic-badge.png
+PASS: feedback #66 / #67 E2E verification completed with 0 errors.
+PASS 命中看得出可以点：手形、提示、点线
+PASS 命中在占位符里：仍弹出核对窗
+PASS 单击命中：弹出操作窗，写明是哪个词、共几处、本份几处
+PASS 「仅本次脱敏」只有一个入口，不再藏在菜单里
+PASS 单击只打开窗口，不会直接脱敏；Esc 关闭且保留查的词
+PASS 点别处关闭
+PASS 回车仍是下一处；Ctrl+回车对当前命中打开操作窗
+PASS 方向键在按钮间移动，Esc 回到查词框且不清空
+PASS 大小写：按点中的实际文字处理，另一种写法留下
+PASS 双击得到整个词，不是半个词
+PASS 键盘确认后回到查词框
+PASS 数字夹在长数字里：说明只能用「自定义」，「仅本次」不可点
+PASS 仅本次脱敏：所有文件一起处理，数量与提示一致，撤销恢复
+PASS 原文栏：单击不弹窗，划选弹窗并写明数量
+PASS 加入词库：提示共几处，撤销恢复
+PASS 原文栏划选已脱敏的词：说明都已脱敏，不写 0 处
+PASS 联动滚动晚到时弹窗跟着词走，词移出视野才关闭
+PASS 输入法选字时不触发
+PASS 当前命中在占位符里：Ctrl+回车打开核对窗
+PASS 替换为：仍可用
+PASS 划词也显示同一行
+PASS 滚动预览会关闭弹窗
+PASS 换用其他词库时，词在通用词库的白名单里：仍按写的数量脱敏，撤销后恢复白名单
+PASS 长词：省略显示，弹窗不变宽
+PASS 很多处：一次全部处理
+PASS 本次忽略过的词：可以重新点选脱敏
+PASS 取消勾选的文件也会一起处理，数量照算
+PASS 1060 Mac 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 1060 Windows 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 1283 Mac 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 1283 Mac 深色 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 1283 Windows 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 没有页面报错
+
+通过 33，失败 0
+PASS [E2E-01] 批量脱敏首屏、白名单豁免与金额量词保留 (156ms) -> 01-redact-initial.png
+PASS [E2E-02] 点击脱敏标记弹出核对气泡 (Token Inspector) (216ms) -> 02-token-inspector.png
+PASS [E2E-03] 密级红线拦截提示与默认移出勾选 (208ms) -> 03-secret-redline.png
+PASS [E2E-04] 批量还原受控模糊召回与残留拦截条 (265ms) -> 04-restore-fuzzy-gate.png
+PASS [E2E-05] 人工确认疑似项后不再提示改写 (187ms) -> 05-restore-zero-residual.png
+PASS [E2E-06] 词库可视化列表、快速添加与白名单管理 (504ms) -> 06-dict-whitelist.png
+PASS [E2E-07] 偏好设置与离线模型目录诚实展示 (247ms) -> 07-settings-models.png
+PASS [E2E-08] 完整安全合规与免责声明弹窗 (300ms) -> 08-disclaimer-modal.png
+PASS [E2E-09] 状态栏与信任卡片文案及严格纯离线模式持久化 (1482ms) -> 09-strict-offline-mode.png
+PASS [E2E-10] 离线模型双通道按钮、自定义源与严格纯离线联动 (1116ms) -> 10-models-dual-channel.png
+PASS [E2E-11] 在线下载进度、取消、失败重试及安装后不自动切换 (1517ms) -> 11-models-download-progress.png
+PASS [E2E-12] 手动导入未验证徽标、重新导入替换与二次确认卸载 (366ms) -> 12-models-import-uninstall.png
+PASS [E2E-13] GPU/CPU 推理加速策略展示、切换与持久化 (1407ms) -> 13-gpu-acceleration.png
+PASS [E2E-14] 真实 ONNX 推理后端状态、GGUF 待支持徽标与降级告警横幅 (2336ms) -> 14-real-onnx-inference-ui.png
+PASS [E2E-15] 设置页软件更新管理、自动检测持久化与严格纯离线禁用联动 (1574ms) -> 15-settings-updater.png
+PASS [E2E-16] 新版本就绪顶部非打断提示条与稍后隐藏交互 (317ms) -> 16-update-ready-banner.png
+PASS [E2E-17] 点击稍后隐藏顶部提示条且设置页仍可安装 (269ms) -> 17-update-banner-dismissed.png
+PASS [E2E-18] 词库与白名单跨刷新自动持久化与导入/恢复入口 (1411ms) -> 18-dict-persistence.png
+PASS [E2E-19] 全格式公文文号与多格式金额（符号/外币/中文大写）实时脱敏 (460ms) -> 19-rules-docno-amounts.png
+PASS [E2E-20] 首次启动强制免责确认门禁拦截与不同意锁定 (992ms) -> 20-disclaimer-gate-blocking.png
+PASS [E2E-21] 勾选同意免责确认门禁并持久化（刷新不重弹） (773ms) -> 21-disclaimer-gate-accepted.png
+PASS [E2E-22] 声明版本升级后自动重新弹出免责确认门禁 (822ms) -> 22-disclaimer-version-bump.png
+PASS [E2E-23] 日常回看模式查看完整声明可自由关闭 (506ms) -> 23-disclaimer-view-mode.png
+PASS [E2E-24] 首次同意免责门禁后出现 3 步引导，跳过后进入空工作区且不再弹 (1716ms) -> 24d-onboarding-completed.png
+PASS [E2E-25] 「?」帮助菜单为 3 项且无引导红/蓝点 (250ms) -> 25-help-menu-simplified.png
+PASS [E2E-26] 免责版本升级重签门禁后同样不弹引导 (1049ms) -> 26-version-bump-no-tour.png
+PASS [E2E-27] 顶部「用户群 / 联系我们」合并入口与三码合一弹窗（群码 + 个人微信 + 公众号） (2578ms) -> 27-contact-us-modal.png
+PASS [E2E-28] 待脱敏队列头部一键清空、保留会话还原映射与 5 秒撤销恢复 (860ms) -> 28b-clear-queue-undo-restored.png
+PASS [E2E-29] 批量脱敏导出成功 Toast 一键清空队列、重新上传与阅后即焚边界 (1090ms) -> 29c-burn-session-boundary.png
+PASS [E2E-30] 批量还原页空态直接粘贴、文件导入与加密口令弹窗 (PassphraseSheet) (7106ms) -> 30-restore-import-passphrase.png
+PASS [E2E-31] 预览划词入库、原文编辑态免打扰、来源筛选与规则持久化 (2127ms) -> 31-selection-quick-dict-and-persist.png
+PASS [E2E-33] 预览划词全边界：更多分类、选区屏蔽、白名单冲突移出与开关自动开启及撤销 (3763ms) -> 33-preview-selection-edge-cases.png
+PASS [E2E-32] 原生暗黑模式切换、无闪烁持久化与双版官网预览图采集 (3345ms) -> 32-dark-mode-workspace.png
+PASS [E2E-34] 第一批增量：剪贴板速脱速还、仅本次划词补脱、低置信度核对与元数据净化明细 (1318ms) -> 34-batch1-incremental.png
+PASS [E2E-35] 本地安全白盒浮层观测指标（精简版，无 10 秒演练弹窗） (182ms) -> 35-security-whitebox.png
+PASS [E2E-36] 项目/客户级本地脱敏 Profile 增删改查与切换实时重脱生效 (2619ms) -> 36-profile-switcher-live-reredact.png
+PASS [E2E-37] 合并后「用户群 / 联系我们」弹窗（过期提示、遮罩关闭与浅色/暗色主题截图） (734ms) -> 37-user-group-modal.png
+PASS [E2E-38] 词库自动保存标识、共用词库导出与旧任务清理入口 (727ms) -> 38-shared-dict-and-cleanup.png
+
+ALL 38 E2E CHECKS PASSED (0 console errors, 0 page errors).
