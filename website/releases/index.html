@@ -1023,8 +1023,8 @@
             <div class="change-group">
               <span class="change-label">修复</span>
               <ul class="change-list">
-                <li><strong>修复无后缀地域简称漏脱与仿真词根不一致</strong>：前文出现全称或机构前缀（如「昆明市审计局」「红河州审计局」「保山市审计局」），后文再出现无后缀简称（如「昆明、昭通、文山、红河、保山5个州（市）」）时全部自动识别，且与前文共享同一仿真词根（如 <code>苍松市审计局 ↔ 苍松</code>）；未在前文出现的行政枚举简称（如「文山」）同步召回。</li>
-                <li><strong>多义词与 Office 导出防误伤保护</strong>：对「世界和平」「文山会海」「普洱茶」「大理石」等日常词组在预览与导出 <code>.docx</code> 等文件时保持原文零误伤，且不影响全文无损还原。</li>
+                <li><strong>修复无后缀地域简称漏脱与仿真词根不一致。</strong> 前文出现全称或机构名前缀，后文使用地域简称时，两者会共用同一个仿真词根（如 <code>苍松市审计局 ↔ 苍松</code>）。列举多个行政区时，也会识别前文没出现过的简称。</li>
+                <li><strong>多义词与 Office 导出防误伤保护。</strong> 预览和导出 <code>.docx</code> 时，保留「世界和平」「文山会海」「普洱茶」等日常用语中的原文，支持全文还原。</li>
               </ul>
             </div>
 
@@ -2020,7 +2020,7 @@
               <span class="change-label">问题修复与架构升级</span>
               <ul class="change-list">
                 <li><strong>党政委员会与跨体系机构结构保真（#71）</strong>：抽取 <code>parse_public_org_parts</code>（Rust / TS 1:1 镜像），让仿真替换直接复用 5 槽位公共机构文法。覆盖省/市/州/县/区/街道各级党委（<code>中国共产党/中共/裸地域 + 委员会/委/党工委 + 办公室/组织部/宣传部/统一战线工作部/政法委员会/政策研究室/网信办/编办</code> 等）以及纪委、监委、人大常委会、政协、政府、共青团、民主党派下设部门，保留原法定前缀、主体与单位后缀；<code>alias_group_id</code> 别名组同样优先走结构拆解，关闭「保留后缀」仍保持强隐匿。</li>
-                <li><strong>全国 30 个民族自治州全简称地域一致</strong>：新增 <code>canonical_region_atom_key</code> 归一化全部 30 对自治州全称与简称（如 <code>楚雄彝族自治州</code> ↔ <code>楚雄州</code>、<code>大理白族自治州</code> ↔ <code>大理州</code>），同文档内共享同一仿真地名且不泄露具体民族名。</li>
+                <li><strong>全国 30 个民族自治州全简称地域一致。</strong> 统一识别全部 30 对自治州全称与简称。同一文档内，两种写法共用同一仿真地名，替换时不保留具体民族名称。</li>
                 <li><strong>补齐公共机构后缀表杜绝串味</strong>：同步补齐 <code>SYNTHETIC_ORG_SUFFIXES</code>（296 → 499 条）与占位符 <code>KEPT_ORG_SUFFIXES</code>（135 → 244 条），完整覆盖 <code>TIER2_BODY_ONLY_DEPTS_RAW</code>、<code>CCP_DIRECT_ORGAN_SUFFIXES</code>、<code>ELIDED_LEVEL_DIRECT_ORGAN_SUFFIXES</code>、<code>STRONG_GOV_BODIES</code> 及缺失高频党政后缀，彻底消除党政机关跌入企业词池或丢失占位符后缀的问题。</li>
               </ul>
             </div>
