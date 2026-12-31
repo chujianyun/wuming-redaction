@@ -158,20 +158,20 @@ try {
     assert.equal((await moreFilterBtn.innerText()).trim(), "更多分类 ▾");
     await page.screenshot({ path: path.join(OUT_DIR, "01-dict-1283-single-line-overflow.png") });
 
-    // 打开「更多分类 ▾」并选中折叠的「专词/其他 (0)」
+    // 打开「更多分类 ▾」并选中折叠的「网址链接 (0)」
     await moreFilterBtn.click();
     const moreFilterMenu = page.locator('[data-testid="dict-filter-more-menu"]');
     await moreFilterMenu.waitFor({ state: "visible" });
-    const termItem = page.locator('[data-testid="dict-filter-more-item-词"]');
-    assert.ok(await termItem.isVisible(), "折叠菜单应包含溢出的「专词/其他」");
+    const termItem = page.locator('[data-testid="dict-filter-more-item-链"]');
+    assert.ok(await termItem.isVisible(), "折叠菜单应包含溢出的「网址链接」");
     await page.screenshot({ path: path.join(OUT_DIR, "02-dict-1283-overflow-menu-open.png") });
 
     await termItem.click();
     await page.waitForTimeout(150);
     assert.equal(
       (await moreFilterBtn.innerText()).trim(),
-      "专词/其他 (0) ▾",
-      "选中折叠项后行尾按钮应回显「专词/其他 (0) ▾」"
+      "网址链接 (0) ▾",
+      "选中折叠项后行尾按钮应回显「网址链接 (0) ▾」"
     );
     assert.ok(
       await moreFilterBtn.evaluate((el) => el.classList.contains("active")),
@@ -196,20 +196,24 @@ try {
     );
     await page.keyboard.press("Escape");
 
-    // 态 ②：仅选中「敏感词」
-    await page.locator('[data-testid="dict-filter-pill-敏"]').click();
+    // 态 ②：仅选中「敏感词（旧）」
+    await moreFilterBtn.click();
+    const legacy = moreFilterMenu.getByTestId("dict-filter-more-item-敏");
+    assert.match(await legacy.innerText(), /敏感词（旧）/);
+    await legacy.click();
+    assert.equal(await page.locator(".dict-row").count(), 2);
     await page.waitForTimeout(100);
     const layoutFiltered = await inspectToolbarLayout(page);
     assert.equal(layoutFiltered.toolbarLines, 1, "选中分类后筛选栏仍严格单行");
     assert.equal(layoutFiltered.hasInlineDelete, false, "选中分类后筛选栏不得跳出删除按钮");
     await page.locator('[data-testid="dict-more-menu-btn"]').click();
     const clearSensBtn = page.locator('[data-testid="dict-clear-filtered-btn"]');
-    assert.equal((await clearSensBtn.innerText()).trim(), "清空「敏感词」词库 (2)");
+    assert.equal((await clearSensBtn.innerText()).trim(), "清空「敏感词（旧）」词库 (2)");
     await page.screenshot({ path: path.join(OUT_DIR, "04-dict-1283-more-menu-category-clear.png") });
 
     await clearSensBtn.click();
     const sensModalText = await page.getByRole("dialog").innerText();
-    assert.ok(sensModalText.includes("确认清空「敏感词」词库的 2 条词条"));
+    assert.ok(sensModalText.includes("确认清空「敏感词（旧）」词库的 2 条词条"));
     assert.ok(sensModalText.includes("其余分类词条不受影响"));
     await page.locator('[data-testid="dict-batch-delete-confirm-btn"]').click();
     await page.waitForTimeout(150);
@@ -324,11 +328,11 @@ try {
     await menu1320.waitFor({ state: "visible" });
     assert.equal(
       await menu1320.locator('[role="menuitemradio"]').count(),
-      19,
-      "「更多分类 ▾」展开后应包含全部 19 项内置分类"
+      18,
+      "「更多分类 ▾」展开后应包含全部 18 项内置分类"
     );
     await context.close();
-    console.log("PASS #46/#48: 1320×871 宽度充足时常驻「更多分类 ▾」且展开含全量 19 项分类");
+    console.log("PASS #46/#48: 1320×871 宽度充足时常驻「更多分类 ▾」且展开含全量 18 项分类");
   }
 
   // ==================== 3. 反馈 #45 前端 1:1 实时预览验收 ====================

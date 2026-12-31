@@ -44,7 +44,7 @@ const RTF = pseudo("PSEUDO_DOC_RTF", "OA导出-批复.doc", "实际为 RTF 富�
 
 const SAFE = "原文件不会改动";
 const SCENES = [
-  { id: "single-doc", files: [FKP], title: "这是老版 .doc 文件，排版可能有变化", has: ["另存为 .docx", "图片会丢失", SAFE, "以后直接继续，不再提醒"], button: "直接继续脱敏", card: false },
+  { id: "single-doc", files: [FKP], title: "这是老版 .doc 文件，排版可能有变化", has: ["另存为 .docx", "图片会丢失", SAFE, "以后遇到老版文件直接继续，不再提醒"], button: "直接继续脱敏", card: false },
   { id: "single-plain-doc", files: [PLAIN_DOC], title: "这是老版 .doc 文件，排版可能有变化", has: ["只保留文字和简单表格", SAFE], button: "直接继续脱敏", card: false },
   { id: "single-textutil-doc", files: [TEXTUTIL], title: "这是老版 .doc 文件，排版可能有变化", has: ["表格和图片会丢失", SAFE], button: "直接继续脱敏", card: false },
   { id: "single-xls", files: [XLS], title: "这是老版 .xls 文件，排版可能有变化", has: ["另存为 .xlsx", "只保留文字和数字", "公式、合并单元格和样式会丢失", SAFE], button: "直接继续脱敏", card: false },
@@ -159,6 +159,13 @@ try {
         assert.ok(geo.top >= 0 && geo.bottom <= 809 && geo.x <= 0, JSON.stringify(geo));
         assert.deepEqual(geo.clipped, []);
       });
+      if (scene.id === "single-doc") {
+        const remember = sheet.getByTestId("legacy-remember-checkbox");
+        assert.equal(await remember.isChecked(), false);
+        await remember.check();
+        assert.ok(await remember.isChecked());
+        await remember.uncheck();
+      }
       const rows = await page.locator('[data-testid^="legacy-item-row-"]').count();
       check(`${theme}/${scene.id} rows`, () => assert.equal(rows, scene.card === false ? 0 : scene.rows));
       const cont = page.getByTestId("legacy-continue-btn");

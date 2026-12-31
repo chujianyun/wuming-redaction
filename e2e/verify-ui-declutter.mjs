@@ -76,9 +76,12 @@ try {
     await page.getByTestId("help-menu-btn").click();
     assert.ok(await page.getByTestId("feedback-btn").isVisible());
     assert.ok(await page.getByTestId("contact-us-btn").isVisible());
-    assert.ok(await page.getByTestId("onboarding-replay-btn").isVisible());
+    assert.ok(await page.getByTestId("onboarding-open-btn").isVisible());
     await page.screenshot({ path: path.join(OUT_DIR, "02-help-menu-open.png") });
-    await page.keyboard.press("Escape");
+    await page.getByTestId("onboarding-open-btn").click();
+    await page.getByTestId("onboarding-card").waitFor();
+    await page.getByTestId("onboarding-skip").click();
+    await page.getByTestId("onboarding-card").waitFor({ state: "detached" });
 
     // Clicking disclaimer link in statusbar opens disclaimer sheet
     await page.getByTestId("disclaimer-trigger-btn").click();

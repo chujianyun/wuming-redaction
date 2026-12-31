@@ -191,7 +191,7 @@ async function run() {
 
     const pagesToCheck = [
       { path: "/docs/", mustHave: ["使用引导", "底部状态栏", "同色标记", "待确认", "已脱敏文件", "词库与白名单"] },
-      { path: "/docs/features/", mustHave: ["已删除的修订：", "文本框：", "同色标记与同步滚动", "黄底「待确认」提示", "已脱敏文件"], shot: "05-docs-features.png" },
+      { path: "/docs/features/", mustHave: ["已删除的修订：", "文本框：", "批量脱敏和批量还原都能双向滚动", "点任一侧的彩色词，另一侧就会框出对应位置", "重复的词也能逐处核对", "黄底「待确认」提示", "已脱敏文件"], shot: "05-docs-features.png" },
       { path: "/docs/privacy/", mustHave: ["WPS", "底部状态栏"] },
       { path: "/docs/faq/", mustHave: ["已删除的修订：", "文本框：", "待确认", "已脱敏文件", "词库与白名单"], shot: "06-docs-faq.png" },
       { path: "/releases/", mustHave: ["v0.3.8", "同步最新功能的 5 步新手引导与全站使用文档"] },

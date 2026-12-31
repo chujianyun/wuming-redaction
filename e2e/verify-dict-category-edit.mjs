@@ -50,22 +50,22 @@ try {
     return Number(m[1]);
   };
 
-  // 1. Open Dict tab and add entry misclassified as 敏感词（敏） with an alias
+  // 1. Open Dict tab and add entry misclassified as 自定义（自） with an alias
   await page.locator('[data-testid="dict-tab-btn"]').click();
   const initialOrgCount = await readPillCount("单位");
-  const initialSensCount = await readPillCount("敏感词");
+  const initialSensCount = await readPillCount("自定义");
 
   // v0.3.51（反馈 #49）起添加栏默认收起
   await page.locator('[data-testid="dict-single-add-toggle-btn"]').click();
-  await page.locator(".dict-single-add-row select").first().selectOption("敏");
-  await page.locator('input[placeholder*="输入自定义敏感词"]').fill("云南省人民政府办公厅");
+  await page.locator(".dict-single-add-row select").first().selectOption("自");
+  await page.getByTestId("dict-add-primary-input").fill("云南省人民政府办公厅");
   await page.locator('input[placeholder*="简称/别称"]').fill("云南省政府办公厅");
   await page.locator(".dict-single-add-row button", { hasText: "添加" }).first().click();
 
-  assert.equal(await readPillCount("敏感词"), initialSensCount + 1);
+  assert.equal(await readPillCount("自定义"), initialSensCount + 1);
 
-  // 2. Filter to 敏感词 and open category menu from left badge
-  await page.getByRole("button", { name: new RegExp(`^敏感词 \\(`) }).click();
+  // 2. Filter to 自定义 and open category menu from left badge
+  await page.getByRole("button", { name: new RegExp(`^自定义 \\(`) }).click();
   const row = page.locator(".dict-row", { hasText: "云南省人民政府办公厅" });
   await row.waitFor({ timeout: 3000 });
   assert.match(await row.innerText(), /云南省政府办公厅/);
@@ -75,7 +75,7 @@ try {
   const menu = page.locator('[data-testid="dict-cat-menu"]');
   await menu.waitFor({ timeout: 2000 });
   assert.equal(
-    await menu.locator('[data-testid="dict-cat-option-敏"]').getAttribute("aria-checked"),
+    await menu.locator('[data-testid="dict-cat-option-自"]').getAttribute("aria-checked"),
     "true"
   );
   await page.waitForTimeout(160);
@@ -91,8 +91,8 @@ try {
   await badgeBtn.click();
   await menu.locator('[data-testid="dict-cat-option-企"]').click();
   assert.equal(await menu.count(), 0);
-  assert.equal(await row.count(), 0, "row should leave 敏感词 filter after recategorizing");
-  assert.equal(await readPillCount("敏感词"), initialSensCount);
+  assert.equal(await row.count(), 0, "row should leave 自定义 filter after recategorizing");
+  assert.equal(await readPillCount("自定义"), initialSensCount);
   assert.equal(await readPillCount("单位"), initialOrgCount + 1);
 
   const notice = page.locator('[data-testid="dict-large-notice"]');
@@ -104,12 +104,12 @@ try {
   // 5. Undo restores category and alias
   await page.locator('[data-testid="dict-undo-category-btn"]').click();
   await row.waitFor({ timeout: 2000 });
-  assert.equal(await readPillCount("敏感词"), initialSensCount + 1);
+  assert.equal(await readPillCount("自定义"), initialSensCount + 1);
   assert.equal(await readPillCount("单位"), initialOrgCount);
   assert.match(await row.innerText(), /云南省政府办公厅/);
   console.log("PASS 撤销改类成功，恢复原分类且保留简称");
 
-  // 6. Open category menu from right placeholder preview → 〔敏〕
+  // 6. Open category menu from right placeholder preview → 〔自〕
   const previewBtn = row.locator('[data-testid="dict-cat-preview-btn"]');
   await previewBtn.click();
   await menu.waitFor({ timeout: 2000 });

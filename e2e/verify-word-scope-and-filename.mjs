@@ -56,10 +56,7 @@ try {
   );
 
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
-  const loadDemoBtn = page.getByRole("button", { name: "加载示例文档" });
-  if (await loadDemoBtn.isVisible()) {
-    await loadDemoBtn.click();
-  }
+  await page.getByTestId("empty-load-sample-btn").click();
   await page.locator(".queue-item").first().waitFor({ state: "visible" });
   // 等脱敏结果出来再打开导出弹窗，否则文件名还没算好
   await page.waitForSelector(".preview-surface .tok");

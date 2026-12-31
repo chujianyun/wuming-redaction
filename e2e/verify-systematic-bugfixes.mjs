@@ -50,10 +50,11 @@ const websiteDir = path.join(ROOT, "website");
 const { server: webServer, url: webUrl } = await startStatic(websiteDir);
 
 const chromeCandidates = [
+  process.env.CHROME_PATH,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ];
-const executablePath = chromeCandidates.find((p) => fs.existsSync(p));
+const executablePath = chromeCandidates.find((p) => p && fs.existsSync(p));
 
 const browser = await chromium.launch({
   headless: true,

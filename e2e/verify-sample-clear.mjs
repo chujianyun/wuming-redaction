@@ -1,4 +1,4 @@
-// The clear button stands out while sample documents are in the queue, and only then.
+// 安静工作区用清空按钮的提示区分示例和用户文档，示例内容仍须显示脱敏标记。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -39,14 +39,23 @@ try {
   await page.goto(URL, { waitUntil: "networkidle" });
 
   const clear = page.locator('[data-testid="queue-clear-btn"]');
-  const toast = page.locator('[data-testid="toast"]');
   const loadSamples = page.locator('[data-testid="load-sample-docs-btn"]');
   const highlighted = async () => /btn-attention/.test(await clear.getAttribute("class"));
   const shot = (name) => page.screenshot({ path: path.join(OUT_DIR, name) });
 
   await loadSamples.click();
-  assert.ok(await highlighted());
-  assert.match(await toast.innerText(), /看完点「清空」/);
+  const checkSample = async () => {
+    assert.ok(await clear.isVisible());
+    assert.equal(await clear.getAttribute("title"), "清空示例文档");
+    assert.equal(await highlighted(), false);
+    assert.equal(await clear.evaluate((el) => getComputedStyle(el).animationName), "none");
+    const mark = page.locator(".preview-surface .tok").first();
+    await mark.waitFor();
+    assert.match(await mark.innerText(), /〔.+〕/);
+    assert.notEqual(await mark.evaluate((el) => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+  };
+  await checkSample();
+  assert.equal(await page.getByText(/看完点「清空」/).count(), 0);
   await page.waitForTimeout(350);
   await shot("01-samples-light.png");
   // The header must still fit: no overlap between the title and the buttons, nothing cut off.
@@ -55,14 +64,16 @@ try {
     return el.scrollWidth <= el.clientWidth && title.scrollWidth <= title.clientWidth;
   });
   assert.ok(fits, "queue header overflows");
-  console.log("PASS 加载示例后「清空」高亮，并有文字提示");
+  console.log("PASS 示例显示脱敏标记，「清空」提示操作对象、无闪动");
 
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(200);
+  await checkSample();
   await shot("02-samples-dark.png");
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   assert.equal(await clear.evaluate((el) => getComputedStyle(el).animationName), "none");
-  assert.notEqual(await clear.evaluate((el) => getComputedStyle(el).boxShadow), "none");
+  await checkSample();
+  assert.equal(await clear.evaluate((el) => getComputedStyle(el).boxShadow), "none");
   console.log("PASS 深色模式与减少动态效果");
 
   await clear.click();
@@ -70,11 +81,13 @@ try {
   assert.ok(await loadSamples.isVisible());
   console.log("PASS 点「清空」后回到空队列");
 
-  await page.locator('input[type="file"]').first().setInputFiles([
+  await page.locator('.queue-pane input[type="file"][accept*=".csv"]').setInputFiles([
     { name: "名单.csv", mimeType: "text/csv", buffer: Buffer.from("姓名,手机\n李明华,13812345678\n") },
   ]);
   await page.locator(".queue-item").waitFor();
   assert.ok(!(await highlighted()));
+  assert.equal(await clear.getAttribute("title"), "清空待处理队列（保留会话还原映射）");
+  assert.match(await page.locator(".queue-item").innerText(), /名单\.csv/);
   await page.waitForTimeout(300);
   await shot("03-own-documents.png");
   console.log("PASS 只有自己的文档时「清空」保持普通样式");

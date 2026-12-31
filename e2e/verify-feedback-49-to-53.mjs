@@ -2,7 +2,7 @@
 // 1. 反馈 #49：词库页默认收起「逐条添词」与「批量添词」、互斥展开并自动聚焦、文本模式移入「更多 ▾」、移除「恢复默认示例」、切换词库包自动重置筛选回「全部」
 // 2. 反馈 #50/#51：「更多分类 ▾」弹窗宽度收敛至 <= 284px 消除大片空白；批量添词「导入为」外置为左侧静态标签且下拉选项不含「导入为：」前缀
 // 3. 反馈 #52：公文文号精准边界识别（「此表根据楚办字〔2019〕28号」不误吞前缀，合法机关代字完整保留）
-// 4. 反馈 #53：待确认金额/日期疑点主按钮为「仅本次脱敏」并附提示；正则金额/日期 Token 浮层明示「不写入永久词库」；词库不含自动识别金额/日期
+// 4. 反馈 #53：待确认金额主按钮为「按金额脱敏」并附仅本次提示；正则金额/日期 Token 浮层明示「不写入永久词库」；词库不含自动识别金额/日期
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -162,7 +162,10 @@ try {
   const batchOptions = await page
     .locator('[data-testid="dict-batch-paste-cat-select"] option')
     .allInnerTexts();
-  assert.ok(batchOptions.length >= 19, "批量添词分类选项数量异常");
+  assert.deepEqual(
+    await page.getByTestId("dict-batch-paste-cat-select").locator("option").evaluateAll((els) => els.map((el) => el.value)),
+    [..."自企人项区址域链车账文密号证卡码邮网"]
+  );
   assert.ok(
     batchOptions.every((t) => !t.startsWith("导入为") && !t.startsWith("添加为")),
     `下拉选项不应再重复前缀: ${batchOptions.slice(0, 5).join(", ")}`
@@ -218,7 +221,7 @@ try {
 
   // 加载示例文稿并填入公文文号与金额日期测试文本
   const docNoSample =
-    "注：1.此表根据楚办字〔2019〕28号文件整理。\n请严格按照国办发〔2025〕8号、详见自然资规〔2024〕1号执行。\n经信委发〔2024〕2号、本政发〔2024〕1号、如政发〔2024〕3号。\n金额：3200万元，另需核查3,200万（未带元），签约日期：2026年12月22日。";
+    "注：1.此表根据楚办字〔2019〕28号文件整理。\n请严格按照国办发〔2025〕8号、详见自然资规〔2024〕1号执行。\n经信委发〔2024〕2号、本政发〔2024〕1号、如政发〔2024〕3号。\n金额：3200万元，另需核查3,200万（未带元），设备报价3100万，另行结算。签约日期：2026年12月22日。";
 
   await page.locator('[data-testid="load-sample-docs-btn"]').click();
   await page.locator(".queue-item").filter({ hasText: ".txt" }).first().click();
@@ -260,27 +263,22 @@ try {
   assert.ok(noteText.includes("不写入永久词库"), `正则金额浮层应提示不写入永久词库，实际: ${noteText}`);
   await page.locator('[data-testid="inspector-close-btn"]').click();
 
-  // 7.2 点击待确认金额疑点，验证主按钮为「仅本次脱敏」并带一次性提示
-  const suspectSpan = page.locator('[data-testid="suspect"]', { hasText: "3,200万" }).first();
-  if ((await suspectSpan.count()) > 0) {
-    await suspectSpan.click();
-    const suspectTip = page.locator('[data-testid="suspect-session-tip"]');
-    await suspectTip.waitFor({ state: "visible" });
-    const primaryBtnText = await page
-      .locator('[data-testid="suspect-primary-row"] button.btn-primary')
-      .innerText();
-    assert.equal(primaryBtnText.trim(), "仅本次脱敏", "金额疑点主按钮应为「仅本次脱敏」");
-    const secondaryBtnText = await page.locator('[data-testid="suspect-add-dict-btn"]').innerText();
-    assert.equal(secondaryBtnText.trim(), "加入词库…", "次级兜底按钮应为「加入词库…」");
-    await shot("07-amount-date-no-dict.png");
-    console.log("PASS #53: 金额疑点主按钮已反转为「仅本次脱敏」，正则 Token 浮层明示不写入永久词库");
-  } else {
-    // 兜底：点击正则日期 Token 截图
-    await page.locator(".preview-surface .tok", { hasText: /〔日\d+〕/ }).first().click();
-    await page.locator('[data-testid="inspector-no-dict-note"]').waitFor({ state: "visible" });
-    await shot("07-amount-date-no-dict.png");
-    console.log("PASS #53: 正则金额/日期浮层明示不写入永久词库");
-  }
+  // 7.2 日期与待确认金额都要实际检查，不允许一个分支替代另一个。
+  await page.locator(".preview-surface .tok", { hasText: /〔日\d+〕/ }).first().click();
+  assert.match(await noDictNote.innerText(), /不写入永久词库/);
+  await page.getByTestId("inspector-close-btn").click();
+
+  const pending = page.getByTestId("suspect").filter({ hasText: "3100万" });
+  await pending.click();
+  assert.match(await page.getByTestId("suspect-session-tip").innerText(), /仅本次按金额脱敏，不写入固定词库/);
+  const primary = page.getByTestId("suspect-primary-row").locator("button.btn-primary");
+  assert.equal(await primary.innerText(), "按金额脱敏");
+  assert.equal(await page.getByTestId("suspect-add-dict-btn").innerText(), "加入词库…");
+  await shot("07-amount-date-no-dict.png");
+  await primary.click();
+  await pending.waitFor({ state: "detached" });
+  assert.match(await page.locator(".preview-surface").innerText(), /设备报价〔金\d+〕，另行结算/);
+  console.log("PASS #53: 正则金额和日期不写入永久词库，待确认金额仅本次脱敏");
 
   // 7.3 回到词库确认自动识别金额/日期均未写入永久词库
   await page.locator('[data-testid="dict-tab-btn"]').click();
@@ -288,6 +286,7 @@ try {
   const allDictText = await page.locator(".dict-list").innerText();
   assert.ok(!allDictText.includes("3200万元"), "自动识别金额不得写入永久词库");
   assert.ok(!allDictText.includes("2026年12月22日"), "自动识别日期不得写入永久词库");
+  assert.ok(!allDictText.includes("3100万"), "仅本次处理的金额不得入库");
   assert.ok(!allDictText.includes("3,200万"), "待确认金额不得写入永久词库");
 
   assert.deepEqual(errors, [], `unexpected page errors: ${errors.join("; ")}`);

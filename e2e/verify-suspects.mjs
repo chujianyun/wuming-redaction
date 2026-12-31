@@ -241,10 +241,22 @@ try {
   });
 
   await step("全部处理完后提示消失", async () => {
-    for (let i = 0; i < 20 && (await panel.isVisible()); i += 1) {
-      await page.locator('[data-testid="suspect-ignore-btn"]').click();
-      await settle();
-    }
+    // 示例队列还有一份未勾选的文档。疑似原文和已替换的低置信词分别使用自己的检查器。
+    assert.equal(await panelTerm.innerText(), "张总");
+    assert.match(await page.locator(".queue-item.active").innerText(), /排障记录\.txt/);
+    await panel.getByTestId("suspect-ignore-btn").click();
+    const token = page.getByTestId("token-inspector");
+    await token.waitFor();
+    assert.match(await page.locator(".queue-item.active").innerText(), /工程纪要\.docx/);
+    assert.equal(await token.locator(".inspector-orig").innerText(), "陈经理");
+    assert.equal(await nav.innerText(), "下一处待确认 (1/1)");
+    assert.ok(!(await preview.innerText()).includes("陈经理"));
+    await token.getByTestId("inspector-ignore-once-btn").click();
+    await nav.waitFor({ state: "detached" });
+    assert.ok((await preview.innerText()).includes("陈经理"));
+    await page.locator(".queue-item").filter({ hasText: "排障记录.txt" }).click();
+    await preview.getByText("现场负责人张总", { exact: false }).first().waitFor();
+    assert.ok((await preview.innerText()).includes("张总"));
     assert.equal(await hints.count(), 0);
     assert.equal(await nav.count(), 0);
   });
@@ -256,10 +268,19 @@ try {
     const quick = page.locator('[data-testid="quick-clip-preview"]');
     assert.ok(!(await quick.innerText()).includes("400-123-4567"), "热线号码默认直接脱敏");
     assert.ok((await quick.innerText()).includes("HT-2026-0077"));
+    assert.deepEqual(await quick.locator(".suspect").allInnerTexts(), ["HT-2026-0077"]);
+    assert.equal(await quick.innerText(), "合同编号：HT-2026-0077，热线 〔号01〕，手机 〔号02〕");
     await quick.locator(".suspect").click();
     await settle();
     assert.ok(!(await quick.innerText()).includes("HT-2026-0077"));
-    await page.keyboard.press("Escape");
+    const result = await quick.innerText();
+    assert.equal(result, "合同编号：〔词01〕，热线 〔号01〕，手机 〔号02〕");
+    assert.ok(!result.includes("13812345678") && !result.includes("400-123-4567"));
+    await page.getByTestId("quick-write-clipboard-btn").click();
+    await quick.waitFor({ state: "hidden" });
+    const clip = await page.evaluate(() => window.__clip);
+    assert.ok(clip.startsWith(result));
+    for (const secret of ["HT-2026-0077", "13812345678", "400-123-4567"]) assert.ok(!clip.includes(secret));
   });
 
   await step("暗色模式", async () => {

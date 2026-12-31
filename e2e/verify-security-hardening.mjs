@@ -76,10 +76,13 @@ try {
   await page.keyboard.press("Escape");
 
   // Step 2: 导入示例文档并触发批量脱敏导出 + 零残留自检
-  await page.getByRole("button", { name: "加载示例" }).click();
+  await page.getByTestId("empty-load-sample-btn").click();
   await page.locator(".queue-item").first().waitFor({ state: "visible" });
-  await page.waitForTimeout(300);
+  await page.locator(".preview-surface .tok").first().waitFor();
+  const docCount = await page.locator(".queue-item").count();
 
+  const selectedCount = await page.locator(".queue-item input:checked").count();
+  assert.equal(selectedCount, 3);
   await page.getByRole("button", { name: /批量脱敏导出/ }).click();
   const exportSheet = page.locator(".export-sheet");
   await exportSheet.waitFor({ state: "visible" });
@@ -96,24 +99,23 @@ try {
   const persistedHistory = await page.evaluate((k) => localStorage.getItem(k), HISTORY_KEY);
   assert.equal(persistedHistory, null, "文档批量导出不得在本地写入历史映射");
 
-  // 验证 Toast 包含零残留自检通过提示，且状态栏出现自检胶囊按钮
-  const toastText = await page.getByTestId("toast").innerText();
-  assert.ok(toastText.includes("已按批次导出"), `unexpected toast: ${toastText}`);
-  assert.ok(toastText.includes("零残留自检通过"), `missing audit pass in toast: ${toastText}`);
-
+  // 导出份数在提示中，自检结论和实际扫描部件数在状态栏。
+  assert.equal(await page.getByTestId("toast").locator("> span").innerText(), `已导出 ${selectedCount} 份脱敏稿`);
   const statusAuditBtn = page.getByTestId("status-audit-btn");
   await statusAuditBtn.waitFor({ state: "visible" });
-  assert.ok((await statusAuditBtn.innerText()).includes("零残留通过"));
+  assert.equal(await statusAuditBtn.innerText(), "零残留通过");
+  assert.match(await statusAuditBtn.getAttribute("title"), /零残留反向自检通过（已扫描 [1-9]\d* 个内部部件）/);
 
   // Step 3: 打开零残留反向自检报告弹窗并截图
   await statusAuditBtn.click();
   const auditModal = page.getByTestId("export-audit-modal");
   await auditModal.waitFor({ state: "visible" });
   assert.equal((await page.getByTestId("audit-residual-count").innerText()).trim(), "0");
-  assert.ok((await page.getByTestId("audit-file-table").locator("tbody tr").count()) >= 1);
+  assert.equal(await page.getByTestId("audit-file-table").locator("tbody tr").count(), selectedCount);
   await shot(page, "03-export-audit-report-modal.png");
 
   await page.getByTestId("audit-export-md-btn").click();
+  await page.getByTestId("toast").filter({ hasText: /已导出零残留自检凭证：.+\.md/ }).waitFor();
   await page.keyboard.press("Escape");
   await auditModal.waitFor({ state: "detached" });
 
@@ -123,21 +125,31 @@ try {
   await whitebox.waitFor({ state: "visible" });
   assert.ok((await page.getByTestId("security-disk-history-status").innerText()).includes("0 条"));
   assert.ok((await page.getByTestId("security-last-audit-status").innerText()).includes("0 残留"));
+  assert.match(await page.getByTestId("security-session-mappings").innerText(), /^[1-9]\d* 条/);
   await shot(page, "04-security-whitebox-audit-status.png");
   await page.keyboard.press("Escape");
 
   // Step 5: 执行「真·阅后即焚」，核验队列、映射、自检状态全部清零
-  await page.getByRole("button", { name: "阅后即焚" }).click();
-  await page.waitForTimeout(250);
+  const burn = page.getByTestId("burn-session-btn");
+  assert.equal(await burn.innerText(), "阅后即焚");
+  await burn.click();
+  assert.equal(await burn.getAttribute("data-armed"), "true");
+  assert.equal(await burn.innerText(), "确认清空？");
+  assert.equal(await page.locator(".queue-item").count(), docCount);
+  assert.ok(await statusAuditBtn.isVisible());
+  await burn.click();
+  await page.getByTestId("empty-load-sample-btn").waitFor();
   assert.equal(await page.locator(".queue-item").count(), 0);
   assert.equal(await statusAuditBtn.count(), 0);
   const burnToast = await page.getByTestId("toast").innerText();
-  assert.ok(burnToast.includes("阅后即焚"), `unexpected burn toast: ${burnToast}`);
+  assert.ok(burnToast.includes("已清空会话与内存映射"), `unexpected burn toast: ${burnToast}`);
 
   await page.getByTestId("security-whitebox-trigger").click();
   await whitebox.waitFor({ state: "visible" });
   assert.ok((await page.getByTestId("security-session-mappings").innerText()).startsWith("0 条"));
   assert.equal((await page.getByTestId("security-last-audit-status").innerText()).trim(), "尚无记录");
+  assert.equal(await page.getByTestId("security-onnx-cache-count").innerText(), "0 篇（内存中）");
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), HISTORY_KEY), null);
   await shot(page, "05-after-true-burn-session.png");
 
   assert.equal(pageErrors.length, 0, `unexpected page errors: ${pageErrors.join("; ")}`);

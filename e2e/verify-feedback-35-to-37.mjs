@@ -130,7 +130,7 @@ try {
     assert.equal(lines[12], "请财政局、审计局协助复核", `standalone suffixes protected: ${lines[12]}`);
     assert.match(lines[13], /^赴〔区\d+〕〔企\d+〕调研$/, `company not merged: ${lines[13]}`);
     const hintText = (await page.locator('[data-testid="source-selection-hint"]').textContent()) || "";
-    assert.match(hintText, /划选可入库/);
+    assert.equal(hintText, `${SAMPLE_DOC.length} 字`);
     await page.screenshot({ path: path.join(OUT_DIR, "01-feedback-35-36-merged-with-whitelist.png") });
     await context.close();
   }
@@ -204,6 +204,8 @@ try {
     );
     const popover = page.locator('[data-testid="source-selection-popover"]');
     await popover.waitFor({ state: "visible" });
+    assert.match(await popover.innerText(), /加入词库/);
+    assert.match(await popover.getByTestId("selection-scope-text").innerText(), /丽江市宁蒗彝族自治县财政局/);
     await page.screenshot({ path: path.join(OUT_DIR, "04-feedback-37-left-selection-popover.png") });
 
     await popover.locator('[data-testid="selection-cat-企"]').click();
@@ -213,8 +215,11 @@ try {
     assert.match(lines[8], /^〔企\d+〕$/, `left selection quick-add should redact full phrase: ${lines[8]}`);
     const toastText = (await page.locator(".toast").textContent()) || "";
     assert.match(toastText, /丽江市宁蒗彝族自治县财政局/);
-    assert.match(toastText, /企/);
+    assert.match(toastText, /已加入词库.+共 1 处/);
     await page.screenshot({ path: path.join(OUT_DIR, "05-feedback-37-left-selection-added.png") });
+    await page.getByTestId("dict-tab-btn").click();
+    const added = page.locator(".dict-row", { hasText: targetPhrase });
+    assert.equal(await added.getByTestId("dict-cat-badge-btn").locator("span:not([aria-hidden])").innerText(), "企");
     await context.close();
   }
 
