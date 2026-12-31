@@ -182,26 +182,24 @@ try {
   await measureStrip(page, "02_placeholder_suffix_and_scale");
   await shot(page, "02-1283-scale-badge-single-row.png");
 
-  // 场景 3：切换「仿真替换」并验证 Toast 与正文仿真替换
+  // 场景 3：切换「仿真替换」并验证选中状态与正文仿真替换
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(300);
   const synPreview = await page.locator(".preview-surface").innerText();
   assert.ok(!synPreview.includes("陈明远"), "person must be replaced in synthetic mode");
   assert.ok(!synPreview.includes("清河县永安镇星河村委会"), "org must be replaced in synthetic mode");
   assert.ok(!synPreview.includes("〔"), "synthetic mode must not emit placeholder brackets");
-  const toastAfterSyn = await page.locator(".toast").innerText().catch(() => "");
-  assert.ok(
-    toastAfterSyn.includes("仿真替换"),
-    `expected toast to mention 仿真替换, got: ${toastAfterSyn}`
-  );
+  // d521720 起切换模式不再弹提示，改看按钮的选中状态。
+  assert.match((await page.getByTestId("mode-btn-synthetic").getAttribute("class")) || "", /active/);
   await measureStrip(page, "03_synthetic_replace");
   await shot(page, "03-1283-synthetic-replace.png");
 
-  // 场景 4：切换「不可逆掩码」并验证「不生成 .wmap」单行不折行
+  // 场景 4：切换「不可逆掩码」：没有旧徽标，按钮说明写清无法还原，单行不折行
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(250);
-  const maskNotice = (await page.getByTestId("mode-mask-notice").innerText()).trim();
-  assert.equal(maskNotice, "不生成 .wmap", `unexpected mask notice: ${maskNotice}`);
+  assert.equal(await page.getByTestId("mode-mask-notice").count(), 0);
+  const maskTitle = (await page.getByTestId("mode-btn-mask").getAttribute("title")) || "";
+  assert.match(maskTitle, /导出后无法还原，也不生成还原钥匙/, `unexpected mask title: ${maskTitle}`);
   await measureStrip(page, "04_mask_with_notice");
   await shot(page, "04-1283-mask-single-row.png");
 

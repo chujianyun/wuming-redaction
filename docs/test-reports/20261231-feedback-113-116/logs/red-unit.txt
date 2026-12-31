@@ -1,0 +1,124 @@
+✖ 116：正文没有的颜色，底部不出现 (5.129791ms)
+✖ 116：颜色说明写明数量，并与正文一致 (1.79775ms)
+✖ 116：多份文件时只说明当前这份 (0.893084ms)
+✖ 116：标题和空白页提示不误导 (0.571666ms)
+✖ 116：没有钥匙不能导出和复制，有钥匙可以 (0.688333ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 470.222375
+
+✖ failing tests:
+
+test at e2e/test-restore-honesty-unit.mjs:49:1
+✖ 116：正文没有的颜色，底部不出现 (5.129791ms)
+  AssertionError [ERR_ASSERTION]: 无文件
+  + actual - expected
+  
+  + [
+  +   'tok-restored',
+  +   'tok-fuzzy'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-restore-honesty-unit.mjs:50:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'tok-restored', 'tok-fuzzy' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-restore-honesty-unit.mjs:55:1
+✖ 116：颜色说明写明数量，并与正文一致 (1.79775ms)
+  AssertionError [ERR_ASSERTION]: 部分还原
+  + actual - expected
+  
+    [
+      [
+        'tok-restored',
+  +     '已精准还原'
+  -     '绿色：已还原 1 处'
+      ],
+  +   [
+  +     'tok-fuzzy',
+  +     '疑似被 AI 改写'
+  +   ]
+    ]
+  
+      at TestContext.<anonymous> (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-restore-honesty-unit.mjs:56:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ [ 'tok-restored', '已精准还原' ], [ 'tok-fuzzy', '疑似被 AI 改写' ] ],
+    expected: [ [ 'tok-restored', '绿色：已还原 1 处' ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-restore-honesty-unit.mjs:64:1
+✖ 116：多份文件时只说明当前这份 (0.893084ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'tok-restored',
+  +   'tok-fuzzy'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-restore-honesty-unit.mjs:65:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'tok-restored', 'tok-fuzzy' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-restore-honesty-unit.mjs:68:1
+✖ 116：标题和空白页提示不误导 (0.571666ms)
+  AssertionError [ERR_ASSERTION]: 标题不能预先声称有绿色原词
+      at TestContext.<anonymous> (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-restore-honesty-unit.mjs:70:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at e2e/test-restore-honesty-unit.mjs:74:1
+✖ 116：没有钥匙不能导出和复制，有钥匙可以 (0.688333ms)
+  AssertionError [ERR_ASSERTION]: 启明示例公司由林演示签署。
+  + actual - expected
+  
+    [
+  +   false,
+  +   false
+  -   true,
+  -   true
+    ]
+  
+      at TestContext.<anonymous> (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-restore-honesty-unit.mjs:77:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ false, false ],
+    expected: [ true, true ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

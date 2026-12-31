@@ -101,7 +101,7 @@ try {
   await page.getByRole("button", { name: "批量脱敏" }).click();
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(250);
-  await page.getByTestId("mode-mask-notice").waitFor({ state: "visible" });
+  assert.match((await page.getByTestId("mode-btn-mask").getAttribute("title")) || "", /无法还原/);
   assert.equal(await page.getByTestId("amount-scale-toggle").count(), 0);
   const maskPreview = await page.locator(".preview-surface").innerText();
   assert.ok(maskPreview.includes("138****5678"), `expected masked phone, got:\n${maskPreview}`);

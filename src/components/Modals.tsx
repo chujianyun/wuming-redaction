@@ -2795,7 +2795,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
 
           {redactionMode === "mask" ? (
             <div className="export-mask-notice" data-testid="export-mask-irreversible-notice">
-              当前为<strong>不可逆掩码模式</strong>：仅导出脱敏成品用于对外披露/共享，不生成 <code>.wmap</code> 还原钥匙（导出的文件无法还原回原文）。
+              <strong>不可逆掩码</strong>：导出后无法还原，也不生成还原钥匙。请留好原文件。
             </div>
           ) : (
             <>
@@ -3755,6 +3755,57 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
               写回剪贴板 (⌘/Ctrl+Enter)
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const DemoResetConfirm: React.FC<{
+  open: boolean;
+  queueCount: number;
+  /** False when no document is selected for redaction, so there is nothing to build a demo from. */
+  hasDemo: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}> = ({ open, queueCount, hasDemo, onCancel, onConfirm }) => {
+  const backdropDismiss = useBackdropDismiss(onCancel);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div className="sheet-backdrop" {...backdropDismiss}>
+      <div className="sheet confirm-format-sheet" role="alertdialog" data-testid="demo-reset-confirm">
+        <div className="sheet-header">
+          <span>{hasDemo ? "换成演示稿？" : "清空待还原队列？"}</span>
+        </div>
+        <div className="sheet-body">
+          <p className="confirm-format-desc" style={{ margin: 0 }}>
+            {hasDemo
+              ? `待还原队列里的 ${queueCount} 份稿件会被移除，换成演示稿。`
+              : `「批量脱敏」里没有勾选文件，生成不了演示稿。继续会清空队列里的 ${queueCount} 份稿件。`}
+            粘贴的内容无法找回，电脑里的原文件不受影响。
+          </p>
+        </div>
+        <div className="sheet-footer">
+          <button type="button" className="btn" autoFocus data-testid="demo-reset-cancel-btn" onClick={onCancel}>
+            取消
+          </button>
+          <button type="button" className="btn btn-primary" data-testid="demo-reset-confirm-btn" onClick={onConfirm}>
+            {hasDemo ? "换成演示稿" : "清空队列"}
+          </button>
         </div>
       </div>
     </div>

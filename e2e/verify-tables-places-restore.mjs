@@ -167,7 +167,7 @@ try {
   await clearRestore();
   await importText("fake.txt", "启明智联科技有限公司由林致远签署。");
   await step("还原：没有钥匙的仿真稿", async () => {
-    await expectStatus("neutral", "还没载入钥匙，暂时无法判断是否需要还原");
+    await expectStatus("neutral", "还没载入钥匙，载入后才能还原和导出。");
     assert.equal(await badge.innerText(), "未载入钥匙");
   }, "08-restore-no-key.png");
   await clearRestore();

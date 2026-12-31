@@ -178,6 +178,12 @@ function defaultDictCodeForCategory(category: EntityCategory): string {
   return CATEGORY_CODE[category] ?? CUSTOM_DICT_CODE;
 }
 
+/** Preview pane width below which the search box folds into the magnifier (about a 1231px window). */
+const SEARCH_INLINE_MIN_PANE = 480;
+/** Narrowest usable search box, and the header width taken by title, padding and gaps. */
+const SEARCH_BOX_MIN_WIDTH = 110;
+const PREVIEW_HEADER_FIXED = 100;
+
 export const RedactView: React.FC<RedactViewProps> = ({
   docs,
   activeDocId,
@@ -598,20 +604,65 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // The search box lives in the preview header. When the optional items on the right leave too
+  // little room, drop the total first (the per-source counts stay), then fold into the magnifier.
+  const headerRightRef = useRef<HTMLDivElement>(null);
+  const headerTotalRef = useRef<HTMLSpanElement>(null);
+  const [searchInline, setSearchInline] = useState(false);
+  const [totalHidden, setTotalHidden] = useState(false);
+  const hasDocs = docs.length > 0;
+  useLayoutEffect(() => {
+    const pane = previewPaneRef.current;
+    const right = headerRightRef.current;
+    const total = headerTotalRef.current;
+    if (!hasDocs || !pane || !right || !total) return;
+    let rightWidth = 0;
+    let totalWidth = 0;
+    const measure = () => {
+      // Hidden while searching: keep the last known widths.
+      if (right.offsetParent) {
+        if (total.offsetParent) totalWidth = total.offsetWidth + 8;
+        rightWidth = right.offsetWidth + (total.offsetParent ? 0 : totalWidth);
+      }
+      const room = pane.clientWidth - PREVIEW_HEADER_FIXED - rightWidth;
+      const inline =
+        pane.clientWidth >= SEARCH_INLINE_MIN_PANE && room + totalWidth >= SEARCH_BOX_MIN_WIDTH;
+      setSearchInline(inline);
+      setTotalHidden(inline && room < SEARCH_BOX_MIN_WIDTH);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    observer.observe(right);
+    return () => observer.disconnect();
+  }, [hasDocs]);
+
+  const searching = searchQuery.trim() !== "" || (inDocSearchOpen && !searchInline);
+  const endSearch = useCallback(() => {
+    setSearchQuery("");
+    setSearchScope("preview");
+    searchInputRef.current?.blur();
+    onCloseInDocSearch?.();
+  }, [onCloseInDocSearch]);
+
+  useEffect(() => {
+    if (!hasDocs) setSearchQuery("");
+  }, [hasDocs]);
+
   const previewSearchCount = useMemo(
     () =>
-      inDocSearchOpen && searchQuery.trim()
+      searchQuery.trim()
         ? countPreviewSearchMatches(activeRes?.segments, searchQuery)
         : 0,
-    [inDocSearchOpen, activeRes?.segments, searchQuery]
+    [activeRes?.segments, searchQuery]
   );
 
   const sourceSearchMatches = useMemo(
     () =>
-      inDocSearchOpen && searchQuery.trim() && activeDoc
+      searchQuery.trim() && activeDoc
         ? findTextMatches(activeDoc.content, searchQuery)
         : [],
-    [inDocSearchOpen, activeDoc, searchQuery]
+    [activeDoc, searchQuery]
   );
 
   const activeSearchCount =
@@ -627,31 +678,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, [inDocSearchOpen, inDocSearchFocusTick]);
 
   useEffect(() => {
-    if (!inDocSearchOpen || anyModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (selectionPopover || scalePopOpen || activeSuspect || selectedMapping) return;
-      e.preventDefault();
-      onCloseInDocSearch?.();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    inDocSearchOpen,
-    anyModalOpen,
-    selectionPopover,
-    scalePopOpen,
-    activeSuspect,
-    selectedMapping,
-    onCloseInDocSearch,
-  ]);
-
-  useEffect(() => {
     setSearchMatchIdx(0);
   }, [searchQuery, searchScope, activeDocId]);
 
   useEffect(() => {
-    if (!inDocSearchOpen || !searchQuery.trim() || activeSearchCount === 0) return;
+    if (!searchQuery.trim() || activeSearchCount === 0) return;
     const safeIdx = Math.min(searchMatchIdx, activeSearchCount - 1);
     if (searchScope === "preview") {
       const target = previewSurfaceRef.current?.querySelector<HTMLElement>(
@@ -669,7 +700,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
         }
       }
     }
-  }, [inDocSearchOpen, searchQuery, searchScope, searchMatchIdx, activeSearchCount, sourceSearchMatches]);
+  }, [searchQuery, searchScope, searchMatchIdx, activeSearchCount, sourceSearchMatches]);
 
   const stepSearchMatch = useCallback(
     (delta: 1 | -1) => {
@@ -750,6 +781,34 @@ export const RedactView: React.FC<RedactViewProps> = ({
     setActiveSuspect(null);
     decidedKeyRef.current = null;
   }, []);
+
+  // Esc closes an open detail popover first, then ends the search.
+  useEffect(() => {
+    if (!searching || anyModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      if (selectionPopover || scalePopOpen) return;
+      e.preventDefault();
+      if (selectedMapping || activeSuspect) {
+        onSelectToken(null);
+        closeReview();
+        return;
+      }
+      endSearch();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    searching,
+    anyModalOpen,
+    selectionPopover,
+    scalePopOpen,
+    activeSuspect,
+    selectedMapping,
+    onSelectToken,
+    closeReview,
+    endSearch,
+  ]);
 
   // A decision drops the term from the list, sometimes only after the engine has run again. While
   // stepping through the list, move on to whatever took its place.
@@ -1610,9 +1669,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 sessionOnlyTermSet={sessionOnlyTermSet}
                 placeholderColorMode={placeholderColorMode}
                 redactionMode={rules.redactionMode}
-                searchQuery={inDocSearchOpen && searchScope === "source" ? searchQuery : ""}
+                searchQuery={searchScope === "source" ? searchQuery : ""}
                 activeSearchIndex={
-                  inDocSearchOpen && searchScope === "source" && sourceSearchMatches.length > 0
+                  searchScope === "source" && sourceSearchMatches.length > 0
                     ? Math.min(searchMatchIdx, sourceSearchMatches.length - 1)
                     : -1
                 }
@@ -1695,8 +1754,91 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
         <section className="pane" ref={previewPaneRef}>
           <div className="pane-header">
-            <span className="pane-title">脱敏预览</span>
-            <div className="preview-header-right">
+            {(searchInline || !searching) && <span className="pane-title">脱敏预览</span>}
+            {(searchInline || searching) && (
+              <div
+                className={`indoc-search${searching ? " searching" : ""}`}
+                role="search"
+                aria-label="文内快速查词"
+              >
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="input indoc-search-input"
+                  data-testid="indoc-search-input"
+                  aria-label="查词"
+                  placeholder="查词，看有没有漏"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Escape" && !searching) endSearch();
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    stepSearchMatch(e.shiftKey ? -1 : 1);
+                  }}
+                />
+                {searching && (
+                  <>
+                    <div className="indoc-search-scope" role="group" aria-label="查找范围">
+                      <button
+                        type="button"
+                        className={`indoc-scope-btn${searchScope === "preview" ? " active" : ""}`}
+                        data-testid="indoc-search-scope-preview"
+                        onClick={() => setSearchScope("preview")}
+                      >
+                        预览{searchQuery.trim() ? ` ${previewSearchCount}` : ""}
+                      </button>
+                      <button
+                        type="button"
+                        className={`indoc-scope-btn${searchScope === "source" ? " active" : ""}`}
+                        data-testid="indoc-search-scope-source"
+                        onClick={() => setSearchScope("source")}
+                      >
+                        原文{searchQuery.trim() ? ` ${sourceSearchMatches.length}` : ""}
+                      </button>
+                    </div>
+                    <span className="indoc-search-count tabular-nums" data-testid="indoc-search-count">
+                      {searchQuery.trim()
+                        ? activeSearchCount > 0
+                          ? `${Math.min(searchMatchIdx + 1, activeSearchCount)}/${activeSearchCount}`
+                          : "0 命中"
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost indoc-nav-btn"
+                      data-testid="indoc-search-prev"
+                      aria-label="上一处命中"
+                      disabled={activeSearchCount === 0}
+                      onClick={() => stepSearchMatch(-1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost indoc-nav-btn"
+                      data-testid="indoc-search-next"
+                      aria-label="下一处命中"
+                      disabled={activeSearchCount === 0}
+                      onClick={() => stepSearchMatch(1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost indoc-close-btn"
+                      data-testid="indoc-search-close"
+                      aria-label="结束查词"
+                      onClick={endSearch}
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            <div className="preview-header-right" ref={headerRightRef} hidden={searching}>
               {neuralBackendSummary && (
                 <span
                   className={`preview-neural-badge ${
@@ -1753,7 +1895,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   })}
                 </div>
               )}
-              <span className="pane-meta tabular-nums">
+              <span className="pane-meta tabular-nums" ref={headerTotalRef} hidden={totalHidden}>
                 本份识别 {activeRes ? activeRes.mappings.length : 0} 处
               </span>
             </div>
@@ -1783,7 +1925,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 type="button"
                 className={`mode-seg-btn mode-mask ${rules.redactionMode === "mask" ? "active" : ""}`}
                 data-testid="mode-btn-mask"
-                title="不可逆星号遮蔽（如 张*明、138****5678），供对外公示或截图使用"
+                title="用星号遮住原文，导出后无法还原，也不生成还原钥匙。适合公示或截图"
                 onClick={() => onChangeRedactionMode("mask")}
               >
                 不可逆掩码
@@ -1898,25 +2040,15 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 </div>
               )}
 
-            {rules.redactionMode === "mask" && (
-              <span
-                className="mode-mask-notice"
-                data-testid="mode-mask-notice"
-                title="不可逆对外披露模式：导出仅生成星号遮蔽成品，不生成 .wmap 还原钥匙（导出的文件无法还原回原文）"
-              >
-                不生成 .wmap
-              </span>
-            )}
-
-            {onToggleInDocSearch && (
+            {onToggleInDocSearch && !searchInline && (
               <button
                 type="button"
-                className={`preview-search-btn${inDocSearchOpen ? " active" : ""}`}
+                className={`preview-search-btn${searching ? " active" : ""}`}
                 data-testid="preview-search-btn"
                 aria-label="文内查词"
-                aria-pressed={inDocSearchOpen}
+                aria-pressed={searching}
                 title={`文内查词 (${navigator.userAgent.toLowerCase().includes("mac") ? "⌘F" : "Ctrl+F"})`}
-                onClick={onToggleInDocSearch}
+                onClick={searching ? endSearch : onToggleInDocSearch}
               >
                 <svg
                   width="14"
@@ -1947,89 +2079,6 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 <div className="redact-slow-runner" />
               </div>
               <span className="redact-slow-label">识别计算中… 当前正文可继续浏览</span>
-            </div>
-          )}
-
-          {inDocSearchOpen && (
-            <div
-              className="indoc-search-bar"
-              data-testid="indoc-search-bar"
-              role="search"
-              aria-label="文内快速查词"
-            >
-              <input
-                ref={searchInputRef}
-                type="text"
-                className="input indoc-search-input"
-                data-testid="indoc-search-input"
-                placeholder="查找关键词，核对是否漏脱…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCloseInDocSearch?.();
-                  } else if (e.key === "Enter") {
-                    e.preventDefault();
-                    stepSearchMatch(e.shiftKey ? -1 : 1);
-                  }
-                }}
-              />
-              <div className="indoc-search-scope" role="group" aria-label="查找范围">
-                <button
-                  type="button"
-                  className={`indoc-scope-btn${searchScope === "preview" ? " active" : ""}`}
-                  data-testid="indoc-search-scope-preview"
-                  onClick={() => setSearchScope("preview")}
-                >
-                  预览{searchQuery.trim() ? ` ${previewSearchCount}` : ""}
-                </button>
-                <button
-                  type="button"
-                  className={`indoc-scope-btn${searchScope === "source" ? " active" : ""}`}
-                  data-testid="indoc-search-scope-source"
-                  onClick={() => setSearchScope("source")}
-                >
-                  原文{searchQuery.trim() ? ` ${sourceSearchMatches.length}` : ""}
-                </button>
-              </div>
-              <span className="indoc-search-count tabular-nums" data-testid="indoc-search-count">
-                {searchQuery.trim()
-                  ? activeSearchCount > 0
-                    ? `${Math.min(searchMatchIdx + 1, activeSearchCount)}/${activeSearchCount}`
-                    : "0 命中"
-                  : ""}
-              </span>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost indoc-nav-btn"
-                data-testid="indoc-search-prev"
-                aria-label="上一处命中"
-                disabled={activeSearchCount === 0}
-                onClick={() => stepSearchMatch(-1)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost indoc-nav-btn"
-                data-testid="indoc-search-next"
-                aria-label="下一处命中"
-                disabled={activeSearchCount === 0}
-                onClick={() => stepSearchMatch(1)}
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost indoc-close-btn"
-                data-testid="indoc-search-close"
-                aria-label="关闭查找"
-                onClick={() => onCloseInDocSearch?.()}
-              >
-                ✕
-              </button>
             </div>
           )}
 
@@ -2083,7 +2132,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
             >
               {activeRes ? (() => {
                 const previewQuery =
-                  inDocSearchOpen && searchScope === "preview" ? searchQuery.trim() : "";
+                  searchScope === "preview" ? searchQuery.trim() : "";
                 const activePreviewMatch =
                   previewQuery && previewSearchCount > 0
                     ? Math.min(searchMatchIdx, previewSearchCount - 1)

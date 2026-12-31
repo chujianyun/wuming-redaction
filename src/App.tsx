@@ -94,7 +94,12 @@ import {
   uninstallModelApi,
   writeClipboardTextApi,
 } from "./api";
-import { restoreStatus } from "./utils/restoreStatus";
+import {
+  NO_KEY_TEXT,
+  copiedRestoredText,
+  exportedRestoredText,
+  restoreStatus,
+} from "./utils/restoreStatus";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
@@ -126,6 +131,7 @@ import {
   PassphraseSheet,
   QuickClipboardSheet,
   SettingsSheet,
+  DemoResetConfirm,
 } from "./components/Modals";
 import { RedactView } from "./components/RedactView";
 import { RestoreView } from "./components/RestoreView";
@@ -348,6 +354,7 @@ export const App: React.FC = () => {
   const [exportCancelling, setExportCancelling] = useState<boolean>(false);
   const [exportStageNote, setExportStageNote] = useState<string | null>(null);
   const [burnConfirmArmed, setBurnConfirmArmed] = useState<boolean>(false);
+  const [demoResetAsking, setDemoResetAsking] = useState(false);
   const [inDocSearchOpen, setInDocSearchOpen] = useState<boolean>(false);
   const [inDocSearchFocusTick, setInDocSearchFocusTick] = useState<number>(0);
   const exportingRedactedRef = useRef<boolean>(false);
@@ -2086,6 +2093,18 @@ export const App: React.FC = () => {
     setActiveRestoreId(built[0]?.id ?? null);
   }, [docs, resultsMap, rules.placeholderStyle, redactExportFilename]);
 
+  const loadRestoreDemo = () => {
+    setDemoResetAsking(false);
+    buildRestoreDemoFromSelected();
+    showToast("已重置 AI 润色演示稿");
+  };
+
+  /** The demo replaces the whole queue, so ask first unless the queue is empty. */
+  const requestRestoreDemo = () => {
+    if (restoreDocs.length > 0) setDemoResetAsking(true);
+    else loadRestoreDemo();
+  };
+
   const handleSwitchTab = (next: AppTab) => {
     setTab(next);
     if (next === "restore" && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
@@ -2965,6 +2984,8 @@ export const App: React.FC = () => {
     const pending = countSuspects(activeRes.segments, reviewedTerms);
     showToast(
       `${guard ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
+        rules.redactionMode === "mask" && activeRes.mappings.length > 0 ? "，这份内容无法还原" : ""
+      }${
         pending > 0 ? `，其中 ${pending} 处待确认内容未脱敏` : ""
       }`,
       pending > 0
@@ -3658,19 +3679,13 @@ export const App: React.FC = () => {
 
   const handleBatchRestoreExport = async () => {
     if (exportingRestoredRef.current) return;
+    if (effectiveRestoreMappings.length === 0) {
+      showToast(NO_KEY_TEXT);
+      return;
+    }
     const totalFuzzy = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
     if (totalFuzzy > 0) {
       showToast(`仍有 ${totalFuzzy} 处疑似被 AI 改写标记未确认，已拦截批量导出`);
-      return;
-    }
-    const totalUnmatched = Object.values(restoreResultsMap).reduce(
-      (s, r) => s + r.unmatchedCount,
-      0
-    );
-    if (effectiveRestoreMappings.length === 0 && totalUnmatched > 0) {
-      showToast(
-        `当前未载入还原映射表，仍有 ${totalUnmatched} 处脱敏标记未还原，请先点击「导入钥匙」载入 .wmap`
-      );
       return;
     }
     exportingRestoredRef.current = true;
@@ -3695,7 +3710,12 @@ export const App: React.FC = () => {
         showToast("已取消批量还原导出，未保留未完成的临时产物", { durationMs: 4000 });
         return;
       }
-      showToast(`已导出 ${summary.exportedPaths.length} 份还原终稿`);
+      showToast(
+        exportedRestoredText(
+          summary.exportedPaths.length,
+          restoreDocs.flatMap((d) => restoreResultsMap[d.id] ?? [])
+        )
+      );
     } catch (e) {
       showToast(String(e));
     } finally {
@@ -3704,6 +3724,17 @@ export const App: React.FC = () => {
       setExportCancelling(false);
       setExportProgress(null);
     }
+  };
+
+  const handleCopyRestored = async () => {
+    const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
+    if (!active) return;
+    if (effectiveRestoreMappings.length === 0) {
+      showToast(NO_KEY_TEXT);
+      return;
+    }
+    await navigator.clipboard.writeText(active.restoredText);
+    showToast(copiedRestoredText(active));
   };
 
   const handleBurn = () => {
@@ -3825,6 +3856,8 @@ export const App: React.FC = () => {
 
   const handleCopyRedactedRef = useRef(handleCopyRedacted);
   handleCopyRedactedRef.current = handleCopyRedacted;
+  const handleCopyRestoredRef = useRef(handleCopyRestored);
+  handleCopyRestoredRef.current = handleCopyRestored;
   const handleBatchRestoreExportRef = useRef(handleBatchRestoreExport);
   handleBatchRestoreExportRef.current = handleBatchRestoreExport;
 
@@ -3842,7 +3875,8 @@ export const App: React.FC = () => {
     contactOpen ||
     feedbackOpen ||
     profileModalMode !== null ||
-    auditModalOpen;
+    auditModalOpen ||
+    demoResetAsking;
 
   // The guide steps aside for any other dialog and continues once it closes.
   const guideVisible = guide !== null && !otherModalOpen && pendingLegacyImport === null;
@@ -3911,12 +3945,7 @@ export const App: React.FC = () => {
         if (tab === "redact") {
           void handleCopyRedactedRef.current();
         } else if (tab === "restore") {
-          const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
-          if (active) {
-            void navigator.clipboard.writeText(active.restoredText).then(() => {
-              showToast("已复制当前还原终稿");
-            });
-          }
+          void handleCopyRestoredRef.current();
         }
       }
     };
@@ -3927,8 +3956,6 @@ export const App: React.FC = () => {
     tab,
     docs,
     restoreDocs,
-    activeRestoreId,
-    restoreResultsMap,
     buildRestoreDemoFromSelected,
     handleAddFiles,
     handleAddRestoreFiles,
@@ -4643,22 +4670,14 @@ export const App: React.FC = () => {
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
           }}
-          onResetDemoDocs={() => {
-            buildRestoreDemoFromSelected();
-            showToast("已重置 AI 润色演示稿");
-          }}
+          onResetDemoDocs={requestRestoreDemo}
           onImportKey={handleImportWmapInteractive}
           onExportKey={handleExportWmapInteractive}
           onToggleHighlightRestored={(checked) => {
             setHighlightRestored(checked);
             void persistSettings({ highlightRestored: checked });
           }}
-          onCopyRestored={async () => {
-            const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
-            if (!active) return;
-            await navigator.clipboard.writeText(active.restoredText);
-            showToast("已复制当前还原终稿");
-          }}
+          onCopyRestored={() => void handleCopyRestored()}
           onBatchRestoreExport={handleBatchRestoreExport}
           onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
           onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
@@ -5516,9 +5535,17 @@ export const App: React.FC = () => {
         onConfirmExport={handleConfirmBatchExport}
         onGoToRestoreDemo={() => {
           setExportOpen(false);
-          buildRestoreDemoFromSelected();
           setTab("restore");
+          requestRestoreDemo();
         }}
+      />
+
+      <DemoResetConfirm
+        open={demoResetAsking}
+        queueCount={restoreDocs.length}
+        hasDemo={docs.some((d) => d.selected)}
+        onCancel={() => setDemoResetAsking(false)}
+        onConfirm={loadRestoreDemo}
       />
 
       <QuickClipboardSheet

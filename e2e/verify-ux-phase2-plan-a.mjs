@@ -207,16 +207,18 @@ try {
     await page.waitForTimeout(120);
     assert.equal(await page.locator('[data-testid="shortcut-cheatsheet-modal"]').count(), 0);
 
-    // Preview magnifier search button & Cmd/Ctrl+F search both work
+    // Wide window: the search box is always there; Cmd/Ctrl+F focuses it, Esc clears it
     await page.locator('[data-testid="empty-load-sample-btn"]').click();
     await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
-    await page.locator('[data-testid="preview-search-btn"]').click();
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
-    await page.locator('[data-testid="preview-search-btn"]').click();
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "detached" });
+    const searchBox = page.locator('[data-testid="indoc-search-input"]');
+    await searchBox.waitFor({ state: "visible" });
+    assert.equal(await page.locator('[data-testid="preview-search-btn"]').count(), 0);
     await page.keyboard.press("Control+f");
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.activeElement?.dataset.testid === "indoc-search-input");
+    await searchBox.fill("能源");
+    await page.locator('[data-testid="indoc-search-count"]').waitFor({ state: "visible" });
     await page.keyboard.press("Escape");
+    assert.equal(await searchBox.inputValue(), "");
 
     await ctx.close();
   }

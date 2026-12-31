@@ -1080,11 +1080,9 @@ where
         return Err("存在未确认的疑似被 AI 改写标记，已拦截批量导出，请先复核确认。".into());
     }
 
-    let total_unmatched: usize = results.iter().map(|r| r.unmatched_count).sum();
-    if req.mappings.is_empty() && total_unmatched > 0 {
-        return Err(format!(
-            "当前未载入还原映射表，检测到 {total_unmatched} 处脱敏标记尚未还原，请先点击「导入钥匙」载入对应的 .wmap 文件。"
-        ));
+    // Without a key the output equals the input. Synthetic text shows no placeholder to detect.
+    if req.mappings.is_empty() {
+        return Err("还没载入钥匙，载入后才能还原和导出。".into());
     }
 
     let resolved_batch_dir = req
@@ -2644,6 +2642,65 @@ mod tests {
             remaining_entries
         );
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn restore_export_req(ai_text: &str, mappings: Vec<MappingEntry>) -> ExportRestoredRequest {
+        ExportRestoredRequest {
+            items: vec![ExportRestoredItem {
+                doc_id: "r1".into(),
+                name: "示例合同_已脱敏.txt".into(),
+                ext: "txt".into(),
+                source_path: None,
+                ai_text: ai_text.into(),
+                fuzzy_confirmed: false,
+            }],
+            mappings,
+            auto_open_folder: false,
+            target_batch_dir: None,
+        }
+    }
+
+    #[test]
+    fn export_restored_without_key_is_refused_even_when_no_placeholder_is_visible() {
+        let root = make_temp_dir("export_restored_no_key");
+        let out_dir = root.join(EXPORT_SUBDIR_RESTORED);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // 仿真替换稿看起来像正常文本，认不出任何占位标记。
+        for text in ["启明示例公司由林演示签署。", "甲方：〔企01〕"] {
+            let res = run_export_restored_with_progress(
+                restore_export_req(text, Vec::new()),
+                &out_dir,
+                &cancel,
+                |_| {},
+            );
+            let err = res.err().unwrap_or_else(|| panic!("没有钥匙时必须拒绝导出：{text}"));
+            assert!(err.contains("钥匙"), "{err}");
+            assert!(!out_dir.exists(), "被拒绝的导出不能留下文件");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_restored_with_key_still_works_when_nothing_matched() {
+        let root = make_temp_dir("export_restored_zero_hit");
+        let out_dir = root.join(EXPORT_SUBDIR_RESTORED);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let key = vec![MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "青禾示例有限公司".into(),
+            category: crate::domain::EntityCategory::Org,
+            source: crate::domain::MatchSource::Dict,
+            confidence: None,
+        }];
+        let summary = run_export_restored_with_progress(
+            restore_export_req("启明示例公司由林演示签署。", key),
+            &out_dir,
+            &cancel,
+            |_| {},
+        )
+        .expect("有钥匙时不拦截");
+        assert_eq!(summary.exported_paths.len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 

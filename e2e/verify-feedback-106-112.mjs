@@ -87,29 +87,35 @@ try {
     await page.locator("textarea.editor-textarea").waitFor({ state: "visible" });
     await page.waitForTimeout(250);
 
-    // ID 106: magnifier toggle button exists, 26x26, has shortcut in title, toggles indoc-search-bar
-    const searchBtn = page.locator('[data-testid="preview-search-btn"]');
-    await searchBtn.waitFor({ state: "visible" });
-    const btnTitle = (await searchBtn.getAttribute("title")) || "";
-    assert.match(btnTitle, /(Ctrl\+F|⌘F)/, `magnifier button title must hint shortcut, got: ${btnTitle}`);
-    assert.equal(await searchBtn.getAttribute("aria-pressed"), "false");
-    assert.equal(await page.locator('[data-testid="indoc-search-bar"]').count(), 0);
-
-    await searchBtn.click();
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
-    assert.equal(await searchBtn.getAttribute("aria-pressed"), "true");
-
-    await page.locator('[data-testid="indoc-search-input"]').fill("能源");
+    // ID 106 / 113: at 1440 the search box is always visible in the preview header (no magnifier, no extra row)
+    const searchInput = page.locator('[data-testid="indoc-search-input"]');
+    await searchInput.waitFor({ state: "visible" });
+    assert.equal(await page.locator('[data-testid="preview-search-btn"]').count(), 0);
+    await searchInput.fill("能源");
     await page.waitForTimeout(150);
     assert.ok(
       (await page.locator('[data-testid="preview-search-hit"]').count()) >= 1,
       "search must highlight matching hits in preview"
     );
+    await page.locator('[data-testid="indoc-search-close"]').click();
+    assert.equal(await searchInput.inputValue(), "");
+    assert.equal(await page.locator('[data-testid="preview-search-hit"]').count(), 0);
 
-    // Clicking magnifier again collapses search bar
-    await searchBtn.click();
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "detached" });
+    // Narrow window: folds into the magnifier with a shortcut hint; click toggles the box
+    await page.setViewportSize({ width: 1060, height: 900 });
+    const searchBtn = page.locator('[data-testid="preview-search-btn"]');
+    await searchBtn.waitFor({ state: "visible" });
+    const btnTitle = (await searchBtn.getAttribute("title")) || "";
+    assert.match(btnTitle, /(Ctrl\+F|⌘F)/, `magnifier button title must hint shortcut, got: ${btnTitle}`);
     assert.equal(await searchBtn.getAttribute("aria-pressed"), "false");
+    await searchBtn.click();
+    await searchInput.waitFor({ state: "visible" });
+    assert.equal(await searchBtn.getAttribute("aria-pressed"), "true");
+    await searchBtn.click();
+    await searchInput.waitFor({ state: "detached" });
+    assert.equal(await searchBtn.getAttribute("aria-pressed"), "false");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await searchInput.waitFor({ state: "visible" });
 
     // ID 112: Help menu strictly 2 items (问题反馈 / 用户交流群), no shortcut modal
     await page.locator('[data-testid="help-menu-btn"]').click();
@@ -130,9 +136,9 @@ try {
 
     // Silent keyboard shortcuts still work (Ctrl+F & Escape)
     await page.keyboard.press("Control+f");
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.activeElement?.dataset.testid === "indoc-search-input");
     await page.keyboard.press("Escape");
-    await page.locator('[data-testid="indoc-search-bar"]').waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.activeElement?.dataset.testid !== "indoc-search-input");
 
     // Native button tooltips subtly hint shortcuts
     assert.match(
@@ -263,10 +269,10 @@ try {
     await page.waitForTimeout(120);
     const mSyntheticOn = await measureStrip("synthetic-scale-on");
 
-    // Mask mode: disabled keep-suffix & amount-scale hidden; 不生成 .wmap visible; single-row & zero jump
+    // Mask mode: disabled keep-suffix & amount-scale hidden; single-row & zero jump
     await page.locator('[data-testid="mode-btn-mask"]').click();
     await page.waitForTimeout(120);
-    await page.locator('[data-testid="mode-mask-notice"]').waitFor({ state: "visible" });
+    assert.equal(await page.locator('[data-testid="mode-mask-notice"]').count(), 0);
     assert.equal(await page.locator('[data-testid="keep-suffix-label"]').count(), 0, "keep-suffix must be hidden in mask mode");
     assert.equal(await page.locator('[data-testid="amount-scale-label"]').count(), 0, "amount-scale must be hidden in mask mode");
     const mMask = await measureStrip("mask");

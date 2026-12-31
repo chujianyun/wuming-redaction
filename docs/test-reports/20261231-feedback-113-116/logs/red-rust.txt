@@ -1,0 +1,24 @@
+   Compiling wuming-redaction v0.3.83 (~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.18s
+     Running unittests src/lib.rs (target/debug/deps/wuming_redaction_lib-7ba7ae55440374bd)
+
+running 3 tests
+test commands::tests::export_restored_without_key_is_refused_even_when_no_placeholder_is_visible ... FAILED
+test commands::tests::export_restored_with_key_still_works_when_nothing_matched ... ok
+test commands::tests::export_restored_cancel_cleans_only_current_run_and_preserves_existing ... ok
+
+failures:
+
+---- commands::tests::export_restored_without_key_is_refused_even_when_no_placeholder_is_visible stdout ----
+
+thread 'commands::tests::export_restored_without_key_is_refused_even_when_no_placeholder_is_visible' (12736888) panicked at src/commands.rs:2679:51:
+没有钥匙时必须拒绝导出：启明示例公司由林演示签署。
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    commands::tests::export_restored_without_key_is_refused_even_when_no_placeholder_is_visible
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 134 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

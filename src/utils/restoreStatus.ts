@@ -1,5 +1,8 @@
 import type { DocRestoreResult, MappingEntry, RestoreDoc } from "../types";
 
+/** Without a key the output always equals the input, so exporting or copying it as restored is refused. */
+export const NO_KEY_TEXT = "还没载入钥匙，载入后才能还原和导出。";
+
 export type RestoreStatusKind =
   | "empty" | "pending" | "fuzzy" | "no_key" | "no_key_marks" | "unmatched" | "wrong_key" | "partial" | "done";
 
@@ -44,7 +47,7 @@ export function restoreStatus(
   if (mappings.length === 0) {
     return unmatched > 0
       ? status("no_key_marks", "warn", `${unmatched} 未还原`, `有 ${unmatched} 处标记还没还原，请导入对应的钥匙。`)
-      : status("no_key", "neutral", "未载入钥匙", "还没载入钥匙，暂时无法判断是否需要还原。");
+      : status("no_key", "neutral", "未载入钥匙", NO_KEY_TEXT);
   }
   if (exact === 0) {
     return status("wrong_key", "warn", "钥匙不匹配", "这把钥匙没有匹配到任何内容，可能不是这份稿件的。");
@@ -79,4 +82,38 @@ export function restoreDocLabel(
   if (!res || res.fuzzyCount > 0 || res.unmatchedCount > 0) return null;
   if (res.exactCount > 0) return { text: "已还原", ok: true };
   return { text: hasKey ? "没有匹配" : "未载入钥匙", ok: false };
+}
+
+export interface RestoreLegendItem {
+  kind: "restored" | "fuzzy" | "unmatched";
+  text: string;
+}
+
+/** Explains only the colors the shown document really contains. */
+export function restoreLegend(
+  res: DocRestoreResult | undefined,
+  highlightRestored: boolean
+): RestoreLegendItem[] {
+  if (!res) return [];
+  const items: RestoreLegendItem[] = [];
+  if (highlightRestored && res.exactCount > 0) items.push({ kind: "restored", text: `绿色：已还原 ${res.exactCount} 处` });
+  if (res.fuzzyCount > 0) items.push({ kind: "fuzzy", text: `黄色：疑似改写 ${res.fuzzyCount} 处` });
+  if (res.unmatchedCount > 0) items.push({ kind: "unmatched", text: `红色：没有匹配 ${res.unmatchedCount} 处` });
+  return items;
+}
+
+export function copiedRestoredText(res: DocRestoreResult): string {
+  const left = res.fuzzyCount + res.unmatchedCount;
+  if (left > 0) return `已复制，其中 ${left} 处还没还原`;
+  return res.exactCount > 0 ? "已复制当前还原终稿" : "已复制，但没有还原任何内容";
+}
+
+export function exportedRestoredText(count: number, results: DocRestoreResult[]): string {
+  const untouched = results.filter((r) => r.exactCount === 0).length;
+  const unmatched = results.reduce((n, r) => n + r.unmatchedCount, 0);
+  const notes = [
+    untouched > 0 ? `其中 ${untouched} 份没有还原任何内容` : "",
+    unmatched > 0 ? `还有 ${unmatched} 处标记没有还原` : "",
+  ].filter(Boolean);
+  return notes.length > 0 ? `已导出 ${count} 份，${notes.join("，")}` : `已导出 ${count} 份还原终稿`;
 }

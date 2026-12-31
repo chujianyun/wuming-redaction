@@ -17,7 +17,7 @@ import { ConversionDiagPopover } from "./ConversionDiagPopover";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
-import { RestoreStatus, restoreDocLabel } from "../utils/restoreStatus";
+import { RestoreStatus, restoreDocLabel, restoreLegend } from "../utils/restoreStatus";
 
 interface RestoreViewProps {
   restoreDocs: RestoreDoc[];
@@ -147,6 +147,9 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     pieces: linkedPieces,
     docKey: activeRestoreId,
   });
+
+  const hasKey = globalMappingCount > 0;
+  const legend = restoreLegend(activeRes, highlightRestored);
 
   const activeFuzzyItems = useMemo(() => {
     if (!activeRes) return [];
@@ -399,7 +402,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             <div className="queue-list">
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
-                const label = restoreDocLabel(res, globalMappingCount > 0);
+                const label = restoreDocLabel(res, hasKey);
                 const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
                 const showFidelity =
                   Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
@@ -531,7 +534,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               className="btn btn-primary"
               data-tour="restore-export"
               data-testid="restore-batch-export-btn"
-              disabled={restoreDocs.length === 0 || exportingRestored}
+              disabled={restoreDocs.length === 0 || !hasKey || exportingRestored}
               onClick={onBatchRestoreExport}
             >
               {exportingRestored
@@ -678,7 +681,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         <section className="pane" data-tour="restore-result">
           <div className="pane-header">
             <span className="pane-title">
-              还原终稿（绿色为已回填原词）
+              还原终稿
               {activeRes?.syntheticMode && (
                 <span className="restore-synthetic-pill" data-testid="restore-synthetic-badge">
                   仿真还原模式
@@ -765,19 +768,21 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   );
                 })
               ) : (
-                <span style={{ color: "var(--ink-muted)" }}>请先在「批量脱敏」中处理文档或导入 .wmap 钥匙。</span>
+                <span style={{ color: "var(--ink-muted)" }}>导入 AI 返回稿后，这里显示还原结果。</span>
               )}
             </div>
           </div>
           <div className="pane-footer">
-            <div style={{ display: "flex", gap: 10, fontSize: 12.5 }}>
-              <span className="tok-restored">已精准还原</span>
-              <span className="tok-fuzzy">疑似被 AI 改写</span>
-              {(activeRes?.unmatchedCount ?? 0) > 0 && <span className="tok-unmatched">未匹配标记</span>}
+            <div className="restore-legend" data-testid="restore-legend">
+              {legend.map((item) => (
+                <span key={item.kind} className={`tok-${item.kind}`}>
+                  {item.text}
+                </span>
+              ))}
             </div>
             <button
               className="btn btn-sm btn-primary"
-              disabled={!activeRes}
+              disabled={!activeRes || !hasKey}
               onClick={onCopyRestored}
             >
               复制当前终稿

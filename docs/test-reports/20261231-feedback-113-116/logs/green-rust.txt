@@ -1,0 +1,564 @@
+   Compiling wuming-redaction v0.3.84 (~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.44s
+     Running unittests src/lib.rs (target/debug/deps/wuming_redaction_lib-ab32b336defb10cd)
+
+running 137 tests
+test commands::tests::legacy_settings_json_deserializes_with_export_defaults ... ok
+test commands::tests::burn_session_clears_caches_history_and_telemetry ... ok
+test commands::tests::load_files_emits_progress_and_supports_clean_cancel ... ok
+test commands::tests::find_wmaps_in_dirs_and_latest_batch_dir_work ... ok
+test commands::tests::load_pseudo_doc_emits_structured_error_code_and_path ... ok
+test commands::tests::release_notes_url_normalizes_version_and_rejects_injection ... ok
+test commands::tests::resolves_default_and_custom_export_root_dir ... ok
+test commands::tests::shared_export_path_uses_explicit_target_or_overwrites_in_shared_dir ... ok
+test commands::tests::cmd_load_files_prefixes_failed_file_name_and_skips_restored_subdir_in_restore_mode ... ok
+test commands::tests::unique_output_path_avoids_overwriting_existing_files ... ok
+test commands::tests::export_restored_without_key_is_refused_even_when_no_placeholder_is_visible ... ok
+test feedback::tests::page_layer_cannot_reach_external_hosts_directly ... ok
+test commands::tests::open_source_document_validates_legacy_whitelist_strictly ... ok
+test commands::tests::storage_stats_count_only_task_batches_and_ignore_shared_dirs ... ok
+test feedback::tests::strict_offline_blocks_feedback_before_any_connection ... ok
+test feedback::tests::invalid_attachments_are_blocked_before_network_connection ... ok
+test formats::docx::tests::preserves_intermediate_run_styles_when_multiple_entities_redacted ... ok
+test formats::docx::tests::scrubs_app_xml_titles_of_parts_and_template ... ok
+test commands::tests::export_redacted_emits_stages_and_cancel_leaves_zero_half_files ... ok
+test formats::exif::tests::strips_jpeg_exif_and_comment_while_preserving_image_scan ... ok
+test formats::exif::tests::strips_png_text_and_exif_chunks_while_preserving_ihdr_idat_iend ... ok
+test formats::legacy::tests::names_cells_past_column_z ... ok
+test formats::legacy::tests::cleans_fields_cells_and_control_marks ... ok
+test commands::tests::export_restored_with_key_still_works_when_nothing_matched ... ok
+test commands::tests::export_restored_cancel_cleans_only_current_run_and_preserves_existing ... ok
+test formats::audit::tests::detects_residual_inside_nested_embedding_and_passes_when_clean ... ok
+test mapping_history::tests::encrypted_history_never_writes_plaintext_and_roundtrips ... ok
+test mapping_history::tests::secure_delete_removes_legacy_plaintext_file ... ok
+test profiles::tests::import_export_profile_validates_schema_and_deduplicates_names ... ok
+test profiles::tests::migrates_legacy_dictionary_json_into_default_profile_without_data_loss ... ok
+test profiles::tests::profile_crud_and_active_profile_persistence_work_and_protect_default ... ok
+test redactor::addresses::tests::blocks_generic_phrases_and_tier2_bare_words ... ok
+test formats::xlsx::tests::redacts_xlsx_sheet_names_pivot_cache_currency_dates_headers_and_app_titles ... ok
+test redactor::addresses::tests::merges_adjacent_region_and_address_spans ... ok
+test redactor::addresses::tests::trims_invalid_attached_compound_after_road_number ... ok
+test redactor::addresses::tests::yields_to_grassroots_org_suffixes ... ok
+test redactor::addresses::tests::matches_road_compounds_and_standalone_tier1_compounds ... ok
+test redactor::contacts::tests::recognizes_blue_and_nev_license_plates ... ok
+test redactor::contacts::tests::rejects_plate_false_positives ... ok
+test redactor::contacts::tests::respects_email_rule_priority_for_login_email ... ok
+test redactor::contacts::tests::recognizes_nicknames_and_social_accounts ... ok
+test redactor::dictionary::tests::caches_parsed_dict_dsl_for_identical_inputs ... ok
+test formats::legacy::tests::reads_binary_ppt_and_dps_via_builtin_converter ... ok
+test redactor::contacts::tests::skips_placeholders_and_clauses_for_nicknames ... ok
+test formats::pptx::tests::pptx_reads_redacts_and_restores_across_runs_notes_comments_and_links ... ok
+test redactor::doc_no::tests::handles_long_organ_names_and_multiple_delimiters ... ok
+test redactor::doc_no::tests::protects_legitimate_organ_prefixes_with_ambiguous_initials ... ok
+test redactor::doc_no::tests::respects_whitelist_on_trimmed_doc_no ... ok
+test redactor::doc_no::tests::splits_conjunction_before_doc_no_without_swallowing_month ... ok
+test redactor::doc_no::tests::strips_introducer_prefix_from_user_screenshot_case ... ok
+test redactor::doc_no::tests::strips_multi_char_introducers_and_preserves_doc_no ... ok
+test redactor::doc_no::tests::strips_safe_single_char_leading_connectors ... ok
+test redactor::engine::tests::auto_detected_amounts_and_dates_never_enter_discovered_terms ... ok
+test redactor::dictionary::tests::sensitive_dict_term_matches_embedded_digit_code ... ok
+test redactor::dictionary::tests::parses_sensitive_and_custom_single_char_tags_and_round_trips ... ok
+test commands::tests::filename_only_entity_redacts_and_restores_roundtrip ... ok
+test redactor::dictionary::tests::feedback_101_custom_dict_code_replacement_dsl_and_three_modes ... ok
+test feedback::tests::server_error_message_is_shown_and_attempt_is_still_recorded ... ok
+test feedback::tests::standard_mode_sends_feedback_and_records_it ... ok
+test feedback::tests::multipart_submission_sends_local_documents_without_base64 ... ok
+test redactor::general_org::tests::blocks_generic_and_compound_prose_false_positives ... ok
+test redactor::place_guard::tests::separates_names_from_kinds ... ok
+test redactor::general_org::tests::recognizes_all_nine_feedback_78_items_and_industry_orgs ... ok
+test redactor::engine::tests::session_temp_code_uses_separate_counter_from_dict_term ... ok
+test redactor::engine::tests::keep_entity_suffix_preserves_full_orig_and_safe_office_export ... ok
+test redactor::engine::tests::feedback_102_short_region_recall_synthetic_consistency_and_export_guard ... ok
+test redactor::public_org::tests::covers_all_19_feedback_43_party_suffixes_full_and_short ... ok
+test redactor::engine::tests::covers_feedback_64_compound_addresses_residential_suffix_and_lossless_restore ... ok
+test redactor::public_org::tests::covers_all_eight_public_sectors_and_deliberative_organs ... ok
+test redactor::public_org::tests::covers_feedback_60_and_61_township_stations_grassroots_and_public_hospitals ... ok
+test redactor::public_org::tests::covers_all_67_chuxiong_gov_agencies_half_word_fix_brackets_and_guards ... ok
+test redactor::regions::tests::avoids_common_chinese_false_positives ... ok
+test redactor::public_org::tests::covers_feedback_45_level_direct_organ_working_committees_and_guards ... ok
+test redactor::regions::tests::canonical_region_atom_key_covers_all_30_autonomous_prefectures ... ok
+test redactor::regions::tests::handles_cascade_generic_districts_only_after_city ... ok
+test redactor::regions::tests::handles_short_two_char_counties_cleanly ... ok
+test redactor::regions::tests::matches_all_eight_items_from_feedback_24 ... ok
+test redactor::public_org::tests::guards_against_commercial_and_prose_false_positives ... ok
+test redactor::regions::tests::respects_whitelist_including_enclosing_org_names ... ok
+test redactor::regions::tests::covers_feedback_60_named_communities_and_multi_ethnic_townships ... ok
+test redactor::regions::tests::merges_region_org_suffixes_longest_first_and_respects_guards ... ok
+test redactor::regions::tests::merges_strictly_descending_adjacent_regions_and_preserves_boundaries ... ok
+test redactor::regions::tests::matches_new_changes_and_trims_leading_verbs ... ok
+test redactor::rules::tests::ignores_unlabelled_or_non_phone_numbers ... ok
+test redactor::rules::tests::outer_parentheses_not_consumed_when_not_keeping_units ... ok
+test redactor::suffix::tests::corporate_tables_are_strictly_longest_first_and_unique ... ok
+test redactor::suffix::tests::splits_suffixed_placeholder_tokens ... ok
+test redactor::suffix::tests::extracts_allowed_suffixes_and_protects_bare_names_and_secrets ... ok
+test redactor::regions::tests::supports_independent_admin_and_town_switches ... ok
+test redactor::engine::tests::feedback_69_synthetic_regional_consistency_cross_doc_and_lossless_restore ... ok
+test redactor::synthetic::tests::all_public_org_tier1_and_grassroots_suffixes_map_to_public_pool ... ok
+test redactor::rules::tests::recognizes_bracketed_currency_code_suffix_and_upper_variants ... ok
+test redactor::rules::tests::recognizes_labelled_landlines_and_hotlines_without_hyphens ... ok
+test redactor::synthetic::tests::corporate_orgs_longest_first_aliases_and_no_fabricated_suffix ... ok
+test redactor::rules::tests::recognizes_bracketed_contract_amounts_preserving_units ... ok
+test redactor::synthetic::tests::feedback_71_alias_group_and_keep_suffix_false_behavior ... ok
+test redactor::synthetic::tests::disjoint_pools_have_no_cross_contamination ... ok
+test redactor::synthetic::tests::neutral_corp_brand_pool_is_unique_2char_and_disjoint_from_other_pools ... ok
+test redactor::synthetic::tests::chinese_clinic_suspect_confirmed_preserves_suffix_and_placeholder_xx_not_false_positive ... ok
+test redactor::synthetic::tests::medical_and_grassroots_orgs_preserve_suffix_and_use_public_pool ... ok
+test redactor::synthetic::tests::org_suffixes_are_strictly_longest_first_and_unique ... ok
+test redactor::synthetic::tests::address_synthetic_preserves_residential_building_suffixes_and_composite_structure ... ok
+test redactor::synthetic::tests::feedback_71_all_public_org_suffix_families_never_leak_to_corporate_pool ... ok
+test redactor::synthetic::tests::region_pool_has_64_unique_entries_and_hierarchical_org_consistency ... ok
+test redactor::synthetic::tests::feedback_71_party_committee_depts_cross_sector_and_autonomous_consistency ... ok
+test redactor::synthetic::tests::grassroots_party_station_and_medical_suffixes_preserve_exact_semantics ... ok
+test redactor::synthetic::tests::synthetic_keep_suffix_false_hides_org_region_address_and_title_suffixes ... ok
+test redactor::synthetic::tests::regions_preserve_admin_level_and_persons_preserve_titles ... ok
+test redactor::synthetic::tests::scale_amount_text_guards_invalid_and_zero_collapse ... ok
+test redactor::table_fields::tests::plain_text_tables_are_read_too ... ok
+test redactor::urls::tests::avoids_email_host_and_filenames ... ok
+test restore::tests::flags_standard_placeholders_as_unmatched_when_mappings_empty ... ok
+test redactor::urls::tests::recognizes_bare_domains_and_domain_with_path ... ok
+test redactor::urls::tests::respects_whitelist ... ok
+test redactor::urls::tests::disabling_url_does_not_mangle_public_urls_when_domain_is_on ... ok
+test restore::tests::restores_manually_edited_text_and_reports_other_batch_unmatched_tokens ... ok
+test restore::tests::restores_session_temp_placeholders_hex_lenticular_and_fuzzy ... ok
+test restore::tests::restores_synthetic_mode_and_scaled_amounts_in_single_pass ... ok
+test settings::tests::legacy_settings_json_deserializes_with_safe_defaults ... ok
+test telemetry::tests::extract_domain_handles_urls_ports_and_bare_hosts ... ok
+test restore::tests::restores_suffixed_placeholders_across_exact_fuzzy_and_dropped_suffix_layers ... ok
+test redactor::urls::tests::recognizes_full_urls_and_strips_trailing_punctuation ... ok
+test restore::tests::tolerates_five_llm_rewrite_patterns_and_restores_on_confirm ... ok
+test telemetry::tests::telemetry_records_redaction_duration_and_layer_counts ... ok
+test telemetry::tests::telemetry_tracks_outbound_requests_and_caps_at_ten ... ok
+test redactor::table_fields::tests::shared_fixture_cases ... ok
+test settings::tests::save_and_load_settings_round_trips_disclaimer_and_onboarding_atomically ... ok
+test settings::tests::legacy_import_prompt_mode_roundtrips_all_variants ... ok
+test mapping_history::tests::encrypted_history_prunes_older_than_7_days_and_caps_at_30 ... ok
+test wmap_discovery::tests::finds_wmap_in_parent_batch_folder_when_doc_is_in_redacted_subdir ... ok
+test wmap_discovery::tests::guards_against_wrong_v2_wmap_in_same_directory ... ok
+test wmap_discovery::tests::discovers_wmap_in_sibling_shared_dir_parallel_to_export_root ... ok
+test commands::tests::batch_wmap_exports_into_batch_root_and_matches_redacted_file ... ok
+test wmap_discovery::tests::wmap_v2_meta_never_leaks_original_sensitive_entities_and_roundtrips ... ok
+test wmap_discovery::tests::legacy_v1_wmap_in_same_dir_is_discovered_and_decrypts ... ok
+test wmap_discovery::tests::falls_back_to_export_root_batch_when_ai_doc_is_in_downloads ... ok
+test redactor::engine::tests::feedback_68_custom_amount_scale_reroll_and_historical_wmap_restore ... ok
+
+test result: ok. 137 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
+
+     Running unittests src/main.rs (target/debug/deps/wuming_redaction-ebb7c4c8f9660730)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ai_collab_enhancement.rs (target/debug/deps/ai_collab_enhancement-7b8a8fed1d20bf31)
+
+running 9 tests
+test irreversible_mask_mode_masks_all_entities_including_duplicate_mask_tokens_in_export ... ok
+test synthetic_semantic_suffixes_roundtrip_with_zero_residuals ... ok
+test proportional_amount_scaling_preserves_financial_ratios_and_restores_losslessly ... ok
+test alias_group_links_primary_and_aliases_even_when_alias_appears_first ... ok
+test l2_deep_rules_cover_extended_contacts_cloud_secrets_ipv6_and_optional_public_ip ... ok
+test restore_detects_all_five_llm_rewrite_categories_with_reasons ... ok
+test synthetic_grassroots_party_station_and_address_fidelity_roundtrips_losslessly ... ok
+test keep_entity_suffix_defaults_on_and_controls_both_placeholder_and_synthetic_modes ... ok
+test synthetic_mode_roundtrips_via_wmap_v2_and_avoids_source_collisions ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/core_engine.rs (target/debug/deps/core_engine-1ba0eebbb869d167)
+
+running 25 tests
+test department_toml_and_dsl_round_trip ... ok
+test deterministic_checksums_and_amount_unit_preservation ... ok
+test aho_corasick_longest_match_beats_shorter_alias ... ok
+test bank_cards_with_bad_luhn_on_common_prefix_are_redacted_with_review_and_clean_boundaries ... ok
+test cross_doc_shared_mapping_and_secret_marker_detection ... ok
+test baijiaxing_single_and_compound_surnames_work_in_labels_and_tables ... ok
+test every_number_in_a_column_is_redacted ... ok
+test id_numbers_with_a_wrong_check_digit_are_redacted_and_marked_for_review ... ok
+test lenticular_placeholder_style_round_trips ... ok
+test feedback_71_synthetic_party_committee_pipeline_and_lossless_restore ... ok
+test quick_clipboard_redact_restore_roundtrip_and_layer_hit_stats ... ok
+test feedback_33_cross_layer_region_merge_prevents_leak_and_merges_dict_chains ... ok
+test region_and_domain_tags_are_distinct ... ok
+test license_plates_and_social_accounts_redact_and_round_trip ... ok
+test single_pass_restore_prevents_chained_pollution_and_enforces_fuzzy_gate ... ok
+test feedback_42_43_universal_public_org_engine_and_docx_export ... ok
+test gov_org_suffixes_half_word_fix_brackets_and_guards_end_to_end ... ok
+test url_and_domain_rules_redact_cleanly_and_round_trip ... ok
+test feedback_34_region_org_suffix_merge_and_boundaries ... ok
+test whitelist_blocks_dict_and_regex_matches ... ok
+test feedback_84_85_corporate_industry_fidelity_and_neutral_brand_pool ... ok
+test test_feedback_35_36_bare_suffix_whitelist_and_adjacent_dict_org_merge ... ok
+test feedback_78_general_orgs_auto_redacted_with_suffix_and_branch_fidelity ... ok
+test feedback_82_multilevel_address_and_grassroots_synthetic_fidelity ... ok
+test wmap_aes256_gcm_round_trip_and_wrong_passphrase ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+     Running tests/dictionary_cache.rs (target/debug/deps/dictionary_cache-621fd4396129952c)
+
+running 1 test
+test caches_dictionary_matcher_for_identical_large_inputs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/dictionary_persistence.rs (target/debug/deps/dictionary_persistence-18814d899cb71e88)
+
+running 13 tests
+test department_toml_handles_minimal_hand_authored_entries ... ok
+test corrupt_dictionary_file_is_quarantined_and_returns_error_instead_of_silent_missing ... ok
+test missing_dictionary_file_returns_exists_false_and_atomic_save_roundtrips ... ok
+test resolve_app_data_dir_never_falls_back_to_relative_dot ... ok
+test empty_dictionary_profile_is_preserved_as_existing ... ok
+test corrupt_default_profile_without_backup_enters_protection_and_quarantines ... ok
+test department_toml_export_import_roundtrip_and_invalid_toml_error ... ok
+test corrupt_settings_json_quarantines_and_recovers_active_profile_from_mirror ... ok
+test save_default_profile_does_not_silently_swallow_legacy_dictionary_sync_error ... ok
+test atomic_write_retries_transient_lock_errors_and_leaves_no_tmp_files ... ok
+test missing_or_corrupt_primary_profile_auto_recovers_from_mirror_dir ... ok
+test missing_primary_and_mirror_auto_recovers_from_rolling_backup_and_supports_manual_restore ... ok
+test version_upgrade_auto_snapshots_and_caps_rolling_backups_at_ten ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running tests/feedback_105_and_ren_title.rs (target/debug/deps/feedback_105_and_ren_title-af5dd01be694761e)
+
+running 4 tests
+test feedback_105_whitelist_blocks_suspect_overlap_propagation_and_weak_prefix_wrap ... ok
+test feedback_105_real_banks_and_orgs_keep_full_recall ... ok
+test ren_verb_before_title_is_not_person_while_real_surname_ren_is_kept ... ok
+test feedback_105_generic_bank_and_group_phrases_are_never_orgs_or_suspects ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/feedback_99_100.rs (target/debug/deps/feedback_99_100-51df65760426fab2)
+
+running 5 tests
+test feedback_100_legacy_rule_config_migrates_smoothly_to_orthogonal_ymd ... ok
+test feedback_100_synthetic_doc_no_when_year_enabled_shifts_instead_of_hardcoding_2026 ... ok
+test feedback_100_synthetic_keep_year_preserves_year_in_dates_and_doc_no ... ok
+test feedback_100_placeholder_affixed_and_sandwich_support_fuzzy_restore ... ok
+test feedback_100_all_8_combinations_across_three_modes_and_leap_year_bounds ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/format_adapters.rs (target/debug/deps/format_adapters-999015762267cb38)
+
+running 20 tests
+test percent_encoded_link_addresses_are_redacted ... ok
+test docx_nested_textbox_extraction_preserves_outer_and_inner_paragraphs ... ok
+test docx_scrubs_core_xml_author_metadata_and_redacts_footnotes_endnotes_and_tabs ... ok
+test docx_cross_run_redaction_and_restoration_preserves_styles ... ok
+test docx_preserves_surrounding_run_styles_line_breaks_and_redacts_comments ... ok
+test txt_reader_falls_back_to_gb18030_for_legacy_windows_files ... ok
+test docx_scrubs_authors_custom_props_people_thumbnail_and_reports_images ... ok
+test xlsx_inspects_hidden_metadata_sheet_names_and_redacts_comments ... ok
+test pptx_and_dps_load_warning_redact_export_and_restore ... ok
+test xlsx_redacts_richtext_split_runs_and_inline_strings ... ok
+test xlsx_transform_preserves_formulas_and_redacts_shared_strings ... ok
+test apply_mappings_safely_never_corrupts_non_amount_numbers_in_office_export ... ok
+test terms_confirmed_by_the_user_are_redacted_inside_the_exported_word_file ... ok
+test xlsx_drawing_textboxes_are_visible_redacted_and_restored ... ok
+test docx_deleted_revisions_are_visible_redacted_and_restored ... ok
+test xlsx_redacts_numbers_stored_as_numbers_and_formula_results ... ok
+test docx_table_redaction_and_restoration_preserves_w_tbl_structure ... ok
+test docx_link_addresses_and_field_codes_are_redacted_and_restored ... ok
+test xlsx_link_addresses_are_redacted_and_restored ... ok
+test xlsx_redacts_person_name_column_with_baijiaxing_and_excel_rounded_bank_cards ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests/hardware_acceleration.rs (target/debug/deps/hardware_acceleration-e39d596808fa879a)
+
+running 8 tests
+test cpu_only_preference_forces_cpu_even_when_gpu_is_available ... ok
+test windows_directml_auto_prefers_directml_with_cpu_fallback ... ok
+test evaluate_model_fit_distinguishes_tiers_and_constraints ... ok
+test macos_apple_silicon_auto_prefers_coreml_and_metal_with_cpu_fallback ... ok
+test missing_gpu_gracefully_falls_back_to_cpu ... ok
+test parses_macos_vm_stat_linux_meminfo_and_df_k ... ok
+test settings_compute_preference_defaults_to_auto_and_round_trips_cpu_only ... ok
+test live_host_probe_returns_valid_providers_and_system_resources ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/key_auto_match.rs (target/debug/deps/key_auto_match-c14ad382329f98c3)
+
+running 3 tests
+test encrypted_history_with_default_rules_is_found_for_the_returned_text ... ok
+test key_index_keeps_no_suffix_text_and_records_the_right_mode ... ok
+test key_exported_with_default_rules_is_found_for_the_returned_text ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/legacy_office.rs (target/debug/deps/legacy_office-e776ba87f48fa620)
+
+running 26 tests
+test exported_csv_opens_in_excel_without_garbled_text ... ok
+test feedback_96b_com_temp_input_preserves_original_wps_et_dps_extensions ... ok
+test feedback_96b_engine_circuit_breaker_trips_and_resets_cleanly ... ok
+test builtin_doc_converter_preserves_table_structure_as_w_tbl ... ok
+test builtin_keeps_page_margins_and_table_position ... ok
+test landscape_and_exact_vertical_margins_are_kept ... ok
+test feedback_96b_fast_load_is_instant_and_never_modifies_source ... ok
+test audit_doc_builtin_table_preserves_ooxml_geometry_weighted_widths_and_empty_cells ... ok
+test password_protected_doc_is_reported ... ok
+test pseudo_doc_rtf_and_html_return_clear_actionable_error_on_builtin ... ok
+test audit_working_paper_fkp_binary_doc_reconstructs_merged_grid_styles_and_footer ... ok
+test margins_left_out_by_word_use_its_own_defaults ... ok
+test newer_wps_files_in_ooxml_form_are_read ... ok
+test renamed_and_damaged_files_are_handled ... ok
+test windows_com_hardening_covers_open_fallbacks_utf8_single_instance_and_wow64 ... ok
+test windows_com_script_avoids_readonly_pid_and_covers_all_office_kinds ... ok
+test the_longest_section_decides_the_page_setup ... ok
+test unusable_page_setup_falls_back_to_defaults ... ok
+test feedback_96a_batch_convert_copies_preserves_originals_and_supports_cancellation ... ok
+test converted_copies_are_deleted_after_use ... ok
+test load_document_exposes_sanitized_conversion_diagnostics_and_handles_huge_papx ... ok
+test every_converter_reads_all_xls_sheets ... ok
+test every_converter_reads_a_workbook_saved_by_wps ... ok
+test redacted_legacy_files_are_exported_in_the_new_format ... ok
+test wps_files_are_read_like_their_office_counterparts ... ok
+test every_converter_reads_the_whole_doc ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.88s
+
+     Running tests/model_downloader.rs (target/debug/deps/model_downloader-c425addd461e02c6)
+
+running 13 tests
+test multifile_package_sha256_mismatch_aborts_without_polluting_target_dir ... ok
+test cancel_mid_stream_stops_download_preserves_part_and_releases_slot ... ok
+test cancel_all_stops_all_active_downloads_and_releases_slots ... ok
+test strict_offline_mode_rejects_download_with_zero_network_requests ... ok
+test primary_source_failure_falls_back_to_secondary_and_all_fail_preserves_part ... ok
+test multifile_package_supports_per_file_range_resume_completed_skip_and_mirror_fallback ... ok
+test multifile_package_downloads_all_files_aggregates_progress_verifies_sha256_and_installs_atomically ... ok
+test download_model_resolves_custom_manifest_and_falls_back_to_convention_url ... ok
+test full_download_single_onnx_and_zip_verifies_sha256_installs_atomically_and_cleans_part ... ok
+test manifest_without_sha256_marks_unverified_and_zip_is_extracted_by_url_or_magic ... ok
+test sha256_mismatch_and_zip_slip_are_rejected_without_polluting_target_dir ... ok
+test enforces_max_two_concurrent_downloads_and_blocks_duplicate_model_id ... ok
+test range_resume_206_appends_remaining_bytes_and_200_fallback_restarts_cleanly ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/model_import.rs (target/debug/deps/model_import-87fdeeb1dcea36c8)
+
+running 5 tests
+test rejects_empty_missing_and_invalid_format_files_without_polluting_dirs ... ok
+test reimport_atomically_replaces_old_model_and_preserves_old_on_failure ... ok
+test single_file_import_writes_metadata_grades_verification_and_protects_builtin ... ok
+test zip_slip_and_absolute_path_entries_are_rejected_without_pollution ... ok
+test valid_zip_package_extracts_generates_metadata_and_rejects_weightless_zip ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/model_sources.rs (target/debug/deps/model_sources-0aaa3edabbf8c88f)
+
+running 10 tests
+test builtin_manifest_covers_all_catalog_models_and_enforces_honest_urls ... ok
+test resolve_download_plan_sorts_builtin_sources_by_priority_and_rejects_unavailable ... ok
+test catalog_marks_gguf_engine_not_ready_and_exposes_verified_multifile_onnx_ner_sources ... ok
+test resolve_multifile_plan_sorts_sources_prepends_custom_base_and_rejects_traversal ... ok
+test custom_source_enables_download_available_for_non_builtin_catalog_models ... ok
+test resolve_download_plan_prefers_custom_source_before_builtin_fallbacks_and_deduplicates ... ok
+test remote_manifest_rejects_malicious_urls_and_invalid_sha256_and_supports_filename_only_override ... ok
+test custom_source_url_normalization_and_builders_validate_inputs ... ok
+test resolve_download_plan_handles_custom_manifest_override_and_convention_fallback ... ok
+test resolve_download_plan_infers_filename_from_url_stripping_query_and_fragment ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/model_storage.rs (target/debug/deps/model_storage-81c59f5e058b9bad)
+
+running 6 tests
+test installed_metadata_json_is_honored_only_when_valid_weight_exists ... ok
+test empty_model_dir_is_not_installed_and_astrlink_is_builtin ... ok
+test direct_copy_weight_files_are_detected_as_local_scan_with_hash_verification ... ok
+test uninstall_model_removes_dir_and_part_file_and_protects_astrlink ... ok
+test settings_round_trip_with_defaults_atomic_write_and_json_contract ... ok
+test manifest_expected_sha256_reaches_both_local_scan_and_manual_import ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/onnx_engine.rs (target/debug/deps/onnx_engine-0316430207057a84)
+
+running 10 tests
+test redact_batch_request_and_output_json_contract_matches_frontend ... ok
+test returns_clear_errors_for_missing_or_corrupt_package_files ... ok
+test supports_bioes_tags_confidence_threshold_label_aliases_and_whitelist ... ok
+test dynamically_matches_token_type_ids_and_subdirectory_package ... ok
+test runs_real_onnx_session_and_returns_accurate_utf8_spans ... ok
+test long_chinese_document_sliding_window_preserves_utf8_boundaries_and_deduplicates ... ok
+test redact_batch_with_models_fuses_dict_regex_baseline_and_multiple_onnx_models ... ok
+test redact_batch_with_models_degrades_gracefully_with_warnings_on_corrupt_or_incomplete_packages ... ok
+test session_registry_reuses_cached_session_and_invalidates_on_uninstall_reimport_or_preference_change ... ok
+test auto_and_cpu_only_record_active_provider_and_handle_fallback ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests/opened_files.rs (target/debug/deps/opened_files-2b5061edb760dc28)
+
+running 4 tests
+test command_line_paths_skip_the_program_and_flags ... ok
+test files_wait_in_order_until_taken_once ... ok
+test folders_expand_recursively_to_supported_documents_only ... ok
+test cmd_load_files_expands_folders_and_reports_empty_folder ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rule_switches.rs (target/debug/deps/rule_switches-1361d5cee0347b63)
+
+running 5 tests
+test settings_from_older_versions_keep_every_choice ... ok
+test person_and_org_switches_are_independent ... ok
+test dictionary_terms_without_a_switch_are_always_redacted ... ok
+test each_switch_only_affects_its_own_kind ... ok
+test id_numbers_are_not_taken_for_cards_when_the_id_switch_is_off ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests/rules_dates.rs (target/debug/deps/rules_dates-fb58c33e14075e4d)
+
+running 9 tests
+test settings_saved_before_date_support_load_with_dates_enabled ... ok
+test dictionary_dates_are_exported_literally ... ok
+test office_export_never_rewrites_the_tail_of_a_longer_date ... ok
+test id_numbers_and_amounts_win_over_embedded_dates ... ok
+test date_switch_and_whitelist_are_respected ... ok
+test leaves_non_dates_untouched ... ok
+test standalone_year_and_year_month_coexist_without_interference ... ok
+test date_component_combinations_work_as_designed ... ok
+test redacts_supported_date_formats_and_restores_losslessly ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/rules_doc_no_and_amount.rs (target/debug/deps/rules_doc_no_and_amount-b6eb0d11834cb956)
+
+running 9 tests
+test doc_no_respects_whitelist_and_amount_rule_switch ... ok
+test amount_chinese_uppercase_rejects_ordinary_words_and_bare_units ... ok
+test amount_prefix_code_rejects_embedded_words_and_preserves_newlines ... ok
+test amount_chinese_uppercase_matches_and_preserves_rmb_prefix ... ok
+test doc_no_rejects_invalid_and_non_official_numbers ... ok
+test amount_prefix_symbols_and_codes_keep_unit_true_and_false ... ok
+test amount_whitelist_and_full_document_restore_roundtrip ... ok
+test amount_suffix_multi_currency_units_keep_unit_true_and_false ... ok
+test doc_no_matches_all_supported_official_document_number_formats ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/security_hardening.rs (target/debug/deps/security_hardening-9ec426c73397f478)
+
+running 5 tests
+test mapping_history_encrypted_storage_is_zero_plaintext_and_secure_deletable ... ok
+test xlsx_counts_images_and_detects_pivot_cache_in_metadata ... ok
+test pptx_hardening_redacts_embedded_xlsx_masters_app_titles_counts_images_and_passes_audit ... ok
+test docx_hardening_redacts_embedded_xlsx_charts_customxml_docvars_exif_and_passes_audit ... ok
+test wmap_meta_never_leaks_sensitive_filename_stem_and_still_matches_by_hash ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/suspects.rs (target/debug/deps/suspects-aae6de7bbcca0aab)
+
+running 10 tests
+test job_titles_are_hints_and_ambiguous_surnames_stay_redacted_for_review ... ok
+test rule_detected_amounts_still_do_not_leak_into_other_numbers ... ok
+test org_remainder_can_be_confirmed_or_whitelisted ... ok
+test segments_always_rebuild_the_original_text ... ok
+test whitelist_and_rule_switches_silence_hints ... ok
+test feedback_98_bare_amount_suspect_scales_proportionally_and_restores_losslessly ... ok
+test confirmed_terms_match_between_preview_and_office_export ... ok
+test a_verb_before_a_kind_of_place_is_not_a_place_name ... ok
+test org_left_over_next_to_a_redacted_place_is_still_hinted ... ok
+test shared_fixture_cases ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/synthetic_dates.rs (target/debug/deps/synthetic_dates-f9030ce092eb928f)
+
+running 4 tests
+test shared_fixture_cases_never_collide_or_emit_dash_suffix ... ok
+test spaced_year_range_chinese_numeral_compact_and_month_day_preserve_format ... ok
+test feedback_97_audit_report_consecutive_years_never_emit_dash_two_and_preserve_interval ... ok
+test consecutive_months_and_dense_calendar_dates_never_emit_dash_two ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/synthetic_numbers.rs (target/debug/deps/synthetic_numbers-8bcc14ea01726bf9)
+
+running 12 tests
+test fake_numbers_already_in_the_text_are_skipped_without_a_suffix ... ok
+test shared_cases_match ... ok
+test mobile_numbers_stay_eleven_digits_and_unique_past_one_thousand ... ok
+test keys_made_before_the_new_formats_still_restore ... ok
+test a_dictionary_entry_still_replaces_a_value_in_our_own_format ... ok
+test keys_made_before_the_new_prefix_still_restore ... ok
+test redacting_again_leaves_the_fake_number_alone_and_restores ... ok
+test new_real_values_in_an_already_redacted_text_get_their_own_fakes ... ok
+test word_and_excel_exports_restore_every_kind ... ok
+test real_values_that_look_like_our_fakes_are_still_redacted ... ok
+test twenty_thousand_of_each_kind_stay_unassignable_unique_and_the_same_length ... ok
+test every_kind_survives_a_second_pass_and_restores_with_the_first_key ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+
+     Running tests/systematic_bugfixes.rs (target/debug/deps/systematic_bugfixes-6be22c9ee3c491af)
+
+running 12 tests
+test batch1_scale_amount_handles_zero_and_overflow_and_comma_restore_boundary ... ok
+test batch1_restore_duplicate_tokens_consistent_first_wins ... ok
+test batch4_restore_segment_serializes_expected_token_camel_case_and_raw ... ok
+test batch3_profiles_opened_files_and_url_validation ... ok
+test batch2_formula_literals_docx_del_drawingml_app_hlinks_and_audit ... ok
+test batch1_aho_corasick_post_filter_does_not_skip_overlapping_valid_matches ... ok
+test batch1_contacts_trailing_hyphens_and_back_to_back_currency_amounts ... ok
+test batch2_pptx_modern_comment_notes_phone_and_txt_utf16_bom ... ok
+test batch2_xlsx_locale_date_threaded_comment_sheet_collision_and_chart_cf ... ok
+test batch1_fullwidth_digits_do_not_panic_in_rules_or_date_mask ... ok
+test batch1_synthetic_org_bases_stay_unique_when_pool_hits_corpus ... ok
+test batch1_wmap_meta_never_leaks_masked_pii_or_scaled_numbers ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/table_fields.rs (target/debug/deps/table_fields-cd694dd05a0d59a8)
+
+running 14 tests
+test a_contract_number_equal_to_a_phone_stays ... ok
+test probe ... ignored
+test one_account_is_the_same_across_cells_sentences_and_files ... ok
+test number_cells_are_redacted_only_when_labelled ... ok
+test audit_reports_an_amount_that_was_left_behind ... ok
+test switches_whitelist_and_dictionary_still_decide ... ok
+test amount_beside_its_unit_is_replaced_in_place ... ok
+test restored_numbers_are_numbers_again ... ok
+test every_mode_restores_table_values ... ok
+test names_under_a_name_label_are_replaced_in_every_format ... ok
+test several_numbers_in_one_cell_are_replaced_in_every_format ... ok
+test preview_export_and_audit_agree_for_every_layout ... ok
+test files_saved_by_an_office_suite_keep_nothing ... ok
+test more_than_9999_tokens_of_one_kind_are_restored ... ok
+
+test result: ok. 13 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.61s
+
+     Running tests/updater.rs (target/debug/deps/updater-a72d5a7ff2c842b7)
+
+running 9 tests
+test strict_offline_mode_hard_blocks_update_check_with_zero_network_calls ... ok
+test update_check_transitions_idle_to_checking_to_up_to_date ... ok
+test update_check_transitions_to_error_on_failure ... ok
+test update_check_transitions_through_downloading_to_ready_to_install ... ok
+test update_status_serializes_with_expected_json_contract ... ok
+test enabling_strict_offline_mode_transitions_idle_to_blocked ... ok
+test legacy_settings_json_without_auto_check_updates_defaults_to_true ... ok
+test concurrent_update_check_does_not_start_duplicate_network_call ... ok
+test settings_roundtrip_preserves_auto_check_updates_false ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests wuming_redaction_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

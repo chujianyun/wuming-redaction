@@ -1,0 +1,91 @@
+FAIL 116 无文件：底部没有颜色说明
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 116 有文件无钥匙：底部没有颜色说明，状态条说明下一步
+     Expected values to be strictly deep-equal: | + actual - expected | 
+PASS 重置演示稿：队列为空时直接载入，不询问
+FAIL 114/115 徽标去掉，意思并进按钮说明，不再举例
+     The expression evaluated to a falsy value: |  |   assert.ok(!(await a.id("preview-mode-strip").innerText()).includes("不生成"))
+FAIL 116 无钥匙的仿真稿：按钮和 Ctrl+E 都不能导出
+     未还原的稿件被当成终稿导出
+FAIL 116 无钥匙的仿真稿：按钮和 Ctrl+Shift+C 都不能复制
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 重置演示稿：队列里有稿件时先询问，取消后原样不动
+     没有询问就替换了队列 | + actual - expected | 
+FAIL 116 有候选钥匙未输口令：底部没有绿色和黄色说明，不能导出
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 116 全部还原：说明与正文一致，导出和复制仍可用
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 116 关掉高亮原词：绿色说明一起消失
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 116 部分还原：只有绿色说明
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 116 有疑似改写：两种说明都在，复制时说明还有几处没还原
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 113 宽窗：直接输入就能查，Enter / Shift+Enter / ↑↓ / 预览原文 / Esc
+     locator.click: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('indoc-search-input')
+FAIL 114/115 掩码模式复制后提示无法还原，其他模式不提示
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for locator('.toast').filter({ hasText: '已复制脱敏文本，这份内容无法还原' }) to be visible
+FAIL 114/115 导出前仍明确提醒无法还原
+     The input did not match the regular expression /导出后无法还原/. Input: |  | '当前为不可逆掩码模式：仅导出脱敏成品用于对外披露/共享，不生成 .wmap 还原钥匙（导出的文件无法还原回原文）。'
+FAIL 重置演示稿：按 Esc 等于取消
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('demo-reset-confirm') to be visible
+FAIL 116 有未匹配标记：导出提示如实说明
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for locator('.toast').filter({ hasText: '已导出 1 份，还有 1 处标记没有还原' }) to be visible
+FAIL 116 有钥匙但还原 0 处：可以导出，提示没有还原任何内容
+     Expected values to be strictly deep-equal: | + actual - expected | 
+FAIL 113 Ctrl+F 选中输入框；拖窄再拖宽保留已输入的词
+     locator.inputValue: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('indoc-search-input')
+PASS 113 窄窗：放大镜展开和收起，Ctrl+F 展开，Esc 收起
+FAIL 导出弹窗的「去批量还原演示」同样先询问，取消后队列不动
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('demo-reset-confirm') to be visible
+FAIL 113 Esc 先关弹出的小窗，再结束查词
+     locator.fill: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('indoc-search-input')
+FAIL 重置演示稿：确认后换成演示稿
+     locator.click: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('demo-reset-confirm-btn')
+FAIL 113 清空队列后不留下查过的词
+     locator.fill: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('indoc-search-input')
+FAIL 重置演示稿：没有可用演示稿时说明会清空，取消后不动
+     locator.waitFor: Timeout 5000ms exceeded. | Call log: |   - waiting for getByTestId('demo-reset-confirm') to be visible
+FAIL 113 1233 Mac 三种模式：输入框常驻，不折行
+     1233 Mac placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1283 Mac 三种模式：输入框常驻，不折行
+     1283 Mac placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1440 Mac 三种模式：输入框常驻，不折行
+     1440 Mac placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1231 Mac 三种模式：收成放大镜，不折行
+     1231 Mac placeholder 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":212,"mag":true,"extraRow":true}
+FAIL 113 1060 Mac 三种模式：收成放大镜，不折行
+     1060 Mac placeholder 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":127,"mag":true,"extraRow":true}
+FAIL 113 1231 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+     1231 Mac 本次忽略 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":212,"mag":true,"extraRow":true}
+FAIL 113 1060 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+     1060 Mac 本次忽略 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":127,"mag":true,"extraRow":true}
+FAIL 113 1233 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+     1233 Mac 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":235,"mag":true,"extraRow":true}
+FAIL 113 1440 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+     1440 Mac 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":338,"mag":true,"extraRow":true}
+FAIL 113 1283 Mac 有「本次忽略」提示：不折行、不重叠，能查词
+     1283 Mac 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":260,"mag":true,"extraRow":true}
+FAIL 113 1233 Windows 三种模式：输入框常驻，不折行
+     1233 Windows placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1283 Windows 三种模式：输入框常驻，不折行
+     1283 Windows placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1440 Windows 三种模式：输入框常驻，不折行
+     1440 Windows placeholder {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":false,"inputW":0,"mag":true,"extraRow":false} | + actual - expected | 
+FAIL 113 1060 Windows 三种模式：收成放大镜，不折行
+     1060 Windows placeholder 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":126,"mag":true,"extraRow":true}
+FAIL 113 1231 Windows 三种模式：收成放大镜，不折行
+     1231 Windows placeholder 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":211,"mag":true,"extraRow":true}
+FAIL 113 1233 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+     1233 Windows 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":234,"mag":true,"extraRow":true}
+FAIL 113 1283 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+     1283 Windows 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":259,"mag":true,"extraRow":true}
+FAIL 113 1231 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+     1231 Windows 本次忽略 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":211,"mag":true,"extraRow":true}
+FAIL 113 1060 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+     1060 Windows 本次忽略 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":126,"mag":true,"extraRow":true}
+FAIL 113 1440 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+     1440 Windows 本次忽略 查词中 {"headH":40,"stripH":40,"stripOver":false,"headOver":false,"clash":[],"input":true,"inputW":337,"mag":true,"extraRow":true}
+PASS 没有页面报错
+
+通过 3，失败 43
