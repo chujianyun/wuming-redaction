@@ -7,6 +7,7 @@ import {
   SELECTION_QUICK_CATS,
   detectSelectionSessionHint,
 } from "../utils/dictCategories";
+import type { OpenScope } from "../utils/openOccurrences";
 import { formatScaleFactor, scaleAmountText } from "../utils/synthetic";
 
 export interface SelectionPopoverProps {
@@ -15,6 +16,14 @@ export interface SelectionPopoverProps {
   left: number;
   top: number;
   placement: "above" | "below";
+  /** Places that will be redacted by "this session only". */
+  scope: OpenScope;
+  /** True when the term only occurs inside longer numbers, which only the custom category may cut. */
+  insideNumbersOnly: boolean;
+  docCount: number;
+  /** Opened from the keyboard: take focus. */
+  autoFocus?: boolean;
+  onDismiss: () => void;
   rules: RuleConfig;
   amountScaleFactor?: number | null;
   customTags: CustomTag[];
@@ -32,6 +41,11 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
   left,
   top,
   placement,
+  scope,
+  insideNumbersOnly,
+  docCount,
+  autoFocus = false,
+  onDismiss,
   rules,
   amountScaleFactor,
   customTags,
@@ -50,6 +64,30 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
   const [menuOpenUpward, setMenuOpenUpward] = useState(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const customMenuRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (autoFocus) rootRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+  }, [autoFocus, term]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onDismiss();
+      return;
+    }
+    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const buttons = Array.from(
+      rootRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []
+    );
+    const at = buttons.indexOf(document.activeElement as HTMLElement);
+    buttons[(at + step + buttons.length) % buttons.length]?.focus();
+  };
 
   useEffect(() => {
     setCustomMenuOpen(false);
@@ -88,7 +126,11 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
     }
   }, [customMenuOpen, replaceExpanded]);
 
-  const hintKind = useMemo(() => detectSelectionSessionHint(term), [term]);
+  // Part of a longer number is neither an amount nor a date.
+  const hintKind = useMemo(
+    () => (insideNumbersOnly ? null : detectSelectionSessionHint(term)),
+    [term, insideNumbersOnly]
+  );
 
   const scaledPreview = useMemo(() => {
     if (
@@ -125,8 +167,14 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
       ? `输入替换词，如 ${suggestions[0].text}`
       : "输入替换词，如 一县一策";
 
-  const sessionCodeBadge =
-    hintKind === "date" ? "〔日〕" : hintKind === "amount" ? "〔金〕" : "〔临〕";
+  const countText =
+    scope.total === 0
+      ? ""
+      : `共 ${scope.total} 处${scope.here < scope.total ? ` 本份 ${scope.here} 处` : ""}`;
+  const scopeTitle =
+    scope.total === 0
+      ? term
+      : `「${term}」还有 ${scope.total} 处没脱敏，会一起处理。按队列里 ${docCount} 份文件统计，没有勾选导出的也算`;
 
   const handleSubmitReplace = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -136,6 +184,8 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
 
   return (
     <div
+      ref={rootRef}
+      onKeyDown={handleKeyDown}
       className={`selection-popover placement-${placement}${hintKind ? " has-session-hint" : ""}`}
       data-testid={pane === "source" ? "source-selection-popover" : "preview-selection-popover"}
       style={{ left: `${left}px`, top: `${top}px` }}
@@ -148,9 +198,38 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
       }}
       onClick={(e) => e.stopPropagation()}
     >
+      {!hintKind && (
+        <div className="selection-scope-row">
+          <span className="selection-scope-text" data-testid="selection-scope-text" title={scopeTitle}>
+            <span className="selection-scope-term">「{term}」</span>
+            <span className="selection-scope-count tabular-nums" data-testid="selection-scope-count">
+              {insideNumbersOnly ? (
+                "在长数字里，请用「自定义」"
+              ) : scope.total === 0 ? (
+                "都已脱敏"
+              ) : (
+                <>
+                  共 {scope.total} 处
+                  {scope.here < scope.total && <small> 本份 {scope.here} 处</small>}
+                </>
+              )}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="selection-cat-btn"
+            data-testid="selection-session-only-btn"
+            title="关闭软件后不保留，不写入词库"
+            disabled={insideNumbersOnly}
+            onClick={onPickSessionOnly}
+          >
+            仅本次脱敏
+          </button>
+        </div>
+      )}
       <div className="selection-popover-row">
         <span className="selection-popover-label" title={term}>
-          设为脱敏词
+          加入词库
         </span>
         <div className="selection-popover-cats">
           <div className="selection-custom-wrap">
@@ -161,7 +240,7 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
               }`}
               data-testid="selection-cat-custom"
               aria-expanded={customMenuOpen}
-              title="仅本次脱敏、加入【自】词库或指定替换词"
+              title="加入【自】词库或指定替换词"
               onClick={() => {
                 setMoreMenuOpen(false);
                 setCustomMenuOpen((prev) => !prev);
@@ -175,16 +254,6 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
                 className={`selection-custom-menu${menuOpenUpward ? " open-upward" : ""}`}
                 data-testid="selection-custom-menu"
               >
-                <button
-                  type="button"
-                  className="selection-custom-item"
-                  data-testid="selection-session-only-btn"
-                  title="仅在当前会话脱敏，不写入词库"
-                  onClick={onPickSessionOnly}
-                >
-                  <span className="selection-custom-item-main">仅本次</span>
-                  <span className="selection-custom-item-badge">{sessionCodeBadge}</span>
-                </button>
                 <button
                   type="button"
                   className="selection-custom-item"
@@ -396,6 +465,12 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
               : scaledPreview && typeof amountScaleFactor === "number"
                 ? `×${formatScaleFactor(amountScaleFactor)} → ${scaledPreview}`
                 : "识别为金额"}
+            {countText && (
+              <span className="tabular-nums" data-testid="selection-hint-count" title={scopeTitle}>
+                {" · "}
+                {countText}
+              </span>
+            )}
           </span>
           <button
             type="button"

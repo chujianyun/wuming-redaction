@@ -1,0 +1,238 @@
+[
+ {
+  "name": "多份文件、多处",
+  "texts": [
+   "请集团行政部协助。行政部收到后，由行政部签字。最后请行政部归档。",
+   "行政部已收到。"
+  ],
+  "term": "行政部",
+  "expect": 5,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "长词里的不算",
+  "texts": [
+   "行政部门通知行政部。"
+  ],
+  "term": "行政部",
+  "expect": 1,
+  "category": "term",
+  "dict": [
+   "行政部门"
+  ],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "新词更长，会盖过已有短词",
+  "texts": [
+   "行政部和行政。"
+  ],
+  "term": "行政部",
+  "expect": 1,
+  "category": "term",
+  "dict": [
+   "行政"
+  ],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "已经在词库里",
+  "texts": [
+   "行政部协助行政部。"
+  ],
+  "term": "行政部",
+  "expect": 0,
+  "category": "term",
+  "dict": [
+   "行政部"
+  ],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "前面的本次词先占住了",
+  "texts": [
+   "请行政部归档。行政部。"
+  ],
+  "term": "行政部",
+  "expect": 1,
+  "category": "term",
+  "dict": [],
+  "session": [
+   "请行政"
+  ],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "白名单里的长词拦不住",
+  "texts": [
+   "集团行政部与行政部。"
+  ],
+  "term": "行政部",
+  "expect": 2,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [
+   "集团行政部"
+  ],
+  "rulesOff": []
+ },
+ {
+  "name": "词本身在白名单，选了会移出",
+  "texts": [
+   "行政部。行政部。"
+  ],
+  "term": "行政部",
+  "expect": 2,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [
+   "行政部"
+  ],
+  "rulesOff": []
+ },
+ {
+  "name": "区分大小写",
+  "texts": [
+   "OA平台与oa平台、OA系统。"
+  ],
+  "term": "OA",
+  "expect": 2,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "公司全称已脱敏，只算单独出现的",
+  "texts": [
+   "青禾示例有限公司与青禾对接。"
+  ],
+  "term": "青禾",
+  "expect": 1,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "手机号里的数字不算",
+  "texts": [
+   "手机 13800000000，编号 138。"
+  ],
+  "term": "138",
+  "expect": 1,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "数字夹在长数字里不算",
+  "texts": [
+   "数量3200件，编号13200。"
+  ],
+  "term": "3200",
+  "expect": 1,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "自定义可以处理长数字中的一段",
+  "texts": [
+   "编号05710001。"
+  ],
+  "term": "0571",
+  "expect": 1,
+  "category": "custom",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "普通分类处理不了长数字中的一段",
+  "texts": [
+   "编号05710001。"
+  ],
+  "term": "0571",
+  "expect": 0,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "金额不拆小数",
+  "texts": [
+   "款项3200，另有3200.5。"
+  ],
+  "term": "3200",
+  "expect": 1,
+  "category": "amount",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": [
+   "amount"
+  ]
+ },
+ {
+  "name": "跨着已脱敏内容",
+  "texts": [
+   "邮箱 demo@example.test部门。"
+  ],
+  "term": "test部门",
+  "expect": 1,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "连着重复的字",
+  "texts": [
+   "哈哈哈，哈哈。"
+  ],
+  "term": "哈哈",
+  "expect": 2,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ },
+ {
+  "name": "待确认内容也算",
+  "texts": [
+   "会后请张总确认，张总已到。"
+  ],
+  "term": "张总",
+  "expect": 2,
+  "category": "term",
+  "dict": [],
+  "session": [],
+  "whitelist": [],
+  "rulesOff": []
+ }
+]

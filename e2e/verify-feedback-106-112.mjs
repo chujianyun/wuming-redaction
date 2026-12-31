@@ -162,7 +162,6 @@ try {
       ta.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: 520, clientY: 320 }));
     });
     await page.locator('[data-testid="source-selection-popover"]').waitFor({ state: "visible" });
-    await page.locator('[data-testid="selection-cat-custom"]').click();
     const sessionBtn = page.locator('[data-testid="selection-session-only-btn"]');
     await sessionBtn.waitFor({ state: "visible" });
     await sessionBtn.click();

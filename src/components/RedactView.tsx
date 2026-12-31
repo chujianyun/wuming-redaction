@@ -49,6 +49,7 @@ import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
 import { countTotalPendingAcrossDocs, findNextPendingDoc } from "../utils/crossDocReview";
 import { countPreviewSearchMatches, findTextMatches, splitTextByMatches } from "../utils/inDocSearch";
+import { openScope } from "../utils/openOccurrences";
 import { AmountScaleControl } from "./AmountScaleControl";
 import { formatScaleFactor, scaleAmountText } from "../utils/synthetic";
 
@@ -171,6 +172,34 @@ interface SelectionPopoverState {
   left: number;
   top: number;
   placement: "above" | "below";
+  /** Opened from a search hit instead of a text selection. */
+  fromHit?: boolean;
+  viaKeyboard?: boolean;
+}
+
+/** Linked scrolling settles a few pixels after a jump; anything more is the user scrolling. */
+const POPOVER_SCROLL_SLACK = 8;
+
+/** Room for the two-row popover above the text; below that it opens underneath. */
+const POPOVER_MIN_SPACE_ABOVE = 118;
+
+function placePopover(rect: Pick<DOMRect, "left" | "top" | "bottom" | "width">, pane: HTMLElement): Pick<SelectionPopoverState, "left" | "top" | "placement"> {
+  const paneRect = pane.getBoundingClientRect();
+  const headerBottom = pane.querySelector(".pane-header")?.getBoundingClientRect().bottom ?? paneRect.top;
+  const halfWidth = Math.min(196, Math.max(120, paneRect.width / 2 - 12));
+  const center = rect.left - paneRect.left + rect.width / 2;
+  const placement =
+    rect.top - paneRect.top >= POPOVER_MIN_SPACE_ABOVE && rect.top - headerBottom >= 92 ? "above" : "below";
+  return {
+    left: Math.max(halfWidth + 10, Math.min(paneRect.width - halfWidth - 10, center)),
+    top: placement === "above" ? rect.top - paneRect.top - 10 : rect.bottom - paneRect.top + 8,
+    placement,
+  };
+}
+
+/** What "this session only" files the term under. */
+function sessionCategoryOf(term: string): EntityCategory {
+  return detectSelectionSessionHint(term) ?? "term";
 }
 
 function defaultDictCodeForCategory(category: EntityCategory): string {
@@ -293,7 +322,8 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const sourceTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [sourceFilter, setSourceFilter] = useState<MatchSource | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
-  const selectionPopoverPaneRef = useRef<"source" | "preview" | null>(null);
+  const selectionPopoverPaneRef = useRef<"source" | "preview" | "hit" | null>(null);
+  const popoverScrollTopRef = useRef(0);
   const [inspectorCatCode, setInspectorCatCode] = useState<string>("人");
   const [reviewCursor, setReviewCursor] = useState<number>(-1);
   const [reviewing, setReviewing] = useState(false);
@@ -532,11 +562,14 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeSelectionPopover();
-      }
+      if (e.key !== "Escape" || selectionPopoverPaneRef.current === null) return;
+      // One Esc closes the popover only; the search stays.
+      e.stopPropagation();
+      closeSelectionPopover();
     };
     const onSelectionChange = () => {
+      // A search hit opens it without any selection.
+      if (selectionPopoverPaneRef.current === "hit") return;
       if (document.activeElement?.closest(".selection-popover")) {
         return;
       }
@@ -555,6 +588,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
     const onOutsideMouseDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest(".selection-popover")) return;
+      if (selectionPopoverPaneRef.current === "hit") closeSelectionPopover();
       if (selectionPopoverPaneRef.current === "source" && target !== sourceTextareaRef.current) {
         closeSelectionPopover();
       }
@@ -603,6 +637,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const [searchScope, setSearchScope] = useState<"preview" | "source">("preview");
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const skipMatchScrollRef = useRef(false);
 
   // The search box lives in the preview header. When the optional items on the right leave too
   // little room, drop the total first (the per-source counts stay), then fold into the magnifier.
@@ -682,7 +717,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
   }, [searchQuery, searchScope, activeDocId]);
 
   useEffect(() => {
-    if (!searchQuery.trim() || activeSearchCount === 0) return;
+    // The clicked hit is already in view, and moving it would close its popover.
+    const skipScroll = skipMatchScrollRef.current;
+    skipMatchScrollRef.current = false;
+    if (skipScroll || !searchQuery.trim() || activeSearchCount === 0) return;
     const safeIdx = Math.min(searchMatchIdx, activeSearchCount - 1);
     if (searchScope === "preview") {
       const target = previewSurfaceRef.current?.querySelector<HTMLElement>(
@@ -906,37 +944,60 @@ export const RedactView: React.FC<RedactViewProps> = ({
     }
 
     const rect = range.getBoundingClientRect();
-    const paneRect = pane.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
       closeSelectionPopover();
       return;
     }
-
-    const estimatedHalfWidth = Math.min(196, Math.max(120, paneRect.width / 2 - 12));
-    const rawLeft = rect.left - paneRect.left + rect.width / 2;
-    const clampedLeft = Math.max(
-      estimatedHalfWidth + 10,
-      Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
-    );
-    const hasHint = detectSelectionSessionHint(validTerm) !== null;
-    const minSpaceAbove = hasHint ? 118 : 88;
-    const spaceAbove = rect.top - paneRect.top;
-    const placement: "above" | "below" = spaceAbove >= minSpaceAbove ? "above" : "below";
-    const top =
-      placement === "above"
-        ? rect.top - paneRect.top - 10
-        : rect.bottom - paneRect.top + 8;
 
     onSelectToken(null);
     selectionPopoverPaneRef.current = "preview";
     setSelectionPopover({
       pane: "preview",
       term: validTerm,
-      left: clampedLeft,
-      top,
-      placement,
+      ...placePopover(rect, pane),
     });
   }, [closeSelectionPopover, onSelectToken]);
+
+  /** Opens the same popover for a search hit, without selecting the text. */
+  const openHitPopover = useCallback(
+    (hit: HTMLElement, viaKeyboard: boolean) => {
+      const pane = previewPaneRef.current;
+      const term = validatePreviewSelectionText(hit.textContent ?? "");
+      if (!pane || !term) return;
+      onSelectToken(null);
+      setReviewing(false);
+      setActiveSuspect(null);
+      selectionPopoverPaneRef.current = "hit";
+      popoverScrollTopRef.current = previewScrollerRef.current?.scrollTop ?? 0;
+      setSelectionPopover({
+        pane: "preview",
+        term,
+        ...placePopover(hit.getBoundingClientRect(), pane),
+        fromHit: true,
+        viaKeyboard,
+      });
+    },
+    [onSelectToken]
+  );
+
+  const openCurrentHit = useCallback(() => {
+    if (searchScope !== "preview" || previewSearchCount === 0) return;
+    const hit = previewSurfaceRef.current?.querySelector<HTMLElement>(
+      `[data-preview-match-idx="${Math.min(searchMatchIdx, previewSearchCount - 1)}"]`
+    );
+    if (!hit) return;
+    // End a smooth scroll that is still running: the popover closes when the text moves under it.
+    const scroller = previewScrollerRef.current;
+    scroller?.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
+    hit.scrollIntoView({ behavior: "instant", block: "nearest" });
+    if (hit.classList.contains("can-redact")) openHitPopover(hit, true);
+    else hit.closest<HTMLElement>("[data-seg-idx]")?.click();
+  }, [searchScope, previewSearchCount, searchMatchIdx, openHitPopover]);
+
+  const dismissSelectionPopover = useCallback(() => {
+    if (selectionPopover?.viaKeyboard) searchInputRef.current?.focus();
+    closeSelectionPopover();
+  }, [selectionPopover, closeSelectionPopover]);
 
   const readOnlyToastCooldownRef = useRef(0);
 
@@ -1014,31 +1075,13 @@ export const RedactView: React.FC<RedactViewProps> = ({
       closeSelectionPopover();
       return;
     }
-    const paneRect = pane.getBoundingClientRect();
-    const estimatedHalfWidth = Math.min(196, Math.max(120, paneRect.width / 2 - 12));
-    const rawLeft = rect.left - paneRect.left + rect.width / 2;
-    const clampedLeft = Math.max(
-      estimatedHalfWidth + 10,
-      Math.min(paneRect.width - estimatedHalfWidth - 10, rawLeft)
-    );
-    const hasHint = detectSelectionSessionHint(validTerm) !== null;
-    const minSpaceAbove = hasHint ? 118 : 88;
-    const spaceAbove = rect.top - paneRect.top;
-    const placement: "above" | "below" = spaceAbove >= minSpaceAbove ? "above" : "below";
-    const top =
-      placement === "above"
-        ? rect.top - paneRect.top - 10
-        : rect.bottom - paneRect.top + 8;
-
     onSelectToken(null);
     setActiveSuspect(null);
     selectionPopoverPaneRef.current = "source";
     setSelectionPopover({
       pane: "source",
       term: validTerm,
-      left: clampedLeft,
-      top,
-      placement,
+      ...placePopover(rect, pane),
     });
   }, [closeSelectionPopover, onSelectToken]);
 
@@ -1057,7 +1100,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const handlePickSelectionCategory = (catCode: string) => {
     if (!selectionPopover) return;
     const { term, pane } = selectionPopover;
-    closeSelectionPopover();
+    dismissSelectionPopover();
     clearSelectionRange(pane);
     onQuickAddSelectionTerm(term, catCode);
   };
@@ -1065,25 +1108,30 @@ export const RedactView: React.FC<RedactViewProps> = ({
   const handlePickSelectionSessionOnly = () => {
     if (!selectionPopover) return;
     const { term, pane } = selectionPopover;
-    const hintKind = detectSelectionSessionHint(term);
-    closeSelectionPopover();
+    const category = sessionCategoryOf(term);
+    dismissSelectionPopover();
     clearSelectionRange(pane);
-    if (hintKind === "date") {
-      onQuickSessionRedactTerm(term, "date");
-    } else if (hintKind === "amount") {
-      onQuickSessionRedactTerm(term, "amount");
-    } else {
-      onQuickSessionRedactTerm(term, "term", SESSION_TEMP_CODE);
-    }
+    onQuickSessionRedactTerm(term, category, category === "term" ? SESSION_TEMP_CODE : undefined);
   };
 
   const handlePickSelectionCustomReplace = (replacement: string, persistToDict: boolean) => {
     if (!selectionPopover) return;
     const { term, pane } = selectionPopover;
-    closeSelectionPopover();
+    dismissSelectionPopover();
     clearSelectionRange(pane);
     onQuickCustomReplaceTerm(term, replacement, persistToDict);
   };
+
+  const popoverScope = useMemo(() => {
+    const term = selectionPopover?.term;
+    if (!term) return { scope: { total: 0, here: 0 }, insideNumbersOnly: false };
+    const scope = openScope(resultsMap, activeDocId, term, sessionCategoryOf(term));
+    return {
+      scope,
+      insideNumbersOnly:
+        scope.total === 0 && openScope(resultsMap, activeDocId, term, "custom").total > 0,
+    };
+  }, [selectionPopover?.term, resultsMap, activeDocId]);
 
   const selectionGuardCorpusText = useMemo(() => {
     if (rules.sharedMapping) {
@@ -1707,7 +1755,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 }
                 handleSourceSelection();
               }}
-              onScroll={closeSelectionPopover}
+              onScroll={() => {
+                // Linked scrolling moves this pane too; that must not close the preview's popover.
+                if (selectionPopoverPaneRef.current === "source") closeSelectionPopover();
+              }}
               onContextMenu={closeSelectionPopover}
             />
           </div>
@@ -1718,6 +1769,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
               left={selectionPopover.left}
               top={selectionPopover.top}
               placement={selectionPopover.placement}
+              scope={popoverScope.scope}
+              insideNumbersOnly={popoverScope.insideNumbersOnly}
+              docCount={docs.length}
+              autoFocus={selectionPopover.viaKeyboard}
+              onDismiss={dismissSelectionPopover}
               rules={rules}
               amountScaleFactor={amountScaleFactor}
               customTags={customTags}
@@ -1775,6 +1831,10 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     if (e.key === "Escape" && !searching) endSearch();
                     if (e.key !== "Enter") return;
                     e.preventDefault();
+                    if (e.metaKey || e.ctrlKey) {
+                      openCurrentHit();
+                      return;
+                    }
                     stepSearchMatch(e.shiftKey ? -1 : 1);
                   }}
                 />
@@ -2119,8 +2179,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 closeSelectionPopover();
               }
             }}
-            onScroll={() => {
-              closeSelectionPopover();
+            onScroll={(e) => {
+              const moved = Math.abs(e.currentTarget.scrollTop - popoverScrollTopRef.current) > POPOVER_SCROLL_SLACK;
+              if (selectionPopoverPaneRef.current !== "hit" || moved) closeSelectionPopover();
               scheduleRepositionInspector();
             }}
           >
@@ -2138,7 +2199,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     ? Math.min(searchMatchIdx, previewSearchCount - 1)
                     : -1;
                 let previewMatchCursor = 0;
-                const renderHighlightedText = (text: string): React.ReactNode => {
+                const renderHighlightedText = (text: string, canRedact = false): React.ReactNode => {
                   if (!previewQuery) return text;
                   const { chunks, nextMatchIndex } = splitTextByMatches(
                     text,
@@ -2153,9 +2214,26 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         key={cIdx}
                         className={`search-hit${
                           chunk.matchIndex === activePreviewMatch ? " active" : ""
-                        }`}
+                        }${canRedact ? " can-redact" : ""}`}
                         data-testid="preview-search-hit"
                         data-preview-match-idx={chunk.matchIndex}
+                        {...(canRedact && {
+                          title: "点一下，设为脱敏词",
+                          // A double click would select only the part the browser takes for a word.
+                          onMouseDown: (e: React.MouseEvent) => {
+                            if (e.detail > 1) e.preventDefault();
+                          },
+                          onClick: (e: React.MouseEvent<HTMLElement>) => {
+                            // Dragging across a hit is still a text selection.
+                            if (!window.getSelection()?.isCollapsed) return;
+                            e.stopPropagation();
+                            if (chunk.matchIndex !== activePreviewMatch) {
+                              skipMatchScrollRef.current = true;
+                              setSearchMatchIdx(chunk.matchIndex);
+                            }
+                            openHitPopover(e.currentTarget, false);
+                          },
+                        })}
                       >
                         {chunk.text}
                       </mark>
@@ -2169,11 +2247,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
                 return activeRes.segments.map((seg, idx) => {
                   if (seg.kind === "plain") {
-                    return <React.Fragment key={idx}>{renderHighlightedText(seg.text)}</React.Fragment>;
+                    return <React.Fragment key={idx}>{renderHighlightedText(seg.text, true)}</React.Fragment>;
                   }
                   if (seg.kind === "suspect") {
                     if (reviewedTerms.has(seg.text)) {
-                      return <React.Fragment key={idx}>{renderHighlightedText(seg.text)}</React.Fragment>;
+                      return <React.Fragment key={idx}>{renderHighlightedText(seg.text, true)}</React.Fragment>;
                     }
                     return (
                       <span
@@ -2293,6 +2371,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
               left={selectionPopover.left}
               top={selectionPopover.top}
               placement={selectionPopover.placement}
+              scope={popoverScope.scope}
+              insideNumbersOnly={popoverScope.insideNumbersOnly}
+              docCount={docs.length}
+              autoFocus={selectionPopover.viaKeyboard}
+              onDismiss={dismissSelectionPopover}
               rules={rules}
               amountScaleFactor={amountScaleFactor}
               customTags={customTags}

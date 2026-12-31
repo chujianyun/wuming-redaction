@@ -162,12 +162,79 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.86 -->
+        <article class="release-entry is-latest" id="v0.3.86">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.86">v0.3.86</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2026-12-31">2026-12-31</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.86"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">查到漏掉的词，点一下就能脱敏</h2>
+            <p class="release-summary">不用再手动划选；处理之前就能看到会影响几处。</p>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>点一下就能处理</strong>：在预览里查词后，直接点查到的词，就能选择「仅本次脱敏」或加入词库。</li>
+                <li><strong>先看清影响几处</strong>：操作窗会写明这个词还有几处没脱敏，所有文件一起处理，可以撤销。划词时也一样显示。</li>
+                <li><strong>键盘也能用</strong>：在查词框按 <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd>，处理当前这个词。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>「仅本次脱敏」偶尔不生效</strong>：换用其他词库时，如果这个词在通用词库的白名单里，以前点了没有效果，现已修复。</li>
+                <li><strong>按 Esc 误清查词</strong>：以前关闭操作窗时会把查的词一起清掉，现在只关闭操作窗。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_macos-arm64.dmg"
+                download="wuming-redaction_0.3.86_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.86_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.86_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.85 -->
-        <article class="release-entry is-latest" id="v0.3.85">
+        <article class="release-entry" id="v0.3.85">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.85">v0.3.85</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-31">2026-12-31</time>
             <a
@@ -198,10 +265,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_macos-arm64.dmg"
                 download="wuming-redaction_0.3.85_macos-arm64.dmg"
               >
@@ -209,7 +275,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.85_windows-x64-setup.exe"
               >
@@ -217,7 +282,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.85_windows-arm64-setup.exe"
               >

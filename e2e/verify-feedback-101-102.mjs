@@ -101,7 +101,7 @@ try {
   await textarea.fill(text101);
   await p1.waitForTimeout(300);
 
-  // 1a. Verify 7-item quick bar + 自定义 ▾ dropdown (3 options) + 更多 ▾ footer copy
+  // 1a. Verify 7-item quick bar + 自定义 ▾ dropdown (2 options) + 更多 ▾ footer copy
   await selectInTextarea(textarea, "一州一策");
   const pop = p1.locator('[data-testid="source-selection-popover"]');
   await pop.waitFor({ state: "visible" });
@@ -119,11 +119,13 @@ try {
     "+ 管理分类标签"
   );
 
-  // Open 自定义 ▾ and verify 3 options
+  // Open 自定义 ▾ and verify 2 options
   await pop.locator('[data-testid="selection-cat-custom"]').click();
   const customMenu = pop.locator('[data-testid="selection-custom-menu"]');
   await customMenu.waitFor({ state: "visible" });
-  assert.ok(await customMenu.locator('[data-testid="selection-session-only-btn"]').isVisible());
+  // v0.3.86 起「仅本次脱敏」移到操作窗第一行，不在菜单里
+  assert.equal(await customMenu.locator('[data-testid="selection-session-only-btn"]').count(), 0);
+  assert.ok(await pop.locator('[data-testid="selection-session-only-btn"]').isVisible());
   assert.ok(await customMenu.locator('[data-testid="selection-cat-自"]').isVisible());
   assert.ok(await customMenu.locator('[data-testid="selection-replace-toggle-btn"]').isVisible());
 
@@ -188,7 +190,6 @@ try {
   // Test 仅本次 on "专项机制" -> 〔临01〕
   await selectInTextarea(textarea, "专项机制");
   await pop.waitFor({ state: "visible" });
-  await pop.locator('[data-testid="selection-cat-custom"]').click();
   await pop.locator('[data-testid="selection-session-only-btn"]').click();
   await p1.waitForTimeout(250);
   const previewAfterTemp = await p1.locator(".preview-surface").innerText();

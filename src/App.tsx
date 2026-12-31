@@ -120,6 +120,7 @@ import {
   replaceDictRawEntry,
   upsertDictRawTerm,
 } from "./utils/dictUpsert";
+import { openScope } from "./utils/openOccurrences";
 import { countSuspects } from "./utils/review";
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
@@ -1090,6 +1091,8 @@ export const App: React.FC = () => {
       if (reEnabled) {
         message += `（开启${reEnabled === "person" ? "人名" : "单位"}）`;
       }
+      const { total } = openScope(resultsMap, activeDocId, term, CODE_TO_CATEGORY[catCode] ?? "term");
+      if (total > 0) message += `，共 ${total} 处`;
 
       showToast(message, {
         actionLabel: "撤销",
@@ -1116,7 +1119,15 @@ export const App: React.FC = () => {
         },
       });
     },
-    [persistDefaultProfileImmediate, persistDictionaryImmediate, persistSettings, rules, showToast]
+    [
+      activeDocId,
+      persistDefaultProfileImmediate,
+      persistDictionaryImmediate,
+      persistSettings,
+      resultsMap,
+      rules,
+      showToast,
+    ]
   );
 
   const handleAddEntryToDict = useCallback(
@@ -3005,14 +3016,38 @@ export const App: React.FC = () => {
     showToast("已复制当前文档原文");
   };
 
+  /** Takes a term off every whitelist in force, the default library's included. Returns the undo. */
+  const releaseFromWhitelists = useCallback(
+    (term: string): (() => void) => {
+      const inActive = whitelistRef.current.includes(term);
+      const inDefault =
+        activeProfileIdRef.current !== DEFAULT_PROFILE_ID &&
+        defaultWhitelistRef.current.includes(term);
+      if (inActive) applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
+      if (inDefault) {
+        void persistDefaultProfileImmediate(
+          defaultDictRawRef.current,
+          defaultWhitelistRef.current.filter((w) => w !== term)
+        );
+      }
+      return () => {
+        if (inActive) applyWhitelistChange([...whitelistRef.current, term]);
+        if (inDefault) {
+          void persistDefaultProfileImmediate(defaultDictRawRef.current, [
+            ...defaultWhitelistRef.current,
+            term,
+          ]);
+        }
+      };
+    },
+    [applyWhitelistChange, persistDefaultProfileImmediate]
+  );
+
   const handleQuickSessionRedactTerm = useCallback(
     (rawTerm: string, category: EntityCategory = "term", customCode?: string) => {
       const term = rawTerm.trim();
       if (!term) return;
-      const wasInWhitelist = whitelistRef.current.includes(term);
-      if (wasInWhitelist) {
-        applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
-      }
+      const restoreWhitelists = releaseFromWhitelists(term);
       setSessionIgnoredTerms((prev) => {
         if (!prev.has(term)) return prev;
         const next = new Set(prev);
@@ -3034,15 +3069,16 @@ export const App: React.FC = () => {
         ];
       });
       setSelectedMapping(null);
-      showToast(`已仅本次脱敏「${term}」`, {
+      const { total } = openScope(resultsMap, activeDocId, term, category);
+      showToast(`已仅本次脱敏「${term}」${total > 0 ? `，共 ${total} 处` : ""}`, {
         actionLabel: "撤销",
         onAction: () => {
           setSessionOnlyTerms((prev) => prev.filter((g) => g.primary !== term));
-          if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
+          restoreWhitelists();
         },
       });
     },
-    [applyWhitelistChange, showToast]
+    [activeDocId, releaseFromWhitelists, resultsMap, showToast]
   );
 
   const handleQuickCustomReplaceTerm = useCallback(
@@ -3059,10 +3095,7 @@ export const App: React.FC = () => {
       });
 
       if (!persistToDict) {
-        const wasInWhitelist = whitelistRef.current.includes(term);
-        if (wasInWhitelist) {
-          applyWhitelistChange(whitelistRef.current.filter((w) => w !== term));
-        }
+        const restoreWhitelists = releaseFromWhitelists(term);
         const prevSessionOnlyTerms = [...sessionOnlyTerms];
         setSessionOnlyTerms((prev) => [
           ...prev.filter((g) => g.primary !== term),
@@ -3080,7 +3113,7 @@ export const App: React.FC = () => {
           durationMs: 2800,
           onAction: () => {
             setSessionOnlyTerms(prevSessionOnlyTerms);
-            if (wasInWhitelist) applyWhitelistChange([...whitelistRef.current, term]);
+            restoreWhitelists();
           },
         });
         return;
@@ -3143,7 +3176,7 @@ export const App: React.FC = () => {
       });
     },
     [
-      applyWhitelistChange,
+      releaseFromWhitelists,
       persistDefaultProfileImmediate,
       persistDictionaryImmediate,
       sessionOnlyTerms,
