@@ -186,7 +186,9 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
     <div
       ref={rootRef}
       onKeyDown={handleKeyDown}
-      className={`selection-popover placement-${placement}${hintKind ? " has-session-hint" : ""}`}
+      className={`selection-popover placement-${placement}${hintKind ? " has-session-hint" : ""}${
+        autoFocus ? " via-keyboard" : ""
+      }`}
       data-testid={pane === "source" ? "source-selection-popover" : "preview-selection-popover"}
       style={{ left: `${left}px`, top: `${top}px` }}
       onMouseDown={(e) => {

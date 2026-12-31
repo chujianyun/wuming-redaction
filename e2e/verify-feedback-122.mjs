@@ -304,6 +304,9 @@ async function keyboard() {
     assert.equal(await a.pop.count(), 1, "滚动后弹窗应仍在");
     await inside(a, POP, 3);
     assert.equal(await focus(), "selection-session-only-btn");
+    // Mac 版的引擎不会给脚本移动的焦点画 :focus-visible 框，所以要有单独的样式。
+    assert.ok(await a.pop.evaluate((e) => e.classList.contains("via-keyboard")));
+    assert.ok(await a.page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => /via-keyboard button:focus(,|$)/.test(r.selectorText ?? "") && r.style.outlineWidth === "2px")));
     await a.shot("05-keyboard.png");
   });
   await step("方向键在按钮间移动，Esc 回到查词框且不清空", async () => {

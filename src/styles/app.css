@@ -2052,6 +2052,8 @@ textarea {
   pointer-events: none;
 }
 
+/* Safari's engine shows no :focus-visible ring for focus moved by script. */
+.selection-popover.via-keyboard button:focus,
 .selection-cat-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
