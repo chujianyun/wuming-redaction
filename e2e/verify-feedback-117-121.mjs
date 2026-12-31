@@ -99,8 +99,8 @@ async function layout(width, win) {
   await step(`${tag} 有疑似改写：底部对齐，颜色说明不变`, async () => {
     await checkBottom(a.page, "疑似改写");
     const legend = await a.id("restore-legend").innerText();
-    assert.match(legend, /绿色：已还原 \d+ 处/);
-    assert.match(legend, /黄色：疑似改写 \d+ 处/);
+    assert.match(legend, /已还原 \d+/);
+    assert.match(legend, /疑似 \d+/);
   });
   await shot("3-fuzzy");
   await a.ctx.close();

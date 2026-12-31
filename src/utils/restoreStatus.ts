@@ -86,6 +86,7 @@ export function restoreDocLabel(
 
 export interface RestoreLegendItem {
   kind: "restored" | "fuzzy" | "unmatched";
+  count: number;
   text: string;
 }
 
@@ -96,9 +97,15 @@ export function restoreLegend(
 ): RestoreLegendItem[] {
   if (!res) return [];
   const items: RestoreLegendItem[] = [];
-  if (highlightRestored && res.exactCount > 0) items.push({ kind: "restored", text: `绿色：已还原 ${res.exactCount} 处` });
-  if (res.fuzzyCount > 0) items.push({ kind: "fuzzy", text: `黄色：疑似改写 ${res.fuzzyCount} 处` });
-  if (res.unmatchedCount > 0) items.push({ kind: "unmatched", text: `红色：没有匹配 ${res.unmatchedCount} 处` });
+  if (highlightRestored && res.exactCount > 0) {
+    items.push({ kind: "restored", count: res.exactCount, text: `已还原 ${res.exactCount}` });
+  }
+  if (res.fuzzyCount > 0) {
+    items.push({ kind: "fuzzy", count: res.fuzzyCount, text: `疑似 ${res.fuzzyCount}` });
+  }
+  if (res.unmatchedCount > 0) {
+    items.push({ kind: "unmatched", count: res.unmatchedCount, text: `未匹配 ${res.unmatchedCount}` });
+  }
   return items;
 }
 

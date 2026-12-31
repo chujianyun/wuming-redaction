@@ -39,7 +39,7 @@ async function render(texts, { mappings = KEY, highlight = true, active = 0 } = 
   const button = (text) => html.match(new RegExp(`<button[^>]*>${text}`))[0];
   return {
     html,
-    legend: [...footer.matchAll(/class="(tok-restored|tok-fuzzy|tok-unmatched)"[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]]),
+    legend: [...footer.matchAll(/class="[^"]*\b(tok-restored|tok-fuzzy|tok-unmatched)\b[^"]*"[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]]),
     exportOff: / disabled=""/.test(button("批量导出还原终稿")),
     copyOff: / disabled=""/.test(button("复制当前终稿")),
   };
@@ -53,10 +53,10 @@ test("116：正文没有的颜色，底部不出现", async () => {
 });
 
 test("116：颜色说明写明数量，并与正文一致", async () => {
-  assert.deepEqual((await render(["甲方：〔企01〕，联系人待定。"])).legend, [["tok-restored", "绿色：已还原 1 处"]], "部分还原");
-  assert.deepEqual((await render(["甲方：〔企01〕，联系人：〔人01〕。"])).legend, [["tok-restored", "绿色：已还原 2 处"]], "全部还原");
+  assert.deepEqual((await render(["甲方：〔企01〕，联系人待定。"])).legend, [["tok-restored", "已还原 1"]], "部分还原");
+  assert.deepEqual((await render(["甲方：〔企01〕，联系人：〔人01〕。"])).legend, [["tok-restored", "已还原 2"]], "全部还原");
   assert.deepEqual((await render(["甲方：[企01]，联系人：〔人01〕，另有〔企88〕。"])).legend, [
-    ["tok-restored", "绿色：已还原 1 处"], ["tok-fuzzy", "黄色：疑似改写 1 处"], ["tok-unmatched", "红色：没有匹配 1 处"],
+    ["tok-restored", "已还原 1"], ["tok-fuzzy", "疑似 1"], ["tok-unmatched", "未匹配 1"],
   ], "有疑似改写和未匹配");
   assert.deepEqual(kinds(await render(["甲方：〔企01〕。"], { highlight: false })), [], "关掉高亮原词后正文没有绿色");
 });

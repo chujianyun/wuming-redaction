@@ -1837,7 +1837,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   className="input indoc-search-input"
                   data-testid="indoc-search-input"
                   aria-label="查词"
-                  placeholder="查词，看有没有漏"
+                  placeholder="查词，防遗漏"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -1981,7 +1981,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 type="button"
                 className={`mode-seg-btn ${rules.redactionMode === "placeholder" ? "active" : ""}`}
                 data-testid="mode-btn-placeholder"
-                title="标准占位符（如 〔企01〕），抗 AI 改写最强，100% 可逆"
+                title="占位符替换（如 张明远 → 〔人01〕），抗 AI 改写最强，100% 可逆"
                 onClick={() => onChangeRedactionMode("placeholder")}
               >
                 占位符
@@ -1990,7 +1990,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 type="button"
                 className={`mode-seg-btn mode-synthetic ${rules.redactionMode === "synthetic" ? "active" : ""}`}
                 data-testid="mode-btn-synthetic"
-                title="离线生成零冲突替身（覆盖人名、机构、地址、号码、日期、文号），AI 阅读更自然且可无损还原"
+                title="仿真替换（如 张明远 → 林致远，覆盖姓名、机构、地址、号码、日期与文号），AI 阅读更自然且可无损还原"
                 onClick={() => onChangeRedactionMode("synthetic")}
               >
                 仿真替换

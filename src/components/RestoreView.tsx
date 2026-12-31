@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useLinkedScroll } from "../hooks/useLinkedScroll";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
 import {
   BatchOperationProgress,
   DocRestoreResult,
@@ -14,9 +14,11 @@ import {
   resolveDocFormatFidelity,
 } from "../types";
 import { ConversionDiagPopover } from "./ConversionDiagPopover";
+import { RestoreSourceBackdrop } from "./RestoreSourceBackdrop";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
+import { findRestoreSegmentOffsets, restoreSourceRuns } from "../utils/restoreMarks";
 import { RestoreStatus, restoreDocLabel, restoreLegend } from "../utils/restoreStatus";
 
 interface RestoreViewProps {
@@ -133,6 +135,26 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   const aiTextareaRef = useRef<HTMLTextAreaElement>(null);
   const restoredScrollerRef = useRef<HTMLDivElement>(null);
   const restoredSurfaceRef = useRef<HTMLDivElement>(null);
+  const unrestoredPopRef = useRef<HTMLDivElement>(null);
+  const unrestoredBtnRef = useRef<HTMLButtonElement>(null);
+
+  const [focusedSegIdx, setFocusedSegIdx] = useState<number | null>(null);
+  const [activeStepKind, setActiveStepKind] = useState<"restored" | "fuzzy" | "unmatched" | null>(null);
+  const [stepCursor, setStepCursor] = useState<Record<"restored" | "fuzzy" | "unmatched", number>>({
+    restored: -1,
+    fuzzy: -1,
+    unmatched: -1,
+  });
+  const [unrestoredOpen, setUnrestoredOpen] = useState(false);
+  const [unrestoredTab, setUnrestoredTab] = useState<"all" | "fuzzy" | "unmatched" | "missing">("all");
+
+  useEffect(() => {
+    setFocusedSegIdx(null);
+    setActiveStepKind(null);
+    setStepCursor({ restored: -1, fuzzy: -1, unmatched: -1 });
+    setUnrestoredOpen(false);
+    setUnrestoredTab("all");
+  }, [activeRestoreId]);
 
   const aiText = activeDoc?.aiText ?? "";
   const linkedPieces = useMemo(
@@ -150,13 +172,189 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
 
   const hasKey = globalMappingCount > 0;
   const legend = restoreLegend(activeRes, highlightRestored);
+  const showMidBackdrop = Boolean(activeDoc && activeRes && aiText.length > 0);
+
+  const segIndicesByKind = useMemo(() => {
+    const map: Record<"restored" | "fuzzy" | "unmatched", number[]> = {
+      restored: [],
+      fuzzy: [],
+      unmatched: [],
+    };
+    if (!activeRes) return map;
+    activeRes.segments.forEach((seg, idx) => {
+      if (seg.kind !== "plain") map[seg.kind].push(idx);
+    });
+    return map;
+  }, [activeRes]);
+
+  const segmentOffsets = useMemo(
+    () => (activeRes && aiText ? findRestoreSegmentOffsets(aiText, activeRes.segments) : new Map()),
+    [activeRes, aiText]
+  );
 
   const activeFuzzyItems = useMemo(() => {
     if (!activeRes) return [];
-    return activeRes.segments.filter(
-      (s): s is Extract<typeof s, { kind: "fuzzy" }> => s.kind === "fuzzy"
-    );
+    const list: Array<{
+      segIdx: number;
+      raw: string;
+      expectedToken: string;
+      orig: string;
+      reason?: string;
+    }> = [];
+    activeRes.segments.forEach((s, idx) => {
+      if (s.kind === "fuzzy") {
+        list.push({
+          segIdx: idx,
+          raw: s.raw,
+          expectedToken: s.expectedToken,
+          orig: s.orig,
+          reason: s.reason,
+        });
+      }
+    });
+    return list;
   }, [activeRes]);
+
+  const unrestoredItems = useMemo(() => {
+    if (!activeRes) return [];
+    const items: Array<{
+      segIdx: number;
+      kind: "fuzzy" | "unmatched";
+      raw: string;
+      orig?: string;
+      reason?: string;
+      context: string;
+    }> = [];
+    const segs = activeRes.segments;
+    for (let i = 0; i < segs.length; i += 1) {
+      const s = segs[i];
+      if (s.kind !== "fuzzy" && s.kind !== "unmatched") continue;
+      const prevText = segs[i - 1]?.kind === "plain" ? (segs[i - 1] as { text: string }).text : "";
+      const nextText = segs[i + 1]?.kind === "plain" ? (segs[i + 1] as { text: string }).text : "";
+      const before = prevText.replace(/\s+/g, " ").slice(-10);
+      const after = nextText.replace(/\s+/g, " ").slice(0, 10);
+      items.push({
+        segIdx: i,
+        kind: s.kind,
+        raw: s.raw,
+        orig: s.kind === "fuzzy" ? s.orig : undefined,
+        reason: s.kind === "fuzzy" ? s.reason : undefined,
+        context: `${before}${s.raw}${after}`,
+      });
+    }
+    return items;
+  }, [activeRes]);
+
+  const missingItems = status.missing;
+  const totalUnrestored = (activeRes?.fuzzyCount ?? 0) + (activeRes?.unmatchedCount ?? 0);
+  const hasUnrestoredDrawer = Boolean(activeRes && (totalUnrestored > 0 || missingItems.length > 0));
+
+  useEffect(() => {
+    if (!hasUnrestoredDrawer) {
+      setUnrestoredOpen(false);
+      return;
+    }
+    if (unrestoredTab === "fuzzy" && (activeRes?.fuzzyCount ?? 0) === 0) {
+      setUnrestoredTab(totalUnrestored > 0 ? "all" : "missing");
+    } else if (unrestoredTab === "unmatched" && (activeRes?.unmatchedCount ?? 0) === 0) {
+      setUnrestoredTab(totalUnrestored > 0 ? "all" : "missing");
+    } else if (unrestoredTab === "all" && totalUnrestored === 0 && missingItems.length > 0) {
+      setUnrestoredTab("missing");
+    } else if (unrestoredTab === "missing" && missingItems.length === 0 && totalUnrestored > 0) {
+      setUnrestoredTab("all");
+    }
+  }, [hasUnrestoredDrawer, unrestoredTab, activeRes?.fuzzyCount, activeRes?.unmatchedCount, totalUnrestored, missingItems.length]);
+
+  useEffect(() => {
+    if (!unrestoredOpen) return;
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (unrestoredPopRef.current?.contains(target) || unrestoredBtnRef.current?.contains(target)) {
+        return;
+      }
+      setUnrestoredOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setUnrestoredOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [unrestoredOpen]);
+
+  useEffect(() => {
+    if (focusedSegIdx === null) return;
+    const seg = activeRes?.segments[focusedSegIdx];
+    if (!seg || seg.kind === "plain" || (seg.kind === "restored" && !highlightRestored)) {
+      setFocusedSegIdx(null);
+    }
+  }, [activeRes, focusedSegIdx, highlightRestored]);
+
+  const scrollMidToSegment = useCallback(
+    (segIdx: number) => {
+      const ta = aiTextareaRef.current;
+      const span = segmentOffsets.get(segIdx);
+      if (!ta || !span) return;
+      const rect = measureTextareaSelectionRect(ta, span.start, span.end);
+      if (!rect) {
+        // Off-screen: estimate target scroll by temporarily measuring relative to top
+        const approxRatio = aiText.length > 0 ? span.start / aiText.length : 0;
+        const target = Math.max(0, approxRatio * ta.scrollHeight - ta.clientHeight * 0.4);
+        ta.scrollTo({ top: target, behavior: "smooth" });
+      }
+    },
+    [segmentOffsets, aiText.length]
+  );
+
+  const focusSegment = useCallback(
+    (segIdx: number, origin: "right" | "middle" | "nav" = "nav") => {
+      setFocusedSegIdx(segIdx);
+      if (origin !== "right") {
+        restoredSurfaceRef.current
+          ?.querySelector<HTMLElement>(`[data-seg-idx="${segIdx}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      if (origin !== "middle") {
+        scrollMidToSegment(segIdx);
+      }
+    },
+    [scrollMidToSegment]
+  );
+
+  const handleStepLegendKind = useCallback(
+    (kind: "restored" | "fuzzy" | "unmatched") => {
+      const list = segIndicesByKind[kind];
+      if (list.length === 0) return;
+      const next = (stepCursor[kind] + 1) % list.length;
+      setStepCursor((prev) => ({ ...prev, [kind]: next }));
+      setActiveStepKind(kind);
+      setUnrestoredOpen(false);
+      focusSegment(list[next], "nav");
+    },
+    [segIndicesByKind, stepCursor, focusSegment]
+  );
+
+  const handleMiddleClick = useCallback(() => {
+    const ta = aiTextareaRef.current;
+    if (!ta || !activeRes || ta.selectionStart !== ta.selectionEnd) return;
+    const caret = ta.selectionStart;
+    const runs = restoreSourceRuns(aiText, activeRes.segments);
+    const hit = runs.find((r) => r.segIdx !== null && caret >= r.start && caret <= r.end);
+    if (!hit || hit.segIdx === null) {
+      setFocusedSegIdx(null);
+      return;
+    }
+    const seg = activeRes.segments[hit.segIdx];
+    if (!seg || seg.kind === "plain" || (seg.kind === "restored" && !highlightRestored)) {
+      setFocusedSegIdx(null);
+      return;
+    }
+    focusSegment(hit.segIdx, "middle");
+  }, [activeRes, aiText, highlightRestored, focusSegment]);
+
   const missingTitle =
     status.missing.length > 0
       ? `没找到：${status.missing.slice(0, 10).join("、")}${status.missing.length > 10 ? " 等" : ""}`
@@ -652,13 +850,26 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </div>
           )}
           <div className="pane-body">
+            {showMidBackdrop && activeRes && (
+              <RestoreSourceBackdrop
+                textareaRef={aiTextareaRef}
+                aiText={aiText}
+                segments={activeRes.segments}
+                readOnly={isReadOnlyOffice}
+                highlightRestored={highlightRestored}
+                selectedSegIdx={focusedSegIdx}
+              />
+            )}
             <textarea
               ref={aiTextareaRef}
-              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""}`}
+              className={`editor-textarea ${isReadOnlyOffice ? "readonly" : ""} ${
+                showMidBackdrop ? "over-backdrop" : ""
+              }`}
               data-testid="restore-ai-textarea"
               placeholder="直接粘贴外部 AI 修改后的文本（空队列时粘贴将自动新建待还原稿），或在左侧拖入 AI 返回文档..."
               value={aiText}
               readOnly={isReadOnlyOffice}
+              onClick={handleMiddleClick}
               onChange={(e) => {
                 if (activeDoc) {
                   if (!isReadOnlyOffice) {
@@ -706,12 +917,19 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               </div>
               <div className="restore-fuzzy-chips">
                 {activeFuzzyItems.slice(0, 8).map((item, i) => (
-                  <span key={i} className="restore-fuzzy-chip" data-testid="restore-fuzzy-chip">
+                  <button
+                    key={i}
+                    type="button"
+                    className="restore-fuzzy-chip clickable"
+                    data-testid="restore-fuzzy-chip"
+                    title="点击定位到正文对应处"
+                    onClick={() => focusSegment(item.segIdx, "nav")}
+                  >
                     <code>{item.raw}</code>
                     {item.reason && <span className="restore-fuzzy-reason">{item.reason}</span>}
                     <span className="restore-fuzzy-arrow">→</span>
                     <strong>{item.orig}</strong>
-                  </span>
+                  </button>
                 ))}
                 {activeFuzzyItems.length > 8 && (
                   <span className="pane-meta">另有 {activeFuzzyItems.length - 8} 处…</span>
@@ -719,19 +937,33 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               </div>
             </div>
           )}
-          <div className="pane-body" ref={restoredScrollerRef}>
+          <div
+            className="pane-body"
+            ref={restoredScrollerRef}
+            onClick={() => {
+              if (!window.getSelection()?.isCollapsed) return;
+              setFocusedSegIdx(null);
+            }}
+          >
             <div className="preview-surface" ref={restoredSurfaceRef}>
               {activeRes ? (
                 activeRes.segments.map((seg, idx) => {
                   if (seg.kind === "plain") {
                     return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
                   }
+                  const isFocused = focusedSegIdx === idx;
                   if (seg.kind === "restored") {
                     return highlightRestored ? (
                       <span
                         key={idx}
-                        className="tok-restored"
-                        title={`由 ${seg.token} 精准还原`}
+                        data-seg-idx={idx}
+                        className={`tok-restored${isFocused ? " selected" : ""}`}
+                        title={`由 ${seg.raw ?? seg.token} 精准还原（点击对照左侧）`}
+                        onClick={(e) => {
+                          if (!window.getSelection()?.isCollapsed) return;
+                          e.stopPropagation();
+                          focusSegment(idx, "right");
+                        }}
                       >
                         {seg.orig}
                       </span>
@@ -743,9 +975,15 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                     return (
                       <span
                         key={idx}
-                        className="tok-fuzzy"
+                        data-seg-idx={idx}
+                        className={`tok-fuzzy${isFocused ? " selected" : ""}`}
                         data-testid="restore-tok-fuzzy"
                         title={`${seg.reason ? `[${seg.reason}] ` : ""}疑似原标记 ${seg.expectedToken} → ${seg.orig}，请确认`}
+                        onClick={(e) => {
+                          if (!window.getSelection()?.isCollapsed) return;
+                          e.stopPropagation();
+                          focusSegment(idx, "right");
+                        }}
                       >
                         {seg.raw}
                       </span>
@@ -754,8 +992,14 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   return (
                     <span
                       key={idx}
-                      className="tok-unmatched"
+                      data-seg-idx={idx}
+                      className={`tok-unmatched${isFocused ? " selected" : ""}`}
                       title={`未在当前映射表中找到 ${seg.raw}，请导入对应的 .wmap 还原钥匙`}
+                      onClick={(e) => {
+                        if (!window.getSelection()?.isCollapsed) return;
+                        e.stopPropagation();
+                        focusSegment(idx, "right");
+                      }}
                     >
                       {seg.raw}
                     </span>
@@ -766,13 +1010,179 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               )}
             </div>
           </div>
+          {unrestoredOpen && hasUnrestoredDrawer && activeRes && (
+            <div
+              ref={unrestoredPopRef}
+              className="restore-unrestored-popover"
+              data-testid="restore-unrestored-popover"
+              role="dialog"
+              aria-label="未还原项清单"
+            >
+              <div className="restore-unrestored-head">
+                <div className="restore-unrestored-tabs" role="tablist">
+                  {totalUnrestored > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={unrestoredTab === "all"}
+                      className={`restore-unrestored-tab${unrestoredTab === "all" ? " active" : ""}`}
+                      data-testid="restore-unrestored-tab-all"
+                      onClick={() => setUnrestoredTab("all")}
+                    >
+                      全部 {totalUnrestored}
+                    </button>
+                  )}
+                  {activeRes.fuzzyCount > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={unrestoredTab === "fuzzy"}
+                      className={`restore-unrestored-tab${unrestoredTab === "fuzzy" ? " active" : ""}`}
+                      data-testid="restore-unrestored-tab-fuzzy"
+                      onClick={() => setUnrestoredTab("fuzzy")}
+                    >
+                      疑似 {activeRes.fuzzyCount}
+                    </button>
+                  )}
+                  {activeRes.unmatchedCount > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={unrestoredTab === "unmatched"}
+                      className={`restore-unrestored-tab${unrestoredTab === "unmatched" ? " active" : ""}`}
+                      data-testid="restore-unrestored-tab-unmatched"
+                      onClick={() => setUnrestoredTab("unmatched")}
+                    >
+                      未匹配 {activeRes.unmatchedCount}
+                    </button>
+                  )}
+                  {missingItems.length > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={unrestoredTab === "missing"}
+                      className={`restore-unrestored-tab${unrestoredTab === "missing" ? " active" : ""}`}
+                      data-testid="restore-unrestored-tab-missing"
+                      onClick={() => setUnrestoredTab("missing")}
+                    >
+                      钥匙未出现 {missingItems.length}
+                    </button>
+                  )}
+                </div>
+                <div className="restore-unrestored-actions">
+                  {activeRes.fuzzyCount > 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="restore-unrestored-confirm-fuzzy-btn"
+                      onClick={onConfirmCurrentFuzzy}
+                    >
+                      确认本份改写
+                    </button>
+                  ) : activeRes.unmatchedCount > 0 ? (
+                    <button type="button" className="btn btn-sm" onClick={onImportKey}>
+                      导入钥匙
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    aria-label="关闭清单"
+                    onClick={() => setUnrestoredOpen(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div className="restore-unrestored-list">
+                {unrestoredTab === "missing" ? (
+                  missingItems.map((orig, i) => (
+                    <div key={i} className="restore-unrestored-row is-static">
+                      <span className="pill-neutral">钥匙未出现</span>
+                      <strong className="restore-unrestored-orig">{orig}</strong>
+                      <span className="restore-unrestored-ctx">
+                        正文未找到，可能被改写、删除，或在其他稿件里
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  unrestoredItems
+                    .filter((item) => unrestoredTab === "all" || item.kind === unrestoredTab)
+                    .map((item) => (
+                      <button
+                        key={item.segIdx}
+                        type="button"
+                        className={`restore-unrestored-row${
+                          focusedSegIdx === item.segIdx ? " active" : ""
+                        }`}
+                        data-testid="restore-unrestored-row"
+                        onClick={() => focusSegment(item.segIdx, "nav")}
+                      >
+                        <span className={item.kind === "fuzzy" ? "pill-fuzzy" : "pill-unmatched"}>
+                          {item.kind === "fuzzy" ? "疑似" : "未匹配"}
+                        </span>
+                        <code className="restore-unrestored-raw">{item.raw}</code>
+                        {item.kind === "fuzzy" && item.orig && (
+                          <>
+                            <span className="restore-fuzzy-arrow">→</span>
+                            <strong className="restore-unrestored-orig">{item.orig}</strong>
+                          </>
+                        )}
+                        <span className="restore-unrestored-ctx">{item.context}</span>
+                        <span className="restore-unrestored-jump">定位</span>
+                      </button>
+                    ))
+                )}
+              </div>
+            </div>
+          )}
           <div className="pane-footer">
             <div className="restore-legend" data-testid="restore-legend">
-              {legend.map((item) => (
-                <span key={item.kind} className={`tok-${item.kind}`}>
-                  {item.text}
-                </span>
-              ))}
+              {legend.map((item) => {
+                const isActive = activeStepKind === item.kind && stepCursor[item.kind] >= 0;
+                const prefix =
+                  item.kind === "restored"
+                    ? "已还原"
+                    : item.kind === "fuzzy"
+                    ? "疑似"
+                    : "未匹配";
+                const label = isActive
+                  ? `${prefix} ${Math.min(stepCursor[item.kind] + 1, item.count)}/${item.count}`
+                  : item.text;
+                const tip =
+                  item.kind === "restored"
+                    ? `共 ${item.count} 处已还原，点击逐处核对`
+                    : item.kind === "fuzzy"
+                    ? `共 ${item.count} 处疑似被 AI 改写，点击逐处定位`
+                    : `共 ${item.count} 处没有匹配，点击逐处定位`;
+                return (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    data-testid={`restore-legend-${item.kind}`}
+                    className={`restore-legend-chip tok-${item.kind}${isActive ? " active" : ""}`}
+                    title={tip}
+                    onClick={() => handleStepLegendKind(item.kind)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              {hasUnrestoredDrawer && (
+                <button
+                  ref={unrestoredBtnRef}
+                  type="button"
+                  className={`restore-legend-chip restore-unrestored-trigger${
+                    unrestoredOpen ? " open" : ""
+                  }`}
+                  data-testid="restore-unrestored-list-btn"
+                  aria-expanded={unrestoredOpen}
+                  title="查看全部未还原项（疑似改写、未匹配与钥匙未出现项）"
+                  onClick={() => setUnrestoredOpen((v) => !v)}
+                >
+                  清单 {unrestoredOpen ? "▾" : "▴"}
+                </button>
+              )}
             </div>
             <button
               className="btn btn-sm btn-primary"

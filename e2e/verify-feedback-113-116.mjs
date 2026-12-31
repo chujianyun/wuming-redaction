@@ -103,7 +103,7 @@ async function restoreGroup() {
   await b.addRestore("合同.txt", "甲方：〔企01〕，联系人：〔人01〕。");
   await step("116 有候选钥匙未输口令：底部没有绿色和黄色说明，不能导出", async () => {
     await b.id("restore-auto-wmap-bar").waitFor();
-    assert.deepEqual(await legend(b.page), ["红色：没有匹配 2 处"]);
+    assert.deepEqual(await legend(b.page), ["未匹配 2"]);
     assert.equal(await b.id("restore-batch-export-btn").isDisabled(), true);
   });
   await b.shot("03-restore-candidate-key.png");
@@ -112,7 +112,7 @@ async function restoreGroup() {
   await b.id("passphrase-confirm-btn").click();
   await b.page.locator(".preview-surface .tok-restored").first().waitFor();
   await step("116 全部还原：说明与正文一致，导出和复制仍可用", async () => {
-    assert.deepEqual(await legend(b.page), ["绿色：已还原 2 处"]);
+    assert.deepEqual(await legend(b.page), ["已还原 2"]);
     await b.page.keyboard.press("Control+Shift+c");
     await b.toast("已复制当前还原终稿");
     assert.deepEqual(await b.copied(), ["甲方：青禾示例有限公司，联系人：周示例。"]);
@@ -130,12 +130,12 @@ async function restoreGroup() {
   await step("116 部分还原：只有绿色说明", async () => {
     await ai.fill("甲方：〔企01〕，联系人待定。");
     await b.page.waitForTimeout(300);
-    assert.deepEqual(await legend(b.page), ["绿色：已还原 1 处"]);
+    assert.deepEqual(await legend(b.page), ["已还原 1"]);
   });
   await step("116 有疑似改写：两种说明都在，复制时说明还有几处没还原", async () => {
     await ai.fill("甲方：[企01]，联系人：〔人01〕。");
     await b.page.waitForTimeout(300);
-    assert.deepEqual(await legend(b.page), ["绿色：已还原 1 处", "黄色：疑似改写 1 处"]);
+    assert.deepEqual(await legend(b.page), ["已还原 1", "疑似 1"]);
     await b.page.locator("button", { hasText: "复制当前终稿" }).click();
     await b.toast("已复制，其中 1 处还没还原");
   });
