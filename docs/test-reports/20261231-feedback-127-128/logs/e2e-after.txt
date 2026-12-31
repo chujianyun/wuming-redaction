@@ -1,77 +1,76 @@
-# 改后（v0.3.89，共 76 个脚本）
-FAIL(1) verify-dict-category-edit
-FAIL(1) verify-docs-and-onboarding
-FAIL(1) verify-feedback-35-to-37
-FAIL(1) verify-feedback-38
-FAIL(1) verify-feedback-40-41
-FAIL(1) verify-feedback-44-45-46
-FAIL(1) verify-feedback-49-to-53
-FAIL(1) verify-feedback-93-94-95
-FAIL(1) verify-sample-clear
-FAIL(1) verify-security-hardening
-FAIL(1) verify-suspects
-FAIL(1) verify-ui-declutter
-FAIL(1) verify-word-scope-and-filename
-PASS verify
-PASS verify-ai-collab-enhancement
-PASS verify-auto-wmap
-PASS verify-date-and-scroll
-PASS verify-dict-safety
-PASS verify-dict-search-and-modal-drag
-PASS verify-drop-effects
-PASS verify-export-dir
-PASS verify-fake-numbers
-PASS verify-feedback-101-102
-PASS verify-feedback-103
-PASS verify-feedback-104-105
-PASS verify-feedback-106-112
-PASS verify-feedback-113-116
-PASS verify-feedback-117-121
-PASS verify-feedback-122
-PASS verify-feedback-123-124
-PASS verify-feedback-127-128
-PASS verify-feedback-14-to-21
-PASS verify-feedback-20261217
-PASS verify-feedback-22-to-25
-PASS verify-feedback-26
-PASS verify-feedback-27-to-32
-PASS verify-feedback-33-region-merge
-PASS verify-feedback-34-region-org-merge
-PASS verify-feedback-39
-PASS verify-feedback-42-43-public-orgs
-PASS verify-feedback-47-48
-PASS verify-feedback-54-to-59
-PASS verify-feedback-60-to-62
-PASS verify-feedback-63-64
-PASS verify-feedback-66-67
-PASS verify-feedback-68-69-70
-PASS verify-feedback-71
-PASS verify-feedback-72-to-75
-PASS verify-feedback-76-77
-PASS verify-feedback-79-80-81-82
-PASS verify-feedback-87-88
-PASS verify-feedback-89
-PASS verify-feedback-99-100
-PASS verify-feedback-doc-upload
-PASS verify-feedback-offline
-PASS verify-gov-org-suffixes
-PASS verify-inspector-layout
-PASS verify-keep-suffix-dual-mode
-PASS verify-large-dict
-PASS verify-legacy-import-confirm
-PASS verify-linked-scroll-import
-PASS verify-model-fit
-PASS verify-onboarding-guide
-PASS verify-onboarding-restore-win-ui
-PASS verify-ppt-support
-PASS verify-rule-switches
-PASS verify-source-colors
-PASS verify-synthetic-suffix
-PASS verify-synthetic-suffix-and-address-fidelity
-PASS verify-systematic-bugfixes
-PASS verify-tables-places-restore
-PASS verify-titlebar-layout
-PASS verify-update-release-notes
-PASS verify-url-rule-and-dict-rename
-PASS verify-ux-phase2-plan-a
-PASS verify-website
+FAIL(1) verify-dict-category-edit 33s
+FAIL(1) verify-docs-and-onboarding 6s
+FAIL(1) verify-feedback-35-to-37 3s
+FAIL(1) verify-feedback-38 3s
+FAIL(1) verify-feedback-40-41 34s
+FAIL(1) verify-feedback-44-45-46 3s
+FAIL(1) verify-feedback-49-to-53 4s
+FAIL(1) verify-feedback-93-94-95 11s
+FAIL(1) verify-sample-clear 2s
+FAIL(1) verify-security-hardening 3s
+FAIL(1) verify-suspects 37s
+FAIL(1) verify-ui-declutter 2s
+FAIL(1) verify-word-scope-and-filename 5s
+PASS verify 46s
+PASS verify-ai-collab-enhancement 9s
+PASS verify-auto-wmap 8s
+PASS verify-date-and-scroll 20s
+PASS verify-dict-safety 5s
+PASS verify-dict-search-and-modal-drag 9s
+PASS verify-drop-effects 10s
+PASS verify-export-dir 4s
+PASS verify-fake-numbers 12s
+PASS verify-feedback-101-102 8s
+PASS verify-feedback-103 4s
+PASS verify-feedback-104-105 12s
+PASS verify-feedback-106-112 8s
+PASS verify-feedback-113-116 27s
+PASS verify-feedback-117-121 4s
+PASS verify-feedback-122 31s
+PASS verify-feedback-123-124 11s
+PASS verify-feedback-127-128 19s
+PASS verify-feedback-14-to-21 12s
+PASS verify-feedback-20261217 12s
+PASS verify-feedback-22-to-25 10s
+PASS verify-feedback-26 11s
+PASS verify-feedback-27-to-32 10s
+PASS verify-feedback-33-region-merge 6s
+PASS verify-feedback-34-region-org-merge 8s
+PASS verify-feedback-39 6s
+PASS verify-feedback-42-43-public-orgs 8s
+PASS verify-feedback-47-48 9s
+PASS verify-feedback-54-to-59 9s
+PASS verify-feedback-60-to-62 10s
+PASS verify-feedback-63-64 9s
+PASS verify-feedback-66-67 9s
+PASS verify-feedback-68-69-70 11s
+PASS verify-feedback-71 12s
+PASS verify-feedback-72-to-75 10s
+PASS verify-feedback-76-77 10s
+PASS verify-feedback-79-80-81-82 8s
+PASS verify-feedback-87-88 4s
+PASS verify-feedback-89 5s
+PASS verify-feedback-99-100 8s
+PASS verify-feedback-doc-upload 4s
+PASS verify-feedback-offline 10s
+PASS verify-gov-org-suffixes 6s
+PASS verify-inspector-layout 5s
+PASS verify-keep-suffix-dual-mode 8s
+PASS verify-large-dict 8s
+PASS verify-legacy-import-confirm 6s
+PASS verify-linked-scroll-import 6s
+PASS verify-model-fit 8s
+PASS verify-onboarding-guide 28s
+PASS verify-onboarding-restore-win-ui 13s
+PASS verify-ppt-support 5s
+PASS verify-rule-switches 14s
+PASS verify-source-colors 6s
+PASS verify-synthetic-suffix 5s
+PASS verify-synthetic-suffix-and-address-fidelity 6s
+PASS verify-systematic-bugfixes 6s
+PASS verify-tables-places-restore 27s
+PASS verify-titlebar-layout 6s
+PASS verify-update-release-notes 8s
+PASS verify-url-rule-and-dict-rename 8s
+PASS verify-ux-phase2-plan-a 4s
+PASS verify-website 5s
