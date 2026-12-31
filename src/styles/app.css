@@ -35,6 +35,8 @@
   --radius-control: 6px;
   --radius-pill: 5px;
 
+  --pane-footer-height: 36px;
+
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
@@ -959,7 +961,7 @@ textarea {
 }
 
 .pane-footer {
-  height: 46px;
+  height: var(--pane-footer-height);
   padding: 0 14px;
   display: flex;
   align-items: center;
@@ -977,6 +979,7 @@ textarea {
 }
 
 .pane-footer > .btn {
+  min-height: 28px;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -1246,7 +1249,8 @@ textarea {
 }
 
 .queue-footer-stack {
-  padding: 10px 12px;
+  /* Bottom inset keeps the export button level with the copy button in .pane-footer. */
+  padding: 10px 12px 5px;
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
   display: flex;
@@ -2175,11 +2179,6 @@ textarea {
   white-space: normal;
 }
 
-.selection-custom-menu.open-upward {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-
 .selection-custom-item {
   display: flex;
   align-items: center;
@@ -2366,8 +2365,16 @@ textarea {
   z-index: 26;
 }
 
-.selection-popover.placement-above .selection-more-menu {
-  top: calc(100% + 6px);
+/* Height is capped by useMenuPlacement. */
+.selection-custom-menu,
+.selection-more-menu {
+  overflow-y: auto;
+}
+
+.selection-custom-menu.open-upward,
+.selection-more-menu.open-upward {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .selection-more-item {
@@ -2592,7 +2599,7 @@ textarea {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: 52px;
+  bottom: calc(var(--pane-footer-height) + 6px);
   max-height: 296px;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);

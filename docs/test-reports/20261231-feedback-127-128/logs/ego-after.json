@@ -1,0 +1,548 @@
+{
+ "1280x768 bars redact": {
+  "footers": [
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "复制原文",
+      28
+     ]
+    ],
+    "metaCut": [
+     0
+    ]
+   },
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "复制当前份",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   76
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   531,
+   571,
+   531
+  ]
+ },
+ "1280x768 preview bottom": {
+  "more": {
+   "top": 349,
+   "bottom": 611,
+   "left": 932,
+   "right": 1156,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": true,
+  "custom": {
+   "top": 464,
+   "bottom": 611,
+   "left": 871,
+   "right": 1115,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 preview mid": {
+  "more": {
+   "top": 430,
+   "bottom": 692,
+   "left": 951,
+   "right": 1175,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": false,
+  "custom": {
+   "top": 430,
+   "bottom": 577,
+   "left": 889,
+   "right": 1133,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 preview top": {
+  "more": {
+   "top": 287,
+   "bottom": 549,
+   "left": 942,
+   "right": 1166,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": false,
+  "custom": {
+   "top": 287,
+   "bottom": 434,
+   "left": 880,
+   "right": 1124,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 source bottom": {
+  "more": {
+   "top": 349,
+   "bottom": 611,
+   "left": 428,
+   "right": 652,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": true,
+  "custom": {
+   "top": 464,
+   "bottom": 611,
+   "left": 367,
+   "right": 611,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 source top": {
+  "more": {
+   "top": 247,
+   "bottom": 509,
+   "left": 438,
+   "right": 662,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": false,
+  "custom": {
+   "top": 247,
+   "bottom": 394,
+   "left": 376,
+   "right": 620,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "点证件号后": [
+  "系电话 〔号01〕。\n项目代号〔证01〕",
+  "已加入词库「青禾示例七号」，共 1 处\n撤销\n✕"
+ ],
+ "1280x768 bars restore": {
+  "footers": [
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "已还原 1",
+      22.8
+     ],
+     [
+      "疑似 1",
+      22.8
+     ],
+     [
+      "清单 ▴",
+      22.8
+     ],
+     [
+      "复制当前终稿",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   75.3
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   523.8,
+   599,
+   490
+  ]
+ },
+ "1280x768 drawer": {
+  "top": 603,
+  "bottom": 692,
+  "left": 788,
+  "right": 1268,
+  "h": 89,
+  "w": 480,
+  "overBottom": 0,
+  "overTop": 0,
+  "overRight": 0,
+  "overPaneX": 0,
+  "items": 5,
+  "unreachable": [
+   "疑似 [号01] → 13800138000 请材料。 联系电话 [号01]。 项目代号 定位|SPAN.#"
+  ]
+ },
+ "1060x680 bars redact": {
+  "footers": [
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "复制原文",
+      28
+     ]
+    ],
+    "metaCut": [
+     0
+    ]
+   },
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "复制当前份",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   76
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   430.5,
+   470.5,
+   430.5
+  ]
+ },
+ "1060x680 preview bottom": {
+  "more": {
+   "top": 261,
+   "bottom": 523,
+   "left": 811,
+   "right": 1035,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": true,
+  "custom": {
+   "top": 376,
+   "bottom": 523,
+   "left": 750,
+   "right": 994,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 preview mid": {
+  "more": {
+   "top": 148,
+   "bottom": 406,
+   "left": 815,
+   "right": 1039,
+   "h": 258,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": true,
+  "custom": {
+   "top": 442,
+   "bottom": 589,
+   "left": 754,
+   "right": 998,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 preview top": {
+  "more": {
+   "top": 300,
+   "bottom": 562,
+   "left": 815,
+   "right": 1039,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": false,
+  "custom": {
+   "top": 300,
+   "bottom": 447,
+   "left": 754,
+   "right": 998,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 source bottom": {
+  "more": {
+   "top": 261,
+   "bottom": 523,
+   "left": 417,
+   "right": 641,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": true,
+  "custom": {
+   "top": 376,
+   "bottom": 523,
+   "left": 356,
+   "right": 600,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 source top": {
+  "more": {
+   "top": 260,
+   "bottom": 522,
+   "left": 421,
+   "right": 645,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "up": false,
+  "custom": {
+   "top": 260,
+   "bottom": 407,
+   "left": 360,
+   "right": 604,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 bars restore": {
+  "footers": [
+   {
+    "h": 36,
+    "over": false,
+    "btns": [
+     [
+      "疑似 1",
+      21.4
+     ],
+     [
+      "清单 ▴",
+      21.4
+     ],
+     [
+      "复制当前终稿",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   75.3
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   435.8,
+   511,
+   402
+  ]
+ },
+ "1060x680 drawer": {
+  "top": 515,
+  "bottom": 604,
+  "left": 678,
+  "right": 1048,
+  "h": 89,
+  "w": 370,
+  "overBottom": 0,
+  "overTop": 0,
+  "overRight": 0,
+  "overPaneX": 0,
+  "items": 5,
+  "unreachable": []
+ }
+}

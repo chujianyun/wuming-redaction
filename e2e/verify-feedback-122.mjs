@@ -369,6 +369,8 @@ async function layout(width, win, dark = false) {
         if (m === "placeholder" && i === 0) await a.shot(`10-${width}-${win ? "win" : "mac"}${dark ? "-dark" : ""}.png`);
         await a.id("selection-cat-custom").click();
         await inside(a, '[data-testid="selection-custom-menu"]', null);
+        await a.id("selection-cat-more").click();
+        await inside(a, '[data-testid="selection-more-menu"]', i);
         await a.page.keyboard.press("Escape");
       }
       await a.hit(0).scrollIntoViewIfNeeded(); await a.page.waitForTimeout(120);

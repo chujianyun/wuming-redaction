@@ -1,8 +1,8 @@
 // 端到端验证反馈 #39（v0.3.43）：
-// 1. 划常规词时浮层保持单行零打扰，展开「更多 ▾」仅含 13 项常规分类，无「较少入固定词库」说明及「日 / 金」
+// 1. 划常规词时浮层保持单行零打扰，展开「更多 ▾」仅含 12 项常规分类，无「较少入固定词库」说明及「日 / 金」
 // 2. 划日期（2026年12月20日）时浮层高亮「仅本次」并展示紧凑提示条，点击后生成精准〔日01〕占位符且不写入固定词库
 // 3. 划金额（380万元）时浮层高亮「仅本次」并展示紧凑提示条，点击后生成精准〔金01〕占位符且不写入固定词库
-// 4. 常规词库词条「修改词库词条」弹窗仅列 19 项常规分类（无 日/金），无冗余提示
+// 4. 常规词库词条「修改词库词条」弹窗仅列 18 项常规分类（无 日/金），无冗余提示
 // 5. 历史 `=> 日` 词条「修改词库词条」弹窗按需在末尾回显「日」（共 20 项）并保留非阻塞提示条
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -21,11 +21,11 @@ const DICT_KEY = "wuming_redaction_dictionary_v1";
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const EXPECTED_REGULAR_CODES = [
-  "企", "人", "项", "区", "址", "敏",
-  "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网", "词",
+  "自", "企", "人", "项", "区", "址",
+  "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网",
 ];
 const EXPECTED_MORE_CODES = [
-  "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网", "词",
+  "域", "链", "车", "账", "文", "密", "号", "证", "卡", "码", "邮", "网",
 ];
 
 const vite = spawn(path.resolve("node_modules/.bin/vite"), [
@@ -170,7 +170,7 @@ try {
     path: path.join(OUT_DIR, "01-selection-more-menu-clean.png"),
     fullPage: false,
   });
-  console.log("PASS 01: regular selection has no hint and more menu has 13 regular items only");
+  console.log("PASS 01: regular selection has no hint and more menu has 12 regular items only");
 
   // 关闭菜单
   await page.mouse.click(20, 20);
@@ -183,17 +183,19 @@ try {
   await dateHint.waitFor({ state: "visible" });
   assert.match(await dateHint.innerText(), /日期/);
   assert.match(await dateHint.innerText(), /仅本次/);
-  const dateBtnClasses = await popover
-    .locator('[data-testid="selection-session-only-btn"]')
-    .getAttribute("class");
-  assert.equal(dateBtnClasses?.includes("recommended"), true);
+  // 日期、金额的「仅本次」入口在提示条里，且只有这一个
+  assert.equal(await popover.locator('[data-testid="selection-session-only-btn"]').count(), 0);
+  assert.equal(
+    (await popover.locator('[data-testid="selection-hint-quick-btn"]').innerText()).trim(),
+    "仅本次按日期脱敏"
+  );
 
   await page.screenshot({
     path: path.join(OUT_DIR, "02-selection-date-hint-and-session.png"),
     fullPage: false,
   });
 
-  await popover.locator('[data-testid="selection-session-only-btn"]').click();
+  await popover.locator('[data-testid="selection-hint-quick-btn"]').click();
   await popover.waitFor({ state: "hidden" });
   await page.waitForTimeout(300);
   await page.locator('.preview-surface .tok', { hasText: /〔日0?1〕/ }).first().waitFor({
@@ -210,17 +212,19 @@ try {
   await amountHint.waitFor({ state: "visible" });
   assert.match(await amountHint.innerText(), /金额/);
   assert.match(await amountHint.innerText(), /仅本次/);
-  const amtBtnClasses = await popover
-    .locator('[data-testid="selection-session-only-btn"]')
-    .getAttribute("class");
-  assert.equal(amtBtnClasses?.includes("recommended"), true);
+  // 日期、金额的「仅本次」入口在提示条里，且只有这一个
+  assert.equal(await popover.locator('[data-testid="selection-session-only-btn"]').count(), 0);
+  assert.equal(
+    (await popover.locator('[data-testid="selection-hint-quick-btn"]').innerText()).trim(),
+    "仅本次按金额脱敏"
+  );
 
   await page.screenshot({
     path: path.join(OUT_DIR, "03-selection-amount-hint-and-session.png"),
     fullPage: false,
   });
 
-  await popover.locator('[data-testid="selection-session-only-btn"]').click();
+  await popover.locator('[data-testid="selection-hint-quick-btn"]').click();
   await popover.waitFor({ state: "hidden" });
   await page.waitForTimeout(300);
   await page.locator('.preview-surface .tok', { hasText: /〔金0?1〕/ }).first().waitFor({
@@ -230,7 +234,7 @@ try {
   assert.equal(dictAfterAmt.includes("380万元"), false);
   console.log("PASS 03: amount selection shows hint, highlights 仅本次, generates 〔金01〕 without persisting");
 
-  // 4. 常规词库词条「修改词库词条」弹窗：严格 19 项常规分类，无提示条
+  // 4. 常规词库词条「修改词库词条」弹窗：严格 18 项常规分类，无提示条
   const regionToken = page.locator('.preview-surface .tok', { hasText: /〔区0?1〕/ }).first();
   await regionToken.click();
   await page.locator('[data-testid="inspector-edit-dict-btn"]').click();
@@ -243,7 +247,7 @@ try {
   assert.deepEqual(
     regularOptionValues,
     EXPECTED_REGULAR_CODES,
-    `Expected 19 regular categories, got: ${JSON.stringify(regularOptionValues)}`
+    `Expected 18 regular categories, got: ${JSON.stringify(regularOptionValues)}`
   );
   assert.equal(await modal.locator('[data-testid="add-dict-rare-cat-tip"]').count(), 0);
 
@@ -251,7 +255,7 @@ try {
     path: path.join(OUT_DIR, "04-edit-dict-modal-regular-19.png"),
     fullPage: false,
   });
-  console.log("PASS 04: edit dict modal for regular term shows strictly 19 categories");
+  console.log("PASS 04: edit dict modal for regular term shows strictly 18 categories");
 
   await context.close();
 
@@ -287,7 +291,7 @@ try {
     path: path.join(OUT_DIR, "05-edit-dict-modal-legacy-compat.png"),
     fullPage: false,
   });
-  console.log("PASS 05: legacy => 日 entry echoes 日 at end (20 options) with non-blocking tip");
+  console.log("PASS 05: legacy => 日 entry echoes 日 at end (19 options) with non-blocking tip");
 
   await ctxLegacy.context.close();
   assert.deepEqual(errors, [], `Console/Page errors: ${errors.join("\n")}`);

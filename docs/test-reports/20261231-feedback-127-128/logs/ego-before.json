@@ -1,0 +1,870 @@
+{
+ "1280x768 bars redact": {
+  "footers": [
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制原文",
+      28
+     ]
+    ],
+    "metaCut": [
+     0
+    ]
+   },
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制当前份",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   81
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   526,
+   561,
+   521
+  ]
+ },
+ "1280x768 preview bottom": {
+  "pop": {
+   "top": 566,
+   "bottom": 637,
+   "left": 799,
+   "right": 1165,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 637,
+   "bottom": 899,
+   "left": 932,
+   "right": 1156,
+   "h": 262,
+   "w": 224,
+   "overBottom": 131,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": [
+    "卡 银行卡号|窗外",
+    "码 信用代码|窗外",
+    "邮 邮箱|窗外",
+    "网 内网IP|窗外",
+    "+ 管理分类标签|窗外"
+   ]
+  },
+  "custom": {
+   "top": 637,
+   "bottom": 723,
+   "left": 871,
+   "right": 1115,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 454,
+   "bottom": 601,
+   "left": 871,
+   "right": 1115,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 preview mid": {
+  "pop": {
+   "top": 359,
+   "bottom": 430,
+   "left": 817,
+   "right": 1184,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 430,
+   "bottom": 692,
+   "left": 951,
+   "right": 1175,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "custom": {
+   "top": 430,
+   "bottom": 516,
+   "left": 889,
+   "right": 1133,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 430,
+   "bottom": 577,
+   "left": 889,
+   "right": 1133,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 preview top": {
+  "pop": {
+   "top": 216,
+   "bottom": 287,
+   "left": 808,
+   "right": 1175,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-below",
+  "more": {
+   "top": 287,
+   "bottom": 549,
+   "left": 942,
+   "right": 1166,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "custom": {
+   "top": 287,
+   "bottom": 373,
+   "left": 880,
+   "right": 1124,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 287,
+   "bottom": 434,
+   "left": 880,
+   "right": 1124,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 source bottom": {
+  "pop": {
+   "top": 566,
+   "bottom": 637,
+   "left": 295,
+   "right": 661,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 637,
+   "bottom": 899,
+   "left": 428,
+   "right": 652,
+   "h": 262,
+   "w": 224,
+   "overBottom": 131,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": [
+    "卡 银行卡号|窗外",
+    "码 信用代码|窗外",
+    "邮 邮箱|窗外",
+    "网 内网IP|窗外",
+    "+ 管理分类标签|窗外"
+   ]
+  },
+  "custom": {
+   "top": 637,
+   "bottom": 723,
+   "left": 367,
+   "right": 611,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 454,
+   "bottom": 601,
+   "left": 367,
+   "right": 611,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 source top": {
+  "pop": {
+   "top": 176,
+   "bottom": 247,
+   "left": 304,
+   "right": 671,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-below",
+  "more": {
+   "top": 247,
+   "bottom": 509,
+   "left": 438,
+   "right": 662,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "custom": {
+   "top": 247,
+   "bottom": 333,
+   "left": 376,
+   "right": 620,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 247,
+   "bottom": 394,
+   "left": 376,
+   "right": 620,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1280x768 rule": [
+  [
+   289,
+   0,
+   0,
+   0
+  ],
+  [
+   425,
+   0,
+   0,
+   0
+  ],
+  [
+   292,
+   0,
+   0,
+   0
+  ],
+  [
+   289,
+   0,
+   0,
+   0
+  ],
+  [
+   326,
+   0,
+   0,
+   0
+  ]
+ ],
+ "1280x768 bars restore": {
+  "footers": [
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制当前终稿",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   80.3
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   518.8,
+   599,
+   553
+  ]
+ },
+ "1280x768 restoreBtn": false,
+ "1280x768 ERR": "JavaScript evaluation failed at line 0, column 0: TypeError: Cannot read properties of undefined (reading 'click')\n    at <anonymous>:2:101\n    at __egoPageEvaluate (<anonymous>:2:110)\n    at <anonymous>:3:9; expression: ()=>[...document.querySelectorAll(\".seg-btn\")].find(b=>/词库/.test(b.innerText)).click()",
+ "1060x680 bars redact": {
+  "footers": [
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制原文",
+      28
+     ]
+    ],
+    "metaCut": [
+     32
+    ]
+   },
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制当前份",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   81
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   425.5,
+   460.5,
+   420.5
+  ]
+ },
+ "1060x680 preview bottom": {
+  "pop": {
+   "top": 478,
+   "bottom": 549,
+   "left": 678,
+   "right": 1044,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 549,
+   "bottom": 811,
+   "left": 811,
+   "right": 1035,
+   "h": 262,
+   "w": 224,
+   "overBottom": 131,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": [
+    "链 网址链接|DIV.toast#",
+    "卡 银行卡号|窗外",
+    "码 信用代码|窗外",
+    "邮 邮箱|窗外",
+    "网 内网IP|窗外",
+    "+ 管理分类标签|窗外"
+   ]
+  },
+  "custom": {
+   "top": 549,
+   "bottom": 635,
+   "left": 750,
+   "right": 994,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 366,
+   "bottom": 513,
+   "left": 750,
+   "right": 994,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 preview mid": {
+  "pop": {
+   "top": 371,
+   "bottom": 442,
+   "left": 682,
+   "right": 1048,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 442,
+   "bottom": 704,
+   "left": 815,
+   "right": 1039,
+   "h": 262,
+   "w": 224,
+   "overBottom": 24,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": [
+    "证 证件号|DIV.toast#",
+    "+ 管理分类标签|窗外"
+   ]
+  },
+  "custom": {
+   "top": 442,
+   "bottom": 528,
+   "left": 754,
+   "right": 998,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 442,
+   "bottom": 589,
+   "left": 754,
+   "right": 998,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 preview top": {
+  "pop": {
+   "top": 229,
+   "bottom": 300,
+   "left": 682,
+   "right": 1048,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-below",
+  "more": {
+   "top": 300,
+   "bottom": 562,
+   "left": 815,
+   "right": 1039,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "custom": {
+   "top": 300,
+   "bottom": 386,
+   "left": 754,
+   "right": 998,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 300,
+   "bottom": 447,
+   "left": 754,
+   "right": 998,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 source bottom": {
+  "pop": {
+   "top": 478,
+   "bottom": 549,
+   "left": 284,
+   "right": 650,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-above",
+  "more": {
+   "top": 549,
+   "bottom": 811,
+   "left": 417,
+   "right": 641,
+   "h": 262,
+   "w": 224,
+   "overBottom": 131,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": [
+    "卡 银行卡号|窗外",
+    "码 信用代码|窗外",
+    "邮 邮箱|窗外",
+    "网 内网IP|窗外",
+    "+ 管理分类标签|窗外"
+   ]
+  },
+  "custom": {
+   "top": 549,
+   "bottom": 635,
+   "left": 356,
+   "right": 600,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 366,
+   "bottom": 513,
+   "left": 356,
+   "right": 600,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 source top": {
+  "pop": {
+   "top": 189,
+   "bottom": 260,
+   "left": 288,
+   "right": 654,
+   "h": 71,
+   "w": 367,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 8,
+   "unreachable": []
+  },
+  "placement": "selection-popover placement-below",
+  "more": {
+   "top": 260,
+   "bottom": 522,
+   "left": 421,
+   "right": 645,
+   "h": 262,
+   "w": 224,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 13,
+   "unreachable": []
+  },
+  "custom": {
+   "top": 260,
+   "bottom": 346,
+   "left": 360,
+   "right": 604,
+   "h": 86,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 2,
+   "unreachable": []
+  },
+  "customExpanded": {
+   "top": 260,
+   "bottom": 407,
+   "left": 360,
+   "right": 604,
+   "h": 147,
+   "w": 244,
+   "overBottom": 0,
+   "overTop": 0,
+   "overRight": 0,
+   "overPaneX": 0,
+   "items": 6,
+   "unreachable": []
+  }
+ },
+ "1060x680 rule": [
+  [
+   305,
+   0,
+   0,
+   0
+  ],
+  [
+   441,
+   0,
+   0,
+   0
+  ],
+  [
+   307,
+   0,
+   0,
+   0
+  ],
+  [
+   305,
+   0,
+   0,
+   0
+  ],
+  [
+   342,
+   0,
+   0,
+   0
+  ]
+ ],
+ "1060x680 bars restore": {
+  "footers": [
+   {
+    "h": 46,
+    "over": false,
+    "btns": [
+     [
+      "复制当前终稿",
+      28
+     ]
+    ],
+    "metaCut": []
+   }
+  ],
+  "queue": [
+   80.3
+  ],
+  "status": 34,
+  "statusOver": false,
+  "statusBtns": [
+   [
+    "文档处理纯本机离线 · 仅按需联网",
+    22
+   ],
+   [
+    "免责声明",
+    28
+   ],
+   [
+    "阅后即焚",
+    28
+   ]
+  ],
+  "body": [
+   430.8,
+   511,
+   465
+  ]
+ },
+ "1060x680 restoreBtn": false,
+ "1060x680 ERR": "JavaScript evaluation failed at line 0, column 0: TypeError: Cannot read properties of undefined (reading 'click')\n    at <anonymous>:2:101\n    at __egoPageEvaluate (<anonymous>:2:110)\n    at <anonymous>:3:9; expression: ()=>[...document.querySelectorAll(\".seg-btn\")].find(b=>/词库/.test(b.innerText)).click()"
+}

@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useMenuPlacement } from "../hooks/useMenuPlacement";
 import { CUSTOM_DICT_CODE, CustomTag, RuleConfig } from "../types";
 import { validateCustomReplacement } from "../utils/customReplaceGuard";
 import { suggestCustomReplacements } from "../utils/customReplaceSuggestions";
@@ -61,9 +62,11 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
   const [replaceExpanded, setReplaceExpanded] = useState(false);
   const [replaceValue, setReplaceValue] = useState("");
   const [persistToDict, setPersistToDict] = useState(false);
-  const [menuOpenUpward, setMenuOpenUpward] = useState(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const customMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const customMenuPlacement = useMenuPlacement(customMenuRef, customMenuOpen);
+  const moreMenuPlacement = useMenuPlacement(moreMenuRef, moreMenuOpen);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -95,27 +98,7 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
     setReplaceExpanded(false);
     setReplaceValue("");
     setPersistToDict(false);
-    setMenuOpenUpward(false);
   }, [term, pane]);
-
-  useLayoutEffect(() => {
-    if (!customMenuOpen) {
-      setMenuOpenUpward(false);
-      return;
-    }
-    const menuEl = customMenuRef.current;
-    if (!menuEl) return;
-    const anchorEl = menuEl.parentElement;
-    if (!anchorEl) return;
-    const anchorRect = anchorEl.getBoundingClientRect();
-    const menuHeight = menuEl.offsetHeight;
-    const paneEl = anchorEl.closest(".pane") as HTMLElement | null;
-    const boundsBottom = paneEl ? paneEl.getBoundingClientRect().bottom : window.innerHeight;
-    const boundsTop = paneEl ? paneEl.getBoundingClientRect().top : 0;
-    const spaceBelow = boundsBottom - anchorRect.bottom - 8;
-    const spaceAbove = anchorRect.top - boundsTop - 8;
-    setMenuOpenUpward(spaceBelow < menuHeight && spaceAbove > spaceBelow);
-  }, [customMenuOpen, replaceExpanded, term, replaceValue]);
 
   useEffect(() => {
     if (customMenuOpen && replaceExpanded) {
@@ -253,7 +236,8 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
             {customMenuOpen && (
               <div
                 ref={customMenuRef}
-                className={`selection-custom-menu${menuOpenUpward ? " open-upward" : ""}`}
+                className={`selection-custom-menu${customMenuPlacement.upward ? " open-upward" : ""}`}
+                style={customMenuPlacement.style}
                 data-testid="selection-custom-menu"
               >
                 <button
@@ -410,7 +394,12 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
               更多 ▾
             </button>
             {moreMenuOpen && (
-              <div className="selection-more-menu" data-testid="selection-more-menu">
+              <div
+                ref={moreMenuRef}
+                className={`selection-more-menu${moreMenuPlacement.upward ? " open-upward" : ""}`}
+                style={moreMenuPlacement.style}
+                data-testid="selection-more-menu"
+              >
                 {MORE_REGULAR_DICT_CATS.map((c) => (
                   <button
                     key={c.code}

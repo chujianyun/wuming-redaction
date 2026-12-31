@@ -1804,9 +1804,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"
               }
             >
-              {isReadOnlyOffice
-                ? "导出按原文件 XML 安全替换（含页眉页脚、文本框、批注修订，并清理作者与文档属性）"
-                : "纯文本 / Markdown 导出将输出您当前编辑后的脱敏文本"}
+              {isReadOnlyOffice ? "保留原格式，并清理作者等文件信息" : "导出以当前编辑内容为准"}
             </span>
             <button className="btn btn-sm" disabled={!activeDoc} onClick={onCopyOriginal}>
               复制原文
