@@ -1,4 +1,4 @@
-   Compiling wuming-redaction v0.3.86 (/Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
+   Compiling wuming-redaction v0.3.86 (~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 22.49s
      Running unittests src/lib.rs (target/debug/deps/wuming_redaction_lib-cb1e12397a5380f5)
 

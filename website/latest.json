@@ -1,19 +1,19 @@
 {
-  "version": "0.3.85",
-  "notes": "悟鸣文档脱敏专家 v0.3.85：还原页底部更简洁，去掉用不上的演示提示和「重置演示稿」按钮；没有勾选文件时点「加载演示稿」，会提醒先去勾选文件。",
-  "pub_date": "2026-12-31T01:30:27Z",
+  "version": "0.3.86",
+  "notes": "悟鸣文档脱敏专家 v0.3.86：查到漏掉的词，点一下就能选择「仅本次脱敏」或加入词库；操作窗会写明这个词还有几处没脱敏；修复换用其他词库时「仅本次脱敏」偶尔不生效。",
+  "pub_date": "2026-12-31T03:02:04Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGhoMW5jbDEwYWtLN2xHVG00MFJzVmdDOTVhNG5TZy9IbHU1aGVOamp0Tk5UVFJ6aXZHK1hmWVJOWWVBZ1dseG52bFZQbVBzak1aMG02YkNDZWpTcUFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjgwNjgxCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuODUKeE5tcS9DeVlkRVl5cWJOZ2hBS0FNUW1nTUhaMGNKVU9PbXZ5L2dkTldGZEpxUWNBaXI3VkpDNlJTWGpLUEVqd3NuWFcrOVU0bXhUczEzUWNFenB2Q1E9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHRtT01pSGZEdFFyOElXczZ2RDBDOEdKM2xQc3ZPSWRIdkZIRVFLeCtwOG5Iamh3U2tlbFAyMHg2NzhTbkVRb1BvTVpBa0NoL004TThZQ3JXVzJEaVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njg2MjEwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuODYKa1JwUkh0cHVTUktSNG1FdFdYeHUrOE0rbTdpOWlYdkxRb1FHTytpVittMWpWd0xHOG52KzNuY2ZwV1pkcC9sYXVsTW1JQTJJQkRpVkFCYmRmQUZLQ3c9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGt5NTdRQnlWc0hPM0VUMDZScjRkQVRjVWZySitpOVIvZmhlNDdvdFE5UDlSSjZYZS9xcGsxNDNUbTYrMVRIeEdOSFF4b3ZncGZjeW9Cbm1EUXZ2dkFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjgwNzI4CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44NV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjg1CktIbVJEWVVOdmR2MU1nSklGWGJ2RjlianB0bE56OG1pbzgwRGRYYlVsZXNxL1pkenFnbGpQNWNLd1dEb1VsS3ZwREVER2o0ZHk2SUVnaDZmZm15ekRBPT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdG5sZGNpY0piV1VxT01weDRlUGV3cVYxWUFRcmxTVDFhZnJkY0pTSWVCQzBDZHlBbmlybENTT0Y5QkFYUVoyQjloYnBMQ1N1Z0oza0VMWnlSaGFuTHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njg2MzAwCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44Nl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjg2CkxXYTRIcVJZZ3NaZlN5VFdMSWZWVHc5NkFhUExCOGdnQ2tHelBodlhQM3NDdkx0Yjl0RElNWTQvbHFvS1I1T2hPZWVIc1RzejZ1TFF3VkN4QUlZN0NRPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHNOVXVUd3hiWFcwTDBnc0NVY0piVk1FU1YyWEp5S1kzM0RjL3ZaZmE0LzRXL2dHM0RSUnByZ09nZU13d2s3c1o5YVBtRkFRU0hnTktkUFozajVtbFFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjgwNzgzCWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44NV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuODUKYzZrYWFUU0FxcHVZanZ2MGhCc2tPQnJPSkZyaENITTduSEN1Zk1uM1hENE0rZkY3b3BPb0VmK3p3ekxoT1hwdFhNRFRUTkM3RHA5MlI0VmllRHZWQ3c9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.85_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGpKdkpQR1I0Sm1tT09qZ0hpOUhVaG83dm5aa1hCdDE4VXFaQzJUeERQN3VWMnhkVVIyMFV3RDdLR01YWHNwcEw0ZUNIbHhXUkpLcUFVcXBSc2JpNUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njg2MzY1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy44Nl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuODYKZXU0VFNYWkFMZzZEQ0JtY0hNdTc0NXpNeTAyM3JSd0t0bjFLZ2xzbENMZUh0aUxXQVBLSVo4ZUVEYmx0QU84b0lBUVk1VjMzQnRZVXVtUllCNGRMQUE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.86_windows-arm64-setup.exe"
     }
   }
 }

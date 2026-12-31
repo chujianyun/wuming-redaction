@@ -5,15 +5,15 @@ node:internal/test_runner/harness:124
       ^
 
 Error: Failed to load url /src/utils/openOccurrences.ts (resolved id: /src/utils/openOccurrences.ts). Does the file exist?
-    at loadAndTransform (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:36049:17) {
+    at loadAndTransform (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:36049:17) {
   code: 'ERR_LOAD_URL',
   runnerError: Error: RunnerError
-      at reviveInvokeError (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:552:18)
-      at Object.invoke (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:635:15)
-      at async SSRCompatModuleRunner.getModuleInformation (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1205:73)
-      at async SSRCompatModuleRunner.import (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1116:27)
-      at async instantiateModule (file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:25550:12)
-      at async file:///Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-open-occurrences-unit.mjs:13:34
+      at reviveInvokeError (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:552:18)
+      at Object.invoke (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:635:15)
+      at async SSRCompatModuleRunner.getModuleInformation (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1205:73)
+      at async SSRCompatModuleRunner.import (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/module-runner.js:1116:27)
+      at async instantiateModule (file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/node_modules/.pnpm/vite@6.4.6/node_modules/vite/dist/node/chunks/dep-Cohbwjf9.js:25550:12)
+      at async file://~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/e2e/test-open-occurrences-unit.mjs:13:34
 }
 
 Node.js v26.8.1

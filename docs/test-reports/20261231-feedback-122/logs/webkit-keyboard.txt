@@ -1,0 +1,5 @@
+loaded
+hidden true true
+引擎 WebKit | 3/3 | 「行政部」共 3 处 | 焦点 selection-session-only-btn | 焦点框 solid 2px | 挨着词 true | focus-visible true | scrollTop 970
+右键 selection-cat-custom 2px | Esc 后弹窗 false | 焦点 indoc-search-input | 词 行政部
+0 命中 | 已仅本次脱敏「行政部」，共 3 处撤销✕ | 焦点 indoc-search-input

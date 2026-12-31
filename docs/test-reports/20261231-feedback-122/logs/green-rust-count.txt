@@ -1,4 +1,4 @@
-   Compiling wuming-redaction v0.3.85 (/Users/wuming/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
+   Compiling wuming-redaction v0.3.85 (~/orca/workspaces/wuming-redaction/redaction-feedback-20261231/src-tauri)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
      Running tests/open_occurrences.rs (target/debug/deps/open_occurrences-6bdd254837075f12)
 
