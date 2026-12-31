@@ -1,0 +1,16 @@
+PASS 脱敏页：空队列导入后两个方向都同步
+PASS 脱敏页：清空后再导入仍然同步
+PASS 还原页：空队列导入后两个方向都同步
+PASS 1 批量还原 left {"offset":0,"drift":1.61083984375,"index":30}
+PASS 1 批量还原 right {"offset":0,"drift":0.22021484375,"index":43}
+PASS 1 批量脱敏 left {"offset":0,"drift":1.7578125,"index":30}
+PASS 1 批量脱敏 right {"offset":0,"drift":1.1484375,"index":43}
+PASS 2 批量还原 left {"offset":0,"drift":1.61083984375,"index":30}
+PASS 2 批量还原 right {"offset":0,"drift":0.22021484375,"index":43}
+PASS 2 批量脱敏 left {"offset":0,"drift":1.7578125,"index":30}
+PASS 2 批量脱敏 right {"offset":0,"drift":1.1484375,"index":43}
+PASS 3 批量还原 left {"offset":0,"drift":1.61083984375,"index":30}
+PASS 3 批量还原 right {"offset":0,"drift":0.22021484375,"index":43}
+PASS 3 批量脱敏 left {"offset":0,"drift":1.7578125,"index":30}
+PASS 3 批量脱敏 right {"offset":0,"drift":1.1484375,"index":43}
+PASS 同一邮箱出现 180 次，双向点词只定位所点的那一次

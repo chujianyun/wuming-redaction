@@ -1,3 +1,4 @@
+import { REDACTION_MODES } from "../utils/redactionModes";
 import React, { useEffect, useRef, useState } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
@@ -1239,7 +1240,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     >
                       {redactionMode === "mask"
                         ? "不可逆 · 不生成 .wmap"
-                        : "支持 100% 无损还原"}
+                        : "保留钥匙和替换内容可无损还原"}
                     </span>
                   </div>
 
@@ -1249,75 +1250,28 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     aria-label="脱敏输出模式"
                     data-testid="settings-redaction-mode-cards"
                   >
-                    <label
-                      className={`redaction-mode-card mode-synthetic ${
-                        redactionMode === "synthetic" ? "selected" : ""
-                      }`}
-                      data-testid="settings-redaction-mode-card-synthetic"
-                    >
-                      <div className="redaction-mode-card-head">
-                        <span className="redaction-mode-card-title">
-                          <input
-                            type="radio"
-                            name="settingsRedactionMode"
-                            checked={redactionMode === "synthetic"}
-                            onChange={() => onChangeRedactionMode("synthetic")}
-                          />
-                          <span>仿真替换</span>
-                        </span>
-                        <span className="redaction-mode-rec-badge">推荐</span>
-                      </div>
-                      <div className="redaction-mode-card-desc">
-                        离线零冲突替身，保留自然语境并可无损还原。
-                      </div>
-                      <div className="redaction-mode-card-scene">适合：AI 润色 / 总结</div>
-                    </label>
-
-                    <label
-                      className={`redaction-mode-card ${
-                        redactionMode === "placeholder" ? "selected" : ""
-                      }`}
-                      data-testid="settings-redaction-mode-card-placeholder"
-                    >
-                      <div className="redaction-mode-card-head">
-                        <span className="redaction-mode-card-title">
-                          <input
-                            type="radio"
-                            name="settingsRedactionMode"
-                            checked={redactionMode === "placeholder"}
-                            onChange={() => onChangeRedactionMode("placeholder")}
-                          />
-                          <span>占位符</span>
-                        </span>
-                      </div>
-                      <div className="redaction-mode-card-desc">
-                        标准编号标记，抗 AI 改写最强，精准无损还原。
-                      </div>
-                      <div className="redaction-mode-card-scene">适合：严格核对 / 防改写</div>
-                    </label>
-
-                    <label
-                      className={`redaction-mode-card mode-mask ${
-                        redactionMode === "mask" ? "selected" : ""
-                      }`}
-                      data-testid="settings-redaction-mode-card-mask"
-                    >
-                      <div className="redaction-mode-card-head">
-                        <span className="redaction-mode-card-title">
-                          <input
-                            type="radio"
-                            name="settingsRedactionMode"
-                            checked={redactionMode === "mask"}
-                            onChange={() => onChangeRedactionMode("mask")}
-                          />
-                          <span>不可逆掩码</span>
-                        </span>
-                      </div>
-                      <div className="redaction-mode-card-desc">
-                        星号遮蔽原文，不生成 .wmap 还原钥匙。
-                      </div>
-                      <div className="redaction-mode-card-scene">适合：对外公示 / 截图</div>
-                    </label>
+                    {REDACTION_MODES.map(({ id, label, description, scene }) => (
+                      <label
+                        key={id}
+                        className={`redaction-mode-card mode-${id} ${redactionMode === id ? "selected" : ""}`}
+                        data-testid={`settings-redaction-mode-card-${id}`}
+                      >
+                        <div className="redaction-mode-card-head">
+                          <span className="redaction-mode-card-title">
+                            <input
+                              type="radio"
+                              name="settingsRedactionMode"
+                              checked={redactionMode === id}
+                              onChange={() => onChangeRedactionMode(id)}
+                            />
+                            <span>{label}</span>
+                          </span>
+                          {id === "synthetic" && <span className="redaction-mode-rec-badge">推荐</span>}
+                        </div>
+                        <div className="redaction-mode-card-desc">{description}</div>
+                        <div className="redaction-mode-card-scene">适合：{scene}</div>
+                      </label>
+                    ))}
                   </div>
 
                   <div
@@ -1332,7 +1286,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           {keepEntitySuffix ? "启明科技有限公司" : "启明单位"}
                         </span>
                         <span className="setting-whitebox-tok setting-whitebox-tok-syn">13987654210</span>
-                        <span>（离线零冲突替身 · 100% 无损还原）</span>
+                        <span>（虚构替身）</span>
                       </>
                     ) : redactionMode === "placeholder" ? (
                       <>
@@ -1346,7 +1300,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         <span className="setting-whitebox-tok">
                           {placeholderStyle === "lenticular" ? "【号01】" : "〔号01〕"}
                         </span>
-                        <span>（编号强锚定 · 抗 AI 改写最强）</span>
+                        <span>（同一编号对应同一原词）</span>
                       </>
                     ) : (
                       <>
@@ -1453,7 +1407,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">保留前后缀（通用前后缀不脱）</div>
                     <div className="setting-desc">
-                      默认开启，同时作用于「占位符」与「仿真替换」两种可逆模式（「不可逆掩码」下禁用）。开启后，仿真模式保留法定机构前缀（如「中国共产党」）以及行业、机构、行政级别、小区/楼宇、日期量词、文号「号」与职务称谓等通用后缀，占位符模式保留通用类型后缀，便于外部 AI 准确理解语境；关闭后切入强隐匿全脱。人名姓氏、地名、证件、电话、银行卡、密钥与网址绝不保留任何原字符。
+                      默认开启，同时作用于「仿真替换」与「编号替换」两种可逆模式（「不可逆掩码」下禁用）。开启后，仿真模式保留法定机构前缀（如「中国共产党」）以及行业、机构、行政级别、小区/楼宇、日期量词、文号「号」与职务称谓等通用后缀，编号替换模式保留通用类型后缀，便于外部 AI 准确理解语境；关闭后切入强隐匿全脱。人名姓氏、地名、证件、电话、银行卡、密钥与网址绝不保留任何原字符。
                     </div>
                     <div
                       className="setting-whitebox-example"
@@ -1538,13 +1492,13 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 >
                   <div>
                     <div className="setting-title setting-title-inline">
-                      <span>占位符括号样式</span>
+                      <span>编号括号样式</span>
                       {redactionMode !== "placeholder" && (
                         <span
                           className="setting-context-pill"
                           data-testid="placeholder-style-context-hint"
                         >
-                          仅占位符模式生效
+                          仅编号替换模式生效
                         </span>
                       )}
                     </div>
@@ -1652,7 +1606,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">合并连续多级地域名</div>
                     <div className="setting-desc">
-                      将紧邻且行政层级严格递降的地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）合并为单个标记，减少相邻占位符被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
+                      将紧邻且行政层级严格递降的地域（含词库与内置规则，省 → 市/州 → 区/县 → 乡/镇/街道 → 村/社区）合并为单个标记，减少相邻编号被外部 AI 改写；关闭后按行政级别独立编号以保留父子地名共指。
                     </div>
                     <div className="setting-whitebox-example" data-testid="region-merge-whitebox-example">
                       <span>示例：清澜省明湖市青松县晨曦镇 →</span>
@@ -2093,7 +2047,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row" data-testid="placeholder-color-setting">
                   <div>
-                    <div className="setting-title">占位符着色方式</div>
+                    <div className="setting-title">编号着色方式</div>
                     <div className="setting-desc">
                       默认按识别来源着色（词库 / 正则 / 模型），也可切换为按实体类别着色。
                     </div>
@@ -2807,7 +2761,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
                 />
                 <span>
                   同时导出 AES-256-GCM 加密统一还原钥匙 (.wmap)
-                  {redactionMode === "synthetic" ? "（支持仿真替换无损还原）" : ""}
+                  {redactionMode === "synthetic" ? "（用于还原仿真替换内容）" : ""}
                 </span>
               </label>
               <div className="metadata-honest-note" style={{ marginBottom: 8 }}>
@@ -3645,7 +3599,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                 placeholder={
                   mode === "redact"
                     ? "粘贴或自动读取剪贴板中的敏感文本..."
-                    : "粘贴或自动读取外部 AI 返回的含占位符文本..."
+                    : "粘贴或自动读取外部 AI 返回的含编号的文本..."
                 }
                 value={inputText}
                 onChange={(e) => onChangeInput(e.target.value)}

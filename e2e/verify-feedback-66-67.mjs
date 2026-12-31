@@ -1,5 +1,5 @@
 // 端到端验证反馈 #66 / #67（v0.3.57）：
-// 1. #66：1283×809 视口下，右侧预览栏模式条文案精简为「占位符 / 仿真替换 / 不可逆掩码 / 保留后缀 / 金额缩放」；
+// 1. #66：1283×809 视口下，右侧预览栏模式条文案精简为「仿真替换 / 编号替换 / 不可逆掩码 / 保留后缀 / 金额缩放」；
 //         默认状态、同时开启「保留后缀 + 金额缩放（×系数）」状态、以及「不可逆掩码（不生成 .wmap）」状态下
 //         均严格单行（高度 <= 42px、无横向溢出），并与左侧 .office-readonly-bar（min-height: 40px）高度对齐（偏差 <= 1px）。
 // 2. #67：「拟真假数据」全面更名为「仿真替换」，覆盖模式栏按钮、Toast 提示、设置页下拉与说明、
@@ -159,7 +159,7 @@ try {
   await page.waitForTimeout(350);
 
   // 断言精简后的文案（#66 & #67）
-  assert.equal((await page.getByTestId("mode-btn-placeholder").innerText()).trim(), "占位符");
+  assert.equal((await page.getByTestId("mode-btn-placeholder").innerText()).trim(), "编号替换");
   assert.equal((await page.getByTestId("mode-btn-synthetic").innerText()).trim(), "仿真替换");
   assert.equal((await page.getByTestId("mode-btn-mask").innerText()).trim(), "不可逆掩码");
   assert.equal((await page.getByTestId("keep-suffix-label").innerText()).trim(), "保留前后缀");
@@ -209,13 +209,13 @@ try {
   await page.getByTestId("settings-btn").click();
   await page.getByTestId("settings-nav-rules").click();
   await page.waitForTimeout(200);
-  const cardLabels = await Promise.all([
-    page.getByTestId("settings-redaction-mode-card-synthetic").innerText(),
-    page.getByTestId("settings-redaction-mode-card-placeholder").innerText(),
-    page.getByTestId("settings-redaction-mode-card-mask").innerText(),
-  ]);
+  const cards = page.getByTestId("settings-redaction-mode-cards");
+  const cardLabels = await cards.locator(".redaction-mode-card").allInnerTexts();
+  assert.deepEqual(await cards.locator(".redaction-mode-card-title span").allTextContents(),
+    ["仿真替换", "编号替换", "不可逆掩码"]);
+  assert.equal(await cards.locator(".mode-synthetic input").isChecked(), true);
   assert.ok(cardLabels[0].includes("仿真替换") && cardLabels[0].includes("推荐"), `unexpected synthetic card: ${cardLabels[0]}`);
-  assert.ok(cardLabels[1].includes("占位符") && cardLabels[1].includes("抗 AI 改写最强"), `unexpected placeholder card: ${cardLabels[1]}`);
+  assert.ok(cardLabels[1].includes("编号替换") && cardLabels[1].includes("逐项核对"), `unexpected placeholder card: ${cardLabels[1]}`);
   assert.ok(cardLabels[2].includes("不可逆掩码") && cardLabels[2].includes("对外公示"), `unexpected mask card: ${cardLabels[2]}`);
   await shot(page, "05-settings-dropdown.png");
   await page.keyboard.press("Escape");

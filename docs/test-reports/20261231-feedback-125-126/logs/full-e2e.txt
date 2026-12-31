@@ -1,0 +1,73 @@
+PASS [E2E-01] 批量脱敏首屏、白名单豁免与金额量词保留 (108ms) -> 01-redact-initial.png
+PASS [E2E-02] 点击脱敏标记弹出核对气泡 (Token Inspector) (151ms) -> 02-token-inspector.png
+PASS [E2E-03] 密级红线拦截提示与默认移出勾选 (143ms) -> 03-secret-redline.png
+PASS [E2E-04] 批量还原受控模糊召回与残留拦截条 (153ms) -> 04-restore-fuzzy-gate.png
+PASS [E2E-05] 人工确认疑似项后不再提示改写 (161ms) -> 05-restore-zero-residual.png
+PASS [E2E-06] 词库可视化列表、快速添加与白名单管理 (282ms) -> 06-dict-whitelist.png
+PASS [E2E-07] 偏好设置与离线模型目录诚实展示 (191ms) -> 07-settings-models.png
+PASS [E2E-08] 完整安全合规与免责声明弹窗 (198ms) -> 08-disclaimer-modal.png
+PASS [E2E-09] 状态栏与信任卡片文案及严格纯离线模式持久化 (1199ms) -> 09-strict-offline-mode.png
+PASS [E2E-10] 离线模型双通道按钮、自定义源与严格纯离线联动 (520ms) -> 10-models-dual-channel.png
+PASS [E2E-11] 在线下载进度、取消、失败重试及安装后不自动切换 (1465ms) -> 11-models-download-progress.png
+PASS [E2E-12] 手动导入未验证徽标、重新导入替换与二次确认卸载 (266ms) -> 12-models-import-uninstall.png
+PASS [E2E-13] GPU/CPU 推理加速策略展示、切换与持久化 (1311ms) -> 13-gpu-acceleration.png
+PASS [E2E-14] 真实 ONNX 推理后端状态、GGUF 待支持徽标与降级告警横幅 (2414ms) -> 14-real-onnx-inference-ui.png
+PASS [E2E-15] 设置页软件更新管理、自动检测持久化与严格纯离线禁用联动 (1475ms) -> 15-settings-updater.png
+PASS [E2E-16] 新版本就绪顶部非打断提示条与稍后隐藏交互 (276ms) -> 16-update-ready-banner.png
+PASS [E2E-17] 点击稍后隐藏顶部提示条且设置页仍可安装 (223ms) -> 17-update-banner-dismissed.png
+PASS [E2E-18] 词库与白名单跨刷新自动持久化与导入/恢复入口 (1401ms) -> 18-dict-persistence.png
+PASS [E2E-19] 全格式公文文号与多格式金额（符号/外币/中文大写）实时脱敏 (483ms) -> 19-rules-docno-amounts.png
+PASS [E2E-20] 首次启动强制免责确认门禁拦截与不同意锁定 (923ms) -> 20-disclaimer-gate-blocking.png
+PASS [E2E-21] 勾选同意免责确认门禁并持久化（刷新不重弹） (762ms) -> 21-disclaimer-gate-accepted.png
+PASS [E2E-22] 声明版本升级后自动重新弹出免责确认门禁 (777ms) -> 22-disclaimer-version-bump.png
+PASS [E2E-23] 日常回看模式查看完整声明可自由关闭 (455ms) -> 23-disclaimer-view-mode.png
+PASS [E2E-24] 首次同意免责门禁后出现 3 步引导，跳过后进入空工作区且不再弹 (1704ms) -> 24d-onboarding-completed.png
+PASS [E2E-25] 「?」帮助菜单为 3 项且无引导红/蓝点 (206ms) -> 25-help-menu-simplified.png
+PASS [E2E-26] 免责版本升级重签门禁后同样不弹引导 (1065ms) -> 26-version-bump-no-tour.png
+PASS [E2E-27] 顶部「用户群 / 联系我们」合并入口与三码合一弹窗（群码 + 个人微信 + 公众号） (2165ms) -> 27-contact-us-modal.png
+PASS [E2E-28] 待脱敏队列头部一键清空、保留会话还原映射与 5 秒撤销恢复 (858ms) -> 28b-clear-queue-undo-restored.png
+PASS [E2E-29] 批量脱敏导出成功 Toast 一键清空队列、重新上传与阅后即焚边界 (1019ms) -> 29c-burn-session-boundary.png
+PASS [E2E-30] 批量还原页空态直接粘贴、文件导入与加密口令弹窗 (PassphraseSheet) (1048ms) -> 30-restore-import-passphrase.png
+PASS [E2E-31] 预览划词入库、原文编辑态免打扰、来源筛选与规则持久化 (2123ms) -> 31-selection-quick-dict-and-persist.png
+PASS [E2E-33] 预览划词全边界：更多分类、选区屏蔽、白名单冲突移出与开关自动开启及撤销 (3869ms) -> 33-preview-selection-edge-cases.png
+PASS [E2E-32] 原生暗黑模式切换、无闪烁持久化与双版官网预览图采集 (3302ms) -> 32-dark-mode-workspace.png
+PASS [E2E-34] 第一批增量：剪贴板速脱速还、仅本次划词补脱、低置信度核对与元数据净化明细 (1334ms) -> 34-batch1-incremental.png
+PASS [E2E-35] 本地安全白盒浮层观测指标（精简版，无 10 秒演练弹窗） (149ms) -> 35-security-whitebox.png
+PASS [E2E-36] 项目/客户级本地脱敏 Profile 增删改查与切换实时重脱生效 (2792ms) -> 36-profile-switcher-live-reredact.png
+PASS [E2E-37] 合并后「用户群 / 联系我们」弹窗（过期提示、遮罩关闭与浅色/暗色主题截图） (686ms) -> 37-user-group-modal.png
+PASS [E2E-38] 词库自动保存标识、共用词库导出与旧任务清理入口 (722ms) -> 38-shared-dict-and-cleanup.png
+
+ALL 38 E2E CHECKS PASSED (0 console errors, 0 page errors).
+PASS 脱敏页：空队列导入后两个方向都同步
+PASS 脱敏页：清空后再导入仍然同步
+PASS 还原页：空队列导入后两个方向都同步
+PASS 1 批量还原 left {"offset":0,"drift":0.3125,"index":30}
+PASS 1 批量还原 right {"offset":0,"drift":0.140625,"index":43}
+PASS 1 批量脱敏 left {"offset":0,"drift":2.15625,"index":30}
+PASS 1 批量脱敏 right {"offset":0,"drift":1.546875,"index":43}
+PASS 2 批量还原 left {"offset":0,"drift":0.3125,"index":30}
+PASS 2 批量还原 right {"offset":0,"drift":0.140625,"index":43}
+PASS 2 批量脱敏 left {"offset":0,"drift":2.15625,"index":30}
+PASS 2 批量脱敏 right {"offset":0,"drift":1.546875,"index":43}
+PASS 3 批量还原 left {"offset":0,"drift":0.3125,"index":30}
+PASS 3 批量还原 right {"offset":0,"drift":0.140625,"index":43}
+PASS 3 批量脱敏 left {"offset":0,"drift":2.15625,"index":30}
+PASS 3 批量脱敏 right {"offset":0,"drift":1.546875,"index":43}
+PASS 同一邮箱出现 180 次，双向点词只定位所点的那一次
+PASS browser date rules match the Rust cases (41 dates, 16 non-dates)
+PASS date rule redacts, granularities switch, toggles and persists
+  redact: keyword at reading line off by <= 29.6px, any visible keyword <= 29.6px
+PASS original and redaction preview scroll together
+  redact after resize: keyword at reading line off by <= 29.2px, any visible keyword <= 29.6px
+PASS re-sync after return, typing and window resize
+  restore (unconfirmed): keyword at reading line off by <= 28.1px, any visible keyword <= 28.9px
+  restore (confirmed): keyword at reading line off by <= 28.0px, any visible keyword <= 29.0px
+PASS AI draft and restored text scroll together
+PASS no console errors
+PASS #60 grassroots/community/village recognition + anti-FP
+PASS #61-A medical double-layer recognition
+PASS org names next to a redacted place are hinted, generic wording is not
+PASS #62 keep-suffix toggle, rendering & mode gating
+PASS #62 three-layer suffixed placeholder restoration
+PASS settings whitebox & feedback privacy hint
+ALL FEEDBACK #60-#62 E2E CHECKS PASSED!

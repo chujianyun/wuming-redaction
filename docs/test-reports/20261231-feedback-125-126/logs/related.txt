@@ -1,0 +1,34 @@
+feedback-123-124
+PASS 123 ③④ 1440 Mac 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出
+PASS 全流程零页面报错
+通过 18，失败 0
+feedback-66-67
+PASS: feedback #66 / #67 E2E verification completed with 0 errors.
+feedback-87-88
+PASS: feedback #88 Plan B settings mode cards & whitebox verification succeeded.
+source-colors
+PASS 输入时文字立即显示，已有颜色不消失
+PASS 空文档的提示文字可见
+ALL SOURCE COLOR CHECKS PASSED
+feedback-122
+PASS 1283 Mac 三种模式：每一处的弹窗和菜单都不越界、不挡词，都能脱敏
+PASS 没有页面报错
+通过 33，失败 0
+feedback-113-116
+PASS 113 1440 Windows 有「本次忽略」提示：不折行、不重叠，能查词
+PASS 没有页面报错
+通过 60，失败 0
+feedback-117-121
+PASS 1283 Windows 有疑似改写：底部对齐，颜色说明不变
+PASS 没有页面报错
+通过 15，失败 0
+tables-places-restore
+PASS 还原：钥匙不匹配
+PASS 还原：没有钥匙的仿真稿
+PASS 还原：没有钥匙的占位稿
+auto-wmap
+E2E verify-auto-wmap PASSED!
+synthetic-suffix
+PASS 02 corporate longest-first, region admin levels & person titles
+PASS 03 lossless restore of semantic synthetic tokens
+ALL SYNTHETIC SEMANTIC SUFFIX E2E CHECKS PASSED!

@@ -1,3 +1,4 @@
+import { REDACTION_MODES } from "../utils/redactionModes";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { RuleConfig, RuleKey } from "../types";
 import { findAddressRanges } from "../utils/addressRules";
@@ -411,12 +412,7 @@ const DateMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
     rules.placeholderStyle,
   ]);
 
-  const modeLabel =
-    rules.redactionMode === "synthetic"
-      ? "仿真替换"
-      : rules.redactionMode === "mask"
-      ? "不可逆掩码"
-      : "占位符";
+  const modeLabel = REDACTION_MODES.find(({ id }) => id === rules.redactionMode)?.label;
 
   return (
     <>

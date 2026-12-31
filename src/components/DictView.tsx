@@ -1811,7 +1811,7 @@ export const DictView: React.FC<DictViewProps> = ({
                           aria-label={`修改「${g.primary}」的脱敏类别`}
                           title={
                             g.customReplacement
-                              ? `指定替换为「${g.customReplacement}」（仿真和占位符模式生效，掩码模式仍为星号；点击修改类别）`
+                              ? `指定替换为「${g.customReplacement}」（仿真替换和编号替换模式生效，掩码模式仍为星号；点击修改类别）`
                               : g.aliases.length > 0 && linkAliasTokens
                                 ? `别名组关联编号：主词 ${lb}${g.code}01${rb}，简称依次 ${lb}${g.code}01a${rb}…（点击修改类别）`
                                 : "点击修改类别"

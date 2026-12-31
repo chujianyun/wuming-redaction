@@ -90,6 +90,88 @@ try {
   await bothWays("还原页：空队列导入后两个方向都同步", "restore-ai-textarea");
   await page.screenshot({ path: path.join(OUT_DIR, "02-restore-after-import.png") });
 
+  // With results already available, backdrop and textarea mount in the same commit.
+  // A working scrollbar alone does not prove the user is seeing the right words.
+  if (ONLY !== "restore") {
+    // Start with fresh queues so the auto-generated return draft does not
+    // contaminate the empty-restore import scenario above.
+    await page.reload();
+    await page.getByTestId("empty-workspace-pane").waitFor();
+    await redactInput.setInputFiles(file("重复核对.txt"));
+    await ready(".tok");
+    for (let round = 1; round <= 3; round++) {
+      for (const [tab, editorId, marks, tokens] of [
+        ["批量还原", "restore-ai-textarea", ".src-restore-tok", ".tok-restored, .tok-fuzzy"],
+        ["批量脱敏", "redact-source-textarea", ".src-tok", ".tok"],
+      ]) {
+        await page.locator(".seg-btn", { hasText: tab }).click();
+        await page.waitForFunction((s) => document.querySelectorAll(s).length >= 60, marks);
+        for (const [side, ratio] of [["left", 0.5], ["right", 0.75]]) {
+          await scroll(editorId, side, ratio);
+          const seen = await page.evaluate(({ marks, tokens }) => {
+            const source = document.querySelector(".editor-textarea");
+            const painted = document.querySelector(".editor-backdrop-text");
+            const preview = document.querySelector(".preview-surface");
+            const area = preview.parentElement.getBoundingClientRect();
+            const mid = (area.top + area.bottom) / 2;
+            const center = (el) => {
+              const r = el.getClientRects()[0];
+              return (r.top + r.bottom) / 2;
+            };
+            const left = [...painted.querySelectorAll(marks)];
+            const right = [...preview.querySelectorAll(tokens)];
+            const index = right.reduce((best, el, i) =>
+              Math.abs(center(el) - mid) < Math.abs(center(right[best]) - mid) ? i : best, 0);
+            return {
+              offset: painted.getBoundingClientRect().top - source.getBoundingClientRect().top + source.scrollTop,
+              drift: Math.abs(center(left[index]) - center(right[index])),
+              index,
+            };
+          }, { marks, tokens });
+          const label = [round, tab, side, JSON.stringify(seen)].join(" ");
+          assert.ok(Math.abs(seen.offset) < 1 && seen.drift < 36, label);
+          console.log("PASS", label);
+        }
+      }
+    }
+  }
+
+  if (ONLY !== "restore") {
+    const address = "delivery." + "abcdefgh".repeat(3) + "@example.org";
+    const dense = Array.from({ length: 30 }, (_, i) =>
+      `第${i + 1}段 ` + Array(6).fill(address).join("、")).join("\r\n");
+    await clearQueue();
+    await redactInput.setInputFiles({ ...file("长短混排.txt"), buffer: Buffer.from(dense) });
+    const right = page.locator(".preview-surface .tok");
+    const left = page.locator(".editor-backdrop-text .src-tok");
+    await right.nth(179).waitFor({ state: "attached" });
+    await scroll("redact-source-textarea", "right", 0.5);
+    const assertPair = async (idx) => {
+      await page.waitForFunction(() => document.querySelector(".token-inspector"));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator(".src-tok.selected").count(), 1);
+      assert.equal(await page.locator(".tok.selected").count(), 1);
+      assert.match(await left.nth(idx).getAttribute("class"), /selected/);
+      assert.match(await right.nth(idx).getAttribute("class"), /selected/);
+      const center = (el) => {
+        const rect = el.getClientRects()[0];
+        return rect.top + rect.height / 2;
+      };
+      const dy = Math.abs(await left.nth(idx).evaluate(center) - await right.nth(idx).evaluate(center));
+      assert.ok(dy < 2, `occurrence ${idx}: ${dy}px`);
+    };
+    await right.nth(90).click();
+    await assertPair(90);
+    await page.keyboard.press("Escape");
+    const hit = await left.nth(91).evaluate(el => {
+      const rect = el.getClientRects()[0];
+      return [rect.left + 8, rect.top + rect.height / 2];
+    });
+    await page.mouse.click(...hit);
+    await assertPair(91);
+    console.log("PASS 同一邮箱出现 180 次，双向点词只定位所点的那一次");
+  }
+
   assert.deepEqual(errors, [], "no console or page errors");
 } finally {
   await browser?.close();

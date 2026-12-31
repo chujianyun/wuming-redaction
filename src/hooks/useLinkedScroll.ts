@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** One run of text as it appears on each side: unchanged text, or a keyword and its placeholder. */
 export interface LinkedPiece {
@@ -283,7 +283,9 @@ export function useLinkedScroll({
   surfaceRef,
   pieces,
   docKey,
-}: LinkedScrollOptions): void {
+}: LinkedScrollOptions) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<Record<keyof Anchor, number | null>>({ left: null, right: null });
   const anchorsRef = useRef<Anchor[] | null>(null);
   const piecesRef = useRef(pieces);
   const syncRef = useRef<((from: keyof Anchor) => void) | null>(null);
@@ -294,25 +296,45 @@ export function useLinkedScroll({
     textarea: HTMLTextAreaElement | null;
     scroller: HTMLElement | null;
     surface: HTMLElement | null;
-  }>({ textarea: null, scroller: null, surface: null });
+    backdrop: HTMLDivElement | null;
+  }>({ backdrop: null, textarea: null, scroller: null, surface: null });
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     const scroller = scrollerRef.current;
     const surface = surfaceRef.current;
+    const backdrop = backdropRef.current;
     setPanes((prev) =>
-      prev.textarea === textarea && prev.scroller === scroller && prev.surface === surface
+      prev.textarea === textarea && prev.scroller === scroller && prev.surface === surface &&
+      prev.backdrop === backdrop
         ? prev
-        : { textarea, scroller, surface }
+        : { textarea, scroller, surface, backdrop }
     );
   });
 
-  useEffect(() => {
-    const { textarea, scroller, surface: paneSurface } = panes;
+  // Bind in the parent, once both sibling refs are committed. On tab re-entry the
+  // backdrop mounts before the textarea, even when results are already cached.
+  useLayoutEffect(() => {
+    const { textarea, backdrop } = panes;
+    if (!textarea || !backdrop) return;
+    const align = () => {
+      const scrollbar = textarea.offsetWidth - textarea.clientWidth;
+      backdrop.style.width = `${textarea.getBoundingClientRect().width - scrollbar}px`;
+      followEditor(textarea, backdrop);
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [panes]);
+
+  useLayoutEffect(() => {
+    const { textarea, scroller, backdrop, surface: paneSurface } = panes;
     if (!textarea || !scroller) return;
 
     const elements: Record<keyof Anchor, HTMLElement> = { left: textarea, right: scroller };
     // Positions we set ourselves; the scroll event each one triggers must not sync back.
-    const pending: Record<keyof Anchor, number | null> = { left: null, right: null };
+    const pending = pendingRef.current;
+    pending.left = pending.right = null;
 
     const sync = (from: keyof Anchor) => {
       const surface = surfaceRef.current;
@@ -330,11 +352,13 @@ export function useLinkedScroll({
       const mapped = mapPosition(anchorsRef.current, from, to, source.scrollTop + line.source);
       const before = target.scrollTop;
       target.scrollTop = Math.min(targetMax, Math.max(0, mapped - line.target));
+      if (to === "left") followEditor(textarea, backdrop);
       if (target.scrollTop !== before) pending[to] = target.scrollTop;
     };
     syncRef.current = sync;
 
     const handle = (side: keyof Anchor) => () => {
+      if (side === "left") followEditor(textarea, backdrop);
       const expected = pending[side];
       pending[side] = null;
       if (expected !== null && Math.abs(elements[side].scrollTop - expected) < 1) return;
@@ -386,4 +410,56 @@ export function useLinkedScroll({
     anchorsRef.current = null;
     syncRef.current?.(lastDriverRef.current);
   }, [pieces]);
+
+  // An explicit comparison overrides interpolation for this occurrence only.
+  // Keep the clicked word still and suppress the resulting scroll echo.
+  const alignPair = useCallback((idx: number, origin: "left" | "right" | "nav") => {
+    const { textarea, backdrop, scroller, surface } = panes;
+    if (!textarea || !scroller || !backdrop || !surface) return;
+    const left = backdrop.querySelector(`[data-source-index="${idx}"]`)?.getClientRects()[0];
+    const right = surface.querySelector(`[data-seg-idx="${idx}"]`)?.getClientRects()[0];
+    if (!left || !right) return;
+    const a = textarea.getBoundingClientRect();
+    const b = scroller.getBoundingClientRect();
+    const top = Math.max(a.top, b.top);
+    const bottom = Math.min(a.bottom, b.bottom);
+    const l = left.top + left.height / 2;
+    const r = right.top + right.height / 2;
+    const target = origin === "left" ? l : origin === "right" ? r : (top + bottom) / 2;
+    const y = Math.max(top + 14, Math.min(bottom - 14, target));
+    lastDriverRef.current = origin === "left" ? "left" : "right";
+    if (origin !== "left") {
+      textarea.scrollTop += l - y;
+      pendingRef.current.left = textarea.scrollTop;
+      followEditor(textarea, backdrop);
+    }
+    if (origin !== "right") {
+      scroller.scrollTop += r - y;
+      pendingRef.current.right = scroller.scrollTop;
+    }
+  }, [panes]);
+
+  return { backdropRef, alignPair };
+}
+
+function followEditor(textarea: HTMLTextAreaElement, backdrop: HTMLElement | null) {
+  if (backdrop) backdrop.style.transform = `translateY(${-textarea.scrollTop}px)`;
+}
+
+// Hit-test the actual painted line, including CRLF normalization and wrapped
+// words. Leave the native textarea in charge of caret placement and dragging.
+export function sourceIndexAt(backdrop: HTMLElement | null, x: number, y: number) {
+  if (!backdrop) return null;
+  const previous = backdrop.style.pointerEvents;
+  try {
+    backdrop.style.pointerEvents = "auto";
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (!backdrop.contains(el)) continue;
+      const index = el.closest<HTMLElement>("[data-source-index]")?.dataset.sourceIndex;
+      if (index !== undefined) return Number(index);
+    }
+    return null;
+  } finally {
+    backdrop.style.pointerEvents = previous;
+  }
 }

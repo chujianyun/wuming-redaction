@@ -353,7 +353,7 @@ export const AddToDictModal: React.FC<AddToDictModalProps> = ({
                 <label className="add-dict-label" htmlFor="add-dict-replacement-input">
                   指定替换词（选填）
                 </label>
-                <span className="add-dict-hint">留空按分类脱敏；填写后仿真和占位符模式均替换为该词</span>
+                <span className="add-dict-hint">留空按分类脱敏；填写后仿真替换和编号替换模式均替换为该词</span>
               </div>
               <input
                 id="add-dict-replacement-input"

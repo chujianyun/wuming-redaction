@@ -6560,6 +6560,33 @@ textarea {
   }
 }
 
+/* Leave room for a custom multiplier (×999.9999), its dot and the search button. */
+@media (max-width: 1150px) {
+  .preview-mode-strip {
+    padding-inline: 3px;
+    gap: 2px;
+  }
+
+  .preview-mode-strip .mode-seg-btn {
+    padding-inline: 2px;
+  }
+
+  .preview-mode-strip .mode-scale-chip {
+    padding-inline: 2px;
+  }
+
+  .mode-scale-chip:has(.mode-scale-custom-dot) .scale-action {
+    display: none;
+  }
+
+  .preview-mode-strip .mode-scale-factor {
+    padding-inline: 1px;
+    gap: 1px;
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 .mode-seg-group {
   display: inline-flex;
   align-items: center;

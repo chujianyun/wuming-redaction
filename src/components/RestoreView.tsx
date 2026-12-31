@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
+import { sourceIndexAt, useLinkedScroll } from "../hooks/useLinkedScroll";
 import {
   BatchOperationProgress,
   DocRestoreResult,
@@ -18,7 +18,6 @@ import { RestoreSourceBackdrop } from "./RestoreSourceBackdrop";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
-import { findRestoreSegmentOffsets, restoreSourceRuns } from "../utils/restoreMarks";
 import { RestoreStatus, restoreDocLabel, restoreLegend } from "../utils/restoreStatus";
 
 interface RestoreViewProps {
@@ -162,7 +161,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     // Highlighting pads each keyword and can re-wrap lines, so positions must be measured again.
     [activeRes, aiText, highlightRestored]
   );
-  useLinkedScroll({
+  const { backdropRef, alignPair } = useLinkedScroll({
     textareaRef: aiTextareaRef,
     scrollerRef: restoredScrollerRef,
     surfaceRef: restoredSurfaceRef,
@@ -186,11 +185,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     });
     return map;
   }, [activeRes]);
-
-  const segmentOffsets = useMemo(
-    () => (activeRes && aiText ? findRestoreSegmentOffsets(aiText, activeRes.segments) : new Map()),
-    [activeRes, aiText]
-  );
 
   const activeFuzzyItems = useMemo(() => {
     if (!activeRes) return [];
@@ -293,35 +287,12 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     }
   }, [activeRes, focusedSegIdx, highlightRestored]);
 
-  const scrollMidToSegment = useCallback(
-    (segIdx: number) => {
-      const ta = aiTextareaRef.current;
-      const span = segmentOffsets.get(segIdx);
-      if (!ta || !span) return;
-      const rect = measureTextareaSelectionRect(ta, span.start, span.end);
-      if (!rect) {
-        // Off-screen: estimate target scroll by temporarily measuring relative to top
-        const approxRatio = aiText.length > 0 ? span.start / aiText.length : 0;
-        const target = Math.max(0, approxRatio * ta.scrollHeight - ta.clientHeight * 0.4);
-        ta.scrollTo({ top: target, behavior: "smooth" });
-      }
-    },
-    [segmentOffsets, aiText.length]
-  );
-
   const focusSegment = useCallback(
     (segIdx: number, origin: "right" | "middle" | "nav" = "nav") => {
       setFocusedSegIdx(segIdx);
-      if (origin !== "right") {
-        restoredSurfaceRef.current
-          ?.querySelector<HTMLElement>(`[data-seg-idx="${segIdx}"]`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      if (origin !== "middle") {
-        scrollMidToSegment(segIdx);
-      }
+      alignPair(segIdx, origin === "middle" ? "left" : origin);
     },
-    [scrollMidToSegment]
+    [alignPair]
   );
 
   const handleStepLegendKind = useCallback(
@@ -337,23 +308,13 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     [segIndicesByKind, stepCursor, focusSegment]
   );
 
-  const handleMiddleClick = useCallback(() => {
-    const ta = aiTextareaRef.current;
-    if (!ta || !activeRes || ta.selectionStart !== ta.selectionEnd) return;
-    const caret = ta.selectionStart;
-    const runs = restoreSourceRuns(aiText, activeRes.segments);
-    const hit = runs.find((r) => r.segIdx !== null && caret >= r.start && caret <= r.end);
-    if (!hit || hit.segIdx === null) {
-      setFocusedSegIdx(null);
-      return;
-    }
-    const seg = activeRes.segments[hit.segIdx];
-    if (!seg || seg.kind === "plain" || (seg.kind === "restored" && !highlightRestored)) {
-      setFocusedSegIdx(null);
-      return;
-    }
-    focusSegment(hit.segIdx, "middle");
-  }, [activeRes, aiText, highlightRestored, focusSegment]);
+  const handleMiddleClick = (e: React.MouseEvent<HTMLTextAreaElement>) => {
+    const ta = e.currentTarget;
+    if (ta.selectionStart !== ta.selectionEnd) return;
+    const idx = sourceIndexAt(backdropRef.current, e.clientX, e.clientY);
+    if (idx === null) setFocusedSegIdx(null);
+    else focusSegment(idx, "middle");
+  };
 
   const missingTitle =
     status.missing.length > 0
@@ -852,7 +813,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
           <div className="pane-body">
             {showMidBackdrop && activeRes && (
               <RestoreSourceBackdrop
-                textareaRef={aiTextareaRef}
+                innerRef={backdropRef}
                 aiText={aiText}
                 segments={activeRes.segments}
                 readOnly={isReadOnlyOffice}

@@ -6,7 +6,7 @@
 // 3. #123 ②：点击底栏「已还原 / 疑似 / 未匹配」芯片步进跳转并双向框选；点击「清单」弹出未还原项清单
 //            （覆盖疑似改写、未匹配与钥匙未出现项），点击清单条目精准定位并支持确认改写。
 // 4. #123 ③：脱敏预览顶栏查词框左移紧邻「脱敏预览」且闲置宽度收紧至 110~132px（1060px 仍收起为放大镜）。
-// 5. #123 ④：模式条保持短名「占位符 / 仿真替换 / 不可逆掩码」+ 白盒示例悬停说明，1060/1230/1280 单行零溢出。
+// 5. #123 ④：模式条保持短名「仿真替换 / 编号替换 / 不可逆掩码」+ 白盒示例悬停说明，1060/1230/1280 单行零溢出。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -121,6 +121,7 @@ async function open({ width = 1280, height = 768, win = false, wmaps = [] } = {}
           onboardingCompleted: true,
           themeMode: "light",
           highlightRestored: true,
+          rules: { amountScaleCustomFactor: 9999999 },
         })
       );
       if (wmaps.length > 0) {
@@ -408,6 +409,8 @@ async function testRedactHeaderAndModeStrip(width, win) {
   }
 
   await step(`123 ③④ ${tag} 查词框左移收窄 + 模式条短名/白盒说明/单行零溢出`, async () => {
+    assert.equal(await a.id("mode-btn-placeholder").getAttribute("aria-pressed"), "true");
+    assert.equal((await a.id("amount-scale-badge").innerText()).trim(), "×999.9999");
     const m = await a.page.evaluate(() => {
       const strip = document.querySelector('[data-testid="preview-mode-strip"]');
       const pane = strip.parentElement;
@@ -434,14 +437,14 @@ async function testRedactHeaderAndModeStrip(width, win) {
         stripOver: strip.scrollWidth > strip.clientWidth + 1,
         stripClientW: Math.round(strip.clientWidth),
         stripScrollW: Math.round(strip.scrollWidth),
-        labels: [pBtn.textContent.trim(), sBtn.textContent.trim(), mBtn.textContent.trim()],
+        labels: [...strip.querySelectorAll(".mode-seg-btn")].map((b) => b.textContent.trim()),
         pTitle: pBtn.getAttribute("title") || "",
         sTitle: sBtn.getAttribute("title") || "",
         mTitle: mBtn.getAttribute("title") || "",
       };
     });
 
-    assert.deepEqual(m.labels, ["占位符", "仿真替换", "不可逆掩码"], "模式条保持简短命名");
+    assert.deepEqual(m.labels, ["仿真替换", "编号替换", "不可逆掩码"], "模式条保持简短命名");
     assert.match(m.pTitle, /→/, `占位符悬停说明应含白盒示例: ${m.pTitle}`);
     assert.match(m.sTitle, /→/, `仿真替换悬停说明应含白盒示例: ${m.sTitle}`);
     assert.match(m.mTitle, /导出后无法还原，也不生成还原钥匙/);

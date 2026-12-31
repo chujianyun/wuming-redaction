@@ -1,3 +1,4 @@
+import { REDACTION_MODES } from "../utils/redactionModes";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActiveModelBackendInfo,
@@ -43,7 +44,7 @@ import {
 } from "../utils/dictCategories";
 import { RuleSwitches } from "./RuleSwitches";
 import { SourceBackdrop } from "./SourceBackdrop";
-import { measureTextareaSelectionRect, useLinkedScroll } from "../hooks/useLinkedScroll";
+import { measureTextareaSelectionRect, sourceIndexAt, useLinkedScroll } from "../hooks/useLinkedScroll";
 import { findDictTermMatch, validatePreviewSelectionText } from "../utils/dictUpsert";
 import { redactionPieces } from "../utils/linkedPieces";
 import { countSuspects, isLowConfidence, reviewItems, type SuspectItem } from "../utils/review";
@@ -419,7 +420,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
     if (!rules.amountProportionalScale || rules.redactionMode === "mask") return;
     setScalePopOpen((prev) => !prev);
   };
-  useLinkedScroll({
+  const { backdropRef, alignPair } = useLinkedScroll({
     textareaRef: sourceTextareaRef,
     scrollerRef: previewScrollerRef,
     surfaceRef: previewSurfaceRef,
@@ -1015,37 +1016,29 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
   const readOnlyToastCooldownRef = useRef(0);
 
-  const handleSourceClick = useCallback(() => {
-    const textarea = sourceTextareaRef.current;
-    if (!textarea || !activeRes) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    if (start === null || end === null || start !== end) return;
-    let offset = 0;
-    for (let idx = 0; idx < activeRes.segments.length; idx += 1) {
-      const seg = activeRes.segments[idx];
-      const len = seg.kind === "token" ? seg.orig.length : seg.text.length;
-      if (start >= offset && start <= offset + len) {
-        if (seg.kind === "suspect" && !reviewedTerms.has(seg.text)) {
-          closeSelectionPopover();
-          onSelectToken(null);
-          setReviewing(false);
-          setInspectorAnchorSegIdx(idx);
-          setActiveSuspect({
-            text: seg.text,
-            category: seg.category,
-            reason: seg.reason,
-          });
-          const el = previewSurfaceRef.current?.querySelector<HTMLElement>(
-            `[data-seg-idx="${idx}"]`
-          );
-          el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
-        break;
-      }
-      offset += len;
+  const selectOccurrence = (idx: number, origin: "left" | "right") => {
+    const seg = activeRes?.segments[idx];
+    if (!seg || seg.kind === "plain") return;
+    closeSelectionPopover();
+    setInspectorAnchorSegIdx(idx);
+    alignPair(idx, origin);
+    if (seg.kind === "token") {
+      onSelectToken({
+        token: seg.token, orig: seg.orig, category: seg.category,
+        source: seg.source, confidence: seg.confidence,
+      });
+    } else {
+      onSelectToken(null);
+      setReviewing(false);
+      setActiveSuspect({ text: seg.text, category: seg.category, reason: seg.reason });
     }
-  }, [activeRes, closeSelectionPopover, onSelectToken, reviewedTerms]);
+  };
+
+  const handleSourceClick = (e: React.MouseEvent<HTMLTextAreaElement>) => {
+    if (e.currentTarget.selectionStart !== e.currentTarget.selectionEnd) return;
+    const idx = sourceIndexAt(backdropRef.current, e.clientX, e.clientY);
+    if (idx !== null) selectOccurrence(idx, "left");
+  };
 
   const handleSourceKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1720,12 +1713,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
           <div className="pane-body">
             {activeDoc && activeRes && (
               <SourceBackdrop
-                textareaRef={sourceTextareaRef}
+                innerRef={backdropRef}
                 content={activeDoc.content}
                 segments={activeRes.segments}
                 readOnly={isReadOnlyOffice}
-                selectedToken={selectedMapping?.token ?? null}
-                selectedSuspect={activeSuspect?.text ?? null}
+                selectedSegIdx={selectedMapping || activeSuspect ? inspectorAnchorSegIdx : null}
                 sourceFilter={sourceFilter}
                 reviewedTerms={reviewedTerms}
                 sessionOnlyTermSet={sessionOnlyTermSet}
@@ -1977,33 +1969,19 @@ export const RedactView: React.FC<RedactViewProps> = ({
 
           <div className="preview-mode-strip" data-testid="preview-mode-strip">
             <div className="mode-seg-group" role="group" aria-label="脱敏输出模式">
-              <button
-                type="button"
-                className={`mode-seg-btn ${rules.redactionMode === "placeholder" ? "active" : ""}`}
-                data-testid="mode-btn-placeholder"
-                title="占位符替换（如 张明远 → 〔人01〕），抗 AI 改写最强，100% 可逆"
-                onClick={() => onChangeRedactionMode("placeholder")}
-              >
-                占位符
-              </button>
-              <button
-                type="button"
-                className={`mode-seg-btn mode-synthetic ${rules.redactionMode === "synthetic" ? "active" : ""}`}
-                data-testid="mode-btn-synthetic"
-                title="仿真替换（如 张明远 → 林致远，覆盖姓名、机构、地址、号码、日期与文号），AI 阅读更自然且可无损还原"
-                onClick={() => onChangeRedactionMode("synthetic")}
-              >
-                仿真替换
-              </button>
-              <button
-                type="button"
-                className={`mode-seg-btn mode-mask ${rules.redactionMode === "mask" ? "active" : ""}`}
-                data-testid="mode-btn-mask"
-                title="用星号遮住原文，导出后无法还原，也不生成还原钥匙。适合公示或截图"
-                onClick={() => onChangeRedactionMode("mask")}
-              >
-                不可逆掩码
-              </button>
+              {REDACTION_MODES.map(({ id, label, hint }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`mode-seg-btn mode-${id} ${rules.redactionMode === id ? "active" : ""}`}
+                  data-testid={`mode-btn-${id}`}
+                  aria-pressed={rules.redactionMode === id}
+                  title={hint}
+                  onClick={() => onChangeRedactionMode(id)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {rules.redactionMode !== "mask" && (
@@ -2011,7 +1989,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 <label
                   className={`mode-scale-chip ${rules.keepEntitySuffix ? "active" : ""}`}
                   data-testid="keep-suffix-label"
-                  title="同时作用于占位符与仿真替换模式：开启后，仿真模式保留法定机构前缀（如「中国共产党」）及行业/机构/行政级别/小区楼宇/职务等通用后缀，占位符模式保留通用类型后缀；人名姓氏、地名、证件号绝不保留。关闭后切为强隐匿全脱，完整原文始终支持 100% 无损还原"
+                  title="仿真替换可保留机构前缀和通用后缀，编号替换可保留类型后缀。关闭后替换整个词。"
                 >
                   <input
                     type="checkbox"
@@ -2031,10 +2009,11 @@ export const RedactView: React.FC<RedactViewProps> = ({
                     <input
                       type="checkbox"
                       data-testid="amount-scale-toggle"
+                      aria-label="金额缩放"
                       checked={rules.amountProportionalScale}
                       onChange={(e) => onToggleAmountProportionalScale(e.target.checked)}
                     />
-                    <span>金额缩放</span>
+                    <span>金额<span className="scale-action">缩放</span></span>
                   </label>
                   {rules.amountProportionalScale && typeof amountScaleFactor === "number" && (
                     <button
@@ -2279,26 +2258,19 @@ export const RedactView: React.FC<RedactViewProps> = ({
                             ? `${seg.reason}，点一下即可按金额脱敏`
                             : `${seg.reason}，点一下决定是否脱敏`
                         }
-                        className={`suspect ${activeSuspect?.text === seg.text ? "selected" : ""}`}
+                        className={`suspect ${inspectorAnchorSegIdx === idx && activeSuspect?.text === seg.text ? "selected" : ""}`}
                         onClick={(e) => {
                           // Dragging across a hint is still a text selection.
                           if (!window.getSelection()?.isCollapsed) return;
                           e.stopPropagation();
-                          onSelectToken(null);
-                          setReviewing(false);
-                          setInspectorAnchorSegIdx(idx);
-                          setActiveSuspect({
-                            text: seg.text,
-                            category: seg.category,
-                            reason: seg.reason,
-                          });
+                          selectOccurrence(idx, "right");
                         }}
                       >
                         {renderHighlightedText(seg.text)}
                       </span>
                     );
                   }
-                  const isSelected = selectedMapping?.token === seg.token;
+                  const isSelected = inspectorAnchorSegIdx === idx && selectedMapping?.token === seg.token;
                   const isDimmed = sourceFilter !== null && seg.source !== sourceFilter;
                   const isSessionOnly = sessionOnlyTermSet.has(seg.orig);
                   const isLowConf = isLowConfidence(seg) && !reviewedTerms.has(seg.orig);
@@ -2352,15 +2324,9 @@ export const RedactView: React.FC<RedactViewProps> = ({
                         isDimmed ? "dimmed" : ""
                       } ${isLowConf ? "low-confidence" : ""}`}
                       onClick={(e) => {
+                        if (!window.getSelection()?.isCollapsed) return;
                         e.stopPropagation();
-                        setInspectorAnchorSegIdx(idx);
-                        onSelectToken({
-                          token: seg.token,
-                          orig: seg.orig,
-                          category: seg.category,
-                          source: seg.source,
-                          confidence: seg.confidence,
-                        });
+                        selectOccurrence(idx, "right");
                       }}
                     >
                       {suffixedMatch ? (

@@ -1,0 +1,18 @@
+PASS 脱敏页：空队列导入后两个方向都同步
+PASS 1 批量还原 left {"offset":0,"drift":0.3125,"index":30}
+PASS 1 批量还原 right {"offset":0,"drift":0.140625,"index":43}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 1 批量脱敏 left {"offset":2647,"drift":2644.84375,"index":30}
+    at e2e/verify-linked-scroll-import.mjs:111:18 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v26.8.1

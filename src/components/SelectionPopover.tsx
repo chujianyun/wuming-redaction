@@ -373,7 +373,7 @@ export const SelectionPopover: React.FC<SelectionPopoverProps> = ({
                         className="selection-replace-guard is-muted"
                         data-testid="selection-replace-mask-note"
                       >
-                        掩码模式下仍以星号遮蔽，切回仿真或占位符后生效
+                        掩码模式下仍以星号遮蔽，切回仿真替换或编号替换后生效
                       </div>
                     )}
                   </form>
