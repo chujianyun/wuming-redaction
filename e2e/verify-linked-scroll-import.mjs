@@ -86,6 +86,7 @@ try {
   await page.locator(".seg-btn", { hasText: "批量还原" }).click();
   await page.getByTestId("restore-empty-actions").waitFor();
   await page.getByTestId("restore-file-input").setInputFiles({ name: "AI稿.txt", mimeType: "text/plain", buffer: Buffer.from(redacted) });
+  await page.getByRole("button", { name: /用本次脱敏/ }).click();
   await ready(".tok-restored");
   await bothWays("还原页：空队列导入后两个方向都同步", "restore-ai-textarea");
   await page.screenshot({ path: path.join(OUT_DIR, "02-restore-after-import.png") });

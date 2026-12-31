@@ -1954,7 +1954,7 @@ function extractBrowserDocTokens(text: string): string[] {
 }
 
 /** Mirrors `placeholder_index_key`: `〔企01〕能源集团有限公司` and `〔企01〕` both give `企01`. */
-function placeholderIndexKey(token: string): string | null {
+export function placeholderIndexKey(token: string): string | null {
   const core = splitAffixedPlaceholder(token)?.[1] ?? token.trim();
   if (!/^(?:〔[^〔〕]+〕|【[^【】]+】)$/.test(core)) return null;
   return extractBrowserDocTokens(core)[0] ?? null;
@@ -1982,7 +1982,7 @@ function saveBrowserMockWmap(record: BrowserMockWmapRecord): void {
     existing.unshift(record);
     localStorage.setItem(BROWSER_MOCK_WMAPS_KEY, JSON.stringify(existing.slice(0, 30)));
   } catch {
-    // ignore storage quota errors in browser preview
+    throw new Error("钥匙未保存，请检查本机可用空间后重试。");
   }
 }
 
@@ -2337,25 +2337,28 @@ export async function exportWmapApi(
   return path;
 }
 
-export async function importWmapApi(
-  passphrase: string,
-  defaultPath?: string
-): Promise<{ mappings: MappingEntry[]; path: string } | null> {
-  if (!isTauriRuntime()) {
-    return null;
-  }
+export async function pickWmapPathApi(defaultPath?: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
   const selected = await open({
     multiple: false,
     title: "选择还原钥匙 (.wmap)",
     defaultPath: defaultPath || undefined,
     filters: [{ name: "悟鸣还原钥匙", extensions: ["wmap"] }],
   });
-  if (!selected || Array.isArray(selected)) return null;
-  const mappings = await invoke<MappingEntry[]>("cmd_import_wmap", {
-    path: selected,
-    passphrase,
-  });
-  return { mappings, path: selected };
+  return typeof selected === "string" ? selected : null;
+}
+
+export function browserWmapPaths(name: string): string[] {
+  const paths = loadBrowserMockWmaps().filter((r) => r.fileName === name).map((r) => r.path);
+  return paths.length ? paths : [name];
+}
+
+export async function wmapRevisionApi(path: string): Promise<string> {
+  if (isTauriRuntime()) return JSON.stringify(await invoke<number[]>("cmd_wmap_revision", { path }));
+  const record = loadBrowserMockWmaps().find(r => r.path === path);
+  if (!record) throw new Error("未找到对应的 .wmap 还原钥匙");
+  const bytes = new TextEncoder().encode(JSON.stringify(record));
+  return JSON.stringify([...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]);
 }
 
 export async function importWmapFromPathApi(

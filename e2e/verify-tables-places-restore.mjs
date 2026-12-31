@@ -144,7 +144,8 @@ try {
   await step("还原：没有稿件", () => expectStatus("neutral", "拖入 AI 返回稿即可开始"), "04-restore-empty.png");
   await importText("full.txt", redacted);
   await step("还原：全部还原", async () => {
-    await expectStatus("ok", "已还原 2 处，没有发现遗漏");
+    assert.equal(await status.count(), 0);
+    assert.match(await page.getByTestId("restore-legend").innerText(), /已还原 2/);
     assert.equal(await badge.innerText(), "已还原");
   }, "05-restore-done.png");
   await clearRestore();

@@ -123,10 +123,16 @@ try {
   await page.waitForTimeout(250);
   await page.getByRole("button", { name: "批量还原" }).click();
   await page.waitForTimeout(200);
+  // Switching redaction modes does not silently replace the first batch's key.
+  await page.getByRole("button", {name:"换钥匙"}).click();
+  await page.getByRole("button", {name:"保存钥匙"}).click();
+  await page.getByTestId("passphrase-input").fill("test-synthetic");
+  await page.getByTestId("passphrase-confirm-btn").click();
   await aiArea.fill(
     "外部 AI 润色回复：经审核，甲方 〔企1〕（简称 企01a）与 [Company 02] 拟推进 〔**项01**〕，由 [Person 01] 确认追加 【金1】 万元投资。"
   );
   await page.waitForTimeout(300);
+  await page.getByRole("button", {name:/用本次脱敏/}).click();
   await page.getByTestId("restore-fuzzy-summary").waitFor({ state: "visible" });
   const summaryText = await page.getByTestId("restore-fuzzy-summary").innerText();
   assert.ok(summaryText.includes("去掉前导零"), `missing stripped-zero reason: ${summaryText}`);

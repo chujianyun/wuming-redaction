@@ -1287,7 +1287,10 @@ pub fn cmd_export_wmap(
             "wmap",
         )
     };
-    fs::write(&path, encrypted.as_bytes()).map_err(|e| format!("保存 .wmap 失败: {e}"))?;
+    crate::settings::atomic_write_bytes_with_retry(&path, encrypted.as_bytes(), ".wmap", |from, to| {
+        fs::rename(from, to)
+    })
+    .map_err(|e| format!("保存 .wmap 失败: {e}"))?;
     if auto_open_folder {
         let _ = reveal_in_file_manager(&path);
     }
@@ -1368,6 +1371,18 @@ pub fn cmd_export_audit_report(
         let _ = reveal_in_file_manager(&out_path);
     }
     Ok(out_path.to_string_lossy().to_string())
+}
+
+// Compare the encrypted bytes on focus and before output, without retaining an unlock password.
+#[tauri::command(async)]
+pub fn cmd_wmap_revision(path: String) -> Result<Vec<u8>, String> {
+    use sha2::{Digest, Sha256};
+    let path = Path::new(&path);
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wmap")) || !path.is_file() {
+        return Err("请选择可读取的 .wmap 文件".into());
+    }
+    let raw = fs::read(path).map_err(|e| format!("读取 .wmap 失败: {e}"))?;
+    Ok(Sha256::digest(raw).to_vec())
 }
 
 #[tauri::command(async)]
@@ -2659,6 +2674,99 @@ mod tests {
             auto_open_folder: false,
             target_batch_dir: None,
         }
+    }
+
+    #[test]
+    fn saved_wmap_survives_restart_and_restored_export_reads_back() {
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let input = "联系〔邮01〕，抄送〔邮02〕，回执发〔邮01〕。";
+        let expected =
+            "联系demo@example.invalid，抄送lab@example.invalid，回执发demo@example.invalid。";
+        if let Some(root) = std::env::var_os("WUMING_ROUNDTRIP_FIXTURE") {
+            let dir = PathBuf::from(root);
+            let path = dir.join("spring.wmap").to_string_lossy().into_owned();
+            assert!(cmd_import_wmap(path.clone(), "wrong".into()).is_err());
+            let mappings = cmd_import_wmap(path, "test-129".into()).unwrap();
+            assert_eq!(mappings.len(), 2);
+            let res = restore_document("r1", input, &mappings, false);
+            assert_eq!(res.exact_count, 3);
+            assert_eq!(res.restored_text, expected);
+            let out = run_export_restored_with_progress(
+                restore_export_req(input, mappings),
+                &dir.join("restored"),
+                &cancel,
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(out.exported_paths.len(), 1);
+            assert_eq!(
+                fs::read_to_string(&out.exported_paths[0])
+                    .unwrap()
+                    .trim_start_matches('\u{feff}'),
+                expected
+            );
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("spring.wmap");
+        let entries = [
+            ("〔邮01〕", "demo@example.invalid"),
+            ("〔邮02〕", "lab@example.invalid"),
+        ]
+        .into_iter()
+        .map(|(token, orig)| MappingEntry {
+            token: token.into(),
+            orig: orig.into(),
+            category: crate::domain::EntityCategory::Email,
+            source: crate::domain::MatchSource::Dict,
+            confidence: None,
+        })
+        .collect();
+        cmd_export_wmap(
+            entries,
+            "test-129".into(),
+            false,
+            None,
+            Some(path.to_string_lossy().into_owned()),
+            None,
+        )
+        .unwrap();
+        assert!(!fs::read_to_string(&path)
+            .unwrap()
+            .contains("example.invalid"));
+        let revision = cmd_wmap_revision(path.to_string_lossy().into_owned()).unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "commands::tests::saved_wmap_survives_restart_and_restored_export_reads_back",
+                "--nocapture",
+            ])
+            .env("WUMING_ROUNDTRIP_FIXTURE", root.path())
+            .status()
+            .unwrap();
+        assert!(child.success());
+        assert_eq!(
+            cmd_wmap_revision(path.to_string_lossy().into_owned()).unwrap(),
+            revision
+        );
+        fs::write(&path, b"changed fixture").unwrap();
+        assert_ne!(
+            cmd_wmap_revision(path.to_string_lossy().into_owned()).unwrap(),
+            revision
+        );
+        fs::remove_file(&path).unwrap();
+        assert!(cmd_wmap_revision(path.to_string_lossy().into_owned()).is_err());
+        let output = fs::read_dir(root.path().join("restored"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(output.path())
+                .unwrap()
+                .trim_start_matches('\u{feff}'),
+            expected
+        );
     }
 
     #[test]

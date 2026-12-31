@@ -9,7 +9,7 @@ const vite = await createServer({ server: { middlewareMode: true }, appType: "cu
 test.after(() => vite.close());
 
 const { restoreSourceRuns, findRestoreSegmentOffsets } = await vite.ssrLoadModule("/src/utils/restoreMarks.ts");
-const { restoreLegend, restoreStatus } = await vite.ssrLoadModule("/src/utils/restoreStatus.ts");
+const { restoreLegend, restoreStatus, restoreOutputAvailability } = await vite.ssrLoadModule("/src/utils/restoreStatus.ts");
 const { RestoreView } = await vite.ssrLoadModule("/src/components/RestoreView.tsx");
 const { restoreBatchApi } = await (async () => {
   globalThis.window ??= {};
@@ -101,10 +101,11 @@ test("RestoreView SSR：同时为只读 Office 和纯文本渲染中栏着色层
       React.createElement(RestoreView, {
         restoreDocs: [doc],
         activeRestoreId: doc.id,
-        restoreResultsMap: results,
-        status: restoreStatus([doc], results, mappings),
-        mappings,
-        globalMappingCount: mappings.length,
+        batch: {
+          key: { label: "示例", mappings }, rows: results, mappings,
+          status: restoreStatus([doc], results, mappings), files: [], options: [],
+          ...restoreOutputAvailability([doc], doc.id, results, mappings, false),
+        },
         highlightRestored: true,
         onSelectRestoreDoc: noop,
         onAddRestoreFiles: noop,

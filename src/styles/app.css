@@ -7949,3 +7949,17 @@ mark.search-hit.active {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+.restore-key-choice, .restore-key-choice .gate-actions { flex-wrap: wrap; }
+.restore-key-choice select.input { width: min(28vw, 350px); height: 30px; padding: 3px 8px; }
+.wmap-match-actions input.input { width: 165px; height: 30px; padding: 3px 8px; }
+.wmap-match-bar [role=alert], .restore-key-choice [role=alert] {
+  color: var(--red-ink); overflow-wrap: anywhere; max-width: 36vw;
+}
+.restore-focus { outline: 2px solid var(--accent); }
+.restore-scope { font-size: 12px; color: var(--ink-secondary); }
+.restore-legend:has(.restore-scope) { gap: 4px; }
+@media (max-width: 1200px) {
+  .restore-scope { font-size: 11px; }
+  .restore-legend:has(.restore-scope) .restore-legend-chip { padding-inline: 3px; }
+}

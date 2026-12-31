@@ -3000,49 +3000,51 @@ export const DiscoverSheet: React.FC<DiscoverSheetProps> = ({
 
 export const PassphraseSheet: React.FC<{
   open: boolean;
-  mode: "export" | "import";
-  targetWmap?: {
-    path: string;
-    fileName: string;
-    relationLabel?: string;
-    matchedTokens?: number;
-    totalDocTokens?: number;
-  } | null;
   onClose: () => void;
   onConfirm: (passphrase: string) => void | Promise<void>;
-}> = ({ open, mode, targetWmap, onClose, onConfirm }) => {
+}> = ({ open, onClose, onConfirm }) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setPassphrase("");
+    setError("");
     if (open) {
-      setPassphrase("");
       window.setTimeout(() => inputRef.current?.focus(), 0);
     }
-  }, [open, mode]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (!saving && e.key === "Escape") {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, onClose]);
+  }, [open, onClose, saving]);
 
-  const backdropDismiss = useBackdropDismiss(onClose);
+  const backdropDismiss = useBackdropDismiss(() => { if (!saving) onClose(); });
 
   if (!open) return null;
 
-  const isExport = mode === "export";
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = passphrase.trim();
-    if (!trimmed) return;
-    void onConfirm(trimmed);
+    if (!trimmed || saving) return;
+    setError("");
+    setSaving(true);
+    try {
+      await onConfirm(trimmed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -3058,30 +3060,16 @@ export const PassphraseSheet: React.FC<{
       >
         <div className="sheet-header">
           <span id="passphrase-sheet-title">
-            {isExport
-              ? "设置 .wmap 还原钥匙口令"
-              : targetWmap
-              ? "解锁已匹配的还原钥匙"
-              : "输入 .wmap 还原钥匙口令"}
+            设置 .wmap 还原钥匙口令
           </span>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+          <button className="btn btn-sm btn-ghost" disabled={saving} onClick={onClose}>
             ✕
           </button>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="sheet-body">
             <p className="setting-desc" style={{ marginTop: 0, marginBottom: 12 }}>
-              {isExport
-                ? "使用 Argon2id + AES-256-GCM 本地加密当前会话映射表，跨天还原时需输入相同口令。"
-                : targetWmap
-                ? `已定位钥匙：${targetWmap.fileName}${
-                    targetWmap.relationLabel ? `（${targetWmap.relationLabel}）` : ""
-                  }${
-                    targetWmap.totalDocTokens && targetWmap.totalDocTokens > 0
-                      ? ` · 命中 ${targetWmap.matchedTokens ?? 0}/${targetWmap.totalDocTokens} 处标记`
-                      : ""
-                  }，输入口令即可直接解密载入。`
-                : "请输入导出该 .wmap 文件时设置的本地加密口令，随后选择本地 .wmap 文件解密载入。"}
+              下次还原要用这把钥匙和口令。请单独保管，不要发给 AI。
             </p>
             <input
               ref={inputRef}
@@ -3089,22 +3077,23 @@ export const PassphraseSheet: React.FC<{
               type="password"
               data-testid="passphrase-input"
               style={{ width: "100%" }}
-              placeholder={isExport ? "输入本地加密口令..." : "输入还原钥匙口令..."}
+              placeholder="输入本地加密口令..." autoComplete="new-password" disabled={saving}
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
             />
+            {error && <p role="alert">{error}</p>}
           </div>
           <div className="sheet-footer">
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" disabled={saving} onClick={onClose}>
               取消
             </button>
             <button
               type="submit"
               className="btn btn-primary"
               data-testid="passphrase-confirm-btn"
-              disabled={passphrase.trim().length === 0}
+              disabled={saving || passphrase.trim().length === 0}
             >
-              {isExport ? "加密导出" : targetWmap ? "解密载入" : "继续选择文件"}
+              {saving ? "正在保存…" : "加密导出"}
             </button>
           </div>
         </form>
@@ -3520,7 +3509,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
         e.preventDefault();
         onClose();
       } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-        const ready = mode === "redact" ? Boolean(redactResult) : Boolean(restoreResult);
+        const ready = mode === "redact" ? Boolean(redactResult) : Boolean(restoreResult?.exactCount);
         if (inputText.trim().length > 0 && ready) {
           e.preventDefault();
           onWriteBack();
@@ -3678,7 +3667,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
                 ) : (
                   <span style={{ color: "var(--ink-muted)" }}>
                     {cachedMappingCount === 0
-                      ? "暂无速脱映射缓存，请先执行一次「剪贴板速脱」或批量脱敏。"
+                      ? "暂无速脱记录。其他稿件请到「批量还原」选择钥匙。"
                       : "等待粘贴 AI 返回稿…"}
                   </span>
                 )}
@@ -3691,7 +3680,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
           <span className="pane-meta">
             {mode === "redact"
               ? "写回剪贴板后会自动缓存本次映射，供 AI 回复后一键速还"
-              : "单遍无损还原，不污染正文"}
+              : "仅用本次预览或最近一次速脱，其他稿件请到「批量还原」选钥匙"}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>
@@ -3702,7 +3691,7 @@ export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
               data-testid="quick-write-clipboard-btn"
               disabled={
                 !inputText.trim() ||
-                (mode === "redact" ? !redactResult : !restoreResult)
+                (mode === "redact" ? !redactResult : !restoreResult?.exactCount)
               }
               onClick={onWriteBack}
             >

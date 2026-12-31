@@ -120,6 +120,7 @@ pub fn run() {
             commands::cmd_cancel_export,
             commands::cmd_export_wmap,
             commands::cmd_import_wmap,
+            commands::cmd_wmap_revision,
             commands::cmd_find_matching_wmaps,
             commands::cmd_record_mapping_history,
             commands::cmd_match_mapping_history,

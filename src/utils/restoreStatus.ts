@@ -39,39 +39,58 @@ export function restoreStatus(
   const sum = (key: "exactCount" | "fuzzyCount" | "unmatchedCount") => all.reduce((n, r) => n + r[key], 0);
   const [exact, fuzzy, unmatched] = [sum("exactCount"), sum("fuzzyCount"), sum("unmatchedCount")];
 
-  if (fuzzy > 0) {
-    const rest = unmatched > 0 ? `，另有 ${unmatched} 处标记没有匹配` : "";
-    const badge = unmatched > 0 ? `${fuzzy + unmatched} 待处理` : `${fuzzy} 疑似`;
-    return status("fuzzy", "warn", badge, `已还原 ${exact} 处，有 ${fuzzy} 处疑似被 AI 改写${rest}。`);
-  }
   if (mappings.length === 0) {
     return unmatched > 0
       ? status("no_key_marks", "warn", `${unmatched} 未还原`, `有 ${unmatched} 处标记还没还原，请导入对应的钥匙。`)
       : status("no_key", "neutral", "未载入钥匙", NO_KEY_TEXT);
   }
-  if (exact === 0) {
-    return status("wrong_key", "warn", "钥匙不匹配", "这把钥匙没有匹配到任何内容，可能不是这份稿件的。");
-  }
-  if (unmatched > 0) {
-    return status("unmatched", "warn", `${unmatched} 未匹配`, `已还原 ${exact} 处，还有 ${unmatched} 处标记不在这把钥匙里。`);
-  }
 
-  const used = new Set<string>();
-  for (const seg of all.flatMap((r) => r.segments)) if (seg.kind === "restored") used.add(seg.token);
-  const missing = mappings
-    // Some values only occur in the file name.
-    .filter((m) => !used.has(m.token) && !filled.some((d) => d.name.includes(m.token)))
-    .map((m) => m.orig);
-  if (missing.length > 0) {
-    return status(
-      "partial",
-      "warn",
-      "待核对",
-      `已还原 ${exact} 处。钥匙里还有 ${missing.length} 项没在稿件中找到，可能被改写、删除，或在其他稿件里，请核对。`,
-      missing
-    );
+  // Occurrences are disjoint body segments. Unseen key entries have no known occurrence count.
+  const seen = new Set<string>();
+  for (const result of all) for (const seg of result.segments) {
+    if (seg.kind === "restored") seen.add(seg.token);
+    if (seg.kind === "fuzzy") seen.add(seg.expectedToken);
   }
-  return status("done", "ok", "已还原", `已还原 ${exact} 处，没有发现遗漏。发出前请再看一遍。`);
+  const missing = mappings
+    .filter(m => !seen.has(m.token) && !filled.some(d => d.name.includes(m.token)))
+    .map(m => m.orig);
+  const blank = docs.length - filled.length;
+  const noMatch = all.filter(r => !r.exactCount && !r.fuzzyCount && !r.unmatchedCount).length;
+  const notes = [
+    missing.length ? `钥匙里还有 ${missing.length} 项没在稿件中找到` : "",
+    blank ? `${blank} 份空稿` : "",
+    noMatch ? `${noMatch} 份未命中` : "",
+  ].filter(Boolean);
+  const extra = notes.length ? `${notes.join("，")}，未还原总数未知。` : "";
+  if (!exact && !fuzzy) {
+    return status("wrong_key", "warn", "待核对",
+      `这把钥匙没有匹配到任何内容，请核对稿件和钥匙。${unmatched ? `发现 ${unmatched} 处未匹配。` : ""}${extra}`, missing);
+  }
+  if (fuzzy || unmatched) {
+    const left = fuzzy + unmatched;
+    const detail = [fuzzy && `疑似改写 ${fuzzy}`, unmatched && `未匹配 ${unmatched}`].filter(Boolean);
+    return status(fuzzy ? "fuzzy" : "unmatched", "warn", `${left} 待处理`,
+      `已还原 ${exact} 处，发现 ${left} 处未还原（${detail.join("、")}）。${extra}`, missing);
+  }
+  if (extra || all.some(r => r.syntheticMode)) {
+    return status("partial", "warn", "待核对",
+      `已还原 ${exact} 处。${extra || "仿真内容可能被改写，未还原处数未知。"}`, missing);
+  }
+  return status("done", "ok", "已还原", `已还原 ${exact} 处，未发现残留标记。`);
+}
+
+/** Buttons and shortcuts must use the same complete, current batch. */
+export function restoreOutputAvailability(
+  docs: RestoreDoc[], activeId: string | null, rows: Record<string, DocRestoreResult>,
+  mappings: MappingEntry[], blocked: boolean
+) {
+  const available = (doc: RestoreDoc) => !blocked && mappings.length > 0 && !!doc.aiText.trim()
+    && !!rows[doc.id] && (rows[doc.id].exactCount > 0 || mappings.some(m => doc.name.includes(m.token)));
+  const active = docs.find(d => d.id === activeId);
+  return {
+    canCopy: !!active && available(active),
+    canExport: docs.length > 0 && docs.every(d => available(d) && !rows[d.id].fuzzyCount),
+  };
 }
 
 /** Label of one queue row; `null` when its own warnings already say enough. */

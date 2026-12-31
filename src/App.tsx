@@ -26,7 +26,7 @@ import {
   exportRedactedApi,
   exportRestoredApi,
   exportWmapApi,
-  findMatchingWmapsApi,
+  browserWmapPaths,
   findWmapsInDirsApi,
   getAppVersionApi,
   getExportDirInfoApi,
@@ -43,8 +43,8 @@ import {
   importDepartmentTomlApi,
   importOfflineModelPackageApi,
   importProfileJsonApi,
-  importWmapApi,
-  importWmapFromPathApi,
+  isTauriRuntime,
+  pickWmapPathApi,
   inspectDocumentsMetadataApi,
   installReadyUpdateApi,
   isBrowserFileLoadCancelled,
@@ -66,7 +66,6 @@ import {
   openDictDirApi,
   openExportDirApi,
   recordMappingHistoryApi,
-  matchMappingHistoryApi,
   openModelsDirApi,
   openOfflineModelsPageApi,
   openReleaseNotesApi,
@@ -95,11 +94,10 @@ import {
   writeClipboardTextApi,
 } from "./api";
 import {
-  NO_KEY_TEXT,
   copiedRestoredText,
   exportedRestoredText,
-  restoreStatus,
 } from "./utils/restoreStatus";
+import { sameMappings, useRestoreBatch } from "./hooks/useRestoreBatch";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
@@ -200,6 +198,12 @@ function isEphemeralAmountOrDateTerm(term: DiscoveredTerm): boolean {
 }
 
 const CLOSE_FLUSH_TIMEOUT_MS = 3000;
+
+async function confirmRestoreRisk(message: string) {
+  if (!isTauriRuntime()) return window.confirm(message);
+  const { confirm } = await import("@tauri-apps/plugin-dialog");
+  return confirm(message, { title: "核对还原结果", kind: "warning" });
+}
 
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
 
@@ -570,16 +574,16 @@ export const App: React.FC = () => {
 
   const [restoreDocs, setRestoreDocs] = useState<RestoreDoc[]>([]);
   const [activeRestoreId, setActiveRestoreId] = useState<string | null>(null);
-  const [restoreResultsMap, setRestoreResultsMap] = useState<Record<string, DocRestoreResult>>({});
-  const [matchedWmaps, setMatchedWmaps] = useState<WmapCandidate[]>([]);
-  const [dismissedWmapKeys, setDismissedWmapKeys] = useState<Record<string, boolean>>({});
-  const [activeLoadedWmapPath, setActiveLoadedWmapPath] = useState<string | null>(null);
-  const [activeRestoreBatchDir, setActiveRestoreBatchDir] = useState<string | null>(null);
+  const restore = useRestoreBatch(restoreDocs, activeRestoreId, tab === "restore",
+    globalMappings, lastQuickMappings, setRestoreDocs);
+  const unsavedKey = useRef(false);
+  unsavedKey.current = !!restore.key && (!restore.saved || restore.lost);
+  const { rows: restoreResultsMap, mappings: effectiveRestoreMappings, status: restoreState,
+    useBatch: useBatchKey, offer: offerKeys } = restore;
+  const activeRestoreBatchDir = restore.saved?.batchDir;
+  const restoreKeyInput = useRef<HTMLInputElement>(null);
+  const burnGeneration = useRef(0);
   const [lastExportBatchDir, setLastExportBatchDir] = useState<string | null>(null);
-  const [pendingWmapTarget, setPendingWmapTarget] = useState<WmapCandidate | null>(null);
-  const sessionPassphraseRef = useRef<string | null>(null);
-  const autoUnlockAttemptedRef = useRef<Set<string>>(new Set());
-
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security" | "general">("models");
 
@@ -597,7 +601,7 @@ export const App: React.FC = () => {
   }, [settingsOpen]);
   const [exportOpen, setExportOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
-  const [passphraseMode, setPassphraseMode] = useState<"export" | "import" | null>(null);
+  const [savingKey, setSavingKey] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const feedbackOpenRef = useRef(false);
@@ -1445,7 +1449,13 @@ export const App: React.FC = () => {
           const { getCurrentWindow } = await import("@tauri-apps/api/window");
           const win = getCurrentWindow();
           // After this handler Tauri calls win.destroy(), which needs core:window:allow-destroy.
-          const unlisten = await win.onCloseRequested(async () => {
+          const unlisten = await win.onCloseRequested(async (event) => {
+            if (unsavedKey.current && !await confirmRestoreRisk(
+              "本批钥匙尚未妥善保存，退出后可能无法还原。仍要退出吗？"
+            ).catch(() => false)) {
+              event.preventDefault();
+              return;
+            }
             const flushed = (async () => {
               await flushPendingDictionarySave().catch(() => undefined);
               await settingsSaveQueueRef.current.catch(() => undefined);
@@ -2033,48 +2043,6 @@ export const App: React.FC = () => {
     sessionOnlyTerms,
   ]);
 
-  // Main RestoreView shares session mappings from batch redaction / imported .wmap,
-  // with quick-clipboard mappings as fallback so users can restore quick-redacted text here too.
-  const effectiveRestoreMappings = useMemo(() => {
-    if (lastQuickMappings.length === 0) return globalMappings;
-    if (globalMappings.length === 0) return lastQuickMappings;
-    const map = new Map<string, MappingEntry>();
-    for (const m of lastQuickMappings) map.set(m.token, m);
-    for (const m of globalMappings) map.set(m.token, m);
-    return Array.from(map.values());
-  }, [globalMappings, lastQuickMappings]);
-
-  // Re-run restore whenever restoreDocs or effectiveRestoreMappings change.
-  useEffect(() => {
-    let cancelled = false;
-    if (restoreDocs.length === 0) {
-      setRestoreResultsMap({});
-      return;
-    }
-    restoreBatchApi(
-      restoreDocs.map((d) => ({
-        docId: d.id,
-        aiText: d.aiText,
-        mappings: effectiveRestoreMappings,
-        fuzzyConfirmed: d.fuzzyConfirmed,
-      }))
-    ).then((resList) => {
-      if (cancelled) return;
-      const map: Record<string, DocRestoreResult> = {};
-      for (const r of resList) {
-        map[r.docId] = r;
-      }
-      setRestoreResultsMap(map);
-    }).catch((e) => {
-      if (!cancelled) {
-        showToast(`还原计算失败：${e instanceof Error ? e.message : String(e)}`);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [restoreDocs, effectiveRestoreMappings]);
-
   const buildRestoreDemoFromSelected = useCallback(() => {
     const selectedDocs = docs.filter((d) => d.selected);
     const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
@@ -2100,9 +2068,10 @@ export const App: React.FC = () => {
         fuzzyConfirmed: false,
       };
     });
+    useBatchKey(built);
     setRestoreDocs(built);
     setActiveRestoreId(built[0]?.id ?? null);
-  }, [docs, resultsMap, rules.placeholderStyle, redactExportFilename]);
+  }, [docs, resultsMap, rules.placeholderStyle, redactExportFilename, useBatchKey]);
 
   const loadRestoreDemo = () => {
     setDemoResetAsking(false);
@@ -2116,13 +2085,17 @@ export const App: React.FC = () => {
 
   /** The demo replaces the whole queue, so ask first unless the queue is empty. */
   const requestRestoreDemo = () => {
+    if (unsavedKey.current && !sameMappings(restore.mappings, globalMappings)) {
+      showToast("当前钥匙尚未保存，请先保存再加载演示稿");
+      return;
+    }
     if (restoreDocs.length > 0) setDemoResetAsking(true);
     else loadRestoreDemo();
   };
 
   const handleSwitchTab = (next: AppTab) => {
     setTab(next);
-    if (next === "restore" && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
+    if (next === "restore" && !restore.key && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
       buildRestoreDemoFromSelected();
     }
   };
@@ -2325,36 +2298,20 @@ export const App: React.FC = () => {
     []
   );
 
-  const unlockDirectWmapPath = useCallback(
-    async (wmapPath: string, relationLabel = "手动选入") => {
-      const candidate = buildDirectWmapCandidate(wmapPath, relationLabel);
-      const savedPass = sessionPassphraseRef.current;
-      if (savedPass) {
-        try {
-          const loaded = await importWmapFromPathApi(candidate.path, savedPass);
-          setGlobalMappings(loaded);
-          setActiveLoadedWmapPath(candidate.path);
-          setActiveRestoreBatchDir(candidate.batchDir);
-          showToast(`已载入还原钥匙：${candidate.fileName}（${loaded.length} 条）`);
-          return;
-        } catch {
-          // Saved passphrase didn't match; fall back to prompting passphrase for this key.
-        }
-      }
-      setPendingWmapTarget(candidate);
-      setPassphraseMode("import");
-    },
-    [buildDirectWmapCandidate, showToast]
-  );
+  const offerPaths = useCallback((paths: string[], label = "手动选入") => {
+    offerKeys([...new Set(paths)].map(path => buildDirectWmapCandidate(path, label)));
+  }, [offerKeys, buildDirectWmapCandidate]);
 
   const ingestRestorePaths = useCallback(
     async (paths: string[], fromFolder = false) => {
       if (paths.length === 0) return;
+      const generation = burnGeneration.current;
       const wmapPaths = paths.filter((p) => isWmapFilePath(p));
       const otherPaths = paths.filter((p) => !isWmapFilePath(p));
 
       if (otherPaths.length > 0) {
         const batch = await loadFilesByPathsApi(otherPaths, { skipRestoredSubdir: true });
+        if (generation !== burnGeneration.current) return;
         if (batch.cancelled) {
           showToast("已取消批量导入，已保持当前队列不变");
           return;
@@ -2366,13 +2323,8 @@ export const App: React.FC = () => {
         } else {
           const folderWmaps = await findWmapsInDirsApi(otherPaths).catch(() => []);
           if (folderWmaps.length > 0) {
-            const firstWmap = folderWmaps[0];
-            const keyName = firstWmap.split(/[\\/]/).pop() || "还原钥匙.wmap";
-            showToast(
-              `该文件夹中暂无待还原文档，已发现还原钥匙「${keyName}」，可先输入口令载入后再导入 AI 返回稿`,
-              { durationMs: 6000 }
-            );
-            await unlockDirectWmapPath(firstWmap, fromFolder ? "所选文件夹" : "拖入文件夹");
+            if (generation === burnGeneration.current)
+              offerPaths([...wmapPaths, ...folderWmaps], fromFolder ? "所选文件夹" : "拖入文件夹");
             return;
           }
           if (loaded.length > 0) {
@@ -2382,10 +2334,10 @@ export const App: React.FC = () => {
       }
 
       if (wmapPaths.length > 0) {
-        await unlockDirectWmapPath(wmapPaths[0], "手动选入");
+        offerPaths(wmapPaths);
       }
     },
-    [ingestLoadedFilesToRestore, showToast, unlockDirectWmapPath]
+    [ingestLoadedFilesToRestore, showToast, offerPaths]
   );
 
   // Subscribe to Tauri native drag-and-drop so Office/PDF files load via Rust with full sourcePath.
@@ -2683,6 +2635,7 @@ export const App: React.FC = () => {
       dropEffectOverlayRef.current?.trigger(fileList.length, dropPoint);
     }
     const added: RestoreDoc[] = [];
+    const generation = burnGeneration.current;
     const wmapFiles: File[] = [];
     const errors: string[] = [];
     const allowedTextExts = new Set(["txt", "md", "markdown", "csv"]);
@@ -2705,6 +2658,7 @@ export const App: React.FC = () => {
         continue;
       }
       const aiText = await file.text();
+      if (generation !== burnGeneration.current) return;
       added.push({
         id: `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         name: file.name,
@@ -2726,19 +2680,7 @@ export const App: React.FC = () => {
       showToast("文件夹中未找到可直接读取的文本文档（Office/PDF 请在桌面客户端导入）");
     }
     if (wmapFiles.length > 0) {
-      const targetFile = wmapFiles[0];
-      let resolvedPath = targetFile.name;
-      try {
-        const raw = window.localStorage.getItem("wuming_redaction_mock_wmaps_v1");
-        if (raw) {
-          const parsed = JSON.parse(raw) as Array<{ path?: string; fileName?: string }>;
-          const matched = parsed.find((r) => r.fileName === targetFile.name);
-          if (matched?.path) resolvedPath = matched.path;
-        }
-      } catch {
-        // Ignore browser mock lookup errors.
-      }
-      await unlockDirectWmapPath(resolvedPath, "手动选入");
+      offerPaths(wmapFiles.flatMap(f => browserWmapPaths(f.name)));
     }
   };
 
@@ -3277,12 +3219,16 @@ export const App: React.FC = () => {
   }, [exportOpen, docs]);
 
   // Quick clipboard micro-interaction: live redact/restore calculation
-  const mergedQuickMappings = useMemo(() => {
-    const map = new Map<string, MappingEntry>();
-    for (const m of globalMappings) map.set(m.token, m);
-    for (const m of lastQuickMappings) map.set(m.token, m);
-    return Array.from(map.values());
-  }, [globalMappings, lastQuickMappings]);
+  // Quick restore uses one source. Never augment it with entries from a different batch.
+  const quickRequest = useRef(0);
+  const quickMappings = quickClipMode === "restore" && quickClipRedactResult?.mappings.length
+    ? quickClipRedactResult.mappings : lastQuickMappings;
+  const updateQuickInput = useCallback((text: string) => {
+    quickRequest.current++;
+    setQuickClipInput(text);
+    setQuickClipRestoreResult(null);
+    if (quickClipMode === "redact") setQuickClipRedactResult(null);
+  }, [quickClipMode]);
 
   useEffect(() => {
     if (!quickClipOpen || !quickClipInput) {
@@ -3318,7 +3264,7 @@ export const App: React.FC = () => {
         {
           docId: "quick_clip_restore",
           aiText: quickClipInput,
-          mappings: mergedQuickMappings,
+          mappings: quickMappings,
           fuzzyConfirmed: true,
         },
       ])
@@ -3345,14 +3291,18 @@ export const App: React.FC = () => {
     enabledModelIds,
     computePreference,
     sessionOnlyTerms,
-    mergedQuickMappings,
+    quickMappings,
   ]);
 
   const openQuickClipboard = useCallback(async (mode: "redact" | "restore") => {
+    const request = ++quickRequest.current;
     setQuickClipMode(mode);
+    setQuickClipInput("");
+    setQuickClipRestoreResult(null);
+    setQuickClipRedactResult(null);
     setQuickClipOpen(true);
     const clip = await readClipboardTextApi().catch(() => "");
-    if (clip) {
+    if (clip && quickRequest.current === request) {
       setQuickClipInput(clip);
     }
   }, []);
@@ -3375,23 +3325,26 @@ export const App: React.FC = () => {
   }, [openQuickClipboard]);
 
   const handleQuickClipboardWriteBack = useCallback(async () => {
+    const request = ++quickRequest.current;
     if (quickClipMode === "redact") {
       if (!quickClipRedactResult) return;
       const guard = buildGuardPrompt(quickClipRedactResult.mappings);
       await writeClipboardTextApi(quickClipRedactResult.redactedText + guard);
+      if (quickRequest.current !== request) return;
       if (quickClipRedactResult.mappings.length > 0) {
         setLastQuickMappings(quickClipRedactResult.mappings);
-        void recordMappingHistoryApi(quickClipRedactResult.mappings, "剪贴板速脱").catch(() => undefined);
+        void recordMappingHistoryApi(quickClipRedactResult.mappings, "剪贴板速脱").catch(() => showToast("剪贴板历史保存失败，请在批量还原中保存钥匙"));
       }
       setQuickClipInput("");
       setQuickClipRedactResult(null);
       setQuickClipOpen(false);
       showToast(
-        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处，已记入内置还原历史）`
+        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处）`
       );
     } else {
-      if (!quickClipRestoreResult) return;
+      if (!quickClipRestoreResult?.exactCount) return;
       await writeClipboardTextApi(quickClipRestoreResult.restoredText);
+      if (quickRequest.current !== request) return;
       setQuickClipInput("");
       setQuickClipRestoreResult(null);
       setQuickClipOpen(false);
@@ -3402,105 +3355,6 @@ export const App: React.FC = () => {
     quickClipMode,
     quickClipRedactResult,
     quickClipRestoreResult,
-    showToast,
-  ]);
-
-  const activeRestoreDoc = useMemo(
-    () => restoreDocs.find((d) => d.id === activeRestoreId) ?? null,
-    [restoreDocs, activeRestoreId]
-  );
-
-  useEffect(() => {
-    if (!quickClipOpen || quickClipMode !== "restore") return;
-    const text = quickClipInput.trim();
-    if (!text) return;
-    if ((quickClipRestoreResult?.exactCount ?? 0) > 0) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void matchMappingHistoryApi(text)
-        .then((matched) => {
-          if (cancelled || !matched || matched.mappings.length === 0) return;
-          setLastQuickMappings(matched.mappings);
-        })
-        .catch(() => undefined);
-    }, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [quickClipOpen, quickClipMode, quickClipInput, quickClipRestoreResult?.exactCount]);
-
-  useEffect(() => {
-    if (tab !== "restore" || !activeRestoreDoc) {
-      setMatchedWmaps([]);
-      return;
-    }
-    let cancelled = false;
-    const docId = activeRestoreDoc.id;
-    const sourcePath = activeRestoreDoc.sourcePath;
-    const docName = activeRestoreDoc.name;
-    const aiText = activeRestoreDoc.aiText;
-    const currentExact = restoreResultsMap[docId]?.exactCount ?? 0;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        if (currentExact === 0) {
-          const histKey = `hist::${docId}`;
-          if (!autoUnlockAttemptedRef.current.has(histKey)) {
-            const matched = await matchMappingHistoryApi(aiText).catch(() => null);
-            if (!cancelled && matched && matched.mappings.length > 0) {
-              autoUnlockAttemptedRef.current.add(histKey);
-              setGlobalMappings(matched.mappings);
-              showToast(`已从内置历史自动匹配还原映射（${matched.mappings.length} 条）`);
-              return;
-            }
-          }
-        }
-        try {
-          const candidates = await findMatchingWmapsApi({ sourcePath, docName, aiText });
-          if (cancelled) return;
-          const visible = candidates.filter(
-            (c) => !dismissedWmapKeys[`${docId}::${c.path}`]
-          );
-          setMatchedWmaps(visible);
-
-          const top = visible[0];
-          const savedPass = sessionPassphraseRef.current;
-          const attemptKey = `${docId}::${top?.path ?? ""}`;
-          if (
-            top &&
-            top.isStrongMatch &&
-            top.path !== activeLoadedWmapPath &&
-            currentExact === 0 &&
-            savedPass &&
-            !autoUnlockAttemptedRef.current.has(attemptKey)
-          ) {
-            autoUnlockAttemptedRef.current.add(attemptKey);
-            try {
-              const loaded = await importWmapFromPathApi(top.path, savedPass);
-              if (cancelled) return;
-              setGlobalMappings(loaded);
-              setActiveLoadedWmapPath(top.path);
-              setActiveRestoreBatchDir(top.batchDir);
-              showToast(`已自动匹配并载入还原钥匙：${top.fileName}（${loaded.length} 条）`);
-            } catch {
-              // Passphrase does not match this wmap; keep the banner so user can unlock manually.
-            }
-          }
-        } catch {
-          if (!cancelled) setMatchedWmaps([]);
-        }
-      })();
-    }, 220);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    tab,
-    activeRestoreDoc,
-    dismissedWmapKeys,
-    activeLoadedWmapPath,
-    restoreResultsMap,
     showToast,
   ]);
 
@@ -3530,6 +3384,7 @@ export const App: React.FC = () => {
         customStems[d.id]
       )
     );
+    const generation = burnGeneration.current;
     const shouldAlsoExportWmap = alsoWmap && passphrase.length > 0;
     try {
       const summary = await exportRedactedApi({
@@ -3558,11 +3413,13 @@ export const App: React.FC = () => {
       if (shouldAlsoExportWmap) {
         setExportStageNote("正在写入加密还原钥匙 (.wmap)…");
         const auditOk = summary.audit ? summary.audit.passed : true;
-        await exportWmapApi(globalMappings, passphrase, autoOpenFolder && auditOk, {
+        const path = await exportWmapApi(globalMappings, passphrase, autoOpenFolder && auditOk, {
           targetDir: summary.batchDir,
           docStems,
         });
-        sessionPassphraseRef.current = passphrase;
+        if (!path || generation !== burnGeneration.current) return;
+        await restore.remember(globalMappings, {path, batchDir: summary.batchDir ?? null, password:passphrase}, true);
+        if (generation !== burnGeneration.current) return;
         setSessionWmapPassphrase(passphrase);
       }
       if (summary.batchDir) {
@@ -3600,130 +3457,50 @@ export const App: React.FC = () => {
   };
 
   const handleExportWmapInteractive = () => {
-    if (effectiveRestoreMappings.length === 0) {
-      showToast("当前会话暂无可导出的还原映射");
-      return;
-    }
-    setPendingWmapTarget(null);
-    setPassphraseMode("export");
+    if (effectiveRestoreMappings.length) setSavingKey(true);
   };
 
-  const handleImportWmapInteractive = () => {
-    setPendingWmapTarget(null);
-    setPassphraseMode("import");
-  };
-
-  const handleUnlockMatchedWmap = useCallback(
-    async (candidate: WmapCandidate) => {
-      const savedPass = sessionPassphraseRef.current;
-      if (savedPass) {
-        try {
-          const loaded = await importWmapFromPathApi(candidate.path, savedPass);
-          setGlobalMappings(loaded);
-          setActiveLoadedWmapPath(candidate.path);
-          setActiveRestoreBatchDir(candidate.batchDir);
-          showToast(`已载入匹配钥匙：${candidate.fileName}（${loaded.length} 条）`);
-          return;
-        } catch {
-          // Saved passphrase didn't unlock this key; ask user to enter passphrase.
-        }
-      }
-      setPendingWmapTarget(candidate);
-      setPassphraseMode("import");
-    },
-    [showToast]
-  );
-
-  const handleDismissMatchedWmaps = useCallback(() => {
-    if (!activeRestoreDoc || matchedWmaps.length === 0) return;
-    setDismissedWmapKeys((prev) => {
-      const next = { ...prev };
-      for (const cand of matchedWmaps) {
-        next[`${activeRestoreDoc.id}::${cand.path}`] = true;
-      }
-      return next;
-    });
-    setMatchedWmaps([]);
-  }, [activeRestoreDoc, matchedWmaps]);
-
-  const handlePassphraseConfirm = async (passphrase: string) => {
-    const mode = passphraseMode;
-    const target = pendingWmapTarget;
-    setPassphraseMode(null);
-    setPendingWmapTarget(null);
-    if (!mode) return;
-    if (mode === "export") {
-      try {
-        const docStems = docs
-          .filter((d) => d.selected)
-          .map((d) =>
-            computeEffectiveExportStem(
-              d.name,
-              resultsMap[d.id]?.redactedNameStem,
-              redactExportFilename
-            )
-          );
-        const path = await exportWmapApi(effectiveRestoreMappings, passphrase, autoOpenFolder, {
-          docStems,
-          promptSaveAs: true,
-        });
-        if (!path) return;
-        sessionPassphraseRef.current = passphrase;
-        setSessionWmapPassphrase(passphrase);
-        showToast(`已另存加密还原钥匙：${path}`);
-      } catch (e) {
-        showToast(String(e));
-      }
+  const handleImportWmapInteractive = async () => {
+    if (!isTauriRuntime()) {
+      restoreKeyInput.current?.click();
       return;
     }
     try {
-      if (target) {
-        const loaded = await importWmapFromPathApi(target.path, passphrase);
-        setGlobalMappings(loaded);
-        setActiveLoadedWmapPath(target.path);
-        setActiveRestoreBatchDir(target.batchDir);
-        sessionPassphraseRef.current = passphrase;
-        setSessionWmapPassphrase(passphrase);
-        showToast(`已载入钥匙（${loaded.length} 条）`);
-        return;
-      }
-      const loaded = await importWmapApi(passphrase, await resolveRestoreDefaultDir());
-      if (loaded) {
-        setGlobalMappings(loaded.mappings);
-        setActiveLoadedWmapPath(loaded.path);
-        const parentDir = loaded.path.replace(/[\\/][^\\/]+$/, "");
-        const parentBase = parentDir.split(/[\\/]/).pop() ?? "";
-        const isReservedSharedDir = [
-          "共用词库与配置",
-          "映射与词库",
-          "映射",
-          "keys",
-          "已脱敏",
-          "脱敏稿",
-          "已还原",
-        ].includes(parentBase);
-        setActiveRestoreBatchDir(!parentDir || isReservedSharedDir ? null : parentDir);
-        sessionPassphraseRef.current = passphrase;
-        setSessionWmapPassphrase(passphrase);
-        showToast(`已导入 ${loaded.mappings.length} 条还原映射`);
-      } else {
-        showToast("请在桌面端窗口中导入本地 .wmap 文件");
-      }
+      const path = await pickWmapPathApi(await resolveRestoreDefaultDir());
+      if (path && restore.current()) offerPaths([path]);
     } catch (e) {
       showToast(String(e));
     }
   };
 
+  const handlePassphraseConfirm = async (password: string) => {
+    if (!restore.key) return;
+    const generation = burnGeneration.current;
+    const entries = restore.key.mappings;
+    try {
+      const path = await exportWmapApi(entries, password, autoOpenFolder, {
+        promptSaveAs:true,
+      });
+      if (!path || generation !== burnGeneration.current) return;
+      await restore.remember(entries, {path, password, batchDir:restore.saved?.batchDir ?? null}, false);
+      if (generation !== burnGeneration.current) return;
+      setSavingKey(false);
+      showToast(`已保存钥匙：${path.split(/[\\/]/).pop()}，请单独保管`);
+    } catch (e) {
+      if (generation === burnGeneration.current) throw e;
+    }
+  };
+
   const handleBatchRestoreExport = async () => {
     if (exportingRestoredRef.current) return;
-    if (effectiveRestoreMappings.length === 0) {
-      showToast(NO_KEY_TEXT);
+    if (!restore.canExport || !await restore.verify() || !restore.current()) {
+      showToast(restore.key ? "请先核对本批钥匙和待处理稿件" : "还没载入钥匙");
       return;
     }
-    const totalFuzzy = Object.values(restoreResultsMap).reduce((s, r) => s + r.fuzzyCount, 0);
-    if (totalFuzzy > 0) {
-      showToast(`仍有 ${totalFuzzy} 处疑似被 AI 改写标记未确认，已拦截批量导出`);
-      return;
+    if (exportingRestoredRef.current) return;
+    if (restoreState.kind !== "done") {
+      if (!await confirmRestoreRisk(restoreState.text + " 仍要导出吗？")) return;
+      if (!restore.current() || !await restore.verify() || !restore.current() || exportingRestoredRef.current) return;
     }
     exportingRestoredRef.current = true;
     setExportingRestored(true);
@@ -3765,10 +3542,16 @@ export const App: React.FC = () => {
 
   const handleCopyRestored = async () => {
     const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
-    if (!active) return;
-    if (effectiveRestoreMappings.length === 0) {
-      showToast(NO_KEY_TEXT);
+    if (!active || !restore.canCopy || !await restore.verify() || !restore.current()) {
+      showToast("请先核对当前稿件和钥匙");
       return;
+    }
+    const left = active.fuzzyCount + active.unmatchedCount;
+    if (left || restoreState.missing.length || active.syntheticMode || !active.exactCount) {
+      const warning = left ? `本份还有 ${left} 处未还原。` : restoreState.missing.length
+        ? "钥匙中有未出现的条目。" : "本份未还原处数未知。";
+      if (!await confirmRestoreRisk(warning + "仍要复制吗？")) return;
+      if (!restore.current() || !await restore.verify() || !restore.current()) return;
     }
     await navigator.clipboard.writeText(active.restoredText);
     showToast(copiedRestoredText(active));
@@ -3776,19 +3559,15 @@ export const App: React.FC = () => {
 
   const handleBurn = () => {
     clearUndoSnapshotRef.current = null;
-    sessionPassphraseRef.current = null;
+    burnGeneration.current++;
+    restore.clear();
     setSessionWmapPassphrase("");
-    autoUnlockAttemptedRef.current.clear();
-    setMatchedWmaps([]);
-    setDismissedWmapKeys({});
-    setActiveLoadedWmapPath(null);
-    setActiveRestoreBatchDir(null);
-    setPendingWmapTarget(null);
+    setSavingKey(false);
+    setLastExportBatchDir(null);
     setDocs([]);
     setRestoreDocs([]);
     setGlobalMappings([]);
     setResultsMap({});
-    setRestoreResultsMap({});
     setDiscoveredTerms([]);
     setActiveInferenceBackends([]);
     setModelWarnings([]);
@@ -3799,6 +3578,11 @@ export const App: React.FC = () => {
     setSessionOnlyTerms([]);
     setSessionIgnoredTerms(new Set());
     setReviewedTerms(new Set());
+    quickRequest.current++;
+    setQuickClipOpen(false);
+    setQuickClipInput("");
+    setQuickClipRedactResult(null);
+    setQuickClipRestoreResult(null);
     setLastQuickMappings([]);
     setLastExportAudit(null);
     setAuditModalOpen(false);
@@ -3886,11 +3670,6 @@ export const App: React.FC = () => {
     [showToast]
   );
 
-  const restoreState = useMemo(
-    () => restoreStatus(restoreDocs, restoreResultsMap, effectiveRestoreMappings),
-    [restoreDocs, restoreResultsMap, effectiveRestoreMappings]
-  );
-
   const handleCopyRedactedRef = useRef(handleCopyRedacted);
   handleCopyRedactedRef.current = handleCopyRedacted;
   const handleCopyRestoredRef = useRef(handleCopyRestored);
@@ -3907,7 +3686,7 @@ export const App: React.FC = () => {
     settingsOpen ||
     exportOpen ||
     discoverOpen ||
-    passphraseMode !== null ||
+    savingKey ||
     quickClipOpen ||
     contactOpen ||
     feedbackOpen ||
@@ -3949,7 +3728,7 @@ export const App: React.FC = () => {
       if (key === "2") {
         e.preventDefault();
         setTab("restore");
-        if (restoreDocs.length === 0 && docs.some((d) => d.selected)) {
+        if (!restore.key && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
           buildRestoreDemoFromSelected();
         }
         return;
@@ -3993,6 +3772,7 @@ export const App: React.FC = () => {
     tab,
     docs,
     restoreDocs,
+    restore.key,
     buildRestoreDemoFromSelected,
     handleAddFiles,
     handleAddRestoreFiles,
@@ -4173,7 +3953,7 @@ export const App: React.FC = () => {
             <span>批量还原</span>
             {restoreDocs.length > 0 && (
               <span className={`seg-badge ${restoreState.tone}`} data-testid="restore-tab-badge">
-                {restoreState.badge}
+                {restore.failed ? "失败" : restore.conflict || restore.lost ? "待核对" : restoreState.badge}
               </span>
             )}
           </button>
@@ -4668,17 +4448,10 @@ export const App: React.FC = () => {
         <RestoreView
           restoreDocs={restoreDocs}
           activeRestoreId={activeRestoreId}
-          restoreResultsMap={restoreResultsMap}
-          status={restoreState}
-          mappings={effectiveRestoreMappings}
-          globalMappingCount={effectiveRestoreMappings.length}
           highlightRestored={highlightRestored}
           isDraggingFile={isDraggingFile}
           dropEffectStyle={dropEffectEnabled ? dropEffectStyle : "none"}
-          matchedWmaps={matchedWmaps}
-          activeLoadedWmapPath={activeLoadedWmapPath}
-          onUnlockMatchedWmap={handleUnlockMatchedWmap}
-          onDismissMatchedWmaps={handleDismissMatchedWmaps}
+          batch={restore}
           onSelectRestoreDoc={setActiveRestoreId}
           onAddRestoreFiles={handleAddRestoreFiles}
           onAddRestoreFolder={handleAddRestoreFolder}
@@ -4707,7 +4480,7 @@ export const App: React.FC = () => {
           onConfirmAllFuzzy={() => {
             setRestoreDocs((prev) => prev.map((d) => ({ ...d, fuzzyConfirmed: true })));
           }}
-          onLoadDemo={loadRestoreDemo}
+          onLoadDemo={requestRestoreDemo}
           onImportKey={handleImportWmapInteractive}
           onExportKey={handleExportWmapInteractive}
           onToggleHighlightRestored={(checked) => {
@@ -4865,7 +4638,7 @@ export const App: React.FC = () => {
           </button>
           <span className="status-sep" aria-hidden="true">·</span>
           <span>
-            {rules.sharedMapping ? "共享映射" : "独立映射"}：{globalMappings.length} 条
+            {tab === "restore" ? "本批钥匙" : rules.sharedMapping ? "共享映射" : "独立映射"}：{tab === "restore" ? effectiveRestoreMappings.length : globalMappings.length} 条
           </span>
         </div>
 
@@ -5525,14 +5298,15 @@ export const App: React.FC = () => {
         }}
       />
 
+      <input hidden type="file" accept=".wmap" ref={restoreKeyInput} data-testid="restore-only-key-input"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          if (file) offerPaths(browserWmapPaths(file.name));
+          e.target.value = "";
+        }} />
       <PassphraseSheet
-        open={passphraseMode !== null}
-        mode={passphraseMode ?? "export"}
-        targetWmap={pendingWmapTarget}
-        onClose={() => {
-          setPassphraseMode(null);
-          setPendingWmapTarget(null);
-        }}
+        open={savingKey}
+        onClose={() => setSavingKey(false)}
         onConfirm={handlePassphraseConfirm}
       />
 
@@ -5556,7 +5330,6 @@ export const App: React.FC = () => {
         exportStageNote={exportStageNote}
         sessionPassphrase={sessionWmapPassphrase}
         onClearSessionPassphrase={() => {
-          sessionPassphraseRef.current = null;
           setSessionWmapPassphrase("");
         }}
         onCancelExport={handleCancelExport}
@@ -5592,22 +5365,29 @@ export const App: React.FC = () => {
         restoreResult={quickClipRestoreResult}
         reviewedTerms={reviewedTerms}
         onRedactSuspect={handleQuickSessionRedactTerm}
-        cachedMappingCount={mergedQuickMappings.length}
+        cachedMappingCount={quickMappings.length}
         shortcutLabel={
           navigator.userAgent.toLowerCase().includes("windows")
             ? globalShortcut
             : globalShortcut.replace("Alt+", "Option+")
         }
-        onChangeMode={setQuickClipMode}
-        onChangeInput={setQuickClipInput}
+        onChangeMode={mode => {
+          if (mode === quickClipMode) return;
+          quickRequest.current++;
+          setQuickClipRestoreResult(null);
+          setQuickClipMode(mode);
+        }}
+        onChangeInput={updateQuickInput}
         onReadClipboard={() => {
+          const request = ++quickRequest.current;
           void readClipboardTextApi().then((t) => {
-            setQuickClipInput(t);
+            if (quickRequest.current !== request) return;
+            updateQuickInput(t);
             showToast(t ? "已重新读取系统剪贴板" : "当前剪贴板为空，可直接粘贴文本");
           });
         }}
         onWriteBack={() => void handleQuickClipboardWriteBack()}
-        onClose={() => setQuickClipOpen(false)}
+        onClose={() => { quickRequest.current++; setQuickClipOpen(false); }}
       />
 
       <DiscoverSheet

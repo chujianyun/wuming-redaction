@@ -308,8 +308,9 @@ async function footers(width, height, win) {
     await r.page.locator(".seg-btn", { hasText: "还原" }).click();
     await r.id("restore-file-input").setInputFiles({ name: "示例_已脱敏.txt", mimeType: "text/plain", buffer: Buffer.from(RESTORE) });
     await r.page.locator(".queue-item", { hasText: "示例_已脱敏" }).waitFor();
-    await r.id("restore-auto-wmap-unlock-btn").click();
-    await r.page.locator('.sheet input[type="password"]').fill("demo");
+    await r.page.getByLabel("选择候选钥匙").selectOption("0");
+    await r.id("restore-auto-wmap-bar").waitFor();
+    await r.id("passphrase-input").fill("demo");
     await r.id("passphrase-confirm-btn").click();
     await r.page.locator(".preview-surface .tok-restored").first().waitFor();
     await r.page.waitForTimeout(250);

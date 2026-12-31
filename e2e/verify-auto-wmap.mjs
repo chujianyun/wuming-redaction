@@ -163,23 +163,19 @@ async function run() {
     const matchBar = page.locator('[data-testid="restore-auto-wmap-bar"]');
     await matchBar.waitFor({ state: "visible", timeout: 5000 });
     const barText = await matchBar.innerText();
-    assert.ok(barText.includes("自动匹配钥匙"), `Expected strong match badge, got: ${barText}`);
+    assert.ok(barText.includes("匹配钥匙"), `Expected strong match badge, got: ${barText}`);
     assert.ok(barText.includes("【勿发AI】还原钥匙.wmap"), `Expected filename in bar, got: ${barText}`);
-    assert.ok(barText.includes("命中 2/2 处标记"), `Expected 2/2 hit count, got: ${barText}`);
+    assert.ok(barText.includes("命中 2/2 个编号"), `Expected 2/2 hit count, got: ${barText}`);
 
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "02-auto-wmap-discovered.png"),
       fullPage: false,
     });
 
-    // 5. Click unlock button -> opens PassphraseSheet targeting the discovered .wmap directly
-    await page.locator('[data-testid="restore-auto-wmap-unlock-btn"]').click();
-    const passSheet = page.locator('[data-testid="passphrase-sheet"]');
-    await passSheet.waitFor({ state: "visible" });
-    const sheetText = await passSheet.innerText();
-    assert.ok(sheetText.includes("解锁已匹配的还原钥匙"), `Unexpected title: ${sheetText}`);
-    assert.ok(sheetText.includes("解密载入"), `Unexpected CTA: ${sheetText}`);
-
+    // A unique strong candidate is unlocked in place with no duplicate import action.
+    assert.equal(await page.getByRole("button", { name: "导入钥匙", exact:true }).count(), 0);
+    const passSheet = matchBar;
+    assert.equal(await matchBar.locator('input[type="password"]').count(), 1);
     await page.locator('[data-testid="passphrase-input"]').fill("wmap-test-2026");
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "03-passphrase-unlock-sheet.png"),
@@ -192,8 +188,8 @@ async function run() {
     await page.waitForTimeout(350);
 
     await matchBar.waitFor({ state: "hidden", timeout: 3000 });
-    const gateText = await page.locator(".gate-bar").innerText();
-    assert.ok(gateText.includes("已还原 2 处"), `Expected 2 exact restores, got: ${gateText}`);
+    const gateText = await page.getByTestId("restore-legend").innerText();
+    assert.ok(gateText.includes("已还原 2"), `Expected 2 exact restores, got: ${gateText}`);
 
     const footerText = await page.locator(".queue-footer-stack").innerText();
     assert.ok(

@@ -8,7 +8,7 @@ import { createServer } from "vite";
 const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
 test.after(() => vite.close());
 const { RestoreView } = await vite.ssrLoadModule("/src/components/RestoreView.tsx");
-const { restoreStatus } = await vite.ssrLoadModule("/src/utils/restoreStatus.ts");
+const { restoreStatus, restoreOutputAvailability } = await vite.ssrLoadModule("/src/utils/restoreStatus.ts");
 const { restoreBatchApi } = await (async () => {
   globalThis.window ??= {};
   return vite.ssrLoadModule("/src/api.ts");
@@ -27,8 +27,12 @@ async function render(texts, { mappings = KEY, highlight = true, active = 0 } = 
   const results = Object.fromEntries(list.map((r) => [r.docId, r]));
   const html = renderToStaticMarkup(
     React.createElement(RestoreView, {
-      restoreDocs: docs, activeRestoreId: docs[active]?.id ?? null, restoreResultsMap: results,
-      status: restoreStatus(docs, results, mappings), mappings, globalMappingCount: mappings.length, highlightRestored: highlight,
+      restoreDocs: docs, activeRestoreId: docs[active]?.id ?? null, highlightRestored: highlight,
+      batch: {
+        key: mappings.length ? { label: "示例", mappings } : null, rows: results, mappings,
+        status: restoreStatus(docs, results, mappings), files: [], options: [],
+        ...restoreOutputAvailability(docs, docs[active]?.id, results, mappings, false),
+      },
       onSelectRestoreDoc: noop, onAddRestoreFiles: noop, onAddRestoreFolder: noop, onDropRestoreLocalFiles: noop,
       onAddBlankRestoreDoc: noop, onRemoveRestoreDoc: noop, onUpdateAiText: noop, onConfirmCurrentFuzzy: noop,
       onConfirmAllFuzzy: noop, onLoadDemo: noop, onImportKey: noop, onExportKey: noop,
@@ -71,13 +75,42 @@ test("116：标题和空白页提示不误导", async () => {
   assert.ok(!html.includes("请先在「批量脱敏」中处理文档"), "空白页提示不能和状态条矛盾");
 });
 
-test("116：没有钥匙不能导出和复制，有钥匙可以", async () => {
+test("116、129：无钥匙或未命中时不能导出和复制，有效命中可以", async () => {
   for (const text of [FAKE, "甲方：〔企01〕。"]) {
     const r = await render([text], { mappings: [] });
     assert.deepEqual([r.exportOff, r.copyOff], [true, true], text);
   }
-  for (const text of [FAKE, "甲方：〔企01〕。"]) {
-    const r = await render([text]);
-    assert.deepEqual([r.exportOff, r.copyOff], [false, false], text);
-  }
+  const wrong = await render([FAKE]);
+  assert.deepEqual([wrong.exportOff, wrong.copyOff], [true, true]);
+  const valid = await render(["甲方：〔企01〕。"]);
+  assert.deepEqual([valid.exportOff, valid.copyOff], [false, false]);
+  const mixed = await render(["甲方：〔企01〕。", FAKE]);
+  assert.deepEqual([mixed.exportOff, mixed.copyOff], [true, false]);
+});
+
+test("131：疑似、未匹配与未出现项各算各的，别把待确认编号算入未出现", async () => {
+  const mappings = [...KEY, { ...KEY[0], token:"〔企02〕", orig:"未出现示例" }];
+  const docs = [{id:"1", name:"虚构.txt", aiText:"〔企01〕〔企01〕[人01]〔企99〕"}];
+  const [r] = await restoreBatchApi([{docId:"1", aiText:docs[0].aiText,mappings,fuzzyConfirmed:false}]);
+  const summary = restoreStatus(docs, {"1":r}, mappings);
+  assert.deepEqual(summary.missing, ["未出现示例"]);
+  assert.match(summary.text, /已还原 2 处.*2 处未还原.*1 项/);
+  assert.equal(summary.tone, "warn");
+});
+
+test("131：空稿、部分无命中和异步缺结果都不能判整批成功", async () => {
+  const docs = [{id:"a",name:"稿.txt",aiText:"〔企01〕〔人01〕"}, {id:"b",name:"另稿.txt",aiText:"文字被重写"}];
+  const [a,b] = await restoreBatchApi(docs.map(d=>({docId:d.id,aiText:d.aiText,mappings:KEY,fuzzyConfirmed:false})));
+  assert.equal(restoreStatus(docs,{a},KEY).kind, "pending");
+  assert.equal(restoreStatus(docs,{a,b},KEY).tone,"warn");
+  assert.equal(restoreStatus([docs[0],{...docs[1], aiText:" "}],{a},KEY).tone,"warn");
+  assert.doesNotMatch(restoreStatus([docs[0]],{a},KEY).text,/没有发现遗漏|未还原 0/);
+});
+
+test("129：相同编号带不同后缀、不同原词视为冲突，完全相同可复用", async () => {
+  const { conflictingMappings, sameMappings } = await vite.ssrLoadModule("/src/hooks/useRestoreBatch.ts");
+  const alt = [{...KEY[0],token:"〔企01〕有限公司",orig:"另一家虚构有限公司"}];
+  assert.equal(conflictingMappings(KEY,alt), true);
+  assert.equal(sameMappings(KEY, structuredClone(KEY)),true);
+  assert.equal(sameMappings(KEY, [KEY[0],alt[0]]),false);
 });

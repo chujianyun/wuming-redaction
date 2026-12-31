@@ -1,12 +1,11 @@
+import { RestoreKeyBar, RestoreKeyTools } from "./RestoreKeyBar";
+import type { RestoreBatch } from "../hooks/useRestoreBatch";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sourceIndexAt, useLinkedScroll } from "../hooks/useLinkedScroll";
 import {
   BatchOperationProgress,
-  DocRestoreResult,
   DropEffectStyle,
-  MappingEntry,
   RestoreDoc,
-  WmapCandidate,
   exportExt,
   formatFidelityBadgeInfo,
   isLegacyOfficeExt,
@@ -18,22 +17,15 @@ import { RestoreSourceBackdrop } from "./RestoreSourceBackdrop";
 import { legacyBarText } from "../utils/legacyImportPolicy";
 import { computeRestoredFilenamePreview } from "../utils/exportFilename";
 import { restorePieces } from "../utils/linkedPieces";
-import { RestoreStatus, restoreDocLabel, restoreLegend } from "../utils/restoreStatus";
+import { restoreDocLabel, restoreLegend } from "../utils/restoreStatus";
 
 interface RestoreViewProps {
   restoreDocs: RestoreDoc[];
   activeRestoreId: string | null;
-  restoreResultsMap: Record<string, DocRestoreResult>;
-  status: RestoreStatus;
-  mappings?: MappingEntry[];
-  globalMappingCount: number;
   highlightRestored: boolean;
   isDraggingFile?: boolean;
   dropEffectStyle?: DropEffectStyle | "none";
-  matchedWmaps?: WmapCandidate[];
-  activeLoadedWmapPath?: string | null;
-  onUnlockMatchedWmap?: (candidate: WmapCandidate) => void;
-  onDismissMatchedWmaps?: () => void;
+  batch: RestoreBatch;
   onSelectRestoreDoc: (id: string) => void;
   onAddRestoreFiles: () => void;
   onAddRestoreFolder: () => void;
@@ -68,17 +60,10 @@ interface RestoreViewProps {
 export const RestoreView: React.FC<RestoreViewProps> = ({
   restoreDocs,
   activeRestoreId,
-  restoreResultsMap,
-  status,
-  mappings = [],
-  globalMappingCount,
   highlightRestored,
   isDraggingFile = false,
   dropEffectStyle = "redact-swipe",
-  matchedWmaps = [],
-  activeLoadedWmapPath = null,
-  onUnlockMatchedWmap,
-  onDismissMatchedWmaps,
+  batch,
   onSelectRestoreDoc,
   onAddRestoreFiles,
   onAddRestoreFolder,
@@ -105,6 +90,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   exportProgress = null,
   onCancelExport,
 }) => {
+  const { rows: restoreResultsMap, status, mappings } = batch;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -169,7 +155,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
     docKey: activeRestoreId,
   });
 
-  const hasKey = globalMappingCount > 0;
+  const hasKey = !!batch.key;
   const legend = restoreLegend(activeRes, highlightRestored);
   const showMidBackdrop = Boolean(activeDoc && activeRes && aiText.length > 0);
 
@@ -282,7 +268,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   useEffect(() => {
     if (focusedSegIdx === null) return;
     const seg = activeRes?.segments[focusedSegIdx];
-    if (!seg || seg.kind === "plain" || (seg.kind === "restored" && !highlightRestored)) {
+    if (!seg || seg.kind === "plain") {
       setFocusedSegIdx(null);
     }
   }, [activeRes, focusedSegIdx, highlightRestored]);
@@ -323,83 +309,30 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
 
   return (
     <div className="main-area">
-      <div className={`gate-bar ${status.tone}`} data-testid="restore-status">
-        <span title={missingTitle}>{status.text}</span>
-        <div className="gate-actions">
-          {status.kind === "fuzzy" && (
-            <>
-              {activeRes && activeRes.fuzzyCount > 0 && (
-                <button className="btn btn-sm" onClick={onConfirmCurrentFuzzy}>
-                  确认当前文档疑似项
-                </button>
-              )}
-              <button className="btn btn-sm btn-primary" onClick={onConfirmAllFuzzy}>
-                全部文档一键确认
-              </button>
-            </>
-          )}
-          {["no_key", "no_key_marks", "unmatched", "wrong_key"].includes(status.kind) && (
-            <button
-              className={`btn btn-sm ${status.tone === "warn" ? "btn-primary" : ""}`}
-              onClick={onImportKey}
-            >
-              导入钥匙
-            </button>
-          )}
-          {globalMappingCount > 0 && status.kind !== "wrong_key" && (
-            <button
-              className="btn btn-sm"
-              onClick={onExportKey}
-              title="批量导出脱敏稿时已自动附带还原钥匙；仅在剪贴板脱敏或需要单独备份时使用"
-            >
-              单独备份还原钥匙 (.wmap)
-            </button>
-          )}
+      <RestoreKeyBar batch={batch} count={restoreDocs.length} onPick={onImportKey} onSave={onExportKey} />
+      {batch.failed && !batch.blocked && (
+        <div className="gate-bar" role="alert">
+          还原失败，暂时无法统计。
+          <button className="btn btn-sm" onClick={batch.retry}>重试</button>
         </div>
-      </div>
-
-      {matchedWmaps.length > 0 && matchedWmaps[0].path !== activeLoadedWmapPath && (
-        <div className="wmap-match-bar" data-testid="restore-auto-wmap-bar">
-          <div className="wmap-match-info">
-            <span className="wmap-match-badge">
-              {matchedWmaps[0].isStrongMatch ? "自动匹配钥匙" : "候选钥匙"}
-            </span>
-            <span className="wmap-match-text" title={matchedWmaps[0].path}>
-              {matchedWmaps[0].fileName}
-              <span className="wmap-match-meta">
-                （{matchedWmaps[0].relationLabel}
-                {matchedWmaps[0].totalDocTokens > 0
-                  ? ` · 命中 ${matchedWmaps[0].matchedTokens}/${matchedWmaps[0].totalDocTokens} 处标记`
-                  : ""}
-                ）
-              </span>
-            </span>
-          </div>
-          <div className="wmap-match-actions">
-            {matchedWmaps.slice(0, 3).map((cand, idx) => (
-              <button
-                key={cand.path}
-                type="button"
-                className={`btn btn-sm ${idx === 0 ? "btn-primary" : ""}`}
-                data-testid={idx === 0 ? "restore-auto-wmap-unlock-btn" : `restore-auto-wmap-alt-${idx}`}
-                title={cand.path}
-                onClick={() => onUnlockMatchedWmap?.(cand)}
-              >
-                {idx === 0
-                  ? "输入口令载入"
-                  : `${cand.relationLabel}${
-                      cand.totalDocTokens > 0 ? ` (${cand.matchedTokens}/${cand.totalDocTokens})` : ""
-                    }`}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              data-testid="restore-auto-wmap-dismiss-btn"
-              onClick={() => onDismissMatchedWmaps?.()}
-            >
-              忽略
-            </button>
+      )}
+      {hasKey && !batch.blocked && !batch.failed && status.kind !== "done" && (
+        <div className={`gate-bar ${status.tone}`} data-testid="restore-status">
+          <span title={missingTitle}>{restoreDocs.length > 1 && "整批 · "}{status.text}</span>
+          <div className="gate-actions">
+            {restoreDocs.length > 1 && status.tone === "warn" && (
+              <button className="btn btn-sm" onClick={() => {
+                const i = restoreDocs.findIndex(d => d.id === activeRestoreId);
+                const doc = [...restoreDocs.slice(i+1), ...restoreDocs.slice(0,i+1)].find(d => {
+                  const r = restoreResultsMap[d.id];
+                  return !r?.exactCount || r.unmatchedCount || r.fuzzyCount || r.syntheticMode;
+                });
+                if (doc) onSelectRestoreDoc(doc.id);
+                else { setUnrestoredTab("missing"); setUnrestoredOpen(true); }
+              }}>查看待处理稿</button>
+            )}
+            {status.kind === "fuzzy" && restoreDocs.length > 1 &&
+              <button className="btn btn-sm" onClick={onConfirmAllFuzzy}>全部文档一键确认</button>}
           </div>
         </div>
       )}
@@ -408,15 +341,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         <aside className="pane queue-pane" data-tour="restore-queue">
           <div className="pane-header">
             <span className="pane-title">待还原队列 ({restoreDocs.length})</span>
-            <div className="queue-header-actions">
-              <button
-                className="btn btn-sm"
-                data-testid="restore-import-key-btn"
-                onClick={onImportKey}
-              >
-                导入钥匙
-              </button>
-            </div>
           </div>
           <div className="pane-body">
             <input
@@ -562,7 +486,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               {restoreDocs.map((doc) => {
                 const res = restoreResultsMap[doc.id];
                 const label = restoreDocLabel(res, hasKey);
-                const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
+                const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, res ? mappings : []);
                 const showFidelity =
                   Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
                 const fidelityBadge = showFidelity
@@ -589,7 +513,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       )}
                       <div className="queue-item-sub">
                         <span className={`ext-badge ext-${doc.ext}`}>{doc.ext}</span>
-                        <span className="nowrap">还原 {res?.exactCount ?? 0} 处</span>
+                        {hasKey && !!res?.exactCount && <span className="nowrap">还原 {res.exactCount} 处</span>}
                         {fidelityBadge && (
                           <span
                             className={`fidelity-badge fidelity-${fidelityBadge.tone}`}
@@ -626,13 +550,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </div>
           </div>
           <div className="queue-footer-stack">
-            <span className="pane-meta" title={activeLoadedWmapPath ?? undefined}>
-              {activeLoadedWmapPath
-                ? `已载入钥匙：${activeLoadedWmapPath.split(/[\\/]/).pop()}（${globalMappingCount} 条）`
-                : globalMappingCount > 0
-                  ? `使用本次脱敏的对照表（${globalMappingCount} 条）`
-                  : "还没载入钥匙"}
-            </span>
+            {status.kind === "done" && restoreDocs.length > 1 && (
+              <span className="pane-meta">整批 {restoreDocs.length} 份 · 已还原 {restoreDocs.reduce((n,d) => n + restoreResultsMap[d.id].exactCount, 0)} 处</span>
+            )}
+            <RestoreKeyTools batch={batch} onSave={onExportKey} />
             {officeRestoreCount > 0 && (
               <div className="restore-format-summary" data-testid="restore-format-summary">
                 {degradedOfficeRestoreCount > 0 ? (
@@ -693,7 +614,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
               className="btn btn-primary"
               data-tour="restore-export"
               data-testid="restore-batch-export-btn"
-              disabled={restoreDocs.length === 0 || !hasKey || exportingRestored}
+              disabled={exportingRestored || !batch.canExport}
               onClick={onBatchRestoreExport}
             >
               {exportingRestored
@@ -929,7 +850,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                         {seg.orig}
                       </span>
                     ) : (
-                      <React.Fragment key={idx}>{seg.orig}</React.Fragment>
+                      <span data-seg-idx={idx} key={idx} className={isFocused ? "restore-focus" : undefined}>{seg.orig}</span>
                     );
                   }
                   if (seg.kind === "fuzzy") {
@@ -967,7 +888,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   );
                 })
               ) : (
-                <span style={{ color: "var(--ink-muted)" }}>导入 AI 返回稿后，这里显示还原结果。</span>
+                <span style={{ color: "var(--ink-muted)" }}>
+                  {batch.lost || batch.conflict ? "核对钥匙后再显示本批结果。" :
+                    batch.failed ? "还原失败，请重试。" : aiText ? "正在还原…" : "导入 AI 返回稿后，这里显示还原结果。"}
+                </span>
               )}
             </div>
           </div>
@@ -1026,7 +950,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       data-testid="restore-unrestored-tab-missing"
                       onClick={() => setUnrestoredTab("missing")}
                     >
-                      钥匙未出现 {missingItems.length}
+                      整批钥匙未出现 {missingItems.length} 项
                     </button>
                   )}
                 </div>
@@ -1039,10 +963,6 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                       onClick={onConfirmCurrentFuzzy}
                     >
                       确认本份改写
-                    </button>
-                  ) : activeRes.unmatchedCount > 0 ? (
-                    <button type="button" className="btn btn-sm" onClick={onImportKey}>
-                      导入钥匙
                     </button>
                   ) : null}
                   <button
@@ -1098,7 +1018,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </div>
           )}
           <div className="pane-footer">
-            <div className="restore-legend" data-testid="restore-legend">
+            <div className="restore-legend" data-testid="restore-legend" title={totalUnrestored ? `本份发现 ${totalUnrestored} 处未还原` : undefined}>
+              {activeRes && hasKey && <span className="restore-scope">本份</span>}
+              {activeRes && hasKey && !highlightRestored && activeRes.exactCount > 0 &&
+                <button className="restore-legend-chip" onClick={() => handleStepLegendKind("restored")}>已还原 {activeRes.exactCount}</button>}
               {legend.map((item) => {
                 const isActive = activeStepKind === item.kind && stepCursor[item.kind] >= 0;
                 const prefix =
@@ -1129,6 +1052,10 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                   </button>
                 );
               })}
+              {hasKey && activeRes && !totalUnrestored && (
+                <span className="restore-scope">{!activeRes.exactCount || missingItems.length || activeRes.syntheticMode
+                  ? "未还原处数未知" : "未发现残留标记"}</span>
+              )}
               {hasUnrestoredDrawer && (
                 <button
                   ref={unrestoredBtnRef}
@@ -1147,7 +1074,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
             </div>
             <button
               className="btn btn-sm btn-primary"
-              disabled={!activeRes || !hasKey}
+              disabled={!batch.canCopy}
               onClick={onCopyRestored}
             >
               复制当前终稿

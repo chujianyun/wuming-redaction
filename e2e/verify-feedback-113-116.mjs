@@ -107,8 +107,8 @@ async function restoreGroup() {
     assert.equal(await b.id("restore-batch-export-btn").isDisabled(), true);
   });
   await b.shot("03-restore-candidate-key.png");
-  await b.id("restore-auto-wmap-unlock-btn").click();
-  await b.page.locator('.sheet input[type="password"]').fill("demo");
+  await b.id("restore-auto-wmap-bar").waitFor();
+  await b.id("passphrase-input").fill("demo");
   await b.id("passphrase-confirm-btn").click();
   await b.page.locator(".preview-surface .tok-restored").first().waitFor();
   await step("116 全部还原：说明与正文一致，导出和复制仍可用", async () => {
@@ -124,6 +124,7 @@ async function restoreGroup() {
     const box = b.page.locator("label", { hasText: "高亮原词" }).locator("input");
     await box.uncheck();
     assert.deepEqual(await legend(b.page), []);
+    assert.match(await b.id("restore-legend").innerText(), /已还原 2/);
     await box.check();
   });
   const ai = b.id("restore-ai-textarea");
@@ -136,6 +137,7 @@ async function restoreGroup() {
     await ai.fill("甲方：[企01]，联系人：〔人01〕。");
     await b.page.waitForTimeout(300);
     assert.deepEqual(await legend(b.page), ["已还原 1", "疑似 1"]);
+    b.page.once("dialog", dialog => dialog.accept());
     await b.page.locator("button", { hasText: "复制当前终稿" }).click();
     await b.toast("已复制，其中 1 处还没还原");
   });
@@ -143,15 +145,16 @@ async function restoreGroup() {
   await step("116 有未匹配标记：导出提示如实说明", async () => {
     await ai.fill("甲方：〔企01〕，另有〔企88〕。");
     await b.page.waitForTimeout(300);
+    b.page.once("dialog", dialog => dialog.accept());
     await b.id("restore-batch-export-btn").click();
     await b.toast("已导出 1 份，还有 1 处标记没有还原");
   });
-  await step("116 有钥匙但还原 0 处：可以导出，提示没有还原任何内容", async () => {
+  await step("116 有钥匙但无命中：不能把原文作为还原结果导出", async () => {
     await ai.fill(FAKE);
     await b.page.waitForTimeout(300);
     assert.deepEqual(await legend(b.page), []);
-    await b.id("restore-batch-export-btn").click();
-    await b.toast("已导出 1 份，其中 1 份没有还原任何内容");
+    assert.equal(await b.id("restore-batch-export-btn").isDisabled(), true);
+    assert.equal(await b.page.getByText("复制当前终稿").isDisabled(), true);
   });
   await b.ctx.close();
 }

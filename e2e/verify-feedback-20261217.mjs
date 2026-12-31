@@ -241,11 +241,11 @@ async function run() {
 
     // Import BOTH doc + .wmap together via restore file input
     await page.locator('[data-testid="restore-file-input"]').setInputFiles([aiDocPath, wmapFilePath]);
-    const passSheet = page.locator('[data-testid="passphrase-sheet"]');
+    let passSheet = page.getByTestId("restore-auto-wmap-bar");
     await passSheet.waitFor({ state: "visible", timeout: 5000 });
     const passSheetText = await passSheet.innerText();
     assert.ok(
-      passSheetText.includes("解锁已匹配的还原钥匙") &&
+      passSheetText.includes("已选择") &&
         passSheetText.includes("【勿发AI】还原钥匙.wmap"),
       `Expected passphrase sheet targeting selected .wmap, got: ${passSheetText}`
     );
@@ -262,9 +262,9 @@ async function run() {
     await passSheet.waitFor({ state: "hidden" });
     await page.waitForTimeout(350);
 
-    const gateText = await page.locator(".gate-bar").innerText();
+    const gateText = await page.getByTestId("restore-legend").innerText();
     assert.ok(
-      gateText.includes("已还原 2 处"),
+      gateText.includes("已还原 2"),
       `Expected clean restore after unlocking .wmap, got: ${gateText}`
     );
     await page.screenshot({
@@ -276,7 +276,9 @@ async function run() {
     // =========================================================================
     // 4. Feedback #8: Standalone .wmap backup export includes YYYYMMDD_HHMMSS
     // =========================================================================
-    await page.locator('button:has-text("单独备份还原钥匙 (.wmap)")').first().click();
+    await page.getByRole("button", {name:"更多 ⋯"}).click();
+    await page.getByText("另存钥匙…").click();
+    passSheet = page.getByTestId("passphrase-sheet");
     await passSheet.waitFor({ state: "visible" });
     await page.locator('[data-testid="passphrase-input"]').fill("backup-key-2026");
     await page.locator('[data-testid="passphrase-confirm-btn"]').click();

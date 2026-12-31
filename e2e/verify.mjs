@@ -140,7 +140,7 @@ async function run() {
       await page.locator(".seg-btn", { hasText: "批量还原" }).click();
       await page.waitForSelector(".gate-bar");
       const gateText = await page.locator(".gate-bar").innerText();
-      assert.ok(gateText.includes("疑似被 AI 改写"), "gate bar must warn on fuzzy token");
+      assert.ok(gateText.includes("疑似改写"), "gate bar must warn on fuzzy token");
       const fuzzyCount = await page.locator(".preview-surface .tok-fuzzy").count();
       assert.equal(fuzzyCount, 1, "expected 1 amber fuzzy token in preview");
       const restoredCount = await page.locator(".preview-surface .tok-restored").count();
@@ -149,8 +149,8 @@ async function run() {
 
     await check("E2E-05", "人工确认疑似项后不再提示改写", "05-restore-zero-residual.png", async () => {
       await page.locator(".gate-bar button", { hasText: "全部文档一键确认" }).click();
-      await page.locator(".gate-bar", { hasText: "已还原" }).waitFor();
-      const gateText = await page.locator(".gate-bar").innerText();
+      await page.getByTestId("restore-legend-restored").waitFor();
+      const gateText = (await page.locator(".gate-bar").allInnerTexts()).join("");
       assert.ok(!gateText.includes("疑似"), `gate bar must stop warning: ${gateText}`);
       assert.equal(await page.locator(".preview-surface .tok-fuzzy").count(), 0, "fuzzy tokens in preview must drop to 0");
     });
@@ -1322,7 +1322,7 @@ async function run() {
       assert.equal(await tourPage.locator(".queue-item").count(), 2, "importing file should append to restore queue");
 
       // Verify .wmap export uses PassphraseSheet (masked password) instead of window.prompt and closes on Esc
-      await tourPage.getByRole("button", { name: /单独备份还原钥匙/ }).click();
+      await tourPage.getByRole("button", { name: "保存钥匙" }).click();
       const passSheet = tourPage.locator('[data-testid="passphrase-sheet"]');
       await passSheet.waitFor({ state: "visible" });
       assert.equal(

@@ -148,8 +148,9 @@ async function open({ width = 1280, height = 768, win = false, wmaps = [] } = {}
       await page.waitForTimeout(350);
     },
     unlockWmap: async () => {
-      await id("restore-auto-wmap-unlock-btn").click();
-      await page.locator('.sheet input[type="password"]').fill("demo");
+      await page.getByLabel("选择候选钥匙").selectOption("0");
+      await id("restore-auto-wmap-bar").waitFor();
+      await id("passphrase-input").fill("demo");
       await id("passphrase-confirm-btn").click();
       await page.locator(".preview-surface .tok-restored").first().waitFor();
       await page.waitForTimeout(250);
