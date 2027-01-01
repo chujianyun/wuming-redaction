@@ -175,8 +175,12 @@ pnpm build
 # 运行 Rust 单元测试
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# 运行 E2E 验证
+# 运行 E2E 验证（核心 4 个脚本）
 pnpm test:e2e
+
+# 并行运行全部网页回归，也可只跑指定脚本；截图和日志写到临时目录
+node e2e/run-all.mjs -j 4
+node e2e/run-all.mjs suspects feedback-71
 
 # 打包当前平台桌面安装包
 pnpm tauri build

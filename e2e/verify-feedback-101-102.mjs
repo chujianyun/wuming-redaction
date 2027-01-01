@@ -287,6 +287,7 @@ try {
   const redactedFull = lines102.join("\n");
   await pasteAndRestore(p2, redactedFull);
   const restoredPreview = await p2.locator(".restore-preview, .preview-surface").first().innerText();
+  assert.equal(restoredPreview.trim(), text102, "restored text must match the source exactly");
   assert.ok(restoredPreview.includes("昆明、昭通、文山、红河、保山5个州（市）"), `restore failed: ${restoredPreview}`);
   assert.ok(restoredPreview.includes("昆明市审计局") && restoredPreview.includes("红河州审计局"));
 

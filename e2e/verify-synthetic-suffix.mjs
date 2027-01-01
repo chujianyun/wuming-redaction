@@ -213,6 +213,7 @@ try {
 
   await page.getByTestId("restore-synthetic-badge").waitFor({ state: "visible" });
   const restored = await page.locator(".restore-surface, .preview-surface").last().innerText();
+  assert.equal(restored.trim(), sample3, "restored text must match the source exactly");
   for (const mustRestore of [
     "云南省",
     "楚雄彝族自治州",

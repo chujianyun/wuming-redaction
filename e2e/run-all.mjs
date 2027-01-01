@@ -1,6 +1,6 @@
 // 并行跑全部网页回归：node e2e/run-all.mjs [-j 并发数] [-o 日志目录] [脚本名...]
 // 每个脚本用独立端口和临时目录（截图也在里面）；任一失败则退出码为 1。.ego.mjs 需另外手动跑。
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,8 +16,8 @@ const all = fs.readdirSync("e2e").filter((f) => /^verify.*\.mjs$/.test(f) && !f.
 const names = args.length ? args.map((n) => (n.startsWith("verify") ? n : `verify-${n}`)) : all;
 const unknown = names.filter((n) => !all.includes(n));
 if (unknown.length || !(jobs > 0)) throw new Error(`参数不对：${unknown.join("、") || "-j"}`);
-// 这几个脚本用 vite preview，读的是 dist。
-if (!fs.existsSync("dist/index.html")) throw new Error("缺少 dist，请先运行 npx vite build");
+// 有几个脚本读 dist；每次先构建，免得测到旧代码。
+execFileSync("node_modules/.bin/vite", ["build"], { stdio: ["ignore", "ignore", "inherit"] });
 
 const basePort = 20000 + (process.pid % 400) * 100;
 const run = (name, i) => new Promise((resolve) => {
