@@ -812,6 +812,18 @@ textarea {
   color: var(--green-ink);
 }
 
+.gate-bar.info {
+  background: var(--accent-soft);
+  border-bottom-color: var(--accent-border);
+  color: var(--ink-primary);
+}
+
+:root[data-theme="dark"] .gate-bar.info {
+  background: rgba(91, 142, 245, 0.14);
+  border-bottom-color: rgba(91, 142, 245, 0.35);
+  color: var(--ink-primary);
+}
+
 .gate-actions {
   display: flex;
   align-items: center;
@@ -979,6 +991,20 @@ textarea {
 }
 
 .pane-footer > .btn {
+  min-height: 28px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pane-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pane-footer-actions .btn {
   min-height: 28px;
   flex-shrink: 0;
   white-space: nowrap;
@@ -5611,54 +5637,90 @@ textarea {
   color: var(--ink-muted);
 }
 
-.quick-clipboard-sheet {
-  width: min(820px, 92vw);
+.restore-export-sheet {
+  width: min(560px, 92vw);
+  max-height: min(640px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
 }
 
-.quick-clip-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.restore-export-sheet .sheet-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
-.quick-clip-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+.restore-export-sheet .sheet-footer {
+  flex-shrink: 0;
+  justify-content: space-between;
 }
 
-.quick-clip-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: var(--fw-semibold);
+.restore-export-banner {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
   color: var(--ink-secondary);
 }
 
-.quick-clip-textarea,
-.quick-clip-preview {
-  height: 220px;
-  padding: 12px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-control);
-  background: var(--bg-surface);
+.restore-export-banner.ok {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green-ink);
+}
+
+.restore-export-banner.info {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
   color: var(--ink-primary);
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-y: auto;
 }
 
-.quick-clip-textarea {
-  resize: none;
-  outline: none;
-  font-family: inherit;
+.restore-export-banner.warn {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber-ink);
 }
 
-.quick-clip-preview {
-  white-space: pre-wrap;
-  word-break: break-word;
+.restore-export-dir-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+}
+
+.restore-export-dir-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.restore-export-dir-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.restore-export-dir-path {
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restore-export-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---------- Batch 2: Local Security White-box Popover ---------- */

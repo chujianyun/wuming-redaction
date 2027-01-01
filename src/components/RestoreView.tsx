@@ -35,7 +35,9 @@ interface RestoreViewProps {
     dropPoint?: { x: number; y: number }
   ) => void;
   onAddBlankRestoreDoc: (initialText?: string) => void;
+  onPasteRestoreFromClipboard?: () => void;
   onRemoveRestoreDoc: (id: string) => void;
+  onClearRestoreDocs?: () => void;
   onUpdateAiText: (id: string, text: string) => void;
   onConvertRestoreOfficeToPlainText?: (id: string) => void;
   onRestoreRestoreOfficeFormat?: (id: string) => void;
@@ -46,6 +48,7 @@ interface RestoreViewProps {
   onExportKey: () => void;
   onToggleHighlightRestored: (checked: boolean) => void;
   onCopyRestored: () => void;
+  onSaveCurrentRestored?: () => void;
   onBatchRestoreExport: () => void;
   onOpenSourceFile?: (path: string) => void;
   onRevealSourceFile?: (path: string) => void;
@@ -69,7 +72,9 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onAddRestoreFolder,
   onDropRestoreLocalFiles,
   onAddBlankRestoreDoc,
+  onPasteRestoreFromClipboard,
   onRemoveRestoreDoc,
+  onClearRestoreDocs,
   onUpdateAiText,
   onConvertRestoreOfficeToPlainText,
   onRestoreRestoreOfficeFormat,
@@ -80,6 +85,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
   onExportKey,
   onToggleHighlightRestored,
   onCopyRestored,
+  onSaveCurrentRestored,
   onBatchRestoreExport,
   onOpenSourceFile,
   onRevealSourceFile,
@@ -307,9 +313,35 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
       ? `没找到：${status.missing.slice(0, 10).join("、")}${status.missing.length > 10 ? " 等" : ""}`
       : undefined;
 
+  const isEmptyQueue = restoreDocs.length === 0;
+
+  // Preserve zero-friction Ctrl+V / Cmd+V pasting when the merged empty workspace is displayed (#134).
+  useEffect(() => {
+    if (!isEmptyQueue) return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      if (document.querySelector(".sheet-backdrop")) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+      e.preventDefault();
+      onAddBlankRestoreDoc(text);
+    };
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [isEmptyQueue, onAddBlankRestoreDoc]);
+
   return (
     <div className="main-area">
-      <RestoreKeyBar batch={batch} count={restoreDocs.length} onPick={onImportKey} onSave={onExportKey} />
+      <RestoreKeyBar
+        batch={batch}
+        count={restoreDocs.length}
+        onPick={onImportKey}
+        onSave={onExportKey}
+        onClearDocs={onClearRestoreDocs}
+      />
       {batch.failed && !batch.blocked && (
         <div className="gate-bar" role="alert">
           还原失败，暂时无法统计。
@@ -320,6 +352,19 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         <div className={`gate-bar ${status.tone}`} data-testid="restore-status">
           <span title={missingTitle}>{restoreDocs.length > 1 && "整批 · "}{status.text}</span>
           <div className="gate-actions">
+            {status.missing.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="restore-view-missing-btn"
+                onClick={() => {
+                  setUnrestoredTab("missing");
+                  setUnrestoredOpen(true);
+                }}
+              >
+                查看未出现项
+              </button>
+            )}
             {restoreDocs.length > 1 && status.tone === "warn" && (
               <button className="btn btn-sm" onClick={() => {
                 const i = restoreDocs.findIndex(d => d.id === activeRestoreId);
@@ -337,7 +382,7 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
         </div>
       )}
 
-      <div className="batch-shell">
+      <div className={`batch-shell${isEmptyQueue ? " batch-shell-empty-merged" : ""}`}>
         <aside className="pane queue-pane" data-tour="restore-queue">
           <div className="pane-header">
             <span className="pane-title">待还原队列 ({restoreDocs.length})</span>
@@ -610,10 +655,16 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 </div>
               </div>
             )}
+            {!batch.canExport && batch.exportBlockedReason && restoreDocs.length > 0 && (
+              <span className="pane-meta" data-testid="restore-export-blocked-reason" title={batch.exportBlockedReason}>
+                {batch.exportBlockedReason}
+              </span>
+            )}
             <button
               className="btn btn-primary"
               data-tour="restore-export"
               data-testid="restore-batch-export-btn"
+              title={!batch.canExport && batch.exportBlockedReason ? batch.exportBlockedReason : undefined}
               disabled={exportingRestored || !batch.canExport}
               onClick={onBatchRestoreExport}
             >
@@ -621,11 +672,104 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 ? exportCancelling
                   ? "正在取消…"
                   : "导出还原终稿中…"
+                : restoreDocs.length <= 1
+                ? "导出还原终稿"
                 : `批量导出还原终稿 (${restoreDocs.length} 份)`}
             </button>
           </div>
         </aside>
 
+        {isEmptyQueue ? (
+          <section
+            className={`pane empty-workspace-pane${isDraggingFile ? " drag-over" : ""}`}
+            data-testid="restore-empty-workspace-pane"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (
+                !("__TAURI_INTERNALS__" in window) &&
+                e.dataTransfer.files &&
+                e.dataTransfer.files.length > 0
+              ) {
+                onDropRestoreLocalFiles(e.dataTransfer.files, false, {
+                  x: e.clientX,
+                  y: e.clientY,
+                });
+              }
+            }}
+          >
+            <div className="empty-workspace-stage">
+              <div
+                className="empty-workspace-box"
+                data-testid="restore-empty-workspace-box"
+              >
+                <div className="empty-workspace-icon" aria-hidden="true">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <path d="M9 15l2 2 4-4" />
+                  </svg>
+                </div>
+                <div className="empty-workspace-title">
+                  {isDraggingFile ? "松开即可导入 AI 返回稿" : "拖入 AI 返回稿即可开始还原"}
+                </div>
+                <p className="empty-workspace-desc">
+                  支持 Word、Excel、PPT、WPS、PDF 与纯文本
+                  <br />
+                  放入文件后自动匹配本机钥匙，也可直接粘贴文本
+                </p>
+                <div className="empty-workspace-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    data-testid="restore-empty-add-files-btn"
+                    onClick={() => {
+                      if ("__TAURI_INTERNALS__" in window) {
+                        onAddRestoreFiles();
+                      } else {
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                  >
+                    选择返回稿
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="restore-empty-paste-btn"
+                    onClick={() => {
+                      if (onPasteRestoreFromClipboard) {
+                        onPasteRestoreFromClipboard();
+                      } else {
+                        onAddBlankRestoreDoc("");
+                      }
+                    }}
+                  >
+                    粘贴文本
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="restore-empty-load-demo-btn"
+                    onClick={onLoadDemo}
+                  >
+                    加载演示稿
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <>
         <section className="pane">
           <div className="pane-header">
             <span className="pane-title">
@@ -1053,8 +1197,15 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 );
               })}
               {hasKey && activeRes && !totalUnrestored && (
-                <span className="restore-scope">{!activeRes.exactCount || missingItems.length || activeRes.syntheticMode
-                  ? "未还原处数未知" : "未发现残留标记"}</span>
+                <span className="restore-scope">
+                  {!activeRes.exactCount
+                    ? "未命中"
+                    : missingItems.length > 0
+                    ? `钥匙另有 ${missingItems.length} 项未出现`
+                    : activeRes.syntheticMode
+                    ? `钥匙 ${mappings.length}/${mappings.length} 项全命中`
+                    : "未发现残留标记"}
+                </span>
               )}
               {hasUnrestoredDrawer && (
                 <button
@@ -1072,15 +1223,33 @@ export const RestoreView: React.FC<RestoreViewProps> = ({
                 </button>
               )}
             </div>
-            <button
-              className="btn btn-sm btn-primary"
-              disabled={!batch.canCopy}
-              onClick={onCopyRestored}
-            >
-              复制当前终稿
-            </button>
+            <div className="pane-footer-actions">
+              <button
+                className="btn btn-sm"
+                disabled={!batch.canCopy}
+                onClick={onCopyRestored}
+              >
+                复制当前终稿
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                data-testid="restore-save-as-btn"
+                title={
+                  !batch.canSaveCurrent && batch.exportBlockedReason
+                    ? batch.exportBlockedReason
+                    : "将当前还原终稿另存到指定位置"
+                }
+                disabled={exportingRestored || !batch.canSaveCurrent}
+                onClick={() => (onSaveCurrentRestored ? onSaveCurrentRestored() : onBatchRestoreExport())}
+              >
+                另存为…
+              </button>
+            </div>
           </div>
         </section>
+          </>
+        )}
       </div>
 
       {pendingPlainTextDoc && (

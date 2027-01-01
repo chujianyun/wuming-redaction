@@ -1373,15 +1373,16 @@ export const RedactView: React.FC<RedactViewProps> = ({
               </button>
             </div>
 
-            {docs.length === 0 && (
+            {docs.length === 0 ? (
               <div className="queue-empty-actions" data-testid="queue-empty-actions">
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
                   data-testid="quick-paste-redact-btn"
+                  title="读取剪贴板并在主工作区脱敏（全局快捷键 Alt+Shift+R / Option+Shift+R）"
                   onClick={onPasteQuickRedact}
                 >
-                  从剪贴板新建速脱
+                  从剪贴板新建
                 </button>
                 <button
                   type="button"
@@ -1390,6 +1391,18 @@ export const RedactView: React.FC<RedactViewProps> = ({
                   onClick={onLoadSampleDocs}
                 >
                   加载示例文档
+                </button>
+              </div>
+            ) : (
+              <div className="queue-empty-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="quick-paste-redact-btn"
+                  title="读取剪贴板并新建文本加入当前队列（全局快捷键 Alt+Shift+R / Option+Shift+R）"
+                  onClick={onPasteQuickRedact}
+                >
+                  从剪贴板新建
                 </button>
               </div>
             )}
@@ -1739,7 +1752,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               data-testid="redact-source-textarea"
               placeholder={
                 docs.length === 0
-                  ? "拖入文档至左侧，或点击「从剪贴板新建速脱」立即开始..."
+                  ? "拖入文档至左侧，或点击「从剪贴板新建」立即开始..."
                   : "编辑或粘贴当前文档内容..."
               }
               value={activeDoc?.content ?? ""}

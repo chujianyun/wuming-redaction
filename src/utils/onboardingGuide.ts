@@ -15,8 +15,8 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     id: "import",
     target: '[data-tour="import"]',
-    title: "先把文件拖进来",
-    description: "Word、Excel、PPT、WPS、PDF 都行。全部在你的电脑上处理。",
+    title: "拖入或导入文件",
+    description: "把文件拖进左侧框，或点下方按钮选择。全部在本机离线处理。",
     placement: "right",
   },
   {
@@ -24,12 +24,12 @@ export const GUIDE_STEPS: GuideStep[] = [
     target: '[data-tour="export"]',
     title: "看一遍，再导出",
     description:
-      "软件可能有漏，请先自己看一遍。导出的是新文件，原文件不动。口令要记住，以后还原要用。",
+      "在左侧导出脱敏文件，原文件不动。软件可能有漏，导出前请先检查一遍；口令要记住，以后还原要用。",
     placement: "right",
   },
   {
     id: "restore",
-    target: '[data-tour="nav-tabs"]',
+    target: '[data-tour="nav-restore"]',
     title: "AI 改完，到这里换回原词",
     description: "切到「批量还原」，放入 AI 改好的文件即可。",
     placement: "bottom",

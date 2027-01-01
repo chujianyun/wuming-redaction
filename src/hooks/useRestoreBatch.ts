@@ -3,8 +3,8 @@ import {
   findMatchingWmapsApi, importWmapFromPathApi, matchMappingHistoryApi,
   placeholderIndexKey, restoreBatchApi, wmapRevisionApi,
 } from "../api";
-import type { DocRestoreResult, MappingEntry, RestoreDoc, WmapCandidate } from "../types";
-import { restoreOutputAvailability, restoreStatus } from "../utils/restoreStatus";
+import type { DocRestoreResult, MappingEntry, RedactionMode, RestoreDoc, WmapCandidate } from "../types";
+import { canUseRedactionModeForRestore, restoreOutputAvailability, restoreStatus } from "../utils/restoreStatus";
 
 const EMPTY: MappingEntry[] = [];
 const NO_RESULTS: Record<string, DocRestoreResult> = {};
@@ -12,7 +12,7 @@ const NO_RESULTS: Record<string, DocRestoreResult> = {};
 type Location = { path: string; batchDir: string | null };
 type Receipt = Location & { revision: string };
 type Key = { mappings: MappingEntry[]; label: string; receipt?: Receipt };
-type Sources = { batch: MappingEntry[]; quick: MappingEntry[] };
+type Sources = { batch: MappingEntry[] };
 type Binding = Sources & { key: Key; directories: Set<string> };
 type Job = { docs: RestoreDoc[]; key: Key | null };
 type Result = { job: Job; rows: Record<string, DocRestoreResult>; failed?: boolean };
@@ -67,7 +67,7 @@ async function calculate(docs: RestoreDoc[], mappings: MappingEntry[]) {
 
 export function useRestoreBatch(
   docs: RestoreDoc[], activeId: string | null, visible: boolean,
-  batch: MappingEntry[], quick: MappingEntry[], setDocs: (docs: RestoreDoc[]) => void,
+  batch: MappingEntry[], redactionMode: RedactionMode, setDocs: (docs: RestoreDoc[]) => void,
 ) {
   const [binding, setBinding] = useState<Binding | null>(null);
   const [batchSaved, setBatchSaved] = useState<Key | null>(null);
@@ -84,31 +84,31 @@ export function useRestoreBatch(
   const key = binding?.key ?? null;
   const saved = key?.receipt;
   const mappings = key?.mappings ?? EMPTY;
-  const sessionKey: Key = batchSaved && sameMappings(batchSaved.mappings, batch)
-    ? batchSaved : { mappings: batch, label: "本次脱敏" };
-  const quickKey: Key = { mappings: quick, label: "剪贴板速脱" };
+  const sessionReversible = canUseRedactionModeForRestore(redactionMode) && !conflictingMappings(batch, batch);
+  const sessionKey: Key | null = !sessionReversible || !batch.length ? null
+    : batchSaved && sameMappings(batchSaved.mappings, batch)
+      ? batchSaved : { mappings: batch, label: "本次脱敏" };
   const ambiguous = useMemo(() => conflictingMappings(mappings, mappings), [mappings]);
   const newDirectory = useMemo(() => !!binding && [...directories(docs)].some(dir =>
     !binding.directories.has(dir) && (!saved?.batchDir ||
       (dir !== saved.batchDir && !dir.startsWith(saved.batchDir + "/") && !dir.startsWith(saved.batchDir + "\\")))),
     [binding, docs, saved]);
   const conflict = useMemo(() => ambiguous || newDirectory || !!binding && (
-    (batch !== binding.batch && conflictingMappings(mappings, batch)) ||
-    (quick !== binding.quick && conflictingMappings(mappings, quick))
-  ), [ambiguous, newDirectory, batch, quick, binding, mappings]);
+    sessionReversible && batch !== binding.batch && conflictingMappings(mappings, batch)
+  ), [ambiguous, newDirectory, sessionReversible, batch, binding, mappings]);
   const lost = !!key && invalid === key;
   const job = useMemo<Job>(() => ({ docs, key }), [docs, key, retry]);
   const prepared = useRef<(Job & { rows: Result["rows"] }) | null>(null);
   const current = useRef(job);
   current.current = job;
-  const context = useMemo(() => ({ job, activeId, visible, batch, quick, lost, conflict }),
-    [job, activeId, visible, batch, quick, lost, conflict]);
+  const context = useMemo(() => ({ job, activeId, visible, batch, redactionMode, lost, conflict }),
+    [job, activeId, visible, batch, redactionMode, lost, conflict]);
   const latestContext = useRef(context);
   latestContext.current = context;
   const operation = useRef(0);
   const session = useRef(0);
-  const latest = useRef({ batch, quick, docs });
-  latest.current = { batch, quick, docs };
+  const latest = useRef({ batch, redactionMode, docs });
+  latest.current = { batch, redactionMode, docs };
   const changing = manual.length > 0 || choosing;
   const blocked = conflict || lost || changing || busy;
   const rows = result?.job === job && !conflict && !lost ? result.rows : NO_RESULTS;
@@ -165,7 +165,7 @@ export function useRestoreBatch(
         matchMappingHistoryApi(active.aiText).catch(() => null),
       ]);
       if (!cancelled) setFound({doc: active, files, history: history?.mappings.length
-        ? { mappings: history.mappings, label: "剪贴板历史" } : undefined});
+        ? { mappings: history.mappings, label: "历史记录" } : undefined});
     }, 220);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [visible, active, key, choosing, ignored]);
@@ -173,7 +173,7 @@ export function useRestoreBatch(
   const discovered = active && found?.doc === active && ignored !== active ? found : undefined;
   const files = manual.length ? manual : discovered?.files ?? [];
   const history = discovered?.history;
-  const options = [sessionKey, quickKey, history].filter((item, i, all): item is Key =>
+  const options = [sessionKey, history].filter((item, i, all): item is Key =>
     !!item?.mappings.length && !all.slice(0, i).some(k => k && sameMappings(k.mappings, item.mappings))
     && !sameMappings(item.mappings, mappings));
   const target = manual.length === 1 ? manual[0] :
@@ -192,8 +192,8 @@ export function useRestoreBatch(
     setInvalid(null);
     setFound(undefined);
     setIgnored(null);
-    const { batch, quick } = latest.current;
-    setBinding(next?.mappings.length ? { key: next, batch, quick, directories: directories(included) } : null);
+    const { batch } = latest.current;
+    setBinding(next?.mappings.length ? { key: next, batch, directories: directories(included) } : null);
   }, [cancel]);
   const offer = useCallback((items: WmapCandidate[]) => {
     cancel();
@@ -215,7 +215,7 @@ export function useRestoreBatch(
       if (lost && !sameMappings(next.mappings, mappings))
         throw new Error("这把钥匙与原对照表不同，请先保存原钥匙。");
       if (!next.mappings.length || conflictingMappings(next.mappings, next.mappings))
-        throw new Error("钥匙为空或同一编号对应多个原词，请换钥匙。");
+        throw new Error("钥匙为空或存在重复标记对应多个原词，请换钥匙。");
       const nextDocs = resetConfirmations();
       const checked = await calculate(nextDocs, next.mappings);
       const valid = await checkSaved(next);
@@ -255,16 +255,21 @@ export function useRestoreBatch(
     setResult(null);
   };
   const generation = operation.current;
-  const { canCopy, canExport } = restoreOutputAvailability(docs, activeId, rows, mappings, blocked);
+  const { canCopy, canSaveCurrent, canExport, exportBlockedReason } =
+    restoreOutputAvailability(docs, activeId, rows, mappings, blocked);
   return {
-    key, mappings, rows, status, saved, lost, failed, conflict, ambiguous, newDirectory, blocked, canCopy, canExport,
+    key, mappings, rows, status, saved, lost, failed, conflict, ambiguous, newDirectory, blocked,
+    canCopy, canSaveCurrent, canExport, exportBlockedReason,
     files, target, options, changing, busy, error, choosing, unlock, cancel, offer, verify, remember, clear,
     choose: () => { cancel(); setIgnored(null); setChoosing(true); },
     ignore: () => { cancel(); if (active) setIgnored(active); },
     accept: () => { setDocs(resetConfirmations()); bind(key); },
     retry: () => setRetry(n => n + 1),
-    useBatch: useCallback((included: RestoreDoc[]) => bind(batchSaved && sameMappings(batchSaved.mappings, batch)
-      ? batchSaved : {mappings:batch, label:"本次脱敏"}, included), [batchSaved, batch, bind]),
+    useBatch: useCallback((included: RestoreDoc[]) => {
+      if (!canUseRedactionModeForRestore(latest.current.redactionMode) || conflictingMappings(batch, batch)) return;
+      bind(batchSaved && sameMappings(batchSaved.mappings, batch)
+        ? batchSaved : { mappings: batch, label: "本次脱敏" }, included);
+    }, [batchSaved, batch, bind]),
     current: () => latestContext.current === context && operation.current === generation,
   };
 }

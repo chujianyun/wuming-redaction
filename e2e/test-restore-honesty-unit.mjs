@@ -39,13 +39,16 @@ async function render(texts, { mappings = KEY, highlight = true, active = 0 } = 
       onToggleHighlightRestored: noop, onCopyRestored: noop, onBatchRestoreExport: noop,
     })
   );
-  const footer = html.slice(html.lastIndexOf('class="pane-footer"'));
-  const button = (text) => html.match(new RegExp(`<button[^>]*>${text}`))[0];
+  const footerIdx = html.lastIndexOf('class="pane-footer"');
+  const footer = footerIdx >= 0 ? html.slice(footerIdx) : "";
+  const button = (pattern) => html.match(new RegExp(`<button[^>]*>${pattern}`))?.[0] ?? null;
+  const exportBtn = button("(?:批量)?导出还原终稿");
+  const copyBtn = button("复制当前终稿");
   return {
     html,
     legend: [...footer.matchAll(/class="[^"]*\b(tok-restored|tok-fuzzy|tok-unmatched)\b[^"]*"[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]]),
-    exportOff: / disabled=""/.test(button("批量导出还原终稿")),
-    copyOff: / disabled=""/.test(button("复制当前终稿")),
+    exportOff: exportBtn ? / disabled=""/.test(exportBtn) : true,
+    copyOff: copyBtn ? / disabled=""/.test(copyBtn) : true,
   };
 }
 const kinds = (r) => r.legend.map(([k]) => k);

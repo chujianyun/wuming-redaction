@@ -2187,6 +2187,47 @@ export async function exportRedactedApi(params: {
   };
 }
 
+export async function pickRestoredSavePathApi(
+  defaultFileName: string,
+  ext: string,
+  defaultDir?: string
+): Promise<string | null> {
+  const cleanExt = ext.replace(/^\./, "").toLowerCase() || "txt";
+  if (isTauriRuntime()) {
+    const baseDir = (defaultDir?.trim() || "")
+      || (await getExportDirInfoApi().then((i) => i.effectiveDir).catch(() => ""));
+    const sep = baseDir.includes("\\") ? "\\" : "/";
+    const defaultPath = baseDir
+      ? `${baseDir.replace(/[\\/]+$/, "")}${sep}${defaultFileName}`
+      : defaultFileName;
+    const chosen = await save({
+      title: "保存还原终稿",
+      defaultPath,
+      filters: [{ name: `${cleanExt.toUpperCase()} 文件`, extensions: [cleanExt] }],
+    });
+    return chosen ? chosen.trim() || null : null;
+  }
+  const baseDir = defaultDir?.trim() || `${resolveBrowserExportRootDir()}/已还原`;
+  return `${baseDir.replace(/[\\/]+$/, "")}/${defaultFileName}`;
+}
+
+export async function pickRestoredOutputDirApi(currentDir?: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      defaultPath: currentDir || undefined,
+      title: "选择还原终稿保存文件夹",
+    });
+    if (!selected || Array.isArray(selected)) return null;
+    return selected.trim() || null;
+  }
+  const input = window.prompt("请输入保存文件夹路径（留空取消）：", currentDir ?? "");
+  if (input === null) return null;
+  const trimmed = input.trim();
+  return trimmed ? trimmed : null;
+}
+
 export async function exportRestoredApi(params: {
   items: Array<{
     docId: string;
@@ -2199,12 +2240,18 @@ export async function exportRestoredApi(params: {
   mappings: MappingEntry[];
   autoOpenFolder: boolean;
   targetBatchDir?: string;
+  targetDir?: string;
+  targetPath?: string;
 }): Promise<{ outputDir: string; exportedPaths: string[]; batchDir?: string; cancelled?: boolean }> {
   if (isTauriRuntime()) {
     return invoke("cmd_export_restored", { req: params });
   }
   browserExportCancelled = false;
-  const outputDir = params.targetBatchDir
+  const outputDir = params.targetPath
+    ? params.targetPath.replace(/[\\/][^\\/]+$/, "") || resolveBrowserExportRootDir()
+    : params.targetDir?.trim()
+    ? params.targetDir.trim()
+    : params.targetBatchDir
     ? `${params.targetBatchDir}/已还原`
     : `${resolveBrowserExportRootDir()}/已还原`;
   const sortedMappings = [...params.mappings].sort((a, b) => b.token.length - a.token.length);
@@ -2223,7 +2270,11 @@ export async function exportRestoredApi(params: {
       baseStem,
       sortedMappings.map((m) => ({ from: m.token, to: m.orig }))
     );
-    const fileName = `${stem}_已还原.${exportExt(i.ext)}`;
+    const outPath =
+      total === 1 && params.targetPath
+        ? params.targetPath
+        : `${outputDir}/${stem}_已还原.${exportExt(i.ext)}`;
+    const fileName = outPath.split(/[\\/]/).pop() || `${stem}_已还原.${exportExt(i.ext)}`;
     if (browserExportCancelled) {
       emitBrowserExportProgress({
         op: "export_restored",
@@ -2260,7 +2311,7 @@ export async function exportRestoredApi(params: {
       });
       return { outputDir, batchDir: params.targetBatchDir, exportedPaths: [], cancelled: true };
     }
-    exportedPaths.push(`${outputDir}/${fileName}`);
+    exportedPaths.push(outPath);
   }
 
   emitBrowserExportProgress({

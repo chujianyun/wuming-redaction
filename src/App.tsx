@@ -78,13 +78,14 @@ import {
   pickDocumentPaths,
   pickExportDirApi,
   pickFolderPaths,
+  pickRestoredOutputDirApi,
+  pickRestoredSavePathApi,
   probeLegacyConvertersApi,
   readClipboardTextApi,
   redactBatchApi,
   renameProfileApi,
   rescanModelsApi,
   resetBrowserFileLoadCancel,
-  restoreBatchApi,
   restoreDictBackupApi,
   revealPathApi,
   saveProfileApi,
@@ -94,6 +95,7 @@ import {
   writeClipboardTextApi,
 } from "./api";
 import {
+  canUseRedactionModeForRestore,
   copiedRestoredText,
   exportedRestoredText,
 } from "./utils/restoreStatus";
@@ -128,7 +130,7 @@ import {
   ExportAuditModal,
   ExportSheet,
   PassphraseSheet,
-  QuickClipboardSheet,
+  RestoreExportSheet,
   SettingsSheet,
   DemoResetConfirm,
 } from "./components/Modals";
@@ -159,7 +161,6 @@ import {
   DictSaveStatus,
   DiscoveredTerm,
   DocRedactionResult,
-  DocRestoreResult,
   DropEffectStyle,
   EntityCategory,
   DocumentMetadataSummary,
@@ -186,7 +187,7 @@ import {
   UpdateStatus,
   WmapCandidate,
 } from "./types";
-import { computeEffectiveExportStem } from "./utils/exportFilename";
+import { computeEffectiveExportStem, computeRestoredFilenamePreview } from "./utils/exportFilename";
 import { detectSelectionSessionHint } from "./utils/dictCategories";
 
 function isEphemeralAmountOrDateTerm(term: DiscoveredTerm): boolean {
@@ -200,9 +201,13 @@ function isEphemeralAmountOrDateTerm(term: DiscoveredTerm): boolean {
 const CLOSE_FLUSH_TIMEOUT_MS = 3000;
 
 async function confirmRestoreRisk(message: string) {
-  if (!isTauriRuntime()) return window.confirm(message);
-  const { confirm } = await import("@tauri-apps/plugin-dialog");
-  return confirm(message, { title: "核对还原结果", kind: "warning" });
+  try {
+    if (!isTauriRuntime()) return window.confirm(message);
+    const { confirm } = await import("@tauri-apps/plugin-dialog");
+    return await confirm(message, { title: "核对还原结果", kind: "warning" });
+  } catch {
+    return false;
+  }
 }
 
 const BINARY_OFFICE_EXTS = new Set(["docx", "doc", "wps", "xlsx", "xls", "et", "pptx", "ppt", "dps", "pdf"]);
@@ -426,16 +431,8 @@ export const App: React.FC = () => {
   // Suspects the user chose to leave alone, and low-confidence hits they confirmed. Session only.
   const [reviewedTerms, setReviewedTerms] = useState<ReadonlySet<string>>(new Set());
   const [reviewSignal, setReviewSignal] = useState(0);
-  const [quickClipOpen, setQuickClipOpen] = useState(false);
-  const [quickClipMode, setQuickClipMode] = useState<"redact" | "restore">("redact");
-  const [quickClipInput, setQuickClipInput] = useState("");
-  const [quickClipRedactResult, setQuickClipRedactResult] = useState<DocRedactionResult | null>(
-    null
-  );
-  const [quickClipRestoreResult, setQuickClipRestoreResult] = useState<DocRestoreResult | null>(
-    null
-  );
-  const [lastQuickMappings, setLastQuickMappings] = useState<MappingEntry[]>([]);
+  const [restoreExportOpen, setRestoreExportOpen] = useState(false);
+  const [restoreCustomDir, setRestoreCustomDir] = useState<string | null>(null);
   const [exportDirInfo, setExportDirInfo] = useState<ExportDirInfo>({
     defaultDir: "~/Documents/悟鸣文档脱敏专家/导出",
     effectiveDir: "~/Documents/悟鸣文档脱敏专家/导出",
@@ -575,7 +572,7 @@ export const App: React.FC = () => {
   const [restoreDocs, setRestoreDocs] = useState<RestoreDoc[]>([]);
   const [activeRestoreId, setActiveRestoreId] = useState<string | null>(null);
   const restore = useRestoreBatch(restoreDocs, activeRestoreId, tab === "restore",
-    globalMappings, lastQuickMappings, setRestoreDocs);
+    globalMappings, rules.redactionMode, setRestoreDocs);
   const unsavedKey = useRef(false);
   unsavedKey.current = !!restore.key && (!restore.saved || restore.lost);
   const { rows: restoreResultsMap, mappings: effectiveRestoreMappings, status: restoreState,
@@ -2044,6 +2041,12 @@ export const App: React.FC = () => {
   ]);
 
   const buildRestoreDemoFromSelected = useCallback(() => {
+    if (!canUseRedactionModeForRestore(rules.redactionMode)) {
+      showToast("当前为「不可逆掩码」模式，掩码内容无法还原。如需演示还原，请先切到「仿真替换」或「编号替换」。", {
+        durationMs: 4200,
+      });
+      return false;
+    }
     const selectedDocs = docs.filter((d) => d.selected);
     const [lb, rb] = bracketsForStyle(rules.placeholderStyle);
     const firstTokenRe = new RegExp(`\\${lb}([^\\${rb}]+)\\${rb}`);
@@ -2071,20 +2074,34 @@ export const App: React.FC = () => {
     useBatchKey(built);
     setRestoreDocs(built);
     setActiveRestoreId(built[0]?.id ?? null);
-  }, [docs, resultsMap, rules.placeholderStyle, redactExportFilename, useBatchKey]);
+    return true;
+  }, [docs, resultsMap, rules.placeholderStyle, rules.redactionMode, redactExportFilename, useBatchKey, showToast]);
 
   const loadRestoreDemo = () => {
     setDemoResetAsking(false);
+    if (!canUseRedactionModeForRestore(rules.redactionMode)) {
+      showToast("当前为「不可逆掩码」模式，掩码内容无法还原。如需演示还原，请先切到「仿真替换」或「编号替换」。", {
+        durationMs: 4200,
+      });
+      return;
+    }
     if (!docs.some((d) => d.selected)) {
       showToast("请先在「批量脱敏」里勾选文件，再加载演示稿");
       return;
     }
-    buildRestoreDemoFromSelected();
-    showToast("已载入演示稿");
+    if (buildRestoreDemoFromSelected()) {
+      showToast("已载入演示稿");
+    }
   };
 
   /** The demo replaces the whole queue, so ask first unless the queue is empty. */
   const requestRestoreDemo = () => {
+    if (!canUseRedactionModeForRestore(rules.redactionMode)) {
+      showToast("当前为「不可逆掩码」模式，掩码内容无法还原。如需演示还原，请先切到「仿真替换」或「编号替换」。", {
+        durationMs: 4200,
+      });
+      return;
+    }
     if (unsavedKey.current && !sameMappings(restore.mappings, globalMappings)) {
       showToast("当前钥匙尚未保存，请先保存再加载演示稿");
       return;
@@ -2095,9 +2112,6 @@ export const App: React.FC = () => {
 
   const handleSwitchTab = (next: AppTab) => {
     setTab(next);
-    if (next === "restore" && !restore.key && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
-      buildRestoreDemoFromSelected();
-    }
   };
 
   const commitFilesToRedactQueue = useCallback((files: LoadedFile[]): QueueDoc[] => {
@@ -2713,30 +2727,45 @@ export const App: React.FC = () => {
     setActiveDocId(id);
   };
 
-  const handlePasteQuickRedact = async () => {
+  const handlePasteQuickRedact = useCallback(async () => {
     clearUndoSnapshotRef.current = null;
-    let clipText = "";
-    try {
-      clipText = (await navigator.clipboard.readText()) ?? "";
-    } catch {
-      clipText = "";
-    }
+    setTab("redact");
+    const clipText = await readClipboardTextApi().catch(() => "");
     const id = `paste_${Date.now()}`;
-    const doc: QueueDoc = {
-      id,
-      name: `剪贴板速脱_${docs.length + 1}.txt`,
-      ext: "txt",
-      selected: !SECRET_RE.test(clipText),
-      content: clipText,
-    };
-    setDocs((prev) => [doc, ...prev]);
+    setDocs((prev) => {
+      const doc: QueueDoc = {
+        id,
+        name: `剪贴板文本_${prev.length + 1}.txt`,
+        ext: "txt",
+        selected: !SECRET_RE.test(clipText),
+        content: clipText,
+      };
+      return [doc, ...prev];
+    });
     setActiveDocId(id);
     if (clipText.trim()) {
       showToast("已读取剪贴板并完成实时脱敏");
     } else {
-      showToast("已新建空白速脱文档，请直接粘贴文本");
+      showToast("剪贴板为空，已新建空白稿，请直接粘贴文本");
+      window.setTimeout(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-testid="redact-source-textarea"]')?.focus();
+      }, 40);
     }
-  };
+  }, [showToast]);
+
+  const handlePasteQuickRestore = useCallback(async () => {
+    setTab("restore");
+    const clipText = await readClipboardTextApi().catch(() => "");
+    handleAddBlankRestoreDoc(clipText);
+    if (clipText.trim()) {
+      showToast("已读取剪贴板并新建待还原稿");
+    } else {
+      showToast("已新建空白待还原稿，请直接粘贴 AI 返回文本");
+      window.setTimeout(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-testid="restore-ai-textarea"]')?.focus();
+      }, 40);
+    }
+  }, [handleAddBlankRestoreDoc, showToast]);
 
   const handleLoadSampleDocs = () => {
     clearUndoSnapshotRef.current = null;
@@ -2934,10 +2963,19 @@ export const App: React.FC = () => {
   );
 
   const handleCopyRedacted = async () => {
+    const activeDoc = activeDocId ? docs.find((d) => d.id === activeDocId) : undefined;
     const activeRes = activeDocId ? resultsMap[activeDocId] : undefined;
     if (!activeRes) return;
     const guard = buildGuardPrompt(activeRes.mappings);
     await navigator.clipboard.writeText(activeRes.redactedText + guard);
+    if (
+      activeDoc &&
+      !activeDoc.sourcePath &&
+      activeRes.mappings.length > 0 &&
+      canUseRedactionModeForRestore(rules.redactionMode)
+    ) {
+      void recordMappingHistoryApi(activeRes.mappings, "剪贴板速脱").catch(() => undefined);
+    }
     const pending = countSuspects(activeRes.segments, reviewedTerms);
     showToast(
       `${guard ? "已复制脱敏文本（附带防改写提示）" : "已复制脱敏文本"}${
@@ -3218,101 +3256,16 @@ export const App: React.FC = () => {
     };
   }, [exportOpen, docs]);
 
-  // Quick clipboard micro-interaction: live redact/restore calculation
-  // Quick restore uses one source. Never augment it with entries from a different batch.
-  const quickRequest = useRef(0);
-  const quickMappings = quickClipMode === "restore" && quickClipRedactResult?.mappings.length
-    ? quickClipRedactResult.mappings : lastQuickMappings;
-  const updateQuickInput = useCallback((text: string) => {
-    quickRequest.current++;
-    setQuickClipInput(text);
-    setQuickClipRestoreResult(null);
-    if (quickClipMode === "redact") setQuickClipRedactResult(null);
-  }, [quickClipMode]);
-
-  useEffect(() => {
-    if (!quickClipOpen || !quickClipInput) {
-      setQuickClipRedactResult(null);
-      setQuickClipRestoreResult(null);
-      return;
-    }
-    let cancelled = false;
-    // Clear stale result immediately while recalculating for the new input.
-    if (quickClipMode === "redact") {
-      setQuickClipRedactResult(null);
-      void redactBatchApi({
-        docs: [{ id: "quick_clip", name: "剪贴板速脱.txt", content: quickClipInput }],
-        whitelist: effectiveWhitelistWithSession,
-        dictRaw: effectiveDictRaw,
-        autoDictTerms: Array.from(autoDictTerms),
-        rules,
-        offlineModelEnabled: hasEnabledModel,
-        enabledModelIds,
-        computePreference,
-        sessionTerms: sessionOnlyTerms,
-      })
-        .then((out) => {
-          if (cancelled) return;
-          setQuickClipRedactResult(out.results[0] ?? null);
-        })
-        .catch(() => {
-          if (!cancelled) setQuickClipRedactResult(null);
-        });
-    } else {
-      setQuickClipRestoreResult(null);
-      void restoreBatchApi([
-        {
-          docId: "quick_clip_restore",
-          aiText: quickClipInput,
-          mappings: quickMappings,
-          fuzzyConfirmed: true,
-        },
-      ])
-        .then((resList) => {
-          if (cancelled) return;
-          setQuickClipRestoreResult(resList[0] ?? null);
-        })
-        .catch(() => {
-          if (!cancelled) setQuickClipRestoreResult(null);
-        });
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    quickClipOpen,
-    quickClipMode,
-    quickClipInput,
-    effectiveWhitelistWithSession,
-    effectiveDictRaw,
-    autoDictTerms,
-    rules,
-    hasEnabledModel,
-    enabledModelIds,
-    computePreference,
-    sessionOnlyTerms,
-    quickMappings,
-  ]);
-
-  const openQuickClipboard = useCallback(async (mode: "redact" | "restore") => {
-    const request = ++quickRequest.current;
-    setQuickClipMode(mode);
-    setQuickClipInput("");
-    setQuickClipRestoreResult(null);
-    setQuickClipRedactResult(null);
-    setQuickClipOpen(true);
-    const clip = await readClipboardTextApi().catch(() => "");
-    if (clip && quickRequest.current === request) {
-      setQuickClipInput(clip);
-    }
-  }, []);
-
+  // Global shortcut / system tray clipboard entry routes straight into the full main workspace (#136/#138).
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let disposed = false;
     listenQuickClipboardAction((mode) => {
-      if (!disposed) {
-        void openQuickClipboard(mode);
+      if (disposed) return;
+      if (mode === "restore") {
+        void handlePasteQuickRestore();
+      } else {
+        void handlePasteQuickRedact();
       }
     }).then((fn) => {
       if (disposed) fn();
@@ -3322,41 +3275,7 @@ export const App: React.FC = () => {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [openQuickClipboard]);
-
-  const handleQuickClipboardWriteBack = useCallback(async () => {
-    const request = ++quickRequest.current;
-    if (quickClipMode === "redact") {
-      if (!quickClipRedactResult) return;
-      const guard = buildGuardPrompt(quickClipRedactResult.mappings);
-      await writeClipboardTextApi(quickClipRedactResult.redactedText + guard);
-      if (quickRequest.current !== request) return;
-      if (quickClipRedactResult.mappings.length > 0) {
-        setLastQuickMappings(quickClipRedactResult.mappings);
-        void recordMappingHistoryApi(quickClipRedactResult.mappings, "剪贴板速脱").catch(() => showToast("剪贴板历史保存失败，请在批量还原中保存钥匙"));
-      }
-      setQuickClipInput("");
-      setQuickClipRedactResult(null);
-      setQuickClipOpen(false);
-      showToast(
-        `已写回脱敏文本至剪贴板（命中 ${quickClipRedactResult.mappings.length} 处）`
-      );
-    } else {
-      if (!quickClipRestoreResult?.exactCount) return;
-      await writeClipboardTextApi(quickClipRestoreResult.restoredText);
-      if (quickRequest.current !== request) return;
-      setQuickClipInput("");
-      setQuickClipRestoreResult(null);
-      setQuickClipOpen(false);
-      showToast(`已写回还原终稿至剪贴板（还原 ${quickClipRestoreResult.exactCount} 处）`);
-    }
-  }, [
-    buildGuardPrompt,
-    quickClipMode,
-    quickClipRedactResult,
-    quickClipRestoreResult,
-    showToast,
-  ]);
+  }, [handlePasteQuickRedact, handlePasteQuickRestore]);
 
   const handleCancelExport = useCallback(() => {
     setExportCancelling(true);
@@ -3491,16 +3410,93 @@ export const App: React.FC = () => {
     }
   };
 
+  const resolvedRestoreOutputDir = useMemo(() => {
+    if (restoreCustomDir?.trim()) return restoreCustomDir.trim();
+    if (activeRestoreBatchDir) {
+      const sep = activeRestoreBatchDir.includes("\\") ? "\\" : "/";
+      return `${activeRestoreBatchDir.replace(/[\\/]+$/, "")}${sep}已还原`;
+    }
+    const base = exportDirInfo.effectiveDir || exportDirInfo.defaultDir;
+    const sep = base.includes("\\") ? "\\" : "/";
+    return `${base.replace(/[\\/]+$/, "")}${sep}已还原`;
+  }, [restoreCustomDir, activeRestoreBatchDir, exportDirInfo.effectiveDir, exportDirInfo.defaultDir]);
+
+  const handleOpenRestoreExportSheet = async () => {
+    if (exportingRestoredRef.current) return;
+    if (!restore.canExport || !await restore.verify() || !restore.current()) {
+      showToast(restore.exportBlockedReason || (restore.key ? "请先核对本批钥匙和待处理稿件" : "还没载入钥匙"));
+      return;
+    }
+    setRestoreExportOpen(true);
+  };
+
+  const handlePickRestoreOutputDir = async () => {
+    try {
+      const picked = await pickRestoredOutputDirApi(resolvedRestoreOutputDir);
+      if (picked) setRestoreCustomDir(picked);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleSaveCurrentRestored = async () => {
+    if (exportingRestoredRef.current) return;
+    const doc = restoreDocs.find((d) => d.id === activeRestoreId);
+    const active = activeRestoreId ? restoreResultsMap[activeRestoreId] : undefined;
+    if (!doc || !active || !restore.canSaveCurrent || !await restore.verify() || !restore.current()) {
+      showToast(restore.exportBlockedReason || "请先核对当前稿件和钥匙");
+      return;
+    }
+    exportingRestoredRef.current = true;
+    setExportingRestored(true);
+    setExportCancelling(false);
+    setExportProgress(null);
+    try {
+      const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, effectiveRestoreMappings);
+      const targetPath = await pickRestoredSavePathApi(
+        namePreview.outputName,
+        exportExt(doc.ext),
+        resolvedRestoreOutputDir
+      );
+      if (!targetPath || !restore.current()) return;
+      const summary = await exportRestoredApi({
+        items: [
+          {
+            docId: doc.id,
+            name: doc.name,
+            ext: doc.ext,
+            sourcePath: doc.sourcePath,
+            aiText: doc.aiText,
+            fuzzyConfirmed: doc.fuzzyConfirmed,
+          },
+        ],
+        mappings: effectiveRestoreMappings,
+        autoOpenFolder,
+        targetBatchDir: activeRestoreBatchDir ?? undefined,
+        targetPath,
+      });
+      if (summary.cancelled) {
+        showToast("已取消保存还原终稿", { durationMs: 3200 });
+        return;
+      }
+      setRestoreExportOpen(false);
+      const savedName = (summary.exportedPaths[0] ?? targetPath).split(/[\\/]/).pop() || namePreview.outputName;
+      showToast(`已保存还原终稿：${savedName}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    } finally {
+      exportingRestoredRef.current = false;
+      setExportingRestored(false);
+      setExportCancelling(false);
+      setExportProgress(null);
+    }
+  };
+
   const handleBatchRestoreExport = async () => {
     if (exportingRestoredRef.current) return;
     if (!restore.canExport || !await restore.verify() || !restore.current()) {
-      showToast(restore.key ? "请先核对本批钥匙和待处理稿件" : "还没载入钥匙");
+      showToast(restore.exportBlockedReason || (restore.key ? "请先核对本批钥匙和待处理稿件" : "还没载入钥匙"));
       return;
-    }
-    if (exportingRestoredRef.current) return;
-    if (restoreState.kind !== "done") {
-      if (!await confirmRestoreRisk(restoreState.text + " 仍要导出吗？")) return;
-      if (!restore.current() || !await restore.verify() || !restore.current() || exportingRestoredRef.current) return;
     }
     exportingRestoredRef.current = true;
     setExportingRestored(true);
@@ -3519,11 +3515,13 @@ export const App: React.FC = () => {
         mappings: effectiveRestoreMappings,
         autoOpenFolder,
         targetBatchDir: activeRestoreBatchDir ?? undefined,
+        targetDir: restoreCustomDir ?? undefined,
       });
       if (summary.cancelled) {
         showToast("已取消批量还原导出，未保留未完成的临时产物", { durationMs: 4000 });
         return;
       }
+      setRestoreExportOpen(false);
       showToast(
         exportedRestoredText(
           summary.exportedPaths.length,
@@ -3531,7 +3529,7 @@ export const App: React.FC = () => {
         )
       );
     } catch (e) {
-      showToast(String(e));
+      showToast(e instanceof Error ? e.message : String(e));
     } finally {
       exportingRestoredRef.current = false;
       setExportingRestored(false);
@@ -3547,14 +3545,21 @@ export const App: React.FC = () => {
       return;
     }
     const left = active.fuzzyCount + active.unmatchedCount;
-    if (left || restoreState.missing.length || active.syntheticMode || !active.exactCount) {
-      const warning = left ? `本份还有 ${left} 处未还原。` : restoreState.missing.length
-        ? "钥匙中有未出现的条目。" : "本份未还原处数未知。";
+    if (left || restoreState.missing.length || !active.exactCount) {
+      const warning = left
+        ? `本份还有 ${left} 处未还原。`
+        : restoreState.missing.length
+        ? `钥匙中另有 ${restoreState.missing.length} 项未在稿件中出现。`
+        : "本份未命中任何还原项。";
       if (!await confirmRestoreRisk(warning + "仍要复制吗？")) return;
       if (!restore.current() || !await restore.verify() || !restore.current()) return;
     }
     await navigator.clipboard.writeText(active.restoredText);
-    showToast(copiedRestoredText(active));
+    if (active.syntheticMode && left === 0 && restoreState.missing.length === 0) {
+      showToast("已复制当前还原终稿（仿真词若被 AI 改写请抽查）");
+    } else {
+      showToast(copiedRestoredText(active));
+    }
   };
 
   const handleBurn = () => {
@@ -3563,6 +3568,8 @@ export const App: React.FC = () => {
     restore.clear();
     setSessionWmapPassphrase("");
     setSavingKey(false);
+    setRestoreExportOpen(false);
+    setRestoreCustomDir(null);
     setLastExportBatchDir(null);
     setDocs([]);
     setRestoreDocs([]);
@@ -3578,12 +3585,6 @@ export const App: React.FC = () => {
     setSessionOnlyTerms([]);
     setSessionIgnoredTerms(new Set());
     setReviewedTerms(new Set());
-    quickRequest.current++;
-    setQuickClipOpen(false);
-    setQuickClipInput("");
-    setQuickClipRedactResult(null);
-    setQuickClipRestoreResult(null);
-    setLastQuickMappings([]);
     setLastExportAudit(null);
     setAuditModalOpen(false);
     setInDocSearchOpen(false);
@@ -3674,8 +3675,8 @@ export const App: React.FC = () => {
   handleCopyRedactedRef.current = handleCopyRedacted;
   const handleCopyRestoredRef = useRef(handleCopyRestored);
   handleCopyRestoredRef.current = handleCopyRestored;
-  const handleBatchRestoreExportRef = useRef(handleBatchRestoreExport);
-  handleBatchRestoreExportRef.current = handleBatchRestoreExport;
+  const handleBatchRestoreExportRef = useRef(handleOpenRestoreExportSheet);
+  handleBatchRestoreExportRef.current = handleOpenRestoreExportSheet;
 
   const disclaimerGateOpen =
     settingsLoaded && acceptedDisclaimerVersion < CURRENT_DISCLAIMER_VERSION;
@@ -3685,9 +3686,9 @@ export const App: React.FC = () => {
     disclaimerOpen ||
     settingsOpen ||
     exportOpen ||
+    restoreExportOpen ||
     discoverOpen ||
     savingKey ||
-    quickClipOpen ||
     contactOpen ||
     feedbackOpen ||
     profileModalMode !== null ||
@@ -3728,9 +3729,6 @@ export const App: React.FC = () => {
       if (key === "2") {
         e.preventDefault();
         setTab("restore");
-        if (!restore.key && restoreDocs.length === 0 && docs.some((d) => d.selected)) {
-          buildRestoreDemoFromSelected();
-        }
         return;
       }
       if (key === "3") {
@@ -3948,6 +3946,7 @@ export const App: React.FC = () => {
           </button>
           <button
             className={`seg-btn ${tab === "restore" ? "active" : ""}`}
+            data-tour="nav-restore"
             onClick={() => handleSwitchTab("restore")}
           >
             <span>批量还原</span>
@@ -3960,18 +3959,6 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="titlebar-right" data-tauri-drag-region data-tour="titlebar-tools">
-          <button
-            className="btn"
-            data-testid="quick-clipboard-btn"
-            title={`从剪贴板极速脱敏或一键速还${
-              globalShortcutEnabled
-                ? ` (${IS_WIN_UI ? globalShortcut : globalShortcut.replace("Alt+", "Option+")})`
-                : ""
-            }`}
-            onClick={() => void openQuickClipboard("redact")}
-          >
-            剪贴板速脱
-          </button>
           <button
             className="btn"
             data-testid="open-redacted-dir-btn"
@@ -4457,12 +4444,19 @@ export const App: React.FC = () => {
           onAddRestoreFolder={handleAddRestoreFolder}
           onDropRestoreLocalFiles={handleDropRestoreBrowserFiles}
           onAddBlankRestoreDoc={handleAddBlankRestoreDoc}
+          onPasteRestoreFromClipboard={() => void handlePasteQuickRestore()}
           onRemoveRestoreDoc={(id) => {
             setRestoreDocs((prev) => {
               const next = prev.filter((d) => d.id !== id);
               if (activeRestoreId === id) setActiveRestoreId(next[0]?.id ?? null);
               return next;
             });
+          }}
+          onClearRestoreDocs={() => {
+            setRestoreDocs([]);
+            setActiveRestoreId(null);
+            restore.clear();
+            showToast("已清空待还原队列");
           }}
           onUpdateAiText={(id, aiText) =>
             setRestoreDocs((prev) =>
@@ -4488,7 +4482,8 @@ export const App: React.FC = () => {
             void persistSettings({ highlightRestored: checked });
           }}
           onCopyRestored={() => void handleCopyRestored()}
-          onBatchRestoreExport={handleBatchRestoreExport}
+          onSaveCurrentRestored={() => void handleSaveCurrentRestored()}
+          onBatchRestoreExport={() => void handleOpenRestoreExportSheet()}
           onOpenSourceFile={(p) => void handleOpenSourceDocument(p)}
           onRevealSourceFile={(p) => void handleRevealSourceDocument(p)}
           loadProgress={loadProgress}
@@ -5357,37 +5352,26 @@ export const App: React.FC = () => {
         onConfirm={loadRestoreDemo}
       />
 
-      <QuickClipboardSheet
-        open={quickClipOpen}
-        mode={quickClipMode}
-        inputText={quickClipInput}
-        redactResult={quickClipRedactResult}
-        restoreResult={quickClipRestoreResult}
-        reviewedTerms={reviewedTerms}
-        onRedactSuspect={handleQuickSessionRedactTerm}
-        cachedMappingCount={quickMappings.length}
-        shortcutLabel={
-          navigator.userAgent.toLowerCase().includes("windows")
-            ? globalShortcut
-            : globalShortcut.replace("Alt+", "Option+")
-        }
-        onChangeMode={mode => {
-          if (mode === quickClipMode) return;
-          quickRequest.current++;
-          setQuickClipRestoreResult(null);
-          setQuickClipMode(mode);
+      <RestoreExportSheet
+        open={restoreExportOpen}
+        docs={restoreDocs}
+        resultsMap={restoreResultsMap}
+        mappings={effectiveRestoreMappings}
+        status={restoreState}
+        outputDir={resolvedRestoreOutputDir}
+        autoOpenFolder={autoOpenFolder}
+        exporting={exportingRestored}
+        exportCancelling={exportCancelling}
+        exportProgress={exportProgress}
+        onPickOutputDir={() => void handlePickRestoreOutputDir()}
+        onSaveAsSingle={() => void handleSaveCurrentRestored()}
+        onToggleAutoOpenFolder={(checked) => {
+          setAutoOpenFolder(checked);
+          void persistSettings({ autoOpenFolder: checked });
         }}
-        onChangeInput={updateQuickInput}
-        onReadClipboard={() => {
-          const request = ++quickRequest.current;
-          void readClipboardTextApi().then((t) => {
-            if (quickRequest.current !== request) return;
-            updateQuickInput(t);
-            showToast(t ? "已重新读取系统剪贴板" : "当前剪贴板为空，可直接粘贴文本");
-          });
-        }}
-        onWriteBack={() => void handleQuickClipboardWriteBack()}
-        onClose={() => { quickRequest.current++; setQuickClipOpen(false); }}
+        onCancelExport={handleCancelExport}
+        onClose={() => setRestoreExportOpen(false)}
+        onConfirmSave={() => void handleBatchRestoreExport()}
       />
 
       <DiscoverSheet

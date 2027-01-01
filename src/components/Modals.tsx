@@ -13,7 +13,6 @@ import {
   DocRestoreResult,
   DocumentMetadataSummary,
   DropEffectStyle,
-  EntityCategory,
   ExecutionProviderKind,
   ExportAuditSummary,
   ExportDirInfo,
@@ -21,6 +20,7 @@ import {
   HardwareAccelerationInfo,
   LegacyImportPromptMode,
   MAX_CUSTOM_TAGS,
+  MappingEntry,
   MappingHistoryStats,
   MappingHistoryStorage,
   ModelDownloadProgress,
@@ -29,6 +29,7 @@ import {
   PlaceholderStyle,
   QueueDoc,
   RedactionMode,
+  RestoreDoc,
   ThemeMode,
   UpdateStatus,
   exportExt,
@@ -38,6 +39,7 @@ import {
   resolveDocFormatFidelity,
 } from "../types";
 import { buildReleaseNotesUrl } from "../api";
+import type { RestoreStatus } from "../utils/restoreStatus";
 import {
   createDropEffectEngine,
   DropEffectEngine,
@@ -49,7 +51,7 @@ import {
   prefersReducedMotion,
 } from "../utils/dropEffects";
 import { countSuspects } from "../utils/review";
-import { computeEffectiveExportStem, splitFilenameStem } from "../utils/exportFilename";
+import { computeEffectiveExportStem, computeRestoredFilenamePreview, splitFilenameStem } from "../utils/exportFilename";
 import { AmountScaleControl } from "./AmountScaleControl";
 import { fixedToScaleFactor } from "../utils/synthetic";
 import {
@@ -1766,14 +1768,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div className="setting-row">
                   <div>
                     <div className="setting-title">
-                      全局快捷键唤起「剪贴板速脱」（
+                      全局快捷键从剪贴板新建脱敏（
                       {navigator.userAgent.toLowerCase().includes("windows")
                         ? globalShortcut
                         : globalShortcut.replace("Alt+", "Option+")}
                       ）
                     </div>
                     <div className="setting-desc">
-                      在任意软件复制文本后，按全局快捷键或点击系统托盘图标即可极速脱敏并写回剪贴板。
+                      在任意软件复制文本后，按全局快捷键或点击系统托盘图标即可唤起主窗口并从剪贴板新建文档脱敏。
                     </div>
                   </div>
                   <input
@@ -3469,233 +3471,216 @@ export const ContactSheet: React.FC<{
   );
 };
 
-interface QuickClipboardSheetProps {
+interface RestoreExportSheetProps {
   open: boolean;
-  mode: "redact" | "restore";
-  inputText: string;
-  redactResult: DocRedactionResult | null;
-  restoreResult: DocRestoreResult | null;
-  reviewedTerms: ReadonlySet<string>;
-  onRedactSuspect: (term: string, category: EntityCategory) => void;
-  cachedMappingCount: number;
-  shortcutLabel: string;
-  onChangeMode: (mode: "redact" | "restore") => void;
-  onChangeInput: (text: string) => void;
-  onReadClipboard: () => void;
-  onWriteBack: () => void;
+  docs: RestoreDoc[];
+  resultsMap: Record<string, DocRestoreResult>;
+  mappings: MappingEntry[];
+  status: RestoreStatus;
+  outputDir: string;
+  autoOpenFolder: boolean;
+  exporting?: boolean;
+  exportCancelling?: boolean;
+  exportProgress?: BatchOperationProgress | null;
+  onPickOutputDir: () => void;
+  onSaveAsSingle?: () => void;
+  onToggleAutoOpenFolder: (checked: boolean) => void;
+  onCancelExport?: () => void;
   onClose: () => void;
+  onConfirmSave: () => void;
 }
 
-export const QuickClipboardSheet: React.FC<QuickClipboardSheetProps> = ({
+export const RestoreExportSheet: React.FC<RestoreExportSheetProps> = ({
   open,
-  mode,
-  inputText,
-  redactResult,
-  restoreResult,
-  reviewedTerms,
-  onRedactSuspect,
-  cachedMappingCount,
-  shortcutLabel,
-  onChangeMode,
-  onChangeInput,
-  onReadClipboard,
-  onWriteBack,
+  docs,
+  resultsMap,
+  mappings,
+  status,
+  outputDir,
+  autoOpenFolder,
+  exporting = false,
+  exportCancelling = false,
+  exportProgress = null,
+  onPickOutputDir,
+  onSaveAsSingle,
+  onToggleAutoOpenFolder,
+  onCancelExport,
   onClose,
+  onConfirmSave,
 }) => {
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !exporting) {
         e.preventDefault();
         onClose();
-      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-        const ready = mode === "redact" ? Boolean(redactResult) : Boolean(restoreResult?.exactCount);
-        if (inputText.trim().length > 0 && ready) {
-          e.preventDefault();
-          onWriteBack();
-        }
       }
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, mode, inputText, redactResult, restoreResult, onWriteBack, onClose]);
+  }, [open, exporting, onClose]);
 
-  const backdropDismiss = useBackdropDismiss(onClose);
+  const backdropDismiss = useBackdropDismiss(() => {
+    if (!exporting) onClose();
+  });
 
   if (!open) return null;
 
-  const hitCount =
-    mode === "redact"
-      ? redactResult?.mappings.length ?? 0
-      : (restoreResult?.exactCount ?? 0) + (restoreResult?.fuzzyCount ?? 0);
-  const pendingCount = countSuspects(redactResult?.segments, reviewedTerms);
-
   return (
-    <div className="sheet-backdrop" data-testid="quick-clipboard-backdrop" {...backdropDismiss}>
+    <div className="sheet-backdrop" data-testid="restore-export-backdrop" {...backdropDismiss}>
       <div
-        className="sheet quick-clipboard-sheet"
-        data-testid="quick-clipboard-sheet"
+        className="sheet restore-export-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="restore-export-title"
+        data-testid="restore-export-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sheet-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span>剪贴板速脱 / 速还</span>
-            <span className="pane-meta">{shortcutLabel}</span>
-          </div>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+          <span id="restore-export-title">
+            {docs.length <= 1 ? "导出还原终稿" : `批量导出还原终稿（${docs.length} 份）`}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            disabled={exporting}
+            onClick={onClose}
+          >
             ✕
           </button>
         </div>
 
-        <div className="sheet-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <div className="segmented" style={{ margin: 0 }}>
-              <button
-                type="button"
-                className={`seg-btn ${mode === "redact" ? "active" : ""}`}
-                data-testid="quick-mode-redact"
-                onClick={() => onChangeMode("redact")}
-              >
-                剪贴板速脱
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${mode === "restore" ? "active" : ""}`}
-                data-testid="quick-mode-restore"
-                onClick={() => onChangeMode("restore")}
-              >
-                剪贴板速还 ({cachedMappingCount} 条映射)
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="quick-read-clipboard-btn"
-              onClick={onReadClipboard}
-            >
-              重新读取剪贴板
-            </button>
+        <div className="sheet-body">
+          <div
+            className={`restore-export-banner ${status.tone}`}
+            data-testid="restore-export-status-banner"
+          >
+            {status.text}
           </div>
 
-          <div className="quick-clip-grid">
-            <div className="quick-clip-col">
-              <div className="quick-clip-label">
-                {mode === "redact" ? "剪贴板原文（可直接粘贴修改）" : "剪贴板 AI 返回稿"}
-              </div>
-              <textarea
-                className="quick-clip-textarea"
-                data-testid="quick-clip-input"
-                placeholder={
-                  mode === "redact"
-                    ? "粘贴或自动读取剪贴板中的敏感文本..."
-                    : "粘贴或自动读取外部 AI 返回的含编号的文本..."
-                }
-                value={inputText}
-                onChange={(e) => onChangeInput(e.target.value)}
-              />
-            </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-testid="restore-export-file-list">
+            {docs.map((doc) => {
+              const res = resultsMap[doc.id];
+              const namePreview = computeRestoredFilenamePreview(doc.name, doc.ext, mappings);
+              const showFidelity =
+                Boolean(doc.sourcePath && isOfficeExt(doc.ext)) || Boolean(doc.originalOfficeSnapshot);
+              const fidelityBadge = showFidelity
+                ? formatFidelityBadgeInfo(resolveDocFormatFidelity(doc), doc.ext)
+                : null;
+              return (
+                <div key={doc.id} className="dict-row" data-testid={`restore-export-row-${doc.id}`}>
+                  <div className="export-file-main">
+                    <div className="export-file-name-line">
+                      <span>{namePreview.outputName}</span>
+                      {fidelityBadge && (
+                        <span className={`fidelity-badge fidelity-${fidelityBadge.tone}`} title={fidelityBadge.title}>
+                          {fidelityBadge.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="pane-meta">已还原 {res?.exactCount ?? 0} 处</span>
+                </div>
+              );
+            })}
+          </div>
 
-            <div className="quick-clip-col">
-              <div className="quick-clip-label">
-                <span>{mode === "redact" ? "脱敏结果预览" : "无损还原预览"}</span>
-                <span className="pane-meta tabular-nums">
-                  {mode === "redact"
-                    ? `命中 ${hitCount} 处${
-                        pendingCount > 0 ? ` · ${pendingCount} 处待确认，点击即可脱敏` : ""
-                      }`
-                    : `还原 ${restoreResult?.exactCount ?? 0} 处${
-                        restoreResult && restoreResult.fuzzyCount > 0
-                          ? ` · ${restoreResult.fuzzyCount} 疑似`
-                          : ""
-                      }${
-                        restoreResult && restoreResult.unmatchedCount > 0
-                          ? ` · ${restoreResult.unmatchedCount} 未匹配`
-                          : ""
-                      }`}
-                </span>
+          <div className="restore-export-dir-box" data-testid="restore-export-dir-box">
+            <div className="restore-export-dir-main">
+              <div className="restore-export-dir-label">保存位置</div>
+              <div className="restore-export-dir-path" title={outputDir}>
+                {outputDir}
               </div>
-              <div className="quick-clip-preview" data-testid="quick-clip-preview">
-                {mode === "redact" ? (
-                  redactResult && inputText ? (
-                    redactResult.segments.map((seg, idx) =>
-                      seg.kind === "plain" ? (
-                        <React.Fragment key={idx}>{seg.text}</React.Fragment>
-                      ) : seg.kind === "suspect" ? (
-                        <span
-                          key={idx}
-                          className={reviewedTerms.has(seg.text) ? undefined : "suspect"}
-                          title={`${seg.reason}，点击脱敏`}
-                          onClick={() => onRedactSuspect(seg.text, seg.category)}
-                        >
-                          {seg.text}
-                        </span>
-                      ) : (
-                        <span
-                          key={idx}
-                          className={`tok source-${seg.source}`}
-                          title={`原文：${seg.orig}`}
-                        >
-                          {seg.token}
-                        </span>
-                      )
-                    )
-                  ) : (
-                    <span style={{ color: "var(--ink-muted)" }}>等待剪贴板文本…</span>
-                  )
-                ) : restoreResult && inputText ? (
-                  restoreResult.segments.map((seg, idx) =>
-                    seg.kind === "plain" ? (
-                      <React.Fragment key={idx}>{seg.text}</React.Fragment>
-                    ) : seg.kind === "restored" ? (
-                      <span key={idx} className="tok-restored" title={`由 ${seg.token} 还原`}>
-                        {seg.orig}
-                      </span>
-                    ) : seg.kind === "fuzzy" ? (
-                      <span key={idx} className="tok-fuzzy" title={`疑似 ${seg.expectedToken}`}>
-                        {seg.raw}
-                      </span>
-                    ) : (
-                      <span
-                        key={idx}
-                        className="tok-unmatched"
-                        title={`未在当前映射表中找到 ${seg.raw}，请先导入对应的 .wmap 钥匙`}
-                      >
-                        {seg.raw}
-                      </span>
-                    )
-                  )
-                ) : (
-                  <span style={{ color: "var(--ink-muted)" }}>
-                    {cachedMappingCount === 0
-                      ? "暂无速脱记录。其他稿件请到「批量还原」选择钥匙。"
-                      : "等待粘贴 AI 返回稿…"}
-                  </span>
-                )}
-              </div>
+            </div>
+            <div className="restore-export-footer-actions">
+              {docs.length === 1 && onSaveAsSingle && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="restore-export-save-as-btn"
+                  disabled={exporting}
+                  onClick={onSaveAsSingle}
+                >
+                  另存为…
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="restore-export-change-dir-btn"
+                disabled={exporting}
+                onClick={onPickOutputDir}
+              >
+                更改位置…
+              </button>
             </div>
           </div>
         </div>
 
+        {exporting && (
+          <div
+            className="export-progress-panel export-progress-pinned"
+            data-testid="restore-export-modal-progress"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="export-progress-head">
+              <span className="export-progress-stage">
+                {exportCancelling
+                  ? "正在取消并清理临时文件…"
+                  : exportProgress && exportProgress.total > 0
+                  ? `正在保存 ${exportProgress.current}/${exportProgress.total}${
+                      exportProgress.fileName ? `：${exportProgress.fileName}` : ""
+                    }`
+                  : `正在保存 ${docs.length} 份还原终稿…`}
+              </span>
+              {onCancelExport && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={exportCancelling}
+                  onClick={onCancelExport}
+                >
+                  {exportCancelling ? "取消中…" : "取消"}
+                </button>
+              )}
+            </div>
+            <div className="export-progress-track">
+              <div
+                className="export-progress-fill"
+                style={{
+                  width:
+                    exportProgress && exportProgress.total > 0
+                      ? `${Math.max(10, Math.min(100, Math.round((exportProgress.current / exportProgress.total) * 100)))}%`
+                      : "24%",
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="sheet-footer">
-          <span className="pane-meta">
-            {mode === "redact"
-              ? "写回剪贴板后会自动缓存本次映射，供 AI 回复后一键速还"
-              : "仅用本次预览或最近一次速脱，其他稿件请到「批量还原」选钥匙"}
-          </span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn" onClick={onClose}>
-              关闭 (Esc)
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={autoOpenFolder}
+              disabled={exporting}
+              onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
+            />
+            <span>保存后打开文件夹</span>
+          </label>
+          <div className="restore-export-footer-actions">
+            <button type="button" className="btn" disabled={exporting} onClick={onClose}>
+              取消
             </button>
             <button
+              type="button"
               className="btn btn-primary"
-              data-testid="quick-write-clipboard-btn"
-              disabled={
-                !inputText.trim() ||
-                (mode === "redact" ? !redactResult : !restoreResult?.exactCount)
-              }
-              onClick={onWriteBack}
+              data-testid="restore-export-confirm-btn"
+              disabled={exporting || docs.length === 0}
+              onClick={onConfirmSave}
             >
-              写回剪贴板 (⌘/Ctrl+Enter)
+              {exporting ? (exportCancelling ? "正在取消…" : "保存中…") : "立即保存"}
             </button>
           </div>
         </div>

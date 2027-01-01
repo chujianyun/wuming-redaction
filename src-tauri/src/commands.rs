@@ -1059,6 +1059,10 @@ pub struct ExportRestoredRequest {
     pub auto_open_folder: bool,
     #[serde(default)]
     pub target_batch_dir: Option<String>,
+    #[serde(default)]
+    pub target_dir: Option<String>,
+    #[serde(default)]
+    pub target_path: Option<String>,
 }
 
 pub(crate) fn run_export_restored_with_progress<F>(
@@ -1085,6 +1089,19 @@ where
         return Err("还没载入钥匙，载入后才能还原和导出。".into());
     }
 
+    let explicit_target_path = req
+        .target_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let explicit_target_dir = req
+        .target_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+
     let resolved_batch_dir = req
         .target_batch_dir
         .as_deref()
@@ -1101,7 +1118,15 @@ where
             })
         });
 
-    let out_dir = if let Some(ref batch_dir) = resolved_batch_dir {
+    let out_dir = if let Some(ref exact_path) = explicit_target_path {
+        exact_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| fallback_out_dir.to_path_buf())
+    } else if let Some(ref custom_dir) = explicit_target_dir {
+        custom_dir.clone()
+    } else if let Some(ref batch_dir) = resolved_batch_dir {
         batch_dir.join(EXPORT_SUBDIR_RESTORED)
     } else {
         fallback_out_dir.to_path_buf()
@@ -1120,7 +1145,20 @@ where
             restorer.restore(&item.doc_id, chunk, confirmed).restored_text
         };
         let restored_stem = resolve_restored_output_stem(&item.name, &restore_fn);
-        let out_file_name = format!("{restored_stem}_已还原.{target_ext}");
+        let out_path = if total == 1 {
+            if let Some(ref exact_path) = explicit_target_path {
+                exact_path.clone()
+            } else {
+                unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext)
+            }
+        } else {
+            unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext)
+        };
+        let out_file_name = out_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(String::from)
+            .unwrap_or_else(|| format!("{restored_stem}_已还原.{target_ext}"));
 
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             for p in &created_files {
@@ -1154,7 +1192,6 @@ where
             cancelled: false,
         });
 
-        let out_path = unique_output_path(&out_dir, &format!("{restored_stem}_已还原"), target_ext);
         let maybe_stats = match export_document_atomically(
             item.source_path.as_deref().map(Path::new),
             &item.ext,
@@ -2673,6 +2710,8 @@ mod tests {
             mappings,
             auto_open_folder: false,
             target_batch_dir: None,
+            target_dir: None,
+            target_path: None,
         }
     }
 
@@ -2857,6 +2896,8 @@ mod tests {
             ],
             auto_open_folder: false,
             target_batch_dir: None,
+            target_dir: None,
+            target_path: None,
         };
 
         let cancel_mid = std::sync::atomic::AtomicBool::new(false);
@@ -2876,6 +2917,55 @@ mod tests {
             .collect();
         assert_eq!(entries, vec!["已有历史终稿.txt".to_string()]);
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_restored_to_explicit_target_path_writes_exact_file() {
+        let root = make_temp_dir("export_restored_target_path");
+        let fallback = root.join("fallback");
+        let custom_file = root.join("custom_nested").join("用户自定义终稿.txt");
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let key = vec![MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "青禾示例有限公司".into(),
+            category: crate::domain::EntityCategory::Org,
+            source: crate::domain::MatchSource::Dict,
+            confidence: None,
+        }];
+        let mut req = restore_export_req("甲方：〔企01〕。", key);
+        req.target_path = Some(custom_file.to_string_lossy().into_owned());
+        let summary = run_export_restored_with_progress(req, &fallback, &cancel, |_| {})
+            .expect("single file Save As should succeed");
+        assert_eq!(summary.exported_paths, vec![custom_file.to_string_lossy().into_owned()]);
+        assert_eq!(
+            fs::read_to_string(&custom_file).unwrap().trim_start_matches('\u{feff}'),
+            "甲方：青禾示例有限公司。"
+        );
+        assert!(!fallback.exists(), "fallback dir should not be created when target_path is given");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_restored_to_custom_target_dir_writes_into_chosen_folder() {
+        let root = make_temp_dir("export_restored_target_dir");
+        let fallback = root.join("fallback");
+        let custom_dir = root.join("my_restored_folder");
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let key = vec![MappingEntry {
+            token: "〔企01〕".into(),
+            orig: "青禾示例有限公司".into(),
+            category: crate::domain::EntityCategory::Org,
+            source: crate::domain::MatchSource::Dict,
+            confidence: None,
+        }];
+        let mut req = restore_export_req("甲方：〔企01〕。", key);
+        req.target_dir = Some(custom_dir.to_string_lossy().into_owned());
+        let summary = run_export_restored_with_progress(req, &fallback, &cancel, |_| {})
+            .expect("custom target_dir should succeed");
+        assert_eq!(summary.output_dir, custom_dir.to_string_lossy().into_owned());
+        assert_eq!(summary.exported_paths.len(), 1);
+        assert!(Path::new(&summary.exported_paths[0]).starts_with(&custom_dir));
         let _ = fs::remove_dir_all(&root);
     }
 

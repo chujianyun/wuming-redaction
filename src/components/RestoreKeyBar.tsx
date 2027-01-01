@@ -6,22 +6,37 @@ type Props = {
   count: number;
   onPick: () => void;
   onSave: () => void;
+  onClearDocs?: () => void;
 };
 
-export function RestoreKeyBar({batch:b, count, onPick, onSave}: Props) {
+export function RestoreKeyBar({batch:b, count, onPick, onSave, onClearDocs}: Props) {
   const target = b.target;
   const label = b.saved?.path.split(/[\\/]/).pop() || b.key?.label;
+  // Empty queue without an active key shows the centered empty workspace instead of premature key picker (#134).
+  if (count === 0 && !b.key && !b.changing && !target) {
+    return null;
+  }
   if (b.key && !b.changing) {
     if (b.lost || b.conflict) return (
       <div className="gate-bar" data-testid="restore-conflict" role="alert">
         <span>{b.lost ? "钥匙文件已移动或内容有变。请重新保存或找回原钥匙。"
-          : b.ambiguous ? "同一编号对应多个原词，请换一把钥匙。"
+          : b.ambiguous ? "当前钥匙中有重复标记对应多个原词，无法准确还原。请更换正确的 .wmap 钥匙，或清空队列重新导入。"
           : b.newDirectory ? "新增稿件来自其他目录。请确认本批都用同一把钥匙。"
           : "另一份对照表使用了相同编号。已暂停还原，请核对本批钥匙。"}</span>
         <div className="gate-actions">
           {b.lost ? <button className="btn btn-sm" onClick={onSave}>重新保存</button>
             : !b.ambiguous && <button className="btn btn-sm" onClick={b.accept}>继续用「{label}」</button>}
-          <button className="btn btn-sm" onClick={b.choose}>{b.lost ? "找回原钥匙" : "换钥匙"}</button>
+          <button className="btn btn-sm btn-primary" onClick={b.choose}>{b.lost ? "找回原钥匙" : "换钥匙"}</button>
+          {b.ambiguous && onClearDocs && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="restore-conflict-clear-btn"
+              onClick={onClearDocs}
+            >
+              清空队列
+            </button>
+          )}
         </div>
       </div>
     );

@@ -1,15 +1,29 @@
-import type { DocRestoreResult, MappingEntry, RestoreDoc } from "../types";
+import type { DocRestoreResult, MappingEntry, RedactionMode, RestoreDoc } from "../types";
 
 /** Without a key the output always equals the input, so exporting or copying it as restored is refused. */
 export const NO_KEY_TEXT = "还没载入钥匙，载入后才能还原和导出。";
 
+/** Irreversible mask mode uses `*` placeholders that collide (e.g. `****`), so it can never be restored. */
+export function canUseRedactionModeForRestore(mode: RedactionMode): boolean {
+  return mode !== "mask";
+}
+
 export type RestoreStatusKind =
-  | "empty" | "pending" | "fuzzy" | "no_key" | "no_key_marks" | "unmatched" | "wrong_key" | "partial" | "done";
+  | "empty"
+  | "pending"
+  | "fuzzy"
+  | "no_key"
+  | "no_key_marks"
+  | "unmatched"
+  | "wrong_key"
+  | "partial"
+  | "synthetic_done"
+  | "done";
 
 export interface RestoreStatus {
   kind: RestoreStatusKind;
-  /** Only `done` is `ok`: green means nothing is known to be left over. */
-  tone: "ok" | "warn" | "neutral";
+  /** `ok` = placeholder mode with zero known residuals; `info` = synthetic mode with all key entries matched. */
+  tone: "ok" | "info" | "warn" | "neutral";
   text: string;
   /** Short label for the tab badge. */
   badge: string;
@@ -57,11 +71,11 @@ export function restoreStatus(
   const blank = docs.length - filled.length;
   const noMatch = all.filter(r => !r.exactCount && !r.fuzzyCount && !r.unmatchedCount).length;
   const notes = [
-    missing.length ? `钥匙里还有 ${missing.length} 项没在稿件中找到` : "",
+    missing.length ? `钥匙中另有 ${missing.length} 项未在稿件中出现（可能被 AI 删改）` : "",
     blank ? `${blank} 份空稿` : "",
     noMatch ? `${noMatch} 份未命中` : "",
   ].filter(Boolean);
-  const extra = notes.length ? `${notes.join("，")}，未还原总数未知。` : "";
+  const extra = notes.length ? `${notes.join("，")}。` : "";
   if (!exact && !fuzzy) {
     return status("wrong_key", "warn", "待核对",
       `这把钥匙没有匹配到任何内容，请核对稿件和钥匙。${unmatched ? `发现 ${unmatched} 处未匹配。` : ""}${extra}`, missing);
@@ -72,9 +86,16 @@ export function restoreStatus(
     return status(fuzzy ? "fuzzy" : "unmatched", "warn", `${left} 待处理`,
       `已还原 ${exact} 处，发现 ${left} 处未还原（${detail.join("、")}）。${extra}`, missing);
   }
-  if (extra || all.some(r => r.syntheticMode)) {
-    return status("partial", "warn", "待核对",
-      `已还原 ${exact} 处。${extra || "仿真内容可能被改写，未还原处数未知。"}`, missing);
+  if (extra) {
+    return status("partial", "warn", "待核对", `已还原 ${exact} 处，${extra}`, missing);
+  }
+  if (all.some(r => r.syntheticMode)) {
+    return status(
+      "synthetic_done",
+      "info",
+      "已还原",
+      `已还原 ${exact} 处，钥匙中全部 ${mappings.length} 项均已命中。仿真词若被 AI 改写过，系统无法自动识别，导出前请抽查。`
+    );
   }
   return status("done", "ok", "已还原", `已还原 ${exact} 处，未发现残留标记。`);
 }
@@ -87,10 +108,20 @@ export function restoreOutputAvailability(
   const available = (doc: RestoreDoc) => !blocked && mappings.length > 0 && !!doc.aiText.trim()
     && !!rows[doc.id] && (rows[doc.id].exactCount > 0 || mappings.some(m => doc.name.includes(m.token)));
   const active = docs.find(d => d.id === activeId);
-  return {
-    canCopy: !!active && available(active),
-    canExport: docs.length > 0 && docs.every(d => available(d) && !rows[d.id].fuzzyCount),
-  };
+  const canCopy = !!active && available(active);
+  const canSaveCurrent = canCopy && !!active && !rows[active.id]?.fuzzyCount;
+  const canExport = docs.length > 0 && docs.every(d => available(d) && !rows[d.id].fuzzyCount);
+
+  let exportBlockedReason = "";
+  if (docs.length > 0 && !canExport) {
+    if (blocked) exportBlockedReason = "请先核对或解锁本批钥匙后再导出";
+    else if (mappings.length === 0) exportBlockedReason = NO_KEY_TEXT;
+    else if (docs.some(d => (rows[d.id]?.fuzzyCount ?? 0) > 0)) exportBlockedReason = "还有疑似被 AI 改写的标记待确认，确认后即可导出";
+    else if (docs.some(d => !d.aiText.trim())) exportBlockedReason = "队列中存在空白稿件，请先补充内容或移出后再导出";
+    else exportBlockedReason = "当前钥匙未命中队列中的全部稿件，请先核对钥匙或移出未命中稿件";
+  }
+
+  return { canCopy, canSaveCurrent, canExport, exportBlockedReason };
 }
 
 /** Label of one queue row; `null` when its own warnings already say enough. */

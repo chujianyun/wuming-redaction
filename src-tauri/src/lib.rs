@@ -47,9 +47,9 @@ pub fn run() {
 
                 let show_item = MenuItem::with_id(app, "tray_show", "打开主窗口", true, None::<&str>)?;
                 let quick_redact =
-                    MenuItem::with_id(app, "tray_quick_redact", "剪贴板速脱", true, None::<&str>)?;
+                    MenuItem::with_id(app, "tray_quick_redact", "从剪贴板新建脱敏", true, None::<&str>)?;
                 let quick_restore =
-                    MenuItem::with_id(app, "tray_quick_restore", "剪贴板速还", true, None::<&str>)?;
+                    MenuItem::with_id(app, "tray_quick_restore", "从剪贴板新建还原", true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(app)?;
                 let quit_item = MenuItem::with_id(app, "tray_quit", "退出", true, None::<&str>)?;
                 let menu = Menu::with_items(

@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.91</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.92</span>
         </a>
 
         <button
@@ -162,12 +162,80 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.92 -->
+        <article class="release-entry is-latest" id="v0.3.92">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.92">v0.3.92</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2027-01-01">2027-01-01</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.92"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">还原导出支持另存与路径确认，剪贴板收口进主工作区</h2>
+            <p class="release-summary">集中解决还原保存入口不明显、空态提前出现「选择钥匙」、仿真全命中标黄报警、不可逆掩码误入还原演示以及剪贴板双入口重复等问题。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增与优化</span>
+              <ul class="change-list">
+                <li><strong>还原终稿明确可保存。</strong> 右栏底栏新增「另存为…」可自选路径保存；左栏按份数显示「导出还原终稿 / 批量导出还原终稿」，点击弹出确认窗可查看文件与保存目录、更改位置并固定吸底显示「立即保存」。</li>
+                <li><strong>批量还原空态页对齐脱敏页。</strong> 未导入 AI 返回稿时居中显示导入引导卡、隐藏顶栏「选择钥匙」，同时保留「粘贴文本」按钮与整页 <code>Ctrl+V / ⌘V</code> 粘贴。</li>
+                <li><strong>仿真还原全命中提示更踏实。</strong> 钥匙中所有条目均命中时不再标黄或报「未还原处数未知」，改用平和提示告知全部项已命中并提醒抽查；确有缺失项时标黄并提供「查看未出现项」直达按钮。</li>
+                <li><strong>剪贴板入口统一收口至全功能主工作区。</strong> 移除顶栏重复小弹窗与独立映射态，左侧「从剪贴板新建」、托盘与全局快捷键统一直接建稿进主界面，完整复用规则开关、划词与同一会话映射。</li>
+                <li><strong>新手引导更精准。</strong> 第 3 步高亮框精准仅包住「批量还原」单按钮；第 1、2 步精简文案并保留原文件不动、防漏脱与口令提醒。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>杜绝不可逆掩码误入还原报假冲突。</strong> 切到「批量还原」不再静默塞入演示稿；不可逆掩码模式禁止生成还原演示或绑定钥匙，真实冲突场景提供准确提示与「清空队列」脱困入口。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.92_macos-arm64.dmg"
+                download="wuming-redaction_0.3.92_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.92_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.92_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.92_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.92_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.91 -->
-        <article class="release-entry is-latest" id="v0.3.91">
+        <article class="release-entry" id="v0.3.91">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.91">v0.3.91</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2026-12-31">2026-12-31</time>
             <a
@@ -200,7 +268,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"
