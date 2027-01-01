@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, webkit } from "playwright-core";
+import { openRestoreDemo } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1431);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -315,9 +316,10 @@ try {
     });
     return out + longDoc.slice(cursor);
   }, { longDoc, origs, tokens });
-  await page.locator(".seg-btn", { hasText: "文档还原" }).click();
-  await page.locator('[data-testid="restore-add-blank-btn"]').click();
-  await page.locator('[data-testid="restore-ai-textarea"]').fill(redactedLong);
+  // Keep the demo drafts in the queue: 「全部文档一键确认」 only shows for two or more drafts.
+  await openRestoreDemo(page);
+  await page.getByTestId("restore-add-blank-btn").click();
+  await page.getByTestId("restore-ai-textarea").fill(redactedLong);
   await page.waitForFunction(() => document.querySelectorAll(".preview-surface .tok-fuzzy").length > 10);
   const markers = redactedLong.match(/(?:〔|\[ )[一-龥]\d{2,}(?: \]|〕)/g);
   const sel = ".tok-restored, .tok-fuzzy";

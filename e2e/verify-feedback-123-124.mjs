@@ -13,6 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1535);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -349,9 +350,7 @@ async function testSyntheticMiddleHighlightAndMissingList() {
   // 删除末尾“，抄送邮箱：...”让该邮箱成为钥匙里未出现的项，同时保留文号、金额与手机号
   const synTextMissingOne = synTextFull.replace(/，抄送邮箱：.*$/, "。");
 
-  await a.tab("文档还原");
-  await a.page.waitForTimeout(300);
-  await a.id("restore-ai-textarea").fill(synTextMissingOne);
+  await pasteAndRestore(a.page, synTextMissingOne);
   await a.page.waitForTimeout(450);
 
   await step("123 ①② 仿真还原模式：中栏高亮仿真文号与手机号，点击右栏双向框选，清单展示钥匙未出现项", async () => {

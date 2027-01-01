@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1486);
 const OUT_DIR = path.resolve(
@@ -314,14 +315,7 @@ try {
   assert.ok(redacted4.includes("小区") && redacted4.includes("大厦"), `redacted4 lost 小区/大厦: ${redacted4}`);
   assert.ok(!redacted4.includes("松林村") && !redacted4.includes("龙和"), `redacted4 leaked source: ${redacted4}`);
 
-  await page.getByRole("button", { name: /文档还原/ }).click();
-  await page.waitForTimeout(250);
-  const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
-  if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();
-  const aiArea = page.getByTestId("restore-ai-textarea");
-  await aiArea.waitFor({ state: "visible" });
-  await aiArea.fill(redacted4);
-  await page.waitForTimeout(350);
+  await pasteAndRestore(page, redacted4);
 
   await page.getByTestId("restore-synthetic-badge").waitFor({ state: "visible" });
   const restored = await page.locator(".restore-surface, .preview-surface").last().innerText();

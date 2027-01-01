@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1477);
 const OUT_DIR = path.resolve(
@@ -245,15 +246,8 @@ try {
   console.log("PASS #62 keep-suffix toggle, rendering & mode gating");
 
   // ---------- 4. 文档还原页：验证带后缀占位符三层无损还原 ----------
-  await page.getByRole("button", { name: /文档还原/ }).click();
-  await page.waitForTimeout(200);
-  const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
-  if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();
-  const aiArea = page.getByTestId("restore-ai-textarea");
-  await aiArea.waitFor({ state: "visible" });
   const aiSample = "关于〔企01〕能源集团有限公司在[年1]年落实〔文01〕并通知**〔企02〕**卫生院的纪要。";
-  await aiArea.fill(aiSample);
-  await page.waitForTimeout(350);
+  await pasteAndRestore(page, aiSample);
   // 应检测到 1 处精确（〔企01〕能源集团有限公司）+ 3 处模糊/兜底（[年1]年、〔文01〕省略后缀、**〔企02〕**卫生院）
   const fuzzyConfirmBtn = page.getByTestId("restore-fuzzy-summary-confirm-btn");
   await fuzzyConfirmBtn.waitFor({ state: "visible" });

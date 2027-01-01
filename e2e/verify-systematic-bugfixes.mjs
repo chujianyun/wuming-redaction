@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { openRestoreDemo, openTab } from "./helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -119,60 +120,54 @@ try {
   // 2) Switch back to redact, verify shortcut Cmd/Ctrl+Shift+C copies newly selected Doc B (not Doc A).
   await page.locator(".seg-btn", { hasText: "文档脱敏" }).click();
   await page.waitForTimeout(300);
-  const docItems = page.locator(".doc-item, .queue-item");
-  const docCount = await docItems.count();
-  if (docCount >= 2) {
-    await docItems.nth(0).click();
-    await page.waitForTimeout(150);
-    await page.keyboard.press("Meta+Shift+c");
-    await page.waitForTimeout(200);
-    const clipA = await page.evaluate(() => navigator.clipboard.readText());
-
-    await docItems.nth(1).click();
+  await page.getByTestId("load-sample-docs-btn").click();
+  const docItems = page.locator(".queue-item");
+  await docItems.nth(1).waitFor();
+  const copyActive = async (nth) => {
+    await docItems.nth(nth).click();
     await page.waitForTimeout(200);
     await page.keyboard.press("Meta+Shift+c");
     await page.waitForTimeout(200);
-    const clipB = await page.evaluate(() => navigator.clipboard.readText());
-    assert(clipA !== clipB, "Shortcut copied stale Doc A after switching to Doc B!");
-    console.log("OK 02-shortcut-copy-active-doc: clipA != clipB");
-  }
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  const clipA = await copyActive(0);
+  const clipB = await copyActive(1);
+  assert(clipA && clipB, "Shortcut must copy the active doc");
+  assert(clipA !== clipB, "Shortcut copied stale Doc A after switching to Doc B!");
+  console.log("OK 02-shortcut-copy-active-doc: clipA != clipB");
   await page.screenshot({ path: path.join(REPORT_DIR, "02-shortcut-copy-active-doc.png") });
 
   // 3) ExportSheet passphrase must be cleared after closing/reopening.
-  const exportBtn = page.getByTestId("open-export-btn").or(page.getByRole("button", { name: /导出脱敏/ })).first();
-  if (await exportBtn.isVisible().catch(() => false)) {
-    await exportBtn.click();
-    await page.waitForTimeout(250);
-    const pwInput = page.locator('input[type="password"]').first();
-    if (await pwInput.count()) {
-      await pwInput.fill("MySecret123");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(250);
-      await exportBtn.click();
-      await page.waitForTimeout(250);
-      const pwVal = await page.locator('input[type="password"]').first().inputValue();
-      assert(pwVal === "", `ExportSheet leaked passphrase on reopen: ${pwVal}`);
-      await page.screenshot({ path: path.join(REPORT_DIR, "03-export-passphrase-cleared.png") });
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
-      console.log("OK 03-export-passphrase-cleared");
-    }
-  }
+  const exportBtn = page.getByRole("button", { name: /导出脱敏文件/ });
+  const pwInput = page.locator('input[type="password"]').first();
+  await exportBtn.click();
+  await pwInput.fill("demo-pass-123");
+  await page.keyboard.press("Escape");
+  await pwInput.waitFor({ state: "detached" });
+  await exportBtn.click();
+  await pwInput.waitFor();
+  const pwVal = await pwInput.inputValue();
+  assert(pwVal === "", `ExportSheet leaked passphrase on reopen: ${pwVal}`);
+  await page.screenshot({ path: path.join(REPORT_DIR, "03-export-passphrase-cleared.png") });
+  await page.keyboard.press("Escape");
+  await pwInput.waitFor({ state: "detached" });
+  console.log("OK 03-export-passphrase-cleared");
 
-  // 4) QuickClipboardSheet: Tab/Enter on Close button must NOT trigger writeback!
-  const quickBtn = page.getByTestId("quick-clipboard-btn");
-  await quickBtn.click();
-  await page.waitForTimeout(250);
-  const quickTa = page.locator('[data-testid="quick-clipboard-backdrop"] textarea').first();
-  await quickTa.fill("联系人：张三，电话：13800138000");
-  await page.waitForTimeout(350);
-  const closeBtn = page.locator('[data-testid="quick-clipboard-backdrop"] button', { hasText: /关闭/ }).first();
-  await closeBtn.focus();
-  await page.screenshot({ path: path.join(REPORT_DIR, "04-quick-clipboard-safe-enter.png") });
+  // 4) Enter on 「取消」 must close the dialog, never run its main action.
+  // The quick clipboard dialog this guarded was removed in v0.3.92 (9538764); the restore export dialog is its successor.
+  await openTab(page, "文档还原");
+  await page.locator(".queue-item .queue-remove").click();
+  await openRestoreDemo(page);
+  await page.getByRole("button", { name: "全部文档一键确认" }).click();
+  await page.locator('[data-testid="restore-batch-export-btn"]:enabled').click();
+  const exportSheet = page.getByTestId("restore-export-sheet");
+  await exportSheet.getByRole("button", { name: "取消", exact: true }).focus();
+  await page.screenshot({ path: path.join(REPORT_DIR, "04-restore-export-safe-enter.png") });
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(200);
-  assert(!(await page.getByTestId("quick-clipboard-backdrop").isVisible().catch(() => false)), "QuickClipboard modal did not close on Enter on Close button!");
-  console.log("OK 04-quick-clipboard-safe-enter");
+  await exportSheet.waitFor({ state: "detached" });
+  await page.waitForTimeout(400);
+  assert(!/已导出/.test(await page.locator("body").innerText()), "Enter on 取消 must not export!");
+  console.log("OK 04-restore-export-safe-enter");
 
   // 5) DictView: quick-add deduplicates same primary
   await page.getByRole("button", { name: /词库/ }).first().click().catch(() => {});

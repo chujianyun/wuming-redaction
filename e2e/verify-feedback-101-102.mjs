@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1471);
 const CHROME_PATH =
@@ -284,12 +285,7 @@ try {
 
   // Copy redacted text and verify 100% lossless restoration in Restore tab
   const redactedFull = lines102.join("\n");
-  await p2.locator(".seg-btn", { hasText: "文档还原" }).click();
-  await p2.waitForTimeout(300);
-  const restoreInput = p2.locator("textarea").first();
-  await restoreInput.waitFor({ state: "visible" });
-  await restoreInput.fill(redactedFull);
-  await p2.waitForTimeout(350);
+  await pasteAndRestore(p2, redactedFull);
   const restoredPreview = await p2.locator(".restore-preview, .preview-surface").first().innerText();
   assert.ok(restoredPreview.includes("昆明、昭通、文山、红河、保山5个州（市）"), `restore failed: ${restoredPreview}`);
   assert.ok(restoredPreview.includes("昆明市审计局") && restoredPreview.includes("红河州审计局"));

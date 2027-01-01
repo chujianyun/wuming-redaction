@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { newFromClipboard, openRestoreDemo, openTab, pasteAndRestore, useSessionKey } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1425);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -137,7 +138,7 @@ async function run() {
     });
 
     await check("E2E-04", "文档还原受控模糊召回与残留拦截条", "04-restore-fuzzy-gate.png", async () => {
-      await page.locator(".seg-btn", { hasText: "文档还原" }).click();
+      await openRestoreDemo(page);
       await page.waitForSelector(".gate-bar");
       const gateText = await page.locator(".gate-bar").innerText();
       assert.ok(gateText.includes("疑似改写"), "gate bar must warn on fuzzy token");
@@ -162,14 +163,13 @@ async function run() {
         segTexts[0].includes("文档脱敏") && segTexts[1].includes("文档还原"),
         `unexpected segmented order: ${JSON.stringify(segTexts)}`
       );
-      const quickBox = await page.locator('[data-testid="quick-clipboard-btn"]').boundingBox();
       const redactedBox = await page.locator('[data-testid="open-redacted-dir-btn"]').boundingBox();
       const dictBtn = page.locator('[data-testid="dict-tab-btn"]');
       const dictBox = await dictBtn.boundingBox();
-      assert.ok(quickBox && redactedBox && dictBox, "titlebar action buttons must be visible");
+      assert.ok(redactedBox && dictBox, "titlebar action buttons must be visible");
       assert.ok(
-        quickBox.x + quickBox.width <= redactedBox.x + 1 && redactedBox.x + redactedBox.width <= dictBox.x + 1,
-        "titlebar action buttons must be ordered: 剪贴板速脱 -> 已脱敏文件 -> 词库"
+        redactedBox.x + redactedBox.width <= dictBox.x + 1,
+        "titlebar action buttons must be ordered: 已脱敏文件 -> 词库"
       );
       await dictBtn.click();
       await page.waitForSelector(".dict-list");
@@ -1272,15 +1272,11 @@ async function run() {
       await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
       await tourPage.waitForSelector(".preview-surface .tok");
 
-      // Switch to Restore tab, clear existing restore items to test empty-queue direct paste
+      // Switch to Restore tab, which starts empty, to test direct paste
       await tourPage.locator(".segmented .seg-btn", { hasText: "文档还原" }).click();
       await tourPage.waitForSelector('[data-testid="restore-dropzone"]');
 
-      // Remove existing demo items until empty
-      while ((await tourPage.locator(".queue-item .queue-remove").count()) > 0) {
-        await tourPage.locator(".queue-item .queue-remove").first().click({ force: true });
-      }
-      assert.equal(await tourPage.locator(".queue-item").count(), 0, "restore queue should be empty");
+      assert.equal(await tourPage.locator(".queue-item").count(), 0, "restore queue must start empty");
       assert.ok(
         await tourPage.locator('[data-testid="restore-import-files-btn"]').isVisible(),
         "restore queue must expose 导入 AI 返回稿 button"
@@ -1294,12 +1290,18 @@ async function run() {
         "empty restore queue must expose secondary 加载演示稿 button"
       );
 
-      // Direct paste/type into empty restore textarea must auto-create a restore doc and restore tokens
+      // Pasting anywhere on the empty page must create a restore doc; the session key then restores its tokens
       const aiArea = tourPage.locator('[data-testid="restore-ai-textarea"]');
-      assert.equal(await aiArea.isDisabled(), false, "empty restore textarea must NOT be disabled");
-      await aiArea.fill("外部 AI 润色回复：请 〔企01〕能源集团有限公司 安排推进 〔项01〕。");
-      await tourPage.waitForTimeout(250);
-      assert.equal(await tourPage.locator(".queue-item").count(), 1, "typing into empty restore area should create a restore doc");
+      const pasted = "外部 AI 润色回复：请 〔企01〕能源集团有限公司 安排推进 〔项01〕。";
+      await tourPage.evaluate((text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", text);
+        document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      }, pasted);
+      await aiArea.waitFor();
+      assert.equal(await aiArea.inputValue(), pasted, "pasted text must land in the new draft");
+      assert.equal(await tourPage.locator(".queue-item").count(), 1, "pasting on the empty page should create a restore doc");
+      await useSessionKey(tourPage);
       const restoredPreview = await tourPage.locator(".preview-surface").innerText();
       assert.ok(restoredPreview.includes("请 华东能源集团有限公司 安排"), "token should restore to original org");
 
@@ -1622,7 +1624,7 @@ async function run() {
       }
     });
 
-    await checkTour("E2E-34", "第一批增量：剪贴板速脱速还、仅本次划词补脱、低置信度核对与元数据净化明细", "34-batch1-incremental.png", async () => {
+    await checkTour("E2E-34", "第一批增量：从剪贴板新建并还原、仅本次划词补脱、低置信度核对与元数据净化明细", "34-batch1-incremental.png", async () => {
       // Load sample docs so we have Office files (.docx/.xlsx) + model hits
       await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
       await tourPage.waitForSelector(".preview-surface .tok");
@@ -1654,25 +1656,20 @@ async function run() {
       await tourPage.keyboard.press("Escape");
       await tourPage.locator(".settings-sheet").waitFor({ state: "detached" });
 
-      // 4) Quick Clipboard Redact -> Restore micro-interaction
-      await tourPage.locator('[data-testid="quick-clipboard-btn"]').click();
-      const quickSheet = tourPage.locator('[data-testid="quick-clipboard-sheet"]');
-      await quickSheet.waitFor({ state: "visible" });
-      const quickInput = tourPage.locator('[data-testid="quick-clip-input"]');
-      await quickInput.fill("请华东能源集团有限公司王经理核对手机号 13800138000。");
+      // 4) Clipboard redact -> restore round trip (the quick clipboard dialog moved into the main workspace in v0.3.92)
+      assert.equal(await tourPage.locator('[data-testid="quick-clipboard-btn"]').count(), 0, "no second clipboard entry in the titlebar");
+      await newFromClipboard(tourPage, "请华东能源集团有限公司王经理核对手机号 13800138000。");
       await tourPage.waitForTimeout(250);
-      const quickPreviewText = await tourPage.locator('[data-testid="quick-clip-preview"]').innerText();
-      assert.ok(quickPreviewText.includes("〔企01〕"), "quick redact must redact org");
-      assert.ok(!quickPreviewText.includes("13800138000"), "quick redact must redact phone");
+      const clipPreview = await tourPage.locator(".preview-surface").innerText();
+      assert.ok(clipPreview.includes("〔企01〕"), "clipboard redact must redact org");
+      assert.ok(!clipPreview.includes("13800138000"), "clipboard redact must redact phone");
 
-      // Switch to Quick Restore tab and verify restore preview works
-      await tourPage.locator('[data-testid="quick-mode-restore"]').click();
-      await quickInput.fill("AI润色回复：已通知 〔企01〕 核实。");
-      await tourPage.waitForTimeout(250);
-      const quickRestoreText = await tourPage.locator('[data-testid="quick-clip-preview"]').innerText();
-      assert.ok(quickRestoreText.includes("华东能源集团有限公司"), "quick restore must restore org token");
-      await tourPage.keyboard.press("Escape");
-      await quickSheet.waitFor({ state: "detached" });
+      await pasteAndRestore(tourPage, "AI润色回复：已通知 〔企01〕能源集团有限公司 核实。");
+      assert.ok(
+        (await tourPage.locator(".preview-surface").innerText()).includes("华东能源集团有限公司"),
+        "restore must bring the org back"
+      );
+      await openTab(tourPage, "文档脱敏");
     });
 
     await checkTour("E2E-35", "本地安全白盒浮层观测指标（精简版，无 10 秒演练弹窗）", "35-security-whitebox.png", async () => {

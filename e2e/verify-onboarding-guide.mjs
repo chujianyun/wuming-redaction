@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { openRestoreDemo } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1506);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -148,8 +149,7 @@ try {
     const source = page.locator("textarea.editor-textarea").first();
     await source.fill("联系人：周建国，电话 13900001234。补一句。");
     await page.waitForTimeout(400);
-    await page.locator('.segmented button:has-text("文档还原")').click();
-    await page.locator(".queue-item").first().waitFor();
+    await openRestoreDemo(page);
     const restoreBefore = await page.locator(".queue-list").innerText();
     const before = await saved(page);
 

@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium, webkit } from "playwright-core";
+import { openRestoreDemo, useSessionKey } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1507);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -81,12 +82,11 @@ try {
   if (ONLY !== "restore") await bothWays("脱敏页：清空后再导入仍然同步", "redact-source-textarea");
 
   const redacted = await page.locator(".preview-surface").evaluate((el) => el.textContent);
-  // With documents in the redaction queue the restore page fills itself with a demo.
   await clearQueue();
   await page.locator(".seg-btn", { hasText: "文档还原" }).click();
   await page.getByTestId("restore-empty-actions").waitFor();
   await page.getByTestId("restore-file-input").setInputFiles({ name: "AI稿.txt", mimeType: "text/plain", buffer: Buffer.from(redacted) });
-  await page.getByRole("button", { name: /用本次脱敏/ }).click();
+  await useSessionKey(page);
   await ready(".tok-restored");
   await bothWays("还原页：空队列导入后两个方向都同步", "restore-ai-textarea");
   await page.screenshot({ path: path.join(OUT_DIR, "02-restore-after-import.png") });
@@ -94,12 +94,12 @@ try {
   // With results already available, backdrop and textarea mount in the same commit.
   // A working scrollbar alone does not prove the user is seeing the right words.
   if (ONLY !== "restore") {
-    // Start with fresh queues so the auto-generated return draft does not
-    // contaminate the empty-restore import scenario above.
+    // Start with fresh queues so the demo draft does not mix with the import scenario above.
     await page.reload();
     await page.getByTestId("empty-workspace-pane").waitFor();
     await redactInput.setInputFiles(file("重复核对.txt"));
     await ready(".tok");
+    await openRestoreDemo(page);
     for (let round = 1; round <= 3; round++) {
       for (const [tab, editorId, marks, tokens] of [
         ["文档还原", "restore-ai-textarea", ".src-restore-tok", ".tok-restored, .tok-fuzzy"],

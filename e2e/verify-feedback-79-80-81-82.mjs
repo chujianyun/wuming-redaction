@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1498);
 const OUT_DIR = path.resolve(
@@ -190,10 +191,7 @@ try {
   const previewForRestore = (await page.locator(".preview-surface").innerText()).trim();
 
   // ========== 5. Lossless restore round-trip ==========
-  await page.getByRole("button", { name: "文档还原" }).click();
-  await page.waitForTimeout(200);
-  await page.locator(".pane textarea").first().fill(previewForRestore);
-  await page.waitForTimeout(450);
+  await pasteAndRestore(page, previewForRestore);
   const restored = (await page.locator(".preview-surface").innerText()).trim();
   assert.equal(restored, MULTI_AMOUNT_AND_ADDR_TEXT, "TS synthetic round-trip restore mismatch");
   await page.screenshot({ path: path.join(OUT_DIR, "06-lossless-restore.png") });

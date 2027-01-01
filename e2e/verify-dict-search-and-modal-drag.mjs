@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { openRestoreDemo, openTab } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1439);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -156,25 +157,23 @@ try {
     await page.waitForTimeout(150);
   };
 
-  // 2.1 Quick Clipboard Modal
-  await page.getByRole("button", { name: "剪贴板速脱" }).click();
-  const quickSheet = page.locator('[data-testid="quick-clipboard-sheet"]');
-  await quickSheet.waitFor({ state: "visible" });
-  const quickTextarea = quickSheet.locator("textarea").first();
-  await quickTextarea.fill("华东能源集团有限公司联系人张明远 13800138000");
-  await dragOutLeft(quickTextarea);
-  assert.ok(await quickSheet.isVisible(), "QuickClipboardSheet must stay open after dragging left onto backdrop");
-  assert.equal(
-    await quickTextarea.inputValue(),
-    "华东能源集团有限公司联系人张明远 13800138000",
-    "QuickClipboardSheet textarea content must be preserved"
-  );
-  await shot("04-quick-clipboard-after-drag-out.png");
+  // 2.1 Restore export modal (the quick clipboard modal tested here was removed in v0.3.92, 9538764)
+  await openTab(page, "文档脱敏");
+  await page.getByTestId("load-sample-docs-btn").click();
+  await page.locator(".preview-surface .tok").first().waitFor();
+  await openRestoreDemo(page);
+  await page.getByRole("button", { name: "全部文档一键确认" }).click();
+  await page.locator('[data-testid="restore-batch-export-btn"]:enabled').click();
+  const exportSheet = page.getByTestId("restore-export-sheet");
+  await exportSheet.waitFor({ state: "visible" });
+  await dragOutLeft(page.getByTestId("restore-export-status-banner"));
+  assert.ok(await exportSheet.isVisible(), "RestoreExportSheet must stay open after dragging left onto backdrop");
+  await shot("04-restore-export-after-drag-out.png");
 
   // Direct backdrop click still dismisses
-  await page.locator('[data-testid="quick-clipboard-backdrop"]').click({ position: { x: 14, y: 14 } });
-  await quickSheet.waitFor({ state: "hidden" });
-  console.log("PASS #10: 剪贴板速脱弹窗拖选滑出左边界不消失，直接轻点遮罩空白仍可关闭");
+  await page.getByTestId("restore-export-backdrop").click({ position: { x: 14, y: 14 } });
+  await exportSheet.waitFor({ state: "hidden" });
+  console.log("PASS #10: 导出还原终稿弹窗拖选滑出左边界不消失，直接轻点遮罩空白仍可关闭");
 
   // 2.2 Feedback Modal (both description textarea and contact input!)
   await page.locator('[data-testid="help-menu-btn"]').click();
@@ -188,6 +187,7 @@ try {
 
   await dragOutLeft(fbTextarea);
   assert.ok(await feedbackBackdrop.isVisible(), "FeedbackModal must stay open after dragging from description textarea");
+  assert.equal(await fbTextarea.inputValue(), "测试从右往左拖选问题描述文字并滑出左边界松手", "textarea content must be preserved");
 
   await dragOutLeft(fbContactInput);
   assert.ok(await feedbackBackdrop.isVisible(), "FeedbackModal must stay open after dragging from contact input");

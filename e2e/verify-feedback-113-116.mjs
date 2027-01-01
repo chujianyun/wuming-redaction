@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { exportRestored } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1531);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -75,7 +76,11 @@ const legend = (page) => page.locator('[data-tour="restore-result"] .pane-footer
 async function restoreGroup() {
   const a = await open();
   await a.tab("文档还原");
-  await step("116 无文件：底部没有颜色说明", async () => assert.deepEqual(await legend(a.page), []));
+  await step("116 无文件：底部没有颜色说明", async () => {
+    // v0.3.92 起空队列显示合并后的导入区，整个底栏都不出现。
+    await a.id("restore-empty-workspace-pane").waitFor();
+    assert.equal(await a.page.locator(".main-area :is(.tok-restored,.tok-fuzzy,.tok-unmatched,.pane-footer)").count(), 0);
+  });
   await a.shot("01-restore-empty.png");
   await a.addRestore("仿真稿.txt", FAKE);
   await step("116 有文件无钥匙：底部没有颜色说明，状态条说明下一步", async () => {
@@ -116,7 +121,7 @@ async function restoreGroup() {
     await b.page.keyboard.press("Control+Shift+c");
     await b.toast("已复制当前还原终稿");
     assert.deepEqual(await b.copied(), ["甲方：青禾示例有限公司，联系人：周示例。"]);
-    await b.id("restore-batch-export-btn").click();
+    await exportRestored(b.page);
     await b.toast("已导出 1 份还原终稿");
   });
   await b.shot("04-restore-done.png");
@@ -146,7 +151,7 @@ async function restoreGroup() {
     await ai.fill("甲方：〔企01〕，另有〔企88〕。");
     await b.page.waitForTimeout(300);
     b.page.once("dialog", dialog => dialog.accept());
-    await b.id("restore-batch-export-btn").click();
+    await exportRestored(b.page);
     await b.toast("已导出 1 份，还有 1 处标记没有还原");
   });
   await step("116 有钥匙但无命中：不能把原文作为还原结果导出", async () => {

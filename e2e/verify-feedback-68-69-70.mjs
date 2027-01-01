@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1488);
 const OUT_DIR = path.resolve(
@@ -270,11 +271,7 @@ try {
   await shot(page, "04-id69-synthetic-region-consistent.png");
 
   // 一键前往文档还原页验证 100% 无损还原
-  await page.getByRole("button", { name: "文档还原" }).click();
-  await page.waitForTimeout(250);
-  const restoreInput = page.locator(".pane textarea").first();
-  await restoreInput.fill(preview69);
-  await page.waitForTimeout(450);
+  await pasteAndRestore(page, preview69);
   const restoredText = (await page.locator(".preview-surface").innerText()).trim();
   assert.equal(restoredText, ID69_TEXT, `restore mismatch:\nGOT:\n${restoredText}\nWANT:\n${ID69_TEXT}`);
   await shot(page, "05-id69-restore-lossless.png");

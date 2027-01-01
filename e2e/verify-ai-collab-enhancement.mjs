@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1442);
 const OUT_DIR = path.resolve(
@@ -87,11 +88,8 @@ try {
   await shot(page, "02-synthetic-mode-preview.png");
 
   // 验证拟真假数据在文档还原页可一键无损还原并显示「拟真还原模式」徽标
-  await page.getByRole("button", { name: "文档还原" }).click();
-  await page.waitForTimeout(250);
   const aiArea = page.getByTestId("restore-ai-textarea");
-  await aiArea.fill(synPreview);
-  await page.waitForTimeout(250);
+  await pasteAndRestore(page, synPreview);
   await page.getByTestId("restore-synthetic-badge").waitFor({ state: "visible" });
   const synRestored = await page.locator(".preview-surface").innerText();
   assert.ok(synRestored.includes("华东能源集团有限公司"), "synthetic org must restore losslessly");

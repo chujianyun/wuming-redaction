@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1479);
 const OUT_DIR = path.resolve(
@@ -222,10 +223,7 @@ try {
   await page.waitForTimeout(200);
 
   // 验证文档还原页显示「仿真还原模式」徽标
-  await page.getByRole("button", { name: "文档还原" }).click();
-  await page.waitForTimeout(250);
-  await page.getByTestId("restore-ai-textarea").fill(synPreview);
-  await page.waitForTimeout(300);
+  await pasteAndRestore(page, synPreview);
   const restoreBadge = (await page.getByTestId("restore-synthetic-badge").innerText()).trim();
   assert.equal(restoreBadge, "仿真还原模式", `unexpected restore badge: ${restoreBadge}`);
   await shot(page, "06-restore-synthetic-badge.png");

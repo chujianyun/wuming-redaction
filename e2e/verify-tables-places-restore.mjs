@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { useSessionKey } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1496);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -141,8 +142,14 @@ try {
 
   await tab("文档还原");
   await clearRestore();
-  await step("还原：没有稿件", () => expectStatus("neutral", "拖入 AI 返回稿即可开始"), "04-restore-empty.png");
+  // v0.3.92 起空队列不显示状态条，由导入区说明下一步。
+  await step("还原：没有稿件", async () => {
+    assert.match(await page.getByTestId("restore-empty-workspace-box").innerText(), /拖入 AI 返回稿即可开始还原/);
+    assert.equal(await status.count(), 0);
+    assert.equal(await badge.count(), 0);
+  }, "04-restore-empty.png");
   await importText("full.txt", redacted);
+  await useSessionKey(page);
   await step("还原：全部还原", async () => {
     assert.equal(await status.count(), 0);
     assert.match(await page.getByTestId("restore-legend").innerText(), /已还原 2/);
@@ -151,7 +158,7 @@ try {
   await clearRestore();
   await importText("partial.txt", `甲方代表微信号：${tokens[0]}，手机请另询。`);
   await step("还原：部分内容没找到", async () => {
-    await expectStatus("warn", "已还原 1 处。钥匙里还有 1 项没在稿件中找到");
+    await expectStatus("warn", "已还原 1 处，钥匙中另有 1 项未在稿件中出现");
     assert.match(await status.locator("span").first().getAttribute("title"), /13812345678/);
   }, "06-restore-partial.png");
   await clearRestore();

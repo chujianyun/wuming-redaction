@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1502);
 const CHROME_PATH =
@@ -111,10 +112,7 @@ try {
   }
   await check("还原页换回全部原文", async () => {
     assert.equal(await redact(SOURCE), EXPECTED);
-    await page.getByRole("button", { name: /文档还原/ }).click();
-    const add = page.getByTestId("restore-add-blank-btn");
-    if (await add.count()) await add.click();
-    await page.getByTestId("restore-ai-textarea").fill(EXPECTED);
+    await pasteAndRestore(page, EXPECTED);
     const result = page.locator(".restore-surface, .preview-surface").last();
     await page.waitForFunction(
       (v) => [...document.querySelectorAll(".restore-surface, .preview-surface")].pop()?.textContent?.includes(v),

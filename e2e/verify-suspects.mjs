@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium, webkit } from "playwright-core";
+import { newFromClipboard } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1433);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -261,23 +262,28 @@ try {
     assert.equal(await nav.count(), 0);
   });
 
-  await step("剪贴板速脱：点黄色文字即可脱敏", async () => {
-    await page.locator('[data-testid="quick-clipboard-btn"]').click();
-    await page.locator('[data-testid="quick-clip-input"]').fill("合同编号：HT-2026-0077，热线 400-123-4567，手机 13812345678");
+  // 「剪贴板速脱」弹窗在 v0.3.92 并入左侧「从剪贴板新建」，同样的检查改在主工作区做。
+  await step("从剪贴板新建：点黄色文字即可脱敏", async () => {
+    const burn = page.getByTestId("burn-session-btn");
+    await burn.click();
+    await burn.click();
+    await page.getByTestId("empty-workspace-pane").waitFor();
+    await newFromClipboard(page, "合同编号：HT-2026-0077，热线 400-123-4567，手机 13812345678");
     await settle();
-    const quick = page.locator('[data-testid="quick-clip-preview"]');
+    const quick = preview;
     assert.ok(!(await quick.innerText()).includes("400-123-4567"), "热线号码默认直接脱敏");
     assert.ok((await quick.innerText()).includes("HT-2026-0077"));
     assert.deepEqual(await quick.locator(".suspect").allInnerTexts(), ["HT-2026-0077"]);
     assert.equal(await quick.innerText(), "合同编号：HT-2026-0077，热线 〔号01〕，手机 〔号02〕");
     await quick.locator(".suspect").click();
+    await page.getByTestId("suspect-redact-btn").click();
     await settle();
     assert.ok(!(await quick.innerText()).includes("HT-2026-0077"));
     const result = await quick.innerText();
     assert.equal(result, "合同编号：〔词01〕，热线 〔号01〕，手机 〔号02〕");
     assert.ok(!result.includes("13812345678") && !result.includes("400-123-4567"));
-    await page.getByTestId("quick-write-clipboard-btn").click();
-    await quick.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "复制当前份" }).click();
+    await page.locator(".toast", { hasText: "已复制脱敏文本" }).waitFor();
     const clip = await page.evaluate(() => window.__clip);
     assert.ok(clip.startsWith(result));
     for (const secret of ["HT-2026-0077", "13812345678", "400-123-4567"]) assert.ok(!clip.includes(secret));

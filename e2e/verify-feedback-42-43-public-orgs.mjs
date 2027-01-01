@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1462);
 const OUT_DIR = path.resolve(
@@ -222,11 +223,7 @@ try {
     await page.screenshot({ path: path.join(OUT_DIR, "02-feedback-42-region-off-dict-fragments.png") });
 
     // 验证脱敏→还原闭环（点击顶部「文档还原」并把脱敏文本粘贴还原）
-    await page.locator(".segmented .seg-btn", { hasText: "文档还原" }).click();
-    await page.waitForSelector('[data-testid="restore-ai-textarea"]');
-    const restoreTextarea = page.locator('[data-testid="restore-ai-textarea"]');
-    await restoreTextarea.fill(lines.join("\n"));
-    await page.waitForTimeout(300);
+    await pasteAndRestore(page, lines.join("\n"));
     const restoredText = (await page.locator(".preview-surface").innerText()).trim();
     assert.equal(restoredText, FB42_TEXT, `还原结果必须 100% 字节一致：\n${restoredText}`);
     await page.screenshot({ path: path.join(OUT_DIR, "07-feedback-42-restore-roundtrip.png") });

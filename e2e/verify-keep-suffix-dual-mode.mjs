@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1482);
 const OUT_DIR = path.resolve(
@@ -215,14 +216,7 @@ try {
   await keepToggle.click(); // 关闭后缀 -> 强隐匿
   await page.waitForTimeout(350);
   const synOffForRestore = await preview.innerText();
-  await page.getByRole("button", { name: /文档还原/ }).click();
-  await page.waitForTimeout(250);
-  const addBlank = page.getByTestId("restore-add-blank-btn");
-  if ((await addBlank.count()) > 0) await addBlank.click();
-  const aiArea = page.getByTestId("restore-ai-textarea");
-  await aiArea.waitFor({ state: "visible" });
-  await aiArea.fill(synOffForRestore);
-  await page.waitForTimeout(400);
+  await pasteAndRestore(page, synOffForRestore);
   const restoredText = await page.locator(".restore-surface, .preview-surface").last().innerText();
   for (const orig of [
     "清河市人民医院",

@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1479);
 const OUT_DIR = path.resolve(
@@ -260,16 +261,7 @@ try {
   console.log("PASS #64 disabling regionAddress falls back to yellow suspect hints");
 
   // ---------- 7. ID 64：文档还原 100% 无损闭环（精确 + 省略后缀 + Markdown 包裹） ----------
-  await page.getByRole("button", { name: /文档还原/ }).click();
-  await page.waitForTimeout(200);
-  const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
-  if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();
-  const aiArea = page.getByTestId("restore-ai-textarea");
-  await aiArea.waitFor({ state: "visible" });
-  await aiArea.fill(
-    "核查报告：〔址01〕小区已完成登记，另核实〔址02〕与**〔址03〕**花园，由〔企01〕村委会配合。"
-  );
-  await page.waitForTimeout(300);
+  await pasteAndRestore(page, "核查报告：〔址01〕小区已完成登记，另核实〔址02〕与**〔址03〕**花园，由〔企01〕村委会配合。");
   const fuzzyBtn = page.getByTestId("restore-fuzzy-summary-confirm-btn");
   await fuzzyBtn.waitFor({ state: "visible" });
   await fuzzyBtn.click();

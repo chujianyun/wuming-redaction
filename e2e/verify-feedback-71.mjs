@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1491);
 const OUT_DIR = path.resolve(
@@ -180,11 +181,7 @@ try {
   await page.waitForTimeout(150);
 
   // ========== 2. 仿真模式无损还原校验 ==========
-  await page.getByRole("button", { name: "文档还原" }).click();
-  await page.waitForTimeout(250);
-  const restoreInput = page.locator(".pane textarea").first();
-  await restoreInput.fill(synPreview);
-  await page.waitForTimeout(450);
+  await pasteAndRestore(page, synPreview);
   const restoredSyn = (await page.locator(".preview-surface").innerText()).trim();
   assert.equal(restoredSyn, FB71_TEXT, `synthetic restore mismatch:\nGOT:\n${restoredSyn}\nWANT:\n${FB71_TEXT}`);
   await shot(page, "03-synthetic-restore-lossless.png");

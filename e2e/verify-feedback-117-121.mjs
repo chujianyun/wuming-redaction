@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { openRestoreDemo } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1533);
 const URL = `http://127.0.0.1:${PORT}/`;
@@ -81,7 +82,21 @@ async function layout(width, win) {
   const shot = (n) => a.page.screenshot({ path: path.join(OUT, `${width}-${win ? "win" : "mac"}-${n}.png`) });
   await step(`${tag} 空队列：没有提示和按钮，底部对齐`, async () => {
     if (win) assert.equal(await a.page.evaluate(() => document.body.dataset.os), "win");
-    await checkBottom(a.page, "空队列");
+    // v0.3.92 起空队列只有左栏和合并后的导入区，没有中右两栏和底栏。
+    const m = await a.page.evaluate(() => {
+      const pane = document.querySelector('[data-testid="restore-empty-workspace-pane"]');
+      const left = document.querySelector(".queue-pane");
+      return {
+        text: pane.parentElement.innerText,
+        foots: pane.parentElement.querySelectorAll(".pane-footer").length,
+        bottoms: [left, pane].map((e) => Math.round(e.getBoundingClientRect().bottom)),
+        over: pane.scrollWidth > pane.clientWidth + 1 || pane.scrollHeight > pane.clientHeight + 1,
+      };
+    });
+    assert.doesNotMatch(m.text, /重置演示稿|自动召回|尝试把任意/);
+    assert.equal(m.foots, 0, "空队列不应有底栏");
+    assert.equal(m.bottoms[0], m.bottoms[1], "空队列左右底边");
+    assert.ok(!m.over, "空队列内容溢出");
     assert.equal(await a.id("restore-load-demo-btn").isVisible(), true, "保留「加载演示稿」");
   });
   await shot("1-empty");
@@ -94,7 +109,7 @@ async function layout(width, win) {
   await a.id("empty-load-sample-btn").click();
   await a.page.locator(".queue-item").first().waitFor();
   await a.page.waitForTimeout(500);
-  await a.tab("文档还原");
+  await openRestoreDemo(a.page);
   await a.page.locator(".tok-fuzzy").first().waitFor();
   await step(`${tag} 有疑似改写：底部对齐，颜色说明不变`, async () => {
     await checkBottom(a.page, "疑似改写");
@@ -123,8 +138,6 @@ async function demo() {
   await a.id("preview-mode-strip").waitFor();
   await a.page.waitForTimeout(400);
   await a.tab("文档还原");
-  await a.page.locator(".queue-item").first().waitFor();
-  await clear(a.page);
   await step("加载演示稿：有勾选文件时载入并提示已载入", async () => {
     await a.id("restore-load-demo-btn").click();
     await a.page.locator(".toast", { hasText: "已载入演示稿" }).waitFor();
