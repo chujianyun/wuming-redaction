@@ -1,6 +1,6 @@
 // Start Vite on 127.0.0.1:49684, then run ego-browser nodejs < e2e/restore-129-131.ego.mjs.
 // Only the localhost browser adapter is exercised here. No system file or clipboard access.
-const name = "批量还原 · 129–131 开发验收";
+const name = "文档还原 · 129–131 开发验收";
 const t = (await listTaskSpaces()).some(s => s.name === name)
   ? await useTaskSpace(name) : await createTaskSpace(name);
 const p = t.page("p1");
@@ -78,13 +78,13 @@ await fixture();
 await click('role:button[name="+ 空白"]');
 await fill(id("redact-source-textarea"), "甲稿：demo@example.invalid 和 lab@example.invalid，回执发 demo@example.invalid。");
 await wait(() => document.querySelector(".preview-surface")?.textContent.includes("〔邮02〕"));
-await click('role:button[name*="批量脱敏导出"]');
+await click('role:button[name*="导出脱敏文件"]');
 await fill(".sheet input[type=password]", "demo-129");
 await click(id("export-confirm-btn"));
 await wait(() => JSON.parse(localStorage.getItem("wuming_redaction_mock_wmaps_v1")).length === 1);
 await p.reload();
 await fixture();
-await click('role:button[name*="批量还原"]');
+await click('role:button[name*="文档还原"]');
 await shot("01-choose",id("restore-import-key-btn"));
 await fill(id("restore-ai-textarea"), "甲稿：〔邮01〕和〔邮02〕，回执发〔邮01〕。");
 await wait(() => document.querySelector('[data-testid="restore-auto-wmap-bar"]'));
@@ -117,11 +117,11 @@ if (inline) {
   await ready();
   verify(await p.evaluate(()=>!document.querySelector('[data-testid="restore-batch-export-btn"]').disabled),"换钥匙失败后取消保留原结果及导出能力");
 }
-await click('role:button[name*="批量脱敏"]');
+await click('role:button[name*="文档脱敏"]');
 await click('role:button[name="+ 空白"]');
 await fill(id("redact-source-textarea"), "乙稿：different@example.invalid 和 second@example.invalid。");
 await wait(() => document.querySelector(".preview-surface")?.textContent.includes("〔邮02〕"));
-await click('role:button[name*="批量还原"]');
+await click('role:button[name*="文档还原"]');
 await wait(() => document.querySelector(".preview-surface")?.textContent.includes("@") || document.querySelector('[data-testid="restore-conflict"]'));
 verify(await p.evaluate(() => {
   const text = document.querySelector(".preview-surface")?.textContent || "";
@@ -215,7 +215,7 @@ await click(id("passphrase-confirm-btn"));
 await ready();
 verify(await p.evaluate(()=>!document.querySelector('[data-testid="restore-conflict"]')&&!document.body.innerText.includes("重新保存")),"保存失败留在原位，可重试后恢复原对照表");
 await p.reload(); await fixture();
-await click('role:button[name*="批量还原"]');
+await click('role:button[name*="文档还原"]');
 await fill(id("restore-ai-textarea"),"〔邮01〕〔邮02〕");
 await wait(()=>document.querySelector('[aria-label="选择候选钥匙"]'));
 verify(await p.evaluate(()=>document.querySelector('[aria-label="选择候选钥匙"]').options.length===3 &&
@@ -231,7 +231,7 @@ await click(id("quick-clipboard-btn"));
 await fill(id("quick-clip-input"),"临时稿：temporary@example.invalid");
 await wait(()=>document.querySelector(".quick-clip-preview")?.innerText.includes("〔邮01〕"));
 await click(id("quick-write-clipboard-btn"));
-await click('role:button[name*="批量还原"]');
+await click('role:button[name*="文档还原"]');
 await click('role:button[name*="用剪贴板速脱"]');
 await wait(()=>document.body.innerText.includes("退出前请保存钥匙"));
 await shot("14-temp",".queue-footer-stack .pane-meta",".queue-footer-stack .gate-actions");
@@ -250,7 +250,7 @@ await p.evaluate(()=>{
     mappings:[{...saved.mappings[0],token:"〔邮88〕"}]};
   localStorage.setItem(k, JSON.stringify([manual,wrong]));
 });
-await click('role:button[name*="批量还原"]');
+await click('role:button[name*="文档还原"]');
 await fill(id("restore-ai-textarea"),"手选稿〔邮01〕〔邮02〕");
 await wait(()=>document.querySelector('[data-testid="restore-import-key-btn"]'));
 const pick = async name => {

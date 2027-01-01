@@ -77,7 +77,7 @@ async function checkBottom(page, label) {
 async function layout(width, win) {
   const tag = `${width} ${win ? "Windows" : "Mac"}`;
   const a = await open(width, win);
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   const shot = (n) => a.page.screenshot({ path: path.join(OUT, `${width}-${win ? "win" : "mac"}-${n}.png`) });
   await step(`${tag} 空队列：没有提示和按钮，底部对齐`, async () => {
     if (win) assert.equal(await a.page.evaluate(() => document.body.dataset.os), "win");
@@ -90,11 +90,11 @@ async function layout(width, win) {
   await step(`${tag} 有文件、没有钥匙：底部对齐`, () => checkBottom(a.page, "有文件"));
   await shot("2-file");
   await clear(a.page);
-  await a.tab("批量脱敏");
+  await a.tab("文档脱敏");
   await a.id("empty-load-sample-btn").click();
   await a.page.locator(".queue-item").first().waitFor();
   await a.page.waitForTimeout(500);
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await a.page.locator(".tok-fuzzy").first().waitFor();
   await step(`${tag} 有疑似改写：底部对齐，颜色说明不变`, async () => {
     await checkBottom(a.page, "疑似改写");
@@ -108,21 +108,21 @@ async function layout(width, win) {
 
 async function demo() {
   const a = await open(1283, false);
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await step("加载演示稿：没有勾选文件时说明原因，不再说已重置", async () => {
     await a.id("restore-load-demo-btn").click();
     await a.page.locator(".toast").waitFor();
     const text = await a.page.locator(".toast").innerText();
     assert.doesNotMatch(text, /已重置|已载入/);
-    assert.match(text, /先在「批量脱敏」里勾选文件/);
+    assert.match(text, /先在「文档脱敏」里勾选文件/);
     assert.equal(await a.page.locator(".queue-item").count(), 0);
     await a.page.screenshot({ path: path.join(OUT, "demo-none.png") });
   });
-  await a.tab("批量脱敏");
+  await a.tab("文档脱敏");
   await a.page.locator('.queue-pane input[accept]').setInputFiles(file("示例.txt", "联系人手机 13800000000。"));
   await a.id("preview-mode-strip").waitFor();
   await a.page.waitForTimeout(400);
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await a.page.locator(".queue-item").first().waitFor();
   await clear(a.page);
   await step("加载演示稿：有勾选文件时载入并提示已载入", async () => {

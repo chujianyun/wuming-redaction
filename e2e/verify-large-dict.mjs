@@ -74,7 +74,7 @@ try {
   console.log(`PASS 批量导入 20,000 条行政区划去重成功 (${importMs}ms)，DOM 稳定为 ${renderedRows} 行`);
 
   // 2. Switch away to Redact tab and back to Dict tab; must open immediately without freezing
-  await page.getByRole("button", { name: /批量脱敏/ }).click();
+  await page.getByRole("button", { name: /文档脱敏/ }).click();
   await page.waitForTimeout(150);
   const tReopenStart = Date.now();
   await page.locator('[data-testid="dict-tab-btn"]').click();

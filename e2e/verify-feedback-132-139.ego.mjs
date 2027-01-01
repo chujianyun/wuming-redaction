@@ -156,14 +156,14 @@ const step3Geometry = await p.evaluate(() => {
     coversOnlyRestore: spot.left >= restoreBtn.left - 12 && spot.width < navTabs.width - 40,
   };
 });
-verify(Boolean(step3Geometry?.coversOnlyRestore), `132-3：步骤 3/3 精准仅框住「批量还原」(${JSON.stringify(step3Geometry)})`);
+verify(Boolean(step3Geometry?.coversOnlyRestore), `132-3：步骤 3/3 精准仅框住「文档还原」(${JSON.stringify(step3Geometry)})`);
 await shot("03-onboarding-step3.png", [
   { sel: '[data-tour="nav-restore"]', pos: "tr" },
   { sel: '[data-testid="onboarding-card"]', pos: "br" },
 ]);
 await p.click(id("onboarding-next"));
 
-// ========== 2. #134 批量还原空态页 ==========
+// ========== 2. #134 文档还原空态页 ==========
 await p.click('[data-tour="nav-restore"]');
 await wait(() => Boolean(document.querySelector('[data-testid="restore-empty-workspace-box"]')));
 const emptyCheck = await p.evaluate(() => ({
@@ -174,7 +174,7 @@ const emptyCheck = await p.evaluate(() => ({
 }));
 verify(
   emptyCheck.hasEmptyBox && !emptyCheck.hasKeyBtn && emptyCheck.hasPasteBtn && emptyCheck.hasMerged,
-  "134：批量还原空态使用居中导入卡且隐藏顶栏「选择钥匙」"
+  "134：文档还原空态使用居中导入卡且隐藏顶栏「选择钥匙」"
 );
 await shot("04-restore-empty.png", [
   { sel: '[data-testid="restore-empty-workspace-box"]', pos: "tl" },
@@ -201,10 +201,10 @@ await wait(() => {
 });
 const synthRedactedText = await p.evaluate(() => document.querySelector(".preview-surface")?.textContent || "");
 
-// 切到批量还原（确认不再偷塞演示稿）
+// 切到文档还原（确认不再偷塞演示稿）
 await p.click('[data-tour="nav-restore"]');
 await wait(() => Boolean(document.querySelector('[data-testid="restore-empty-workspace-box"]')));
-verify(true, "134/137：切到批量还原时保持干净空态，不再静默偷塞演示稿");
+verify(true, "134/137：切到文档还原时保持干净空态，不再静默偷塞演示稿");
 
 // 点击空态「粘贴文本」直接用脱敏稿模拟 AI 返回稿（全部钥匙项命中）
 await p.evaluate((t) => { window.__mockClipboardText = t; }, synthRedactedText);

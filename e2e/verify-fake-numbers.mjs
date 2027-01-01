@@ -111,7 +111,7 @@ try {
   }
   await check("还原页换回全部原文", async () => {
     assert.equal(await redact(SOURCE), EXPECTED);
-    await page.getByRole("button", { name: /批量还原/ }).click();
+    await page.getByRole("button", { name: /文档还原/ }).click();
     const add = page.getByTestId("restore-add-blank-btn");
     if (await add.count()) await add.click();
     await page.getByTestId("restore-ai-textarea").fill(EXPECTED);

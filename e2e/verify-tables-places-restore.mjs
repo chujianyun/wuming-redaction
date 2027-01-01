@@ -104,7 +104,7 @@ try {
   }, "13-table-complex.png");
 
   await step("有待确认内容时，导出弹窗主按钮是「去确认」", async () => {
-    await page.locator("button", { hasText: "批量脱敏导出" }).first().click();
+    await page.locator("button", { hasText: "导出脱敏文件" }).first().click();
     const review = page.locator('[data-testid="export-review-btn"]');
     assert.match(await review.getAttribute("class"), /btn-primary/);
     assert.equal(await page.locator('[data-testid="export-confirm-btn"]').innerText(), "保留原文并导出");
@@ -139,7 +139,7 @@ try {
   const tokens = redacted.match(/〔[^〕]+〕/g);
   assert.equal(tokens.length, 2, redacted);
 
-  await tab("批量还原");
+  await tab("文档还原");
   await clearRestore();
   await step("还原：没有稿件", () => expectStatus("neutral", "拖入 AI 返回稿即可开始"), "04-restore-empty.png");
   await importText("full.txt", redacted);
@@ -158,13 +158,13 @@ try {
   await importText("other.txt", "启明智联科技有限公司由林致远签署。");
   await step("还原：钥匙不匹配", () => expectStatus("warn", "这把钥匙没有匹配到任何内容"), "07-restore-wrong-key.png");
 
-  await tab("批量脱敏");
+  await tab("文档脱敏");
   await clearRestore();
   await page.waitForTimeout(400);
-  await tab("批量还原");
+  await tab("文档还原");
   await page.reload({ waitUntil: "networkidle" });
   for (let i = 0; i < 9 && (await page.locator(".queue-item .queue-remove").count()); i += 1) await page.locator(".queue-item .queue-remove").first().click();
-  await tab("批量还原");
+  await tab("文档还原");
   await clearRestore();
   await importText("fake.txt", "启明智联科技有限公司由林致远签署。");
   await step("还原：没有钥匙的仿真稿", async () => {

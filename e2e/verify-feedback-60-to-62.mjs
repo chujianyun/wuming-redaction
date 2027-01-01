@@ -5,7 +5,7 @@
 //           楚雄小白兔口腔诊所 黄标疑似提示；附近口腔诊所、去医院药房拿药 不误报。
 // 3. #61-B：反馈弹窗含「切勿粘贴真实人名、单位或涉密原文」温和提示语，且无自动收集上传开关。
 // 4. #62：保留类型后缀默认关闭（全脱）；勾选开启后生成 〔企01〕公司 / 〔年01〕年 / 〔文01〕号 / 〔企02〕卫生院 等；
-//         拟真与掩码模式自动置灰禁用；批量还原页验证精确、改写容错与省略后缀兜底三层无损还原；设置页白盒对照生效。
+//         拟真与掩码模式自动置灰禁用；文档还原页验证精确、改写容错与省略后缀兜底三层无损还原；设置页白盒对照生效。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -244,8 +244,8 @@ try {
   assert.equal(await keepToggle.isDisabled(), false);
   console.log("PASS #62 keep-suffix toggle, rendering & mode gating");
 
-  // ---------- 4. 批量还原页：验证带后缀占位符三层无损还原 ----------
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  // ---------- 4. 文档还原页：验证带后缀占位符三层无损还原 ----------
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(200);
   const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
   if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();

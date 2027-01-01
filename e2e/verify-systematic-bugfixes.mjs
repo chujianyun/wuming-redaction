@@ -100,7 +100,7 @@ try {
   await page.waitForTimeout(400);
 
   // 1) Restore nav badge must show warn (NOT green 零残留) when unmatched placeholders exist.
-  const restoreTabBtn = page.locator(".seg-btn", { hasText: "批量还原" });
+  const restoreTabBtn = page.locator(".seg-btn", { hasText: "文档还原" });
   await restoreTabBtn.click();
   await page.waitForTimeout(300);
   await page.getByTestId("restore-file-input").setInputFiles({
@@ -117,7 +117,7 @@ try {
   console.log("OK 01-restore-unmatched-badge:", badgeText);
 
   // 2) Switch back to redact, verify shortcut Cmd/Ctrl+Shift+C copies newly selected Doc B (not Doc A).
-  await page.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+  await page.locator(".seg-btn", { hasText: "文档脱敏" }).click();
   await page.waitForTimeout(300);
   const docItems = page.locator(".doc-item, .queue-item");
   const docCount = await docItems.count();

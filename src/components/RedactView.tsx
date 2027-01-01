@@ -1521,7 +1521,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
               disabled={selectedCount === 0}
               onClick={onOpenBatchExport}
             >
-              批量脱敏导出 ({selectedCount} 份)
+              导出脱敏文件 ({selectedCount} 份)
             </button>
           </div>
         </aside>
@@ -1571,7 +1571,7 @@ export const RedactView: React.FC<RedactViewProps> = ({
                 <p className="empty-workspace-desc">
                   支持 Word、Excel、PPT、WPS、PDF 与纯文本
                   <br />
-                  全部在本机离线处理
+                  全程在本机离线处理
                 </p>
                 <div className="empty-workspace-actions">
                   <button

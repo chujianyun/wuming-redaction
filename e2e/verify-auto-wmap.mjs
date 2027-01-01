@@ -99,7 +99,7 @@ async function run() {
     }
 
     // 1. Open batch export sheet from Redact view
-    await page.locator('button:has-text("批量脱敏导出")').first().click();
+    await page.locator('button:has-text("导出脱敏文件")').first().click();
     await page.locator(".sheet").waitFor({ state: "visible" });
     const batchNote = await page.locator(".sheet").innerText();
     assert.ok(

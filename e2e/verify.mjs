@@ -100,7 +100,7 @@ async function run() {
     await page.locator('[data-testid="load-sample-docs-btn"]').click();
     await page.waitForSelector(".tok");
 
-    await check("E2E-01", "批量脱敏首屏、白名单豁免与金额量词保留", "01-redact-initial.png", async () => {
+    await check("E2E-01", "文档脱敏首屏、白名单豁免与金额量词保留", "01-redact-initial.png", async () => {
       const queueCount = await page.locator(".queue-item").count();
       assert.equal(queueCount, 4, "expected 4 seeded docs in queue");
       const previewText = await page.locator(".preview-surface").innerText();
@@ -136,8 +136,8 @@ async function run() {
       assert.equal(isChecked, false, "classified doc must default to unchecked");
     });
 
-    await check("E2E-04", "批量还原受控模糊召回与残留拦截条", "04-restore-fuzzy-gate.png", async () => {
-      await page.locator(".seg-btn", { hasText: "批量还原" }).click();
+    await check("E2E-04", "文档还原受控模糊召回与残留拦截条", "04-restore-fuzzy-gate.png", async () => {
+      await page.locator(".seg-btn", { hasText: "文档还原" }).click();
       await page.waitForSelector(".gate-bar");
       const gateText = await page.locator(".gate-bar").innerText();
       assert.ok(gateText.includes("疑似改写"), "gate bar must warn on fuzzy token");
@@ -159,7 +159,7 @@ async function run() {
       const segTexts = await page.locator(".segmented .seg-btn").allInnerTexts();
       assert.equal(segTexts.length, 2, `segmented nav should only have 2 tabs, got: ${JSON.stringify(segTexts)}`);
       assert.ok(
-        segTexts[0].includes("批量脱敏") && segTexts[1].includes("批量还原"),
+        segTexts[0].includes("文档脱敏") && segTexts[1].includes("文档还原"),
         `unexpected segmented order: ${JSON.stringify(segTexts)}`
       );
       const quickBox = await page.locator('[data-testid="quick-clipboard-btn"]').boundingBox();
@@ -459,7 +459,7 @@ async function run() {
 
       // Close settings, go to redact tab, verify preview header neural backend indicator
       await page.locator(".settings-sheet button", { hasText: "完成" }).click();
-      await page.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+      await page.locator(".seg-btn", { hasText: "文档脱敏" }).click();
       const previewNeural = page.locator('[data-testid="preview-neural-backend"]');
       await previewNeural.waitFor({ state: "visible" });
       const previewNeuralText = await previewNeural.innerText();
@@ -739,7 +739,7 @@ async function run() {
     });
 
     await check("E2E-19", "全格式公文文号与多格式金额（符号/外币/中文大写）实时脱敏", "19-rules-docno-amounts.png", async () => {
-      await page.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await page.locator(".segmented .seg-btn", { hasText: "文档脱敏" }).click();
       await page.waitForSelector(".queue-pane");
 
       // Create a blank doc and paste test content with diverse doc numbers & amounts
@@ -1167,7 +1167,7 @@ async function run() {
 
       assert.equal(await tourPage.locator(".queue-item").count(), 0, "queue should be empty after clear");
       assert.ok(
-        await tourPage.getByRole("button", { name: /批量脱敏导出/ }).isDisabled(),
+        await tourPage.getByRole("button", { name: /导出脱敏文件/ }).isDisabled(),
         "batch export button must be disabled when queue is empty"
       );
 
@@ -1196,10 +1196,10 @@ async function run() {
       assert.equal(await editor.inputValue(), sentinelText, "undo should restore edited document content");
     });
 
-    await checkTour("E2E-29", "批量脱敏导出成功 Toast 一键清空队列、重新上传与阅后即焚边界", "29c-burn-session-boundary.png", async () => {
+    await checkTour("E2E-29", "导出脱敏文件成功 Toast 一键清空队列、重新上传与阅后即焚边界", "29c-burn-session-boundary.png", async () => {
       // Open Batch Export modal and confirm export (without wmap passphrase)
-      await tourPage.getByRole("button", { name: /批量脱敏导出/ }).click();
-      const exportSheet = tourPage.locator(".sheet").filter({ hasText: "批量脱敏导出" });
+      await tourPage.getByRole("button", { name: /导出脱敏文件/ }).click();
+      const exportSheet = tourPage.locator(".sheet").filter({ hasText: "导出脱敏文件" });
       await exportSheet.waitFor({ state: "visible" });
 
       // Ensure modal does NOT add an extra auto-clear checkbox
@@ -1267,13 +1267,13 @@ async function run() {
       assert.ok(/(?:共享映射|独立映射)：0\s*条/.test(statusBurn), `expected 0 mappings after burn, got: ${statusBurn}`);
     });
 
-    await checkTour("E2E-30", "批量还原页空态直接粘贴、文件导入与加密口令弹窗 (PassphraseSheet)", "30-restore-import-passphrase.png", async () => {
+    await checkTour("E2E-30", "文档还原页空态直接粘贴、文件导入与加密口令弹窗 (PassphraseSheet)", "30-restore-import-passphrase.png", async () => {
       // Load sample docs from empty-state quick action so we have active mappings
       await tourPage.locator('[data-testid="load-sample-docs-btn"]').click();
       await tourPage.waitForSelector(".preview-surface .tok");
 
       // Switch to Restore tab, clear existing restore items to test empty-queue direct paste
-      await tourPage.locator(".segmented .seg-btn", { hasText: "批量还原" }).click();
+      await tourPage.locator(".segmented .seg-btn", { hasText: "文档还原" }).click();
       await tourPage.waitForSelector('[data-testid="restore-dropzone"]');
 
       // Remove existing demo items until empty
@@ -1362,7 +1362,7 @@ async function run() {
     }
 
     await checkTour("E2E-31", "预览划词入库、原文编辑态免打扰、来源筛选与规则持久化", "31-selection-quick-dict-and-persist.png", async () => {
-      await tourPage.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await tourPage.locator(".segmented .seg-btn", { hasText: "文档脱敏" }).click();
       await tourPage.waitForSelector(".preview-surface .tok");
 
       // Verify source breakdown chips exist and filter works
@@ -1418,7 +1418,7 @@ async function run() {
     });
 
     await checkTour("E2E-33", "预览划词全边界：更多分类、选区屏蔽、白名单冲突移出与开关自动开启及撤销", "33-preview-selection-edge-cases.png", async () => {
-      await tourPage.locator(".segmented .seg-btn", { hasText: "批量脱敏" }).click();
+      await tourPage.locator(".segmented .seg-btn", { hasText: "文档脱敏" }).click();
       await tourPage.getByRole("button", { name: "+ 空白" }).click();
       const editor = tourPage.locator("textarea.editor-textarea");
       const longChunk = "这是一段超过四十个字符的超长说明文本用于验证预览区划选超过上限时不会误弹出脱敏词浮层";
@@ -1636,7 +1636,7 @@ async function run() {
       }
 
       // 2) ExportSheet Office metadata inspection summary & scrub toggle persistence
-      await tourPage.getByRole("button", { name: /批量脱敏导出/ }).click();
+      await tourPage.getByRole("button", { name: /导出脱敏文件/ }).click();
       const scrubToggle = tourPage.locator('[data-testid="scrub-metadata-toggle"]');
       await scrubToggle.waitFor({ state: "visible" });
       assert.equal(await scrubToggle.isChecked(), true, "scrubOfficeMetadata must default to true");
@@ -1736,8 +1736,8 @@ async function run() {
       await tourPage.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
       await tourPage.waitForTimeout(200);
 
-      // Switch back to 批量脱敏 and verify 量子星图科技 is immediately redacted
-      await tourPage.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+      // Switch back to 文档脱敏 and verify 量子星图科技 is immediately redacted
+      await tourPage.locator(".seg-btn", { hasText: "文档脱敏" }).click();
       await tourPage.waitForTimeout(250);
       const previewProject = await tourPage.locator(".preview-surface").innerText();
       assert.ok(!previewProject.includes("量子星图科技"), "project profile must redact 量子星图科技");

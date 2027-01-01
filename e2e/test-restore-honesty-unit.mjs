@@ -75,7 +75,7 @@ test("116：多份文件时只说明当前这份", async () => {
 test("116：标题和空白页提示不误导", async () => {
   const { html } = await render([]);
   assert.ok(!html.includes("绿色为已回填原词"), "标题不能预先声称有绿色原词");
-  assert.ok(!html.includes("请先在「批量脱敏」中处理文档"), "空白页提示不能和状态条矛盾");
+  assert.ok(!/请先在「[^」]*」中处理文档/.test(html), "空白页提示不能和状态条矛盾");
 });
 
 test("116、129：无钥匙或未命中时不能导出和复制，有效命中可以", async () => {

@@ -2086,7 +2086,7 @@ export const App: React.FC = () => {
       return;
     }
     if (!docs.some((d) => d.selected)) {
-      showToast("请先在「批量脱敏」里勾选文件，再加载演示稿");
+      showToast("请先在「文档脱敏」里勾选文件，再加载演示稿");
       return;
     }
     if (buildRestoreDemoFromSelected()) {
@@ -2327,7 +2327,7 @@ export const App: React.FC = () => {
         const batch = await loadFilesByPathsApi(otherPaths, { skipRestoredSubdir: true });
         if (generation !== burnGeneration.current) return;
         if (batch.cancelled) {
-          showToast("已取消批量导入，已保持当前队列不变");
+          showToast("已取消导入，已保持当前队列不变");
           return;
         }
         const loaded = batch.items;
@@ -2386,7 +2386,7 @@ export const App: React.FC = () => {
           void loadFilesByPathsApi(ev.paths).then((batch) => {
             if (disposed) return;
             if (batch.cancelled) {
-              showToast("已取消批量导入，已保持当前队列不变");
+              showToast("已取消导入，已保持当前队列不变");
               return;
             }
             if (batch.items.length === 0) return;
@@ -2463,7 +2463,7 @@ export const App: React.FC = () => {
       void loadFilesByPathsApi(paths).then((batch) => {
         if (disposed) return;
         if (batch.cancelled) {
-          showToast("已取消批量导入，已保持当前队列不变");
+          showToast("已取消导入，已保持当前队列不变");
           return;
         }
         ingestLoadedFilesToRedact(batch.items);
@@ -2481,7 +2481,7 @@ export const App: React.FC = () => {
   const handleAddFiles = useCallback(async () => {
     const batch = await pickAndLoadDocuments({ mode: "redact" });
     if (batch.cancelled) {
-      showToast("已取消批量导入，已保持当前队列不变");
+      showToast("已取消导入，已保持当前队列不变");
       return;
     }
     if (batch.items.length === 0) return;
@@ -2491,7 +2491,7 @@ export const App: React.FC = () => {
   const handleAddFolder = useCallback(async () => {
     const batch = await pickAndLoadFolders({ mode: "redact" });
     if (batch.cancelled) {
-      showToast("已取消批量导入，已保持当前队列不变");
+      showToast("已取消导入，已保持当前队列不变");
       return;
     }
     if (batch.items.length === 0) return;
@@ -2566,7 +2566,7 @@ export const App: React.FC = () => {
           done: true,
           cancelled: true,
         });
-        showToast("已取消批量导入，已保持当前队列不变");
+        showToast("已取消导入，已保持当前队列不变");
         return;
       }
       if (shouldEmitProgress) {
@@ -2592,7 +2592,7 @@ export const App: React.FC = () => {
             done: true,
             cancelled: true,
           });
-          showToast("已取消批量导入，已保持当前队列不变");
+          showToast("已取消导入，已保持当前队列不变");
           return;
         }
       }
@@ -3323,7 +3323,7 @@ export const App: React.FC = () => {
         runPostExportAudit: postExportAuditEnabled,
       });
       if (summary.cancelled) {
-        showToast("已取消批量导出，未保留未完成的临时产物", { durationMs: 4000 });
+        showToast("已取消导出，未保留未完成的临时产物", { durationMs: 4000 });
         return;
       }
       if (summary.audit) {
@@ -3518,7 +3518,7 @@ export const App: React.FC = () => {
         targetDir: restoreCustomDir ?? undefined,
       });
       if (summary.cancelled) {
-        showToast("已取消批量还原导出，未保留未完成的临时产物", { durationMs: 4000 });
+        showToast("已取消还原导出，未保留未完成的临时产物", { durationMs: 4000 });
         return;
       }
       setRestoreExportOpen(false);
@@ -3941,7 +3941,7 @@ export const App: React.FC = () => {
             className={`seg-btn ${tab === "redact" ? "active" : ""}`}
             onClick={() => handleSwitchTab("redact")}
           >
-            <span>批量脱敏</span>
+            <span>文档脱敏</span>
             <span className="seg-badge">{docs.length} 份</span>
           </button>
           <button
@@ -3949,7 +3949,7 @@ export const App: React.FC = () => {
             data-tour="nav-restore"
             onClick={() => handleSwitchTab("restore")}
           >
-            <span>批量还原</span>
+            <span>文档还原</span>
             {restoreDocs.length > 0 && (
               <span className={`seg-badge ${restoreState.tone}`} data-testid="restore-tab-badge">
                 {restore.failed ? "失败" : restore.conflict || restore.lost ? "待核对" : restoreState.badge}

@@ -74,7 +74,7 @@ const legend = (page) => page.locator('[data-tour="restore-result"] .pane-footer
 
 async function restoreGroup() {
   const a = await open();
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await step("116 无文件：底部没有颜色说明", async () => assert.deepEqual(await legend(a.page), []));
   await a.shot("01-restore-empty.png");
   await a.addRestore("仿真稿.txt", FAKE);
@@ -99,7 +99,7 @@ async function restoreGroup() {
   await a.ctx.close();
 
   const b = await open({ wmap: true });
-  await b.tab("批量还原");
+  await b.tab("文档还原");
   await b.addRestore("合同.txt", "甲方：〔企01〕，联系人：〔人01〕。");
   await step("116 有候选钥匙未输口令：底部没有绿色和黄色说明，不能导出", async () => {
     await b.id("restore-auto-wmap-bar").waitFor();
@@ -162,7 +162,7 @@ async function restoreGroup() {
 async function demoGroup() {
   const a = await open();
   await a.load("联系人手机 13800000000。");
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await a.clear();
   const names = () => a.page.locator(".queue-item-name").allInnerTexts();
   await step("加载演示稿：队列为空时直接载入，不询问", async () => {
@@ -174,11 +174,11 @@ async function demoGroup() {
   await a.addRestore("我的稿件.txt", "甲方：〔企01〕。");
   // v0.3.85 起还原页不再有「重置演示稿」按钮，替换队列只剩导出弹窗里的入口。
   const reset = async () => {
-    await a.tab("批量脱敏");
-    await a.page.locator("button", { hasText: "批量脱敏导出" }).click();
-    await a.page.locator("button", { hasText: "去批量还原演示" }).click();
+    await a.tab("文档脱敏");
+    await a.page.locator("button", { hasText: "导出脱敏文件" }).click();
+    await a.page.locator("button", { hasText: "去文档还原演示" }).click();
   };
-  await step("去批量还原演示：队列里有稿件时先询问，取消后原样不动", async () => {
+  await step("去文档还原演示：队列里有稿件时先询问，取消后原样不动", async () => {
     await reset();
     await a.page.waitForTimeout(250);
     assert.deepEqual(await names(), ["我的稿件.txt"], "没有询问就替换了队列");
@@ -189,14 +189,14 @@ async function demoGroup() {
     assert.deepEqual(await names(), ["我的稿件.txt"]);
     assert.equal(await a.id("restore-ai-textarea").inputValue(), "甲方：〔企01〕。");
   });
-  await step("去批量还原演示：按 Esc 等于取消", async () => {
+  await step("去文档还原演示：按 Esc 等于取消", async () => {
     await reset();
     await a.id("demo-reset-confirm").waitFor();
     await a.page.keyboard.press("Escape");
     await a.id("demo-reset-confirm").waitFor({ state: "detached" });
     assert.deepEqual(await names(), ["我的稿件.txt"]);
   });
-  await step("去批量还原演示：确认后换成演示稿", async () => {
+  await step("去文档还原演示：确认后换成演示稿", async () => {
     await reset();
     await a.id("demo-reset-confirm-btn").click();
     await a.page.locator(".queue-item-name", { hasText: "示例" }).waitFor();
@@ -230,7 +230,7 @@ async function maskGroup() {
     await a.page.waitForTimeout(300);
   });
   await step("114/115 导出前仍明确提醒无法还原", async () => {
-    await a.page.locator("button", { hasText: "批量脱敏导出" }).click();
+    await a.page.locator("button", { hasText: "导出脱敏文件" }).click();
     const text = await a.id("export-mask-irreversible-notice").innerText();
     assert.match(text, /导出后无法还原/);
     assert.match(text, /请留好原文件/);

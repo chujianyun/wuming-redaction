@@ -350,7 +350,7 @@ try {
   await page.getByTestId("legacy-continue-btn").click();
 
   // --- Scene 6: RestoreView mounts ConversionDiagPopover & truthful summary ---
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(200);
   await page.evaluate(() => { window.__mockScenario = "single_fkp"; });
   await page.getByTestId("restore-import-files-btn").click();

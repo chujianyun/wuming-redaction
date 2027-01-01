@@ -3,7 +3,7 @@
 //         默认状态、同时开启「保留后缀 + 金额缩放（×系数）」状态、以及「不可逆掩码（不生成 .wmap）」状态下
 //         均严格单行（高度 <= 42px、无横向溢出），并与左侧 .office-readonly-bar（min-height: 40px）高度对齐（偏差 <= 1px）。
 // 2. #67：「拟真假数据」全面更名为「仿真替换」，覆盖模式栏按钮、Toast 提示、设置页下拉与说明、
-//         导出弹窗与批量还原页「仿真还原模式」徽标。
+//         导出弹窗与文档还原页「仿真还原模式」徽标。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -203,7 +203,7 @@ try {
   await measureStrip(page, "04_mask_with_notice");
   await shot(page, "04-1283-mask-single-row.png");
 
-  // 场景 5：设置页下拉选项与批量还原页「仿真还原模式」徽标
+  // 场景 5：设置页下拉选项与文档还原页「仿真还原模式」徽标
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(250);
   await page.getByTestId("settings-btn").click();
@@ -221,8 +221,8 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
 
-  // 验证批量还原页显示「仿真还原模式」徽标
-  await page.getByRole("button", { name: "批量还原" }).click();
+  // 验证文档还原页显示「仿真还原模式」徽标
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(250);
   await page.getByTestId("restore-ai-textarea").fill(synPreview);
   await page.waitForTimeout(300);

@@ -298,7 +298,7 @@ try {
   assert.ok(maskPreview.includes("****大厦"), `mask mode missing ****大厦:\n${maskPreview}`);
   console.log("PASS 03 placeholder keep-suffix and mask mode compatibility");
 
-  // ---------- 4. 混合文档仿真脱敏 + 批量还原页 100% 零残留无损还原 ----------
+  // ---------- 4. 混合文档仿真脱敏 + 文档还原页 100% 零残留无损还原 ----------
   await page.getByTestId("mode-btn-synthetic").click();
   await page.waitForTimeout(200);
   const roundtripDoc = [
@@ -314,7 +314,7 @@ try {
   assert.ok(redacted4.includes("小区") && redacted4.includes("大厦"), `redacted4 lost 小区/大厦: ${redacted4}`);
   assert.ok(!redacted4.includes("松林村") && !redacted4.includes("龙和"), `redacted4 leaked source: ${redacted4}`);
 
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(250);
   const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
   if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();

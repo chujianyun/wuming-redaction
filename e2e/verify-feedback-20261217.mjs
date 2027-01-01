@@ -166,7 +166,7 @@ async function run() {
     // =========================================================================
     // 3. Feedback #7: Export a real batch wmap, then test mixed doc + .wmap import
     // =========================================================================
-    await page.locator('button:has-text("批量脱敏")').first().click();
+    await page.locator('button:has-text("文档脱敏")').first().click();
     await page.waitForTimeout(250);
     const loadSampleBtn = page.locator('[data-testid="load-sample-docs-btn"]');
     if (await loadSampleBtn.isVisible().catch(() => false)) {
@@ -174,7 +174,7 @@ async function run() {
       await page.waitForTimeout(350);
     }
 
-    await page.locator('button:has-text("批量脱敏导出")').first().click();
+    await page.locator('button:has-text("导出脱敏文件")').first().click();
     await page.locator(".sheet").waitFor({ state: "visible" });
     await page.locator('.sheet input[type="password"]').fill("wmap-fb7-2026");
     await page.locator('[data-testid="export-confirm-btn"]').click();
@@ -200,7 +200,7 @@ async function run() {
     }
 
     // Switch to Restore tab and verify improved UX cues
-    await page.locator('button:has-text("批量还原")').first().click();
+    await page.locator('button:has-text("文档还原")').first().click();
     await page.waitForTimeout(250);
 
     const dropzoneText = await page.locator('[data-testid="restore-dropzone"]').innerText();

@@ -1,4 +1,4 @@
-// 端到端验证：文件拖入解压特效（9 款无损样式、偏好设置实时试播、深浅双主题、批量脱敏/还原投放区触发、关闭状态持久化）
+// 端到端验证：文件拖入解压特效（9 款无损样式、偏好设置实时试播、深浅双主题、文档脱敏/还原投放区触发、关闭状态持久化）
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -179,7 +179,7 @@ try {
   assert.equal(afterReload.enabled, "true", "特效开关应持久化");
   assert.equal(afterReload.style, "vault-shield", "护盾落锁样式应持久化");
 
-  // ==================== 场景 3：切回浅色模式，在「批量脱敏」拖入触发脱敏划抹与护盾落锁 ====================
+  // ==================== 场景 3：切回浅色模式，在「文档脱敏」拖入触发脱敏划抹与护盾落锁 ====================
   await openGeneralSettings(page);
   await page.click('[data-testid="theme-mode-light"]');
   await page.click('[data-testid="drop-effect-style-redact-swipe"]');
@@ -220,9 +220,9 @@ try {
   assert.equal(shieldState.lastStyle, "vault-shield");
   await page.screenshot({ path: path.join(OUT_DIR, "04-redact-drop-shield.png") });
 
-  // ==================== 场景 4：切到「批量还原」投放区拖入触发 ====================
+  // ==================== 场景 4：切到「文档还原」投放区拖入触发 ====================
   await page.waitForTimeout(680);
-  await page.click('.seg-btn:has-text("批量还原")');
+  await page.click('.seg-btn:has-text("文档还原")');
   await page.waitForSelector('[data-testid="restore-dropzone"]');
   await simulateFileDrop(page, '[data-testid="restore-dropzone"]', "AI返回稿.txt", "甲方：〔单01〕，负责人：〔人01〕。");
   await page.waitForTimeout(340);
@@ -233,7 +233,7 @@ try {
       lastStyle: el?.getAttribute("data-last-style"),
     };
   });
-  assert.equal(restoreState.triggers, 3, "批量还原投放区拖入应触发特效");
+  assert.equal(restoreState.triggers, 3, "文档还原投放区拖入应触发特效");
   assert.equal(restoreState.lastStyle, "vault-shield");
   await page.screenshot({ path: path.join(OUT_DIR, "05-restore-drop-effect.png") });
 

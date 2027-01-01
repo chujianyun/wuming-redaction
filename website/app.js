@@ -373,7 +373,7 @@
     const lightboxImg = previewLightbox.querySelector(".lightbox-img");
     if (lightboxImg) {
       const isDark = document.documentElement.dataset.theme === "dark";
-      lightboxImg.src = isDark ? "./app-preview-dark.png" : "./app-preview.png";
+      lightboxImg.src = document.querySelector(isDark ? ".app-preview-img.for-dark" : ".app-preview-img.for-light").src;
     }
     previewLightbox.hidden = false;
     document.body.style.overflow = "hidden";

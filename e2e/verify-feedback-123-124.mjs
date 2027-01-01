@@ -178,7 +178,7 @@ async function testHighDensityFooterAndGlobalBar(width, win) {
       },
     ],
   });
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await a.addRestore("高密度审计底稿.txt", HIGH_DENSITY_TEXT);
   await a.unlockWmap();
 
@@ -332,7 +332,7 @@ async function testHighDensityFooterAndGlobalBar(width, win) {
 
 async function testSyntheticMiddleHighlightAndMissingList() {
   const a = await open({ width: 1280, height: 768, win: true });
-  // 先在「批量脱敏」用仿真替换生成真实内存对照表（覆盖手机号、文号、金额、日期，且删掉末尾邮箱制造「钥匙未出现」）
+  // 先在「文档脱敏」用仿真替换生成真实内存对照表（覆盖手机号、文号、金额、日期，且删掉末尾邮箱制造「钥匙未出现」）
   await a.page.locator('.queue-pane input[accept]').setInputFiles({
     name: "审计原稿.txt",
     mimeType: "text/plain",
@@ -349,7 +349,7 @@ async function testSyntheticMiddleHighlightAndMissingList() {
   // 删除末尾“，抄送邮箱：...”让该邮箱成为钥匙里未出现的项，同时保留文号、金额与手机号
   const synTextMissingOne = synTextFull.replace(/，抄送邮箱：.*$/, "。");
 
-  await a.tab("批量还原");
+  await a.tab("文档还原");
   await a.page.waitForTimeout(300);
   await a.id("restore-ai-textarea").fill(synTextMissingOne);
   await a.page.waitForTimeout(450);

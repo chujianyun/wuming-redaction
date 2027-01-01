@@ -83,7 +83,7 @@ try {
   const redacted = await page.locator(".preview-surface").evaluate((el) => el.textContent);
   // With documents in the redaction queue the restore page fills itself with a demo.
   await clearQueue();
-  await page.locator(".seg-btn", { hasText: "批量还原" }).click();
+  await page.locator(".seg-btn", { hasText: "文档还原" }).click();
   await page.getByTestId("restore-empty-actions").waitFor();
   await page.getByTestId("restore-file-input").setInputFiles({ name: "AI稿.txt", mimeType: "text/plain", buffer: Buffer.from(redacted) });
   await page.getByRole("button", { name: /用本次脱敏/ }).click();
@@ -102,8 +102,8 @@ try {
     await ready(".tok");
     for (let round = 1; round <= 3; round++) {
       for (const [tab, editorId, marks, tokens] of [
-        ["批量还原", "restore-ai-textarea", ".src-restore-tok", ".tok-restored, .tok-fuzzy"],
-        ["批量脱敏", "redact-source-textarea", ".src-tok", ".tok"],
+        ["文档还原", "restore-ai-textarea", ".src-restore-tok", ".tok-restored, .tok-fuzzy"],
+        ["文档脱敏", "redact-source-textarea", ".src-tok", ".tok"],
       ]) {
         await page.locator(".seg-btn", { hasText: tab }).click();
         await page.waitForFunction((s) => document.querySelectorAll(s).length >= 60, marks);

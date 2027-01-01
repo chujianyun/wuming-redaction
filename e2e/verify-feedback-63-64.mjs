@@ -3,7 +3,7 @@
 //         不含任何真实云南地名/大理州审计局/华南电网/oa.cxz.gov.cn/08883152688。
 // 2. #64：大洋市彝海街道团山路198号龙和小区 -> 〔址01〕小区（保留类型后缀）；独立龙和小区/翠湖花园/星光大厦精准脱敏；
 //         永仁县永定镇电子村委会 & 龙和小区居委会 保持 〔企〕村委会/居委会；老旧小区/住宅小区/空中花园/精神家园/人才公寓/数据中心零误伤；
-//         关闭「详细地址与小区」退回黄标疑似；不可逆掩码 ****小区 不泄露首字；批量还原 100% 无损闭环。
+//         关闭「详细地址与小区」退回黄标疑似；不可逆掩码 ****小区 不泄露首字；文档还原 100% 无损闭环。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -147,7 +147,7 @@ try {
   console.log("PASS #63 dict category placeholders");
 
   // ---------- 3. ID 63 & 64：顶部规则下拉实时预览（单位 / 地域 3/3 / 网址技术） ----------
-  await page.getByRole("button", { name: /批量脱敏/ }).click();
+  await page.getByRole("button", { name: /文档脱敏/ }).click();
   await page.waitForTimeout(200);
 
   // 3a. 单位下拉预览
@@ -179,7 +179,7 @@ try {
   await page.waitForTimeout(150);
   console.log("PASS #63 & #64 rule dropdown live previews");
 
-  // ---------- 4. ID 64：批量脱敏对比预览（开启「保留类型后缀」） ----------
+  // ---------- 4. ID 64：文档脱敏对比预览（开启「保留类型后缀」） ----------
   await page.getByRole("button", { name: "+ 空白" }).click();
   const sourceTextarea = page.getByTestId("redact-source-textarea");
   await sourceTextarea.waitFor({ state: "visible" });
@@ -259,8 +259,8 @@ try {
   await page.waitForTimeout(250);
   console.log("PASS #64 disabling regionAddress falls back to yellow suspect hints");
 
-  // ---------- 7. ID 64：批量还原 100% 无损闭环（精确 + 省略后缀 + Markdown 包裹） ----------
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  // ---------- 7. ID 64：文档还原 100% 无损闭环（精确 + 省略后缀 + Markdown 包裹） ----------
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(200);
   const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
   if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();

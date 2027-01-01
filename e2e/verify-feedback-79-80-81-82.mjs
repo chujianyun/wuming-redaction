@@ -190,7 +190,7 @@ try {
   const previewForRestore = (await page.locator(".preview-surface").innerText()).trim();
 
   // ========== 5. Lossless restore round-trip ==========
-  await page.getByRole("button", { name: "批量还原" }).click();
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(200);
   await page.locator(".pane textarea").first().fill(previewForRestore);
   await page.waitForTimeout(450);

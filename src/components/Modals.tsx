@@ -1810,7 +1810,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     <div>
                       <div className="setting-title">会话映射与剪贴板历史存储策略</div>
                       <div className="setting-desc">
-                        文档批量脱敏的对照表永不写入本地历史文件（仅按需导出加密 <code>.wmap</code>）。剪贴板速脱历史可按需选择：
+                        文档脱敏的对照表永不写入本地历史文件（仅按需导出加密 <code>.wmap</code>）。剪贴板速脱历史可按需选择：
                       </div>
                     </div>
                     <span
@@ -1879,7 +1879,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="setting-title">导出后自动执行「零残留反向自检」</div>
                     <div className="setting-desc">
-                      批量脱敏导出落盘后，自动解压复核 Office 全部内部 XML、关系表及嵌套图表源表，校验本次脱敏原文 0 残留。
+                      脱敏文件导出后，自动解压复核 Office 全部内部 XML、关系表及嵌套图表源表，校验本次脱敏原文 0 残留。
                     </div>
                   </div>
                   <input
@@ -2539,7 +2539,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
     <div className="sheet-backdrop" {...backdropDismiss}>
       <div className="sheet export-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <span>批量脱敏导出 ({selected.length} 份)</span>
+          <span>导出脱敏文件 ({selected.length} 份)</span>
           <button
             className="btn btn-sm btn-ghost"
             disabled={exporting}
@@ -2882,7 +2882,7 @@ export const ExportSheet: React.FC<ExportSheetProps> = ({
 
         <div className="sheet-footer">
           <button className="btn" disabled={exporting} onClick={onGoToRestoreDemo}>
-            去批量还原演示
+            去文档还原演示
           </button>
           <button
             className={`btn${pendingTotal > 0 ? "" : " btn-primary"}`}

@@ -284,7 +284,7 @@ try {
 
   // Copy redacted text and verify 100% lossless restoration in Restore tab
   const redactedFull = lines102.join("\n");
-  await p2.locator(".seg-btn", { hasText: "批量还原" }).click();
+  await p2.locator(".seg-btn", { hasText: "文档还原" }).click();
   await p2.waitForTimeout(300);
   const restoreInput = p2.locator("textarea").first();
   await restoreInput.waitFor({ state: "visible" });

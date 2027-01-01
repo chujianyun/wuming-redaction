@@ -1275,7 +1275,7 @@ pub async fn cmd_export_restored(
         })
     })
     .await
-    .map_err(|e| format!("批量还原导出任务执行异常：{e}"))?
+    .map_err(|e| format!("还原导出任务执行异常：{e}"))?
 }
 
 #[tauri::command(async)]

@@ -176,7 +176,7 @@ try {
 
   // ---------- 3. #24 反馈原文档 8/8 行政区划全部命中 + 规则栏「地域 2/2 ▾」实时预览 ----------
   await step("3. (#24) 反馈原文档 8 项行政区划 8/8 命中并展示地域规则组下拉预览", async () => {
-    await page.getByRole("button", { name: /批量脱敏/ }).click();
+    await page.getByRole("button", { name: /文档脱敏/ }).click();
     await page.waitForSelector(".rule-switches");
 
     // 确认规则栏有「地域 3/3 ▾」

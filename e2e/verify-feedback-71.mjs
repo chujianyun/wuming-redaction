@@ -4,7 +4,7 @@
 // 2. 点击「中国共产党楚雄彝族自治州委员会办公室」的脱敏词，打开详情弹窗核对显示规范结果。
 // 3. 占位符模式（保留后缀开启）：验证组织部/宣传部/政法委员会/政策研究室/网信办/编办等后缀保留。
 // 4. 关闭「保留后缀」：验证强隐匿不泄露前缀/地域/主体/部门。
-// 5. 前往「批量还原」页验证仿真模式与占位符模式均 100% 无损精准还原。
+// 5. 前往「文档还原」页验证仿真模式与占位符模式均 100% 无损精准还原。
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -180,7 +180,7 @@ try {
   await page.waitForTimeout(150);
 
   // ========== 2. 仿真模式无损还原校验 ==========
-  await page.getByRole("button", { name: "批量还原" }).click();
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(250);
   const restoreInput = page.locator(".pane textarea").first();
   await restoreInput.fill(synPreview);
@@ -191,7 +191,7 @@ try {
   console.log("PASS synthetic mode + cross-word region consistency + popup + 100% lossless restore");
 
   // ========== 3. 占位符模式（保留后缀 ON） ==========
-  await page.getByRole("button", { name: /批量脱敏/ }).click();
+  await page.getByRole("button", { name: /文档脱敏/ }).click();
   await page.waitForTimeout(250);
   await page.getByTestId("mode-btn-placeholder").click();
   await page.waitForTimeout(400);

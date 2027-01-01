@@ -1,6 +1,6 @@
 // 安全止血包 E2E 自动化验证与截图脚本：
 // 1. 偏好设置 → 安全与数据：默认「纯内存模式 · 零落盘」、支持切换「本地加密留存剪贴板历史」与「立即清空历史」、支持「导出后自动执行零残留反向自检」开关
-// 2. 批量脱敏导出：完成后不落盘明文历史，自动执行零残留自检，在状态栏与安全白盒展示「0 残留」并可打开完整自检报告弹窗 & 导出自检凭证
+// 2. 导出脱敏文件：完成后不落盘明文历史，自动执行零残留自检，在状态栏与安全白盒展示「0 残留」并可打开完整自检报告弹窗 & 导出自检凭证
 // 3. 本地安全白盒 & 真·阅后即焚：展示磁盘明文历史 0 条、ONNX 缓存与最近导出自检，点击「阅后即焚」后全链路清零
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -75,7 +75,7 @@ try {
   await page.getByTestId("clear-mapping-history-btn").click();
   await page.keyboard.press("Escape");
 
-  // Step 2: 导入示例文档并触发批量脱敏导出 + 零残留自检
+  // Step 2: 导入示例文档并触发导出脱敏文件 + 零残留自检
   await page.getByTestId("empty-load-sample-btn").click();
   await page.locator(".queue-item").first().waitFor({ state: "visible" });
   await page.locator(".preview-surface .tok").first().waitFor();
@@ -83,7 +83,7 @@ try {
 
   const selectedCount = await page.locator(".queue-item input:checked").count();
   assert.equal(selectedCount, 3);
-  await page.getByRole("button", { name: /批量脱敏导出/ }).click();
+  await page.getByRole("button", { name: /导出脱敏文件/ }).click();
   const exportSheet = page.locator(".export-sheet");
   await exportSheet.waitFor({ state: "visible" });
   await shot(page, "02-export-sheet-hardened.png");

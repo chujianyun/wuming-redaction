@@ -194,7 +194,7 @@ try {
   });
 
   await step("3. (#18) 证件联系 8/8 准确脱敏蓝牌/新能源车牌与社交昵称/账号，附白盒实时预览", async () => {
-    await page.getByRole("button", { name: /批量脱敏/ }).click();
+    await page.getByRole("button", { name: /文档脱敏/ }).click();
     await page.getByRole("button", { name: "+ 空白" }).click();
     await page.locator("textarea.editor-textarea").fill(SAMPLE_TEXT);
     await page.waitForTimeout(350);
@@ -265,7 +265,7 @@ try {
     assert.ok(!(await page.locator(".whitelist-tags").innerText()).includes("pan.baidu.com"));
 
     // 切回脱敏页并点击「本次忽略 1 处 ↺」恢复脱敏
-    await page.getByRole("button", { name: /批量脱敏/ }).click();
+    await page.getByRole("button", { name: /文档脱敏/ }).click();
     await restorePill.click();
     await page.waitForTimeout(300);
     assert.ok((await page.locator(".preview-surface").innerText()).includes("〔链01〕"));

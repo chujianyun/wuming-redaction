@@ -284,7 +284,7 @@ try {
     await wlInput.fill(term);
     await wlInput.press("Enter");
   }
-  await p105.locator(".seg-btn", { hasText: "批量脱敏" }).click();
+  await p105.locator(".seg-btn", { hasText: "文档脱敏" }).click();
   await p105.waitForTimeout(350);
   const wlRes = await p105.evaluate(() => {
     const surface = document.querySelector(".preview-surface");

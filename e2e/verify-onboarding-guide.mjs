@@ -58,7 +58,7 @@ async function aligned(page, label) {
   const r = await page.evaluate(() => {
     const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
     const n = document.querySelector('[data-testid="onboarding-step"]').textContent[0];
-    const sel = { 1: '[data-tour="import"]', 2: '[data-tour="export"]', 3: '[data-tour="nav-tabs"]' }[n];
+    const sel = { 1: '[data-tour="import"]', 2: '[data-tour="export"]', 3: '[data-tour="nav-restore"]' }[n];
     return {
       t: box(document.querySelector(sel)),
       s: box(document.querySelector('[data-testid="onboarding-spotlight"]')),
@@ -148,7 +148,7 @@ try {
     const source = page.locator("textarea.editor-textarea").first();
     await source.fill("联系人：周建国，电话 13900001234。补一句。");
     await page.waitForTimeout(400);
-    await page.locator('.segmented button:has-text("批量还原")').click();
+    await page.locator('.segmented button:has-text("文档还原")').click();
     await page.locator(".queue-item").first().waitFor();
     const restoreBefore = await page.locator(".queue-list").innerText();
     const before = await saved(page);
@@ -170,7 +170,7 @@ try {
     }
     await id(page, "onboarding-tour").waitFor({ state: "detached" });
     assert.equal(await page.locator(".queue-list").innerText(), restoreBefore, "must return to the restore page untouched");
-    await page.locator('.segmented button:has-text("批量脱敏")').click();
+    await page.locator('.segmented button:has-text("文档脱敏")').click();
     assert.equal(await source.inputValue(), "联系人：周建国，电话 13900001234。补一句。");
     assert.deepEqual(await saved(page), before, "replay must not change settings");
     await ctx.close();

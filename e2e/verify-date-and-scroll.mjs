@@ -315,7 +315,7 @@ try {
     });
     return out + longDoc.slice(cursor);
   }, { longDoc, origs, tokens });
-  await page.locator(".seg-btn", { hasText: "批量还原" }).click();
+  await page.locator(".seg-btn", { hasText: "文档还原" }).click();
   await page.locator('[data-testid="restore-add-blank-btn"]').click();
   await page.locator('[data-testid="restore-ai-textarea"]').fill(redactedLong);
   await page.waitForFunction(() => document.querySelectorAll(".preview-surface .tok-fuzzy").length > 10);

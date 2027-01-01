@@ -86,7 +86,7 @@ async function renderRestore(docs, { mappings = [], active = 0, ambiguous = fals
   );
 }
 
-test("#132：第 3 步精准指向批量还原单按钮，1/2 步含空间指向且保留关键事实", () => {
+test("#132：第 3 步精准指向文档还原单按钮，1/2 步含空间指向且保留关键事实", () => {
   assert.equal(GUIDE_STEPS[2].target, '[data-tour="nav-restore"]');
   assert.match(GUIDE_STEPS[0].description, /左侧/);
   assert.match(GUIDE_STEPS[0].description, /离线/);
@@ -96,7 +96,7 @@ test("#132：第 3 步精准指向批量还原单按钮，1/2 步含空间指向
   assert.match(GUIDE_STEPS[1].description, /口令要记住/);
 });
 
-test("#134：批量还原空态页使用居中导入卡，且不提前出现「选择钥匙」按钮", async () => {
+test("#134：文档还原空态页使用居中导入卡，且不提前出现「选择钥匙」按钮", async () => {
   const html = await renderRestore([]);
   assert.ok(html.includes("batch-shell-empty-merged"), "空态应合并中右两栏");
   assert.ok(html.includes('data-testid="restore-empty-workspace-box"'), "空态应显示居中引导导入卡片");

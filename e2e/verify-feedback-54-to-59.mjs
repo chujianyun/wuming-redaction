@@ -193,7 +193,7 @@ try {
   console.log("PASS #57: 批量添词文案与提示已统一为「添加」");
 
   // ==================== 5. #58：原文侧临时脱敏虚线框为 0px border + 1px dashed outline ====================
-  await page.getByRole("button", { name: /批量脱敏/ }).first().click();
+  await page.getByRole("button", { name: /文档脱敏/ }).first().click();
   await page.locator('[data-testid="load-sample-docs-btn"]').click();
   await page.locator(".queue-item").filter({ hasText: ".txt" }).first().click();
   const editor = page.locator('[data-testid="redact-source-textarea"]');

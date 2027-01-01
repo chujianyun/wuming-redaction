@@ -110,7 +110,7 @@ async function openApp(theme, scene, workspace = "redact") {
     };
   }, { files: scene.files, mode: scene.mode ?? "ask_on_degraded", theme });
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "networkidle" });
-  if (workspace === "restore") await page.getByRole("button", { name: /批量还原/ }).click();
+  if (workspace === "restore") await page.getByRole("button", { name: /文档还原/ }).click();
   await page.getByTestId(workspace === "restore" ? "restore-import-files-btn" : "redact-add-files-btn").click();
   return { context, page };
 }

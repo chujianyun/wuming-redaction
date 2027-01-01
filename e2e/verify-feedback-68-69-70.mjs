@@ -5,7 +5,7 @@
 //           且占位符/仿真模式均支持无损还原。
 // 2. ID 69：仿真替换模式下，输入 id69 真实层级行政区划与多部门样本，验证同地异部门一致、
 //           县乡上下级联动、独立地名与政府联动、带市/不带市零碰撞区分、序数医院无序数泄露且不产生 -2、
-//           关闭保留后缀强隐匿，以及批量还原页 100% 无损精准还原。
+//           关闭保留后缀强隐匿，以及文档还原页 100% 无损精准还原。
 // 3. ID 70：词库页「永不脱敏白名单」标题更新为「永不脱敏白名单（保留公开词与易误识别词句）」、
 //           包含悬停说明，输入框占位符覆盖词句/公共机构/固定短语，支持正常添加与移出。
 import assert from "node:assert/strict";
@@ -269,8 +269,8 @@ try {
 
   await shot(page, "04-id69-synthetic-region-consistent.png");
 
-  // 一键前往批量还原页验证 100% 无损还原
-  await page.getByRole("button", { name: "批量还原" }).click();
+  // 一键前往文档还原页验证 100% 无损还原
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(250);
   const restoreInput = page.locator(".pane textarea").first();
   await restoreInput.fill(preview69);

@@ -231,7 +231,7 @@ try {
   }, "04-copy-reminder.png");
 
   await step("导出前提醒并可跳回确认，不拦截导出", async () => {
-    await page.getByRole("button", { name: /批量脱敏导出/ }).click();
+    await page.getByRole("button", { name: /导出脱敏文件/ }).click();
     const notice = page.locator('[data-testid="export-suspect-notice"]');
     assert.match(await notice.innerText(), /还有 \d+ 处待确认，直接导出会保留原文/);
     await page.screenshot({ path: path.join(OUT_DIR, "05-export-reminder.png") });

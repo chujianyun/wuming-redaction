@@ -75,7 +75,7 @@ async function assertStep(page, { indicator, fragments }) {
   assert.equal((await ind.innerText()).trim(), indicator);
   await page.waitForTimeout(260);
   const activeTab = (await page.locator(".segmented .seg-btn.active span").first().innerText()).trim();
-  assert.equal(activeTab, "批量脱敏", `active tab at ${indicator}`);
+  assert.equal(activeTab, "文档脱敏", `active tab at ${indicator}`);
 
   const card = page.locator('[data-testid="onboarding-card"]');
   const spot = page.locator('[data-testid="onboarding-spotlight"]');
@@ -97,9 +97,9 @@ async function assertStep(page, { indicator, fragments }) {
 }
 
 const STEPS = [
-  { indicator: "1/3", fragments: ["先把文件拖进来"] },
+  { indicator: "1/3", fragments: ["全程在本机离线处理，请放心使用。"] },
   { indicator: "2/3", fragments: ["原文件不动", "口令要记住"] },
-  { indicator: "3/3", fragments: ["批量还原", "换回原词"] },
+  { indicator: "3/3", fragments: ["文档还原", "换回原词"] },
 ];
 
 try {

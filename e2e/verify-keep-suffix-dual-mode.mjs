@@ -4,7 +4,7 @@
 // 3. 拟真假数据模式：开关仍可用且保持勾选，输出语义后缀对齐替身
 // 4. 拟真假数据模式取消勾选：强隐匿无后缀中性替身（XX单位 / XX地区 / 通用门牌 / 纯虚拟姓名）
 // 5. 不可逆掩码模式：开关自动置灰禁用；设置页白盒随模式和开关实时变化
-// 6. 批量还原页：验证「拟真强隐匿（关后缀）」与「标准保后缀（开后缀）」均 100% 零残留无损还原
+// 6. 文档还原页：验证「拟真强隐匿（关后缀）」与「标准保后缀（开后缀）」均 100% 零残留无损还原
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -211,11 +211,11 @@ try {
   await page.waitForTimeout(200);
   console.log("PASS 05 mask mode disabled & settings whitebox live sync");
 
-  // ---------- 6. 批量还原页：拟真强隐匿（关后缀）100% 零残留无损还原 ----------
+  // ---------- 6. 文档还原页：拟真强隐匿（关后缀）100% 零残留无损还原 ----------
   await keepToggle.click(); // 关闭后缀 -> 强隐匿
   await page.waitForTimeout(350);
   const synOffForRestore = await preview.innerText();
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(250);
   const addBlank = page.getByTestId("restore-add-blank-btn");
   if ((await addBlank.count()) > 0) await addBlank.click();

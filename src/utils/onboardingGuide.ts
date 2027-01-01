@@ -16,7 +16,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: "import",
     target: '[data-tour="import"]',
     title: "拖入或导入文件",
-    description: "把文件拖进左侧框，或点下方按钮选择。全部在本机离线处理。",
+    description: "把文件拖进左侧框，或点下方按钮选择。全程在本机离线处理，请放心使用。",
     placement: "right",
   },
   {
@@ -31,7 +31,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     id: "restore",
     target: '[data-tour="nav-restore"]',
     title: "AI 改完，到这里换回原词",
-    description: "切到「批量还原」，放入 AI 改好的文件即可。",
+    description: "切到「文档还原」，放入 AI 改好的文件即可。",
     placement: "bottom",
   },
 ];

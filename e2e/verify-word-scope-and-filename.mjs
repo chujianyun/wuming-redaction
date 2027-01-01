@@ -62,7 +62,7 @@ try {
   await page.waitForSelector(".preview-surface .tok");
 
   // 1. 打开批量导出弹框，验证文件名自动脱敏、原名对照、批次目录跟随、元数据明细
-  await page.getByRole("button", { name: /批量脱敏导出/ }).click();
+  await page.getByRole("button", { name: /导出脱敏文件/ }).click();
   await page.getByTestId("filename-redact-box").waitFor({ state: "visible" });
 
   // 文件名后面还有一枚「纯文本 .docx」格式标签（v0.3.65，反馈 #86），这里只读文件名本身
@@ -109,9 +109,9 @@ try {
     "设备采购与供应商台账_已脱敏.xlsx"
   );
 
-  // 3. 重新开启文件名脱敏 -> 去批量还原演示 -> 验证还原文件名绿色预览
+  // 3. 重新开启文件名脱敏 -> 去文档还原演示 -> 验证还原文件名绿色预览
   await page.getByTestId("redact-filename-toggle").click();
-  await page.getByRole("button", { name: "去批量还原演示" }).click();
+  await page.getByRole("button", { name: "去文档还原演示" }).click();
   const restorePreview =
     (await page.getByTestId("restore-filename-preview-r_d1").textContent())?.trim() ?? "";
   assert.match(restorePreview, /还原为：海湾二期.*补充投资请示_已还原\.docx/);

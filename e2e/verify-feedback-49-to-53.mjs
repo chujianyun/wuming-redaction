@@ -216,7 +216,7 @@ try {
   console.log(`PASS #50/#51-2: 「更多分类 ▾」弹窗紧凑宽度 ${Math.round(moreBox.width)}px`);
 
   // ==================== 6. 反馈 #52：公文文号精准边界识别 ====================
-  await page.getByRole("button", { name: /批量脱敏/ }).click();
+  await page.getByRole("button", { name: /文档脱敏/ }).click();
   await page.locator('[data-testid="load-sample-docs-btn"]').waitFor({ state: "visible" });
 
   // 加载示例文稿并填入公文文号与金额日期测试文本

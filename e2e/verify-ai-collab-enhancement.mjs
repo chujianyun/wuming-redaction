@@ -2,7 +2,7 @@
 // 1. 标准占位符 + 词库别名组语义关联编号（〔企01〕/〔企01a〕）+ 金额保比例缩放（×系数）
 // 2. 拟真假数据（可逆）模式实时预览与一键无损还原
 // 3. 不可逆掩码模式实时预览 + 导出弹窗自动关闭 .wmap 并提示不可逆
-// 4. 批量还原 · 5 类 AI 改写智能容错（去前导零 / Markdown 包裹 / 括号被剥离 / 英文翻译 / 括号变化）与一键确认通过门禁
+// 4. 文档还原 · 5 类 AI 改写智能容错（去前导零 / Markdown 包裹 / 括号被剥离 / 英文翻译 / 括号变化）与一键确认通过门禁
 // 5. 词库别名关联预览 & 偏好设置「脱敏与还原」新增配置项
 // 6. L2 规则深度补全（15 位身份证/护照/港澳台通行证/带分隔符手机与固话/对公账号/阿里云与腾讯云 AK/JWT/DB 连接串/Webhook/IPv6/可选公网 IPv4）
 import assert from "node:assert/strict";
@@ -86,8 +86,8 @@ try {
   assert.ok(!synPreview.includes("〔企01〕"), "synthetic mode must not emit placeholder brackets");
   await shot(page, "02-synthetic-mode-preview.png");
 
-  // 验证拟真假数据在批量还原页可一键无损还原并显示「拟真还原模式」徽标
-  await page.getByRole("button", { name: "批量还原" }).click();
+  // 验证拟真假数据在文档还原页可一键无损还原并显示「拟真还原模式」徽标
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(250);
   const aiArea = page.getByTestId("restore-ai-textarea");
   await aiArea.fill(synPreview);
@@ -97,8 +97,8 @@ try {
   assert.ok(synRestored.includes("华东能源集团有限公司"), "synthetic org must restore losslessly");
   assert.ok(synRestored.includes("4850.5"), "scaled amount must restore to exact original 4850.5");
 
-  // 3. 切回批量脱敏 → 切换到「不可逆掩码」模式并打开导出弹窗校验不可逆保护
-  await page.getByRole("button", { name: "批量脱敏" }).click();
+  // 3. 切回文档脱敏 → 切换到「不可逆掩码」模式并打开导出弹窗校验不可逆保护
+  await page.getByRole("button", { name: "文档脱敏" }).click();
   await page.getByTestId("mode-btn-mask").click();
   await page.waitForTimeout(250);
   assert.match((await page.getByTestId("mode-btn-mask").getAttribute("title")) || "", /无法还原/);
@@ -107,12 +107,12 @@ try {
   assert.ok(maskPreview.includes("138****5678"), `expected masked phone, got:\n${maskPreview}`);
   assert.ok(maskPreview.includes("****"), "expected masked amount");
 
-  await page.getByRole("button", { name: /批量脱敏导出/ }).click();
+  await page.getByRole("button", { name: /导出脱敏文件/ }).click();
   await page.getByTestId("export-mask-irreversible-notice").waitFor({ state: "visible" });
   await shot(page, "03-mask-mode-and-export-guard.png");
   await page.keyboard.press("Escape");
 
-  // 4. 切回标准占位符（关闭缩放与保留类型后缀）→ 切至批量还原，测试 5 类 AI 改写智能容错 + 一键确认
+  // 4. 切回标准占位符（关闭缩放与保留类型后缀）→ 切至文档还原，测试 5 类 AI 改写智能容错 + 一键确认
   await page.getByTestId("mode-btn-placeholder").click();
   if (await page.getByTestId("amount-scale-toggle").isChecked()) {
     await page.getByTestId("amount-scale-toggle").uncheck();
@@ -121,7 +121,7 @@ try {
     await page.getByTestId("keep-suffix-toggle").uncheck();
   }
   await page.waitForTimeout(250);
-  await page.getByRole("button", { name: "批量还原" }).click();
+  await page.getByRole("button", { name: "文档还原" }).click();
   await page.waitForTimeout(200);
   // Switching redaction modes does not silently replace the first batch's key.
   await page.getByRole("button", {name:"换钥匙"}).click();
@@ -165,7 +165,7 @@ try {
   await page.keyboard.press("Escape");
 
   // 6. L2 规则深度补全验证：新建纯文本输入覆盖全部新规则 + 展开「网址技术」菜单开启公网 IPv4
-  await page.getByRole("button", { name: "批量脱敏" }).click();
+  await page.getByRole("button", { name: "文档脱敏" }).click();
   await page.getByRole("button", { name: "+ 空白" }).click();
   await page.waitForTimeout(150);
   const fakeAliyun = ["LTAI", "5t9xK8mN2pQ4rS6vW8yZ"].join("");

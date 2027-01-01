@@ -1,7 +1,7 @@
 // 端到端验证方案 B：仿真脱敏模式语义保真与分池去串味（v0.3.54）
 // 1. 医疗与基层机构（来自用户反馈截图）：后缀 100% 与原文语义一致，无「公司」兜底与商业行业词串味
 // 2. 企业长后缀最长优先、行政区划按原级别对齐后缀、带称谓人名保留职务
-// 3. 批量还原页验证所有仿真语义替换词 100% 无损还原
+// 3. 文档还原页验证所有仿真语义替换词 100% 无损还原
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -193,7 +193,7 @@ try {
   await page.screenshot({ path: path.join(OUT_DIR, "02-synthetic-corp-region-person.png") });
   console.log("PASS 02 corporate longest-first, region admin levels & person titles");
 
-  // ---------- 3. 混合文档 + 批量还原页无损还原 ----------
+  // ---------- 3. 混合文档 + 文档还原页无损还原 ----------
   const sample3 = [
     "2026年12月1日至2026年12月5日，云南省楚雄彝族自治州大姚县召开会议。",
     "楚雄州人民医院、楚雄州中医医院、楚雄州妇幼保健院、楚雄州精神病医院参会。",
@@ -208,7 +208,7 @@ try {
   assert.ok(!redacted3.includes("楚雄州"), `redacted text leaked 楚雄州: ${redacted3}`);
   assert.ok(!redacted3.includes("陈局长"), `redacted text leaked 陈局长: ${redacted3}`);
 
-  await page.getByRole("button", { name: /批量还原/ }).click();
+  await page.getByRole("button", { name: /文档还原/ }).click();
   await page.waitForTimeout(250);
   const restoreAddBtn = page.getByTestId("restore-add-blank-btn");
   if ((await restoreAddBtn.count()) > 0) await restoreAddBtn.click();
