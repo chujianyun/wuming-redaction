@@ -3,12 +3,12 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { openRestoreDemo, openTab } from "./helpers.mjs";
+import { openRestoreDemo, openTab, outDir } from "./helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(ROOT, "dist");
-const REPORT_DIR = path.join(ROOT, "docs/test-reports/20261221-systematic-bugfix");
+const REPORT_DIR = outDir("20261221-systematic-bugfix");
 fs.mkdirSync(REPORT_DIR, { recursive: true });
 
 const MIME = {

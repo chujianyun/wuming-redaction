@@ -4,10 +4,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1471);
 const OUT_DIR = path.resolve(
-  process.env.SCREENSHOT_DIR || "docs/test-reports/20261222-drop-effects"
+  process.env.SCREENSHOT_DIR || outDir("20261222-drop-effects")
 );
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

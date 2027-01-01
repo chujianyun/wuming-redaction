@@ -3,10 +3,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1435);
 const URL = `http://127.0.0.1:${PORT}/`;
-const REPORT_DIR = path.resolve("docs/test-reports/20261215-auto-wmap-batch-bundle");
+const REPORT_DIR = path.resolve(outDir("20261215-auto-wmap-batch-bundle"));
 const SCREENSHOT_DIR = path.join(REPORT_DIR, "screenshots");
 const CHROME_PATH =
   process.env.CHROME_PATH ||

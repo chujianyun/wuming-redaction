@@ -1,4 +1,10 @@
-// 网页回归共用的还原页入口。界面改名或流程变化时，先改这里。
+// 网页回归共用的入口和截图目录。界面改名或流程变化时，先改这里。
+import os from "node:os";
+import path from "node:path";
+
+/** 截图默认写到临时目录，不覆盖 docs/test-reports 里的历史报告。 */
+export const outDir = (name) => path.join(os.tmpdir(), "wuming-e2e", name);
+
 export const openTab = (page, name) => page.locator(".segmented .seg-btn", { hasText: name }).click();
 
 /** 还原页默认是空的：点「加载演示稿」，用当前勾选的脱敏稿生成还原稿。 */

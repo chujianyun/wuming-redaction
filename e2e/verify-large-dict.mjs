@@ -5,10 +5,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1435);
 const URL = `http://127.0.0.1:${PORT}/`;
-const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve("e2e/screenshots/large-dict");
+const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve(outDir("large-dict"));
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 fs.mkdirSync(OUT_DIR, { recursive: true });

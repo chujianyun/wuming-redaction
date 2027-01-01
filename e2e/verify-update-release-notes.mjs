@@ -5,11 +5,12 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1447);
 const SITE_PORT = Number(process.env.E2E_SITE_PORT || 1448);
 const OUT_DIR = path.resolve(
-  process.env.SCREENSHOT_DIR || "docs/test-reports/20261218-update-release-notes-link"
+  process.env.SCREENSHOT_DIR || outDir("20261218-update-release-notes-link")
 );
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

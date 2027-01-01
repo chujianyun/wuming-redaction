@@ -4,9 +4,10 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1433);
-const OUT_DIR = path.resolve(process.env.SCREENSHOT_DIR || "docs/test-reports/20261215-titlebar-brand-overlay");
+const OUT_DIR = path.resolve(process.env.SCREENSHOT_DIR || outDir("20261215-titlebar-brand-overlay"));
 const CHROME_PATH = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const KEY = "wuming_redaction_settings_v1";
 fs.mkdirSync(OUT_DIR, { recursive: true });

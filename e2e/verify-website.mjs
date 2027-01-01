@@ -3,11 +3,12 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const WEBSITE_DIR = path.resolve("website");
 const OUT_DIR = process.env.WEBSITE_SCREENSHOT_DIR
   ? path.resolve(process.env.WEBSITE_SCREENSHOT_DIR)
-  : path.resolve("e2e/screenshots/website");
+  : path.resolve(outDir("website"));
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

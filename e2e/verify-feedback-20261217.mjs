@@ -4,10 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1437);
 const URL = `http://127.0.0.1:${PORT}/`;
-const REPORT_DIR = path.resolve("docs/test-reports/20261217-feedback-7-8");
+const REPORT_DIR = path.resolve(outDir("20261217-feedback-7-8"));
 const SCREENSHOT_DIR = path.join(REPORT_DIR, "screenshots");
 const CHROME_PATH =
   process.env.CHROME_PATH ||

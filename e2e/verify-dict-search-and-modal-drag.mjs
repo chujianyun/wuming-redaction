@@ -9,13 +9,13 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import { openRestoreDemo, openTab } from "./helpers.mjs";
+import { openRestoreDemo, openTab, outDir } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1439);
 const URL = `http://127.0.0.1:${PORT}/`;
 const OUT_DIR =
   process.env.E2E_SCREENSHOT_DIR ||
-  path.resolve("docs/test-reports/20261217-dict-search-and-modal-drag");
+  path.resolve(outDir("20261217-dict-search-and-modal-drag"));
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 fs.mkdirSync(OUT_DIR, { recursive: true });

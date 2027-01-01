@@ -3,12 +3,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import { newFromClipboard, openRestoreDemo, openTab, pasteAndRestore, useSessionKey } from "./helpers.mjs";
+import { newFromClipboard, openRestoreDemo, openTab, outDir, pasteAndRestore, useSessionKey } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1425);
 const URL = `http://127.0.0.1:${PORT}/`;
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")).version;
-const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || path.resolve("e2e/screenshots");
+const OUT_DIR = process.env.E2E_SCREENSHOT_DIR || outDir("verify");
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -1056,6 +1056,8 @@ async function run() {
 
       // 官网链接：始终可见，点击后在新窗口打开官网
       await sheet.getByText("redaction.wumingai.xyz").waitFor({ state: "visible" });
+      // 用本地替身页面应答，外网波动不影响结果；仍核对打开的是官网地址。
+      await tourPage.context().route(/redaction\.wumingai\.xyz/, (route) => route.fulfill({ contentType: "text/html", body: "ok" }));
       const [site] = await Promise.all([
         tourPage.context().waitForEvent("page"),
         sheet.locator('[data-testid="contact-website-btn"]').click(),
@@ -1601,7 +1603,9 @@ async function run() {
         "dark theme must persist across reload without reverting"
       );
 
-      // 官网预览图：在干净页面里加载示例文档，不带测试数据和提示条
+      // 官网预览图：在干净页面里加载示例文档，不带测试数据和提示条。
+      // 默认只写到截图目录；要更新官网图片时加 UPDATE_WEBSITE_PREVIEW=1。
+      const previewDir = process.env.UPDATE_WEBSITE_PREVIEW === "1" ? path.resolve("website") : OUT_DIR;
       for (const [theme, file] of [["light", "app-preview.png"], ["dark", "app-preview-dark.png"]]) {
         const context = await tourPage.context().browser().newContext({
           viewport: { width: 1320, height: 840 },
@@ -1619,7 +1623,7 @@ async function run() {
         await clean.locator('[data-testid="load-sample-docs-btn"]').click();
         await clean.waitForSelector(".preview-surface .tok");
         await clean.locator(".toast").waitFor({ state: "detached", timeout: 15000 });
-        await clean.screenshot({ path: path.resolve("website", file) });
+        await clean.screenshot({ path: path.join(previewDir, file) });
         await context.close();
       }
     });

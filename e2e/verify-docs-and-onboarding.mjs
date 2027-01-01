@@ -4,12 +4,13 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { outDir } from "./helpers.mjs";
 
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const REPORT_DIR = path.resolve(
-  process.env.SCREENSHOT_DIR || "docs/test-reports/20261215-docs-and-onboarding"
+  process.env.SCREENSHOT_DIR || outDir("20261215-docs-and-onboarding")
 );
 const WEBSITE_DIR = path.resolve("website");
 fs.mkdirSync(REPORT_DIR, { recursive: true });

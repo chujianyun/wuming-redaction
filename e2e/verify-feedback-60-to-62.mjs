@@ -11,11 +11,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import { pasteAndRestore } from "./helpers.mjs";
+import { outDir, pasteAndRestore } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1477);
 const OUT_DIR = path.resolve(
-  process.env.SCREENSHOT_DIR || "docs/test-reports/20261223-feedback-60-to-62"
+  process.env.SCREENSHOT_DIR || outDir("20261223-feedback-60-to-62")
 );
 const CHROME_PATH =
   process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

@@ -4,11 +4,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import { useSessionKey } from "./helpers.mjs";
+import { outDir, useSessionKey } from "./helpers.mjs";
 
 const PORT = Number(process.env.E2E_PORT || 1496);
 const URL = `http://127.0.0.1:${PORT}/`;
-const OUT = path.resolve(process.env.E2E_SCREENSHOT_DIR || "docs/test-reports/20261227-tables-places-restore/screenshots");
+const OUT = path.resolve(process.env.E2E_SCREENSHOT_DIR || outDir("20261227-tables-places-restore/screenshots"));
 const CHROME_PATH = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const tableCases = JSON.parse(fs.readFileSync("e2e/fixtures-table-fields.json", "utf8"));
 fs.mkdirSync(OUT, { recursive: true });
