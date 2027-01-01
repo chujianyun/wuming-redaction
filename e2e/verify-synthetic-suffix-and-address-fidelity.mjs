@@ -283,7 +283,7 @@ try {
   await page.getByTestId("mode-btn-placeholder").click();
   await page.waitForTimeout(200);
   const keepSuffixBtn = page.getByTestId("keep-suffix-toggle");
-  if ((await keepSuffixBtn.count()) > 0 && !(await keepSuffixBtn.isChecked())) {
+  if (!(await keepSuffixBtn.isChecked())) {
     await keepSuffixBtn.click();
     await page.waitForTimeout(200);
   }

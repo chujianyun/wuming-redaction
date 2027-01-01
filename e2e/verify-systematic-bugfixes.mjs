@@ -170,10 +170,24 @@ try {
   console.log("OK 04-restore-export-safe-enter");
 
   // 5) DictView: quick-add deduplicates same primary
-  await page.getByRole("button", { name: /词库/ }).first().click().catch(() => {});
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: path.join(REPORT_DIR, "05-dict-view.png") });
-  console.log("OK 05-dict-view");
+  await page.getByTestId("dict-tab-btn").click();
+  await page.getByTestId("dict-single-add-toggle-btn").click();
+  const addTerm = async (alias) => {
+    await page.fill('input[placeholder*="输入单位全称"]', "示例去重科技有限公司");
+    await page.fill('input[placeholder*="简称/别称"]', alias);
+    await page.locator('[data-testid="dict-single-add-row"] button', { hasText: "添加" }).click();
+    await page.waitForTimeout(150);
+  };
+  await addTerm("示例去重");
+  const rows = page.locator(".dict-row", { hasText: "示例去重科技有限公司" });
+  const total = await page.locator(".dict-row").count();
+  await addTerm("去重科技");
+  assert((await rows.count()) === 1, "same primary must stay one row");
+  assert((await page.locator(".dict-row").count()) === total, "adding the same primary must not add a row");
+  const rowText = await rows.innerText();
+  assert(rowText.includes("示例去重") && rowText.includes("去重科技"), `aliases must merge: ${rowText}`);
+  await page.screenshot({ path: path.join(REPORT_DIR, "05-dict-dedupe.png") });
+  console.log("OK 05-dict-dedupe");
 
   // 6) Website XSS escaping check in website/app.js
   const webPage = await ctx.newPage();
@@ -204,6 +218,8 @@ try {
   });
   await webPage.goto(webUrl, { waitUntil: "networkidle" });
   await webPage.waitForTimeout(400);
+  // The hostile text must really be on the page, or the checks below prove nothing.
+  assert((await webPage.locator("#download-grid").innerText()).includes("<b>Apple</b>"), "mock release must be rendered as text");
   assert(!xssTriggered, "XSS triggered in website/app.js!");
   const injectedImgs = await webPage.locator('#download-grid img[onerror]').count();
   assert(injectedImgs === 0, "Hostile img tag rendered unescaped in download grid!");

@@ -1635,11 +1635,9 @@ async function run() {
 
       // 1) Low-confidence review navigation button & ArrowDown jump
       const lowConfBtn = tourPage.locator('[data-testid="next-low-conf-btn"]');
-      if ((await lowConfBtn.count()) > 0) {
-        await lowConfBtn.click();
-        await tourPage.locator(".token-inspector").waitFor({ state: "visible" });
-        await tourPage.locator(".token-inspector button", { hasText: "关闭" }).click();
-      }
+      await lowConfBtn.click();
+      await tourPage.locator(".token-inspector").waitFor({ state: "visible" });
+      await tourPage.locator(".token-inspector button", { hasText: "关闭" }).click();
 
       // 2) ExportSheet Office metadata inspection summary & scrub toggle persistence
       await tourPage.getByRole("button", { name: /导出脱敏文件/ }).click();
