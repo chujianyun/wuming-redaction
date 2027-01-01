@@ -1,7 +1,8 @@
 use crate::crypto::{decrypt_wmap, encrypt_wmap_with_meta};
 use crate::domain::{
     AppSettings, BatchOperationProgress, BatchRedactionOutput, BurnSessionReport,
-    ComputePreference, DictBackupSummary, DictGroup, DictionaryProfile, DocInput, DocRestoreResult,
+    ComputePreference, CustomTag, DictBackupSummary, DictGroup, DictionaryProfile, DocInput,
+    DocRestoreResult,
     DocumentMetadataSummary, ExportAuditSummary, HardwareAccelerationInfo, LayerHitStats,
     LoadedDictionaryProfile, MappingEntry, MappingHistoryStorage, OfflineModelInfo,
     ProfilesBootstrapResult, RedactionProfile, RedactionProfileSummary, RuleConfig,
@@ -31,12 +32,12 @@ use crate::mapping_history::{
 use crate::profiles::{
     bootstrap_profiles, create_pre_upgrade_backup, create_profile, default_profiles_dir,
     delete_profile, get_profile, import_profile_from_file, list_dict_backups, list_profiles,
-    rename_profile, restore_dict_backup, save_profile, serialize_profile_for_export,
-    DEFAULT_PROFILE_ID,
+    rename_profile, replace_profile_with_snapshot, restore_dict_backup, save_profile,
+    serialize_profile_for_export, DEFAULT_PROFILE_ID,
 };
 use crate::redactor::dictionary::{
-    load_department_toml_from_path, parse_dict_dsl, parse_dict_dsl_cached, DepartmentConfig,
-    ImportedDepartmentConfig,
+    load_department_toml_from_path, parse_dict_dsl, parse_dict_dsl_cached, sanitize_custom_tags,
+    DepartmentConfig, ImportedDepartmentConfig,
 };
 use crate::redactor::engine::{
     clear_onnx_doc_cache, redact_batch_with_models, MappingIndex, RowMappings,
@@ -1444,6 +1445,7 @@ pub fn cmd_export_department_toml(
     whitelist: Vec<String>,
     dict_raw: String,
     auto_dict_terms: Vec<String>,
+    custom_tags: Option<Vec<CustomTag>>,
     filename: Option<String>,
     target_path: Option<String>,
     auto_open_folder: bool,
@@ -1454,6 +1456,7 @@ pub fn cmd_export_department_toml(
         version: 1,
         whitelist,
         dictionary: groups,
+        custom_tags: sanitize_custom_tags(custom_tags.unwrap_or_default()),
     };
     let toml_str = cfg.to_toml().map_err(|e| format!("序列化 TOML 失败: {e}"))?;
     let default_name = filename
@@ -2189,6 +2192,15 @@ pub fn cmd_create_profile(
 #[tauri::command]
 pub fn cmd_save_profile(profile: RedactionProfile) -> Result<RedactionProfile, String> {
     save_profile(&profile)
+}
+
+#[tauri::command]
+pub fn cmd_replace_profile_with_backup(
+    app: tauri::AppHandle,
+    profile: RedactionProfile,
+) -> Result<RedactionProfile, String> {
+    let current_ver = app.package_info().version.to_string();
+    replace_profile_with_snapshot(&profile, &current_ver)
 }
 
 #[tauri::command]

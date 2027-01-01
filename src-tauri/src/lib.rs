@@ -167,6 +167,7 @@ pub fn run() {
             commands::cmd_get_profile,
             commands::cmd_create_profile,
             commands::cmd_save_profile,
+            commands::cmd_replace_profile_with_backup,
             commands::cmd_rename_profile,
             commands::cmd_delete_profile,
             commands::cmd_switch_profile,

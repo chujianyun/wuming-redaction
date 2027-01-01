@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.94</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.95</span>
         </a>
 
         <button
@@ -162,12 +162,80 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.95 -->
+        <article class="release-entry is-latest" id="v0.3.95">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.95">v0.3.95</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2027-01-02">2027-01-02</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.95"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">偏好设置补充「恢复词库」，支持文件预览合并/覆盖与历史备份退回</h2>
+            <p class="release-summary">在「偏好设置 → 词库管理」的「备份词库」下方对称补齐「恢复词库」，换电脑或误删词条时可从导出文件无损恢复，也可直接退回本机自动留存的历史备份。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>偏好设置直接恢复词库。</strong> 在「词库管理」新增「恢复词库」行，提供「从文件恢复…」与「历史备份…」两个入口，并在「备份词库」旁标明当前词库名称。</li>
+                <li><strong>选文件后先预览再决定合并或覆盖。</strong> 展示文件内的必脱词、白名单和自定义标签数量，默认推荐「合并到当前词库」；选择「覆盖当前词库」前自动留存一份本机安全快照，随时可退回。</li>
+                <li><strong>导出词库同步带出自定义分类标签。</strong> <code>.toml</code> 备份文件向后兼容附带自定义分类标签定义，换电脑恢复后标签中文名不再丢失。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>合并导入保留固定替换词。</strong> 修复从 <code>.toml</code> 合并导入词库时丢失自定义固定替换词的问题。</li>
+                <li><strong>兼容 Windows UTF-8 BOM 并优化报错提示。</strong> 读取记事本另存带 BOM 的 <code>.toml</code> / <code>.json</code> 词库文件不再报错；遇到非 UTF-8 或格式损坏文件给出清晰中文提示。</li>
+                <li><strong>词库页与偏好设置恢复体验统一。</strong> 顶部「词库 → 更多 ▾ → 导入自定义词库 (.toml)」同步复用同一套预览确认弹窗。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_macos-arm64.dmg"
+                download="wuming-redaction_0.3.95_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.95_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.95_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.94 -->
-        <article class="release-entry is-latest" id="v0.3.94">
+        <article class="release-entry" id="v0.3.94">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.94">v0.3.94</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2027-01-01">2027-01-01</time>
             <a
@@ -202,10 +270,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_macos-arm64.dmg"
                 download="wuming-redaction_0.3.94_macos-arm64.dmg"
               >
@@ -213,7 +280,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.94_windows-x64-setup.exe"
               >
@@ -221,7 +287,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.94_windows-arm64-setup.exe"
               >

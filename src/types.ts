@@ -171,11 +171,15 @@ export interface LoadedDictionaryProfile extends DictionaryProfile {
   exists: boolean;
 }
 
+export type DictRestoreMode = "merge" | "replace";
+
 export interface ImportedDepartmentConfig {
   version: number;
   whitelist: string[];
   dictionary: DictGroup[];
   dictRaw: string;
+  customTags?: CustomTag[];
+  fileName?: string;
 }
 
 export interface MappingEntry {

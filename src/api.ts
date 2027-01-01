@@ -2527,15 +2527,62 @@ async function resolveSharedTransferDir(fallbackDir?: string): Promise<string> {
   return getExportDirInfoApi().then((info) => info.sharedDir).catch(() => "");
 }
 
+function escapeTomlString(value: string): string {
+  return JSON.stringify(value);
+}
+
+export function serializeDepartmentTomlBrowser(params: {
+  whitelist: string[];
+  dictRaw: string;
+  autoDictTerms: string[];
+  customTags?: CustomTag[];
+}): string {
+  const autoSet = new Set(params.autoDictTerms);
+  const groups = parseDictDsl(params.dictRaw, autoSet);
+  const cleanWhitelist = Array.from(
+    new Set(params.whitelist.map((s) => s.trim()).filter(Boolean))
+  );
+  const cleanTags = normalizeCustomTags(params.customTags);
+
+  const lines: string[] = [
+    "version = 1",
+    `whitelist = [${cleanWhitelist.map(escapeTomlString).join(", ")}]`,
+  ];
+
+  for (const tag of cleanTags) {
+    lines.push("", "[[custom_tags]]");
+    lines.push(`code = ${escapeTomlString(tag.code)}`);
+    lines.push(`label = ${escapeTomlString(tag.label)}`);
+  }
+
+  for (const g of groups) {
+    lines.push("", "[[dictionary]]");
+    lines.push(`primary = ${escapeTomlString(g.primary)}`);
+    lines.push(`aliases = [${g.aliases.map(escapeTomlString).join(", ")}]`);
+    lines.push(`category = ${escapeTomlString(g.category)}`);
+    if (g.customCode) {
+      lines.push(`customCode = ${escapeTomlString(g.customCode)}`);
+    }
+    if (g.customReplacement) {
+      lines.push(`customReplacement = ${escapeTomlString(g.customReplacement)}`);
+    }
+    lines.push(`autoAdded = ${g.autoAdded ? "true" : "false"}`);
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
 export async function exportDepartmentTomlApi(params: {
   whitelist: string[];
   dictRaw: string;
   autoDictTerms: string[];
+  customTags?: CustomTag[];
   filename?: string;
   defaultDir?: string;
   autoOpenFolder: boolean;
 }): Promise<string | null> {
   const filename = buildDepartmentTomlFilename(params.filename);
+  const cleanCustomTags = normalizeCustomTags(params.customTags);
   if (isTauriRuntime()) {
     const baseDir = await resolveSharedTransferDir(params.defaultDir);
     const sep = baseDir.includes("\\") ? "\\" : "/";
@@ -2551,10 +2598,32 @@ export async function exportDepartmentTomlApi(params: {
       whitelist: params.whitelist,
       dictRaw: params.dictRaw,
       autoDictTerms: params.autoDictTerms,
+      customTags: cleanCustomTags,
       filename,
       targetPath: chosen,
       autoOpenFolder: params.autoOpenFolder,
     });
+  }
+  const tomlPayload = serializeDepartmentTomlBrowser({
+    whitelist: params.whitelist,
+    dictRaw: params.dictRaw,
+    autoDictTerms: params.autoDictTerms,
+    customTags: cleanCustomTags,
+  });
+  const hooks = getWumingTestHooks();
+  if (hooks) {
+    hooks.lastExportedDepartmentToml = { filename, content: tomlPayload };
+  }
+  if (typeof document !== "undefined" && typeof URL.createObjectURL === "function") {
+    const blob = new Blob([tomlPayload], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   }
   return `${DEFAULT_BROWSER_SAVE_AS_DIR}/${filename}`;
 }
@@ -2652,12 +2721,33 @@ function parseTomlStringArray(raw: string): string[] {
   return results;
 }
 
+function stripUtf8Bom(raw: string): string {
+  return raw.startsWith("\uFEFF") ? raw.slice(1) : raw;
+}
+
+function decodeUtf8Strict(buffer: ArrayBuffer): string {
+  try {
+    return stripUtf8Bom(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  } catch {
+    throw new Error("文件编码不是 UTF-8，请确认选择的是软件导出的词库备份文件");
+  }
+}
+
+function extractFileBasename(filePath: string): string {
+  const cleaned = filePath.replace(/[\\/]+$/, "");
+  const idx = Math.max(cleaned.lastIndexOf("/"), cleaned.lastIndexOf("\\"));
+  return idx >= 0 ? cleaned.slice(idx + 1) : cleaned;
+}
+
 export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfig {
-  const lines = raw.split(/\r?\n/);
+  const lines = stripUtf8Bom(raw).split(/\r?\n/);
   let version = 1;
   let whitelist: string[] = [];
   const dictionary: DictGroup[] = [];
+  const rawCustomTags: CustomTag[] = [];
+  let section: "root" | "dictionary" | "custom_tags" = "root";
   let currentGroup: Partial<DictGroup> | null = null;
+  let currentTag: Partial<CustomTag> | null = null;
   let pendingKey: string | null = null;
   let pendingValue = "";
 
@@ -2672,24 +2762,36 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
       const aliases = (currentGroup.aliases ?? [])
         .map((a) => a.trim())
         .filter((a) => a && a !== primary);
+      const customReplacement = currentGroup.customReplacement?.trim();
       dictionary.push({
         primary,
         aliases,
         category: cat,
         ...(currentGroup.customCode ? { customCode: currentGroup.customCode } : {}),
+        ...(customReplacement ? { customReplacement } : {}),
         autoAdded: Boolean(currentGroup.autoAdded),
       });
     }
     currentGroup = null;
   };
 
+  const flushCurrentTag = () => {
+    if (!currentTag) return;
+    const code = (currentTag.code ?? "").trim();
+    const label = (currentTag.label ?? "").trim();
+    if (code && label) {
+      rawCustomTags.push({ code, label });
+    }
+    currentTag = null;
+  };
+
   const applyKeyValue = (key: string, val: string) => {
     const trimmedVal = val.trim();
-    if (!currentGroup) {
+    if (section === "root") {
       if (key === "version") {
         const parsed = Number(trimmedVal);
         if (!Number.isInteger(parsed) || parsed <= 0) {
-          throw new Error("TOML 配置文件中的 version 字段无效");
+          throw new Error("词库文件格式无效：version 字段异常");
         }
         version = parsed;
       } else if (key === "whitelist") {
@@ -2699,6 +2801,17 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
       }
       return;
     }
+
+    if (section === "custom_tags" && currentTag) {
+      if (key === "code") {
+        currentTag.code = parseTomlStringLiteral(trimmedVal).trim();
+      } else if (key === "label") {
+        currentTag.label = parseTomlStringLiteral(trimmedVal).trim();
+      }
+      return;
+    }
+
+    if (!currentGroup) return;
 
     if (key === "primary") {
       currentGroup.primary = parseTomlStringLiteral(trimmedVal);
@@ -2710,6 +2823,9 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
     } else if (key === "customCode" || key === "custom_code") {
       const code = parseTomlStringLiteral(trimmedVal).trim();
       if (code) currentGroup.customCode = code;
+    } else if (key === "customReplacement" || key === "custom_replacement") {
+      const repl = parseTomlStringLiteral(trimmedVal).trim();
+      if (repl) currentGroup.customReplacement = repl;
     } else if (key === "autoAdded" || key === "auto_added") {
       currentGroup.autoAdded = trimmedVal === "true";
     }
@@ -2731,13 +2847,23 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
 
     if (trimmed === "[[dictionary]]") {
       flushCurrentGroup();
+      flushCurrentTag();
+      section = "dictionary";
       currentGroup = { aliases: [], category: "term", autoAdded: false };
+      continue;
+    }
+
+    if (trimmed === "[[custom_tags]]" || trimmed === "[[customTags]]") {
+      flushCurrentGroup();
+      flushCurrentTag();
+      section = "custom_tags";
+      currentTag = {};
       continue;
     }
 
     const eqIdx = trimmed.indexOf("=");
     if (eqIdx === -1) {
-      throw new Error(`解析自定义词库 TOML 失败：无法识别的行「${trimmed}」`);
+      throw new Error("文件格式无效，不是有效的词库备份（.toml）");
     }
     const key = trimmed.slice(0, eqIdx).trim();
     const val = trimmed.slice(eqIdx + 1).trim();
@@ -2750,15 +2876,19 @@ export function parseDepartmentTomlBrowser(raw: string): ImportedDepartmentConfi
   }
 
   if (pendingKey) {
-    throw new Error("解析自定义词库 TOML 失败：数组未闭合");
+    throw new Error("文件格式无效，不是有效的词库备份（.toml）");
   }
   flushCurrentGroup();
+  flushCurrentTag();
+
+  const customTags = normalizeCustomTags(rawCustomTags);
 
   return {
     version,
     whitelist,
     dictionary,
     dictRaw: serializeDictDsl(dictionary),
+    customTags,
   };
 }
 
@@ -2767,13 +2897,20 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
     const defaultPath = (await resolveSharedTransferDir()) || undefined;
     const selected = await open({
       multiple: false,
-      title: "导入自定义词库 (.toml)",
+      title: "选择词库备份文件 (.toml)",
       defaultPath,
       filters: [{ name: "悟鸣自定义词库配置", extensions: ["toml"] }],
     });
     if (!selected || Array.isArray(selected)) return null;
     rememberSharedDir(selected);
-    return invoke<ImportedDepartmentConfig>("cmd_import_department_toml", { path: selected });
+    const imported = await invoke<ImportedDepartmentConfig>("cmd_import_department_toml", {
+      path: selected,
+    });
+    return {
+      ...imported,
+      customTags: normalizeCustomTags(imported.customTags),
+      fileName: extractFileBasename(selected),
+    };
   }
 
   return new Promise<ImportedDepartmentConfig | null>((resolve, reject) => {
@@ -2796,9 +2933,10 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
         return;
       }
       try {
-        const text = await file.text();
+        const buffer = await file.arrayBuffer();
+        const text = decodeUtf8Strict(buffer);
         const parsed = parseDepartmentTomlBrowser(text);
-        finish(() => resolve(parsed));
+        finish(() => resolve({ ...parsed, fileName: file.name }));
       } catch (err) {
         finish(() => reject(err));
       }
@@ -2810,6 +2948,27 @@ export async function importDepartmentTomlApi(): Promise<ImportedDepartmentConfi
 
     input.click();
   });
+}
+
+export function mergeImportedCustomTags(
+  currentTags: CustomTag[],
+  importedTags?: CustomTag[]
+): { customTags: CustomTag[]; addedTags: number } {
+  const existing = normalizeCustomTags(currentTags);
+  const incoming = normalizeCustomTags(importedTags);
+  const seen = new Set(existing.map((t) => t.code));
+  const merged = [...existing];
+  let addedTags = 0;
+
+  for (const tag of incoming) {
+    if (seen.has(tag.code)) continue;
+    if (merged.length >= MAX_CUSTOM_TAGS) break;
+    seen.add(tag.code);
+    merged.push(tag);
+    addedTags += 1;
+  }
+
+  return { customTags: merged, addedTags };
 }
 
 export function mergeImportedDepartmentConfig(
@@ -2843,6 +3002,7 @@ export function mergeImportedDepartmentConfig(
     const cleanAliases = Array.from(
       new Set(imp.aliases.map((a) => a.trim()).filter((a) => a && a !== primary))
     );
+    const cleanCustomReplacement = imp.customReplacement?.trim() || undefined;
     const existingIdx = groupIndexByPrimary.get(primary);
     if (existingIdx !== undefined) {
       const target = mergedGroups[existingIdx];
@@ -2854,6 +3014,9 @@ export function mergeImportedDepartmentConfig(
           addedAliases += 1;
         }
       }
+      if (!target.customReplacement && cleanCustomReplacement) {
+        target.customReplacement = cleanCustomReplacement;
+      }
     } else {
       groupIndexByPrimary.set(primary, mergedGroups.length);
       mergedGroups.push({
@@ -2861,6 +3024,7 @@ export function mergeImportedDepartmentConfig(
         aliases: cleanAliases,
         category: imp.category,
         ...(imp.customCode ? { customCode: imp.customCode } : {}),
+        ...(cleanCustomReplacement ? { customReplacement: cleanCustomReplacement } : {}),
         autoAdded: false,
       });
       addedGroups += 1;
@@ -4231,6 +4395,7 @@ interface BrowserDictBackupSnapshot {
 interface WumingTestHooks {
   failNextProfileSave?: string | null;
   bootstrapDelayMs?: number;
+  lastExportedDepartmentToml?: { filename: string; content: string } | null;
 }
 
 function getWumingTestHooks(): WumingTestHooks | undefined {
@@ -4476,6 +4641,34 @@ export async function saveProfileApi(profile: RedactionProfile): Promise<Redacti
   return { ...normalized, whitelist: [...normalized.whitelist] };
 }
 
+export async function replaceProfileWithBackupApi(
+  profile: RedactionProfile
+): Promise<RedactionProfile> {
+  if (isTauriRuntime()) {
+    return invoke<RedactionProfile>("cmd_replace_profile_with_backup", { profile });
+  }
+  const map = loadBrowserProfilesMap();
+  recordBrowserBackupSnapshot(map, "pre-restore");
+  const normalized: RedactionProfile = {
+    version: 1,
+    id: profile.id,
+    name: profile.id === DEFAULT_PROFILE_ID ? DEFAULT_PROFILE_NAME : profile.name.trim(),
+    dictRaw: profile.dictRaw,
+    whitelist: Array.from(new Set(profile.whitelist.map((w) => w.trim()).filter(Boolean))),
+    updatedAt: new Date().toISOString(),
+  };
+  map[normalized.id] = normalized;
+  saveBrowserProfilesMap(map);
+  if (normalized.id === DEFAULT_PROFILE_ID) {
+    await saveDictionaryProfileApi({
+      version: 1,
+      dictRaw: normalized.dictRaw,
+      whitelist: normalized.whitelist,
+    });
+  }
+  return { ...normalized, whitelist: [...normalized.whitelist] };
+}
+
 export async function renameProfileApi(
   profileId: string,
   newName: string
@@ -4599,7 +4792,8 @@ export async function importProfileJsonApi(): Promise<RedactionProfile | null> {
         return;
       }
       try {
-        const raw = await file.text();
+        const buffer = await file.arrayBuffer();
+        const raw = decodeUtf8Strict(buffer);
         const parsed = JSON.parse(raw) as {
           version?: unknown;
           name?: unknown;

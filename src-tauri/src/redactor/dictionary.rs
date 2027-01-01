@@ -1,5 +1,5 @@
 use crate::domain::{
-    is_valid_custom_tag_code, DictGroup, EntityCategory, MatchSource, Span,
+    is_valid_custom_tag_code, CustomTag, DictGroup, EntityCategory, MatchSource, Span,
 };
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,34 @@ fn default_department_version() -> u32 {
     1
 }
 
+const MAX_CUSTOM_TAGS: usize = 12;
+
+fn is_reserved_custom_tag_code(code: &str) -> bool {
+    let trimmed = code.trim();
+    EntityCategory::from_code(trimmed).is_some() || matches!(trimmed, "临" | "年")
+}
+
+pub fn sanitize_custom_tags(tags: Vec<CustomTag>) -> Vec<CustomTag> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for tag in tags {
+        let code = tag.code.trim().to_string();
+        let label: String = tag.label.trim().chars().take(10).collect();
+        if !is_valid_custom_tag_code(&code)
+            || label.is_empty()
+            || is_reserved_custom_tag_code(&code)
+            || !seen.insert(code.clone())
+        {
+            continue;
+        }
+        out.push(CustomTag { code, label });
+        if out.len() >= MAX_CUSTOM_TAGS {
+            break;
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DepartmentConfig {
     #[serde(default = "default_department_version")]
@@ -22,6 +50,8 @@ pub struct DepartmentConfig {
     pub whitelist: Vec<String>,
     #[serde(default)]
     pub dictionary: Vec<DictGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "customTags")]
+    pub custom_tags: Vec<CustomTag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +61,8 @@ pub struct ImportedDepartmentConfig {
     pub whitelist: Vec<String>,
     pub dictionary: Vec<DictGroup>,
     pub dict_raw: String,
+    #[serde(default)]
+    pub custom_tags: Vec<CustomTag>,
 }
 
 impl DepartmentConfig {
@@ -44,14 +76,16 @@ impl DepartmentConfig {
 }
 
 pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, String> {
-    let cfg = DepartmentConfig::from_toml(raw)
-        .map_err(|e| format!("解析自定义词库 TOML 失败: {e}"))?;
+    let clean = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let cfg = DepartmentConfig::from_toml(clean)
+        .map_err(|_| "无法解析该词库备份文件，请确认选择的是软件导出的 .toml 文件".to_string())?;
     let whitelist: Vec<String> = cfg
         .whitelist
         .into_iter()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
+    let custom_tags = sanitize_custom_tags(cfg.custom_tags);
     let dictionary: Vec<DictGroup> = cfg
         .dictionary
         .into_iter()
@@ -90,11 +124,14 @@ pub fn parse_department_toml(raw: &str) -> Result<ImportedDepartmentConfig, Stri
         whitelist,
         dictionary,
         dict_raw,
+        custom_tags,
     })
 }
 
 pub fn load_department_toml_from_path(path: &Path) -> Result<ImportedDepartmentConfig, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取 TOML 配置文件失败: {e}"))?;
+    let bytes = fs::read(path).map_err(|e| format!("读取词库文件失败：{e}"))?;
+    let raw = String::from_utf8(bytes)
+        .map_err(|_| "文件编码不是 UTF-8，请确认选择的是软件导出的 .toml 词库文件".to_string())?;
     parse_department_toml(&raw)
 }
 

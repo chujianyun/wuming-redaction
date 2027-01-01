@@ -11,7 +11,6 @@ import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import {
   CODE_TO_CATEGORY,
   CustomTag,
-  DictBackupSummary,
   DictSaveStatus,
   PlaceholderStyle,
   RedactionProfileSummary,
@@ -56,8 +55,7 @@ interface DictViewProps {
   dictDataDir?: string;
   onRetryDictSave?: () => void;
   onDismissRecoveryNotice?: () => void;
-  onListDictBackups?: () => Promise<DictBackupSummary[]>;
-  onRestoreDictBackup?: (backupId: string) => Promise<void>;
+  onOpenDictBackups?: () => void;
   onOpenDictDir?: () => void;
 }
 
@@ -97,8 +95,7 @@ export const DictView: React.FC<DictViewProps> = ({
   dictDataDir = "~/.wredaction",
   onRetryDictSave,
   onDismissRecoveryNotice,
-  onListDictBackups,
-  onRestoreDictBackup,
+  onOpenDictBackups,
   onOpenDictDir,
 }) => {
   const [mode, setMode] = useState<"visual" | "text">("visual");
@@ -162,41 +159,6 @@ export const DictView: React.FC<DictViewProps> = ({
     fromCode: string;
     toCode: string;
   } | null>(null);
-  const [backupsModalOpen, setBackupsModalOpen] = useState(false);
-  const [backupsLoading, setBackupsLoading] = useState(false);
-  const [backupsList, setBackupsList] = useState<DictBackupSummary[]>([]);
-  const [backupsError, setBackupsError] = useState<string | null>(null);
-  const [restoringBackupId, setRestoringBackupId] = useState<string | null>(null);
-  const backupsBackdropDismiss = useBackdropDismiss(() => setBackupsModalOpen(false));
-
-  const openBackupsModal = async () => {
-    setBackupsModalOpen(true);
-    setBackupsLoading(true);
-    setBackupsError(null);
-    try {
-      const list = onListDictBackups ? await onListDictBackups() : [];
-      setBackupsList(list);
-    } catch (e) {
-      setBackupsError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBackupsLoading(false);
-    }
-  };
-
-  const formatBackupReason = (reason: string): string => {
-    if (reason === "pre-upgrade") return "升级前自动备份";
-    if (reason === "pre-restore") return "恢复前安全快照";
-    if (reason === "pre-delete") return "删除词库包前备份";
-    if (reason === "profile-create" || reason === "profile-import") return "词库包变更快照";
-    return "自动保存快照";
-  };
-
-  const formatBackupTime = (iso: string): string => {
-    if (!iso) return "未知时间";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleString("zh-CN", { hour12: false });
-  };
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -1009,11 +971,11 @@ export const DictView: React.FC<DictViewProps> = ({
         >
           <span>{dictStorageError}</span>
           <div className="dict-persistence-banner-actions">
-            {onListDictBackups && (
+            {onOpenDictBackups && (
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => void openBackupsModal()}
+                onClick={onOpenDictBackups}
               >
                 恢复历史备份
               </button>
@@ -1245,10 +1207,10 @@ export const DictView: React.FC<DictViewProps> = ({
                     >
                       导出自定义词库 (.toml)
                     </button>
-                    {(onListDictBackups || onOpenDictDir) && (
+                    {(onOpenDictBackups || onOpenDictDir) && (
                       <>
                         <div className="dropdown-divider" />
-                        {onListDictBackups && (
+                        {onOpenDictBackups && (
                           <button
                             type="button"
                             className="dropdown-item"
@@ -1257,7 +1219,7 @@ export const DictView: React.FC<DictViewProps> = ({
                             title="查看并恢复本机自动留存的历史与升级前词库快照"
                             onClick={() => {
                               setMoreMenuOpen(false);
-                              void openBackupsModal();
+                              onOpenDictBackups();
                             }}
                           >
                             恢复历史备份
@@ -2240,94 +2202,6 @@ export const DictView: React.FC<DictViewProps> = ({
           </div>
         </div>
       )}
-
-      {backupsModalOpen && (
-        <div
-          className="sheet-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="恢复词库历史备份"
-          data-testid="dict-backups-modal"
-          {...backupsBackdropDismiss}
-        >
-          <div className="sheet" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-header">
-              <span className="sheet-title">词库本机历史备份（最近 10 份）</span>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => setBackupsModalOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="sheet-body">
-              <p className="setting-desc" style={{ marginTop: 0, marginBottom: 10 }}>
-                每次保存与版本升级前会自动在本机留存快照（目录：<code>{dictDataDir}</code>）。恢复前会先为当前词库另存一份安全快照。
-              </p>
-              {backupsLoading ? (
-                <div className="setting-desc">正在读取本机备份列表…</div>
-              ) : backupsError ? (
-                <div className="profile-error">{backupsError}</div>
-              ) : backupsList.length === 0 ? (
-                <div className="setting-desc">
-                  暂无历史备份快照；添加或修改任意词条后会自动生成备份。
-                </div>
-              ) : (
-                <div className="dict-backups-list">
-                  {backupsList.map((b) => (
-                    <div key={b.id} className="dict-backup-row">
-                      <div className="dict-backup-meta">
-                        <div className="dict-backup-title">
-                          <span>{formatBackupTime(b.createdAt)}</span>
-                          <span className="dict-backup-tag">{formatBackupReason(b.reason)}</span>
-                          {b.appVersion && <span className="pane-meta">v{b.appVersion}</span>}
-                        </div>
-                        <div className="dict-backup-sub">
-                          {b.profileCount} 个词库包 · {b.totalDictEntries} 条必脱词 ·{" "}
-                          {b.totalWhitelistEntries} 条白名单
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        data-testid={`dict-backup-restore-btn-${b.id}`}
-                        disabled={restoringBackupId !== null}
-                        onClick={async () => {
-                          if (!onRestoreDictBackup) return;
-                          setRestoringBackupId(b.id);
-                          setBackupsError(null);
-                          try {
-                            await onRestoreDictBackup(b.id);
-                            setBackupsModalOpen(false);
-                          } catch (e) {
-                            setBackupsError(e instanceof Error ? e.message : String(e));
-                          } finally {
-                            setRestoringBackupId(null);
-                          }
-                        }}
-                      >
-                        {restoringBackupId === b.id ? "恢复中…" : "恢复此备份"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="sheet-footer">
-              {onOpenDictDir && (
-                <button type="button" className="btn btn-ghost" onClick={onOpenDictDir}>
-                  打开词库存储目录
-                </button>
-              )}
-              <button type="button" className="btn" onClick={() => setBackupsModalOpen(false)}>
-                关闭
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };

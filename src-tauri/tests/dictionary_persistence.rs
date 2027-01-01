@@ -395,6 +395,7 @@ fn department_toml_export_import_roundtrip_and_invalid_toml_error() {
         version: 1,
         whitelist: vec!["国务院".to_string(), "国资委".to_string()],
         dictionary: groups.clone(),
+        custom_tags: Vec::new(),
     };
     let toml_text = exported_cfg.to_toml().expect("serialize toml");
     std::fs::write(&toml_path, toml_text.as_bytes()).expect("write toml");

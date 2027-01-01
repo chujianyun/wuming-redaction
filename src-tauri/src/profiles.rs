@@ -899,6 +899,18 @@ pub fn save_profile_in_dirs(
     Ok(saved)
 }
 
+pub fn replace_profile_with_snapshot_in_dirs(
+    base_dir: &Path,
+    mirror_dir: Option<&Path>,
+    profile: &RedactionProfile,
+    app_version: &str,
+) -> Result<RedactionProfile, String> {
+    let _ = create_backup_snapshot_in_dirs(base_dir, mirror_dir, "pre-restore", app_version);
+    let mut with_ts = profile.clone();
+    with_ts.updated_at = current_utc_iso8601();
+    write_profile_files_no_snapshot(base_dir, mirror_dir, &with_ts)
+}
+
 pub fn save_profile_in_dir(
     base_dir: &Path,
     profile: &RedactionProfile,
@@ -953,8 +965,9 @@ pub fn parse_and_import_profile_json_in_dir(
     base_dir: &Path,
     raw_json: &str,
 ) -> Result<RedactionProfile, String> {
-    let payload = serde_json::from_str::<ImportedProfilePayload>(raw_json)
-        .map_err(|e| format!("词库包 JSON 格式无效：{e}"))?;
+    let clean = raw_json.strip_prefix('\u{feff}').unwrap_or(raw_json);
+    let payload = serde_json::from_str::<ImportedProfilePayload>(clean)
+        .map_err(|_| "文件格式无效，不是有效的词库包（.json）".to_string())?;
 
     if let Some(v) = payload.version {
         if v == 0 || v > 10 {
@@ -1007,6 +1020,15 @@ pub fn save_profile(profile: &RedactionProfile) -> Result<RedactionProfile, Stri
     save_profile_in_dirs(&base, mirror.as_deref(), profile, env!("CARGO_PKG_VERSION"))
 }
 
+pub fn replace_profile_with_snapshot(
+    profile: &RedactionProfile,
+    app_version: &str,
+) -> Result<RedactionProfile, String> {
+    let base = default_app_data_dir();
+    let mirror = default_mirror_data_dir();
+    replace_profile_with_snapshot_in_dirs(&base, mirror.as_deref(), profile, app_version)
+}
+
 pub fn rename_profile(profile_id: &str, new_name: &str) -> Result<RedactionProfile, String> {
     let base = default_app_data_dir();
     let mirror = default_mirror_data_dir();
@@ -1028,16 +1050,27 @@ pub fn delete_profile(profile_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn import_profile_from_file_in_dirs(
+    base_dir: &Path,
+    mirror_dir: Option<&Path>,
+    path: &Path,
+    app_version: &str,
+) -> Result<RedactionProfile, String> {
+    let bytes = fs::read(path).map_err(|e| format!("读取词库包文件失败：{e}"))?;
+    let raw = String::from_utf8(bytes)
+        .map_err(|_| "文件编码不是 UTF-8，请确认选择的是软件导出的 .json 词库包文件".to_string())?;
+    let imported = parse_and_import_profile_json_in_dir(base_dir, &raw)?;
+    if let Some(m) = mirror_dir {
+        let _ = write_profile_files_no_snapshot(base_dir, Some(m), &imported);
+    }
+    let _ = create_backup_snapshot_in_dirs(base_dir, mirror_dir, "profile-import", app_version);
+    Ok(imported)
+}
+
 pub fn import_profile_from_file(path: &Path) -> Result<RedactionProfile, String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("读取词库包文件失败: {e}"))?;
     let base = default_app_data_dir();
     let mirror = default_mirror_data_dir();
-    let imported = parse_and_import_profile_json_in_dir(&base, &raw)?;
-    if let Some(m) = mirror.as_deref() {
-        let _ = write_profile_files_no_snapshot(&base, Some(m), &imported);
-    }
-    let _ = create_backup_snapshot_in_dirs(&base, mirror.as_deref(), "profile-import", env!("CARGO_PKG_VERSION"));
-    Ok(imported)
+    import_profile_from_file_in_dirs(&base, mirror.as_deref(), path, env!("CARGO_PKG_VERSION"))
 }
 
 pub fn bootstrap_profiles(app_version: &str) -> Result<ProfilesBootstrapResult, String> {

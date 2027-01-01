@@ -202,6 +202,7 @@ fn department_toml_and_dsl_round_trip() {
         version: 1,
         whitelist: vec!["国务院".into(), "国资委".into()],
         dictionary: groups.clone(),
+        custom_tags: Vec::new(),
     };
     let toml_str = cfg.to_toml().expect("serialize toml");
     let parsed = DepartmentConfig::from_toml(&toml_str).expect("parse toml");

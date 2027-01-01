@@ -61,6 +61,7 @@ import {
   listModelsApi,
   listProfilesApi,
   loadFilesByPathsApi,
+  mergeImportedCustomTags,
   mergeImportedDepartmentConfig,
   OFFLINE_MODELS_PAGE_URL,
   openDictDirApi,
@@ -80,10 +81,12 @@ import {
   pickFolderPaths,
   pickRestoredOutputDirApi,
   pickRestoredSavePathApi,
+  parseDictDsl,
   probeLegacyConvertersApi,
   readClipboardTextApi,
   redactBatchApi,
   renameProfileApi,
+  replaceProfileWithBackupApi,
   rescanModelsApi,
   resetBrowserFileLoadCancel,
   restoreDictBackupApi,
@@ -101,6 +104,7 @@ import {
 } from "./utils/restoreStatus";
 import { sameMappings, useRestoreBatch } from "./hooks/useRestoreBatch";
 import { AddToDictConfirmPayload } from "./components/AddToDictModal";
+import { DictBackupsModal, DictRestoreModal } from "./components/DictRestoreModal";
 import { DictView } from "./components/DictView";
 import { DropEffectOverlay, DropEffectOverlayHandle } from "./components/DropEffectOverlay";
 import { OnboardingGuide } from "./components/OnboardingGuide";
@@ -159,6 +163,7 @@ import {
   ComputePreference,
   CustomTag,
   DictGroup,
+  DictRestoreMode,
   DictSaveStatus,
   DiscoveredTerm,
   DocRedactionResult,
@@ -168,6 +173,7 @@ import {
   ExportDirInfo,
   ExportStorageStats,
   HardwareAccelerationInfo,
+  ImportedDepartmentConfig,
   LegacyConverterCapability,
   LegacyConvertProgress,
   LegacyImportPromptMode,
@@ -299,6 +305,10 @@ export const App: React.FC = () => {
   const [customTags, setCustomTags] = useState<CustomTag[]>(
     DEFAULT_APP_SETTINGS.customTags
   );
+  const [pendingDictRestore, setPendingDictRestore] =
+    useState<ImportedDepartmentConfig | null>(null);
+  const [dictRestoring, setDictRestoring] = useState(false);
+  const [dictBackupsOpen, setDictBackupsOpen] = useState(false);
 
   const [strictOfflineMode, setStrictOfflineMode] = useState(
     DEFAULT_APP_SETTINGS.strictOfflineMode
@@ -993,6 +1003,163 @@ export const App: React.FC = () => {
     showToast(`已导入并切换至词库包「${switched.name}」`);
     return true;
   }, [flushPendingDictionarySave, refreshProfilesList, showToast]);
+
+  const handleExportDepartmentToml = useCallback(async () => {
+    await flushPendingDictionarySave().catch(() => undefined);
+    const path = await exportDepartmentTomlApi({
+      whitelist: whitelistRef.current,
+      dictRaw: dictRawRef.current,
+      autoDictTerms: Array.from(autoDictTerms),
+      customTags,
+      filename: "自定义词库.toml",
+      defaultDir: exportDirInfo.sharedDir,
+      autoOpenFolder,
+    });
+    if (!path) return;
+    showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
+  }, [
+    autoDictTerms,
+    autoOpenFolder,
+    customTags,
+    exportDirInfo.sharedDir,
+    flushPendingDictionarySave,
+    showToast,
+  ]);
+
+  const handlePickDepartmentTomlForRestore = useCallback(async () => {
+    try {
+      const imported = await importDepartmentTomlApi();
+      if (!imported) return;
+      setPendingDictRestore(imported);
+    } catch (e) {
+      showToast(`读取词库文件失败：${e instanceof Error ? e.message : String(e)}`, {
+        durationMs: 5000,
+      });
+    }
+  }, [showToast]);
+
+  const handleConfirmDictRestore = useCallback(
+    async (mode: DictRestoreMode) => {
+      const imported = pendingDictRestore;
+      if (!imported) return;
+      setDictRestoring(true);
+      try {
+        await flushPendingDictionarySave().catch(() => undefined);
+        const targetId = activeProfileIdRef.current;
+        const targetName =
+          targetId === DEFAULT_PROFILE_ID
+            ? DEFAULT_PROFILE_NAME
+            : profiles.find((p) => p.id === targetId)?.name ?? targetId;
+
+        const mergedTags = mergeImportedCustomTags(customTags, imported.customTags);
+
+        if (mode === "merge") {
+          const merged = mergeImportedDepartmentConfig(
+            dictRawRef.current,
+            whitelistRef.current,
+            autoDictTerms,
+            imported
+          );
+          dictRawRef.current = merged.dictRaw;
+          whitelistRef.current = merged.whitelist;
+          setDictRaw(merged.dictRaw);
+          setWhitelist(merged.whitelist);
+          if (targetId === DEFAULT_PROFILE_ID) {
+            defaultDictRawRef.current = merged.dictRaw;
+            defaultWhitelistRef.current = merged.whitelist;
+            setDefaultDictRaw(merged.dictRaw);
+            setDefaultWhitelist(merged.whitelist);
+          }
+          await persistDictionaryImmediate(merged.dictRaw, merged.whitelist, targetId);
+          if (mergedTags.addedTags > 0) {
+            setCustomTags(mergedTags.customTags);
+            await persistSettings({ customTags: mergedTags.customTags });
+          }
+          setPendingDictRestore(null);
+          const parts: string[] = [];
+          if (merged.addedGroups > 0) parts.push(`新增 ${merged.addedGroups} 条词库`);
+          if (merged.addedAliases > 0) parts.push(`合并 ${merged.addedAliases} 个简称`);
+          if (merged.addedWhitelist > 0) parts.push(`新增 ${merged.addedWhitelist} 条白名单`);
+          if (mergedTags.addedTags > 0) parts.push(`新增 ${mergedTags.addedTags} 个自定义标签`);
+          showToast(
+            parts.length > 0
+              ? `已恢复词库：${parts.join("，")}`
+              : "文件中的词条、白名单与标签均已存在"
+          );
+        } else {
+          const saved = await replaceProfileWithBackupApi({
+            version: 1,
+            id: targetId,
+            name: targetName,
+            dictRaw: imported.dictRaw,
+            whitelist: imported.whitelist,
+            updatedAt: "",
+          });
+          setDictStorageError(null);
+          setDictSaveError(null);
+          setDictSaveStatus("saved");
+          dictRawRef.current = saved.dictRaw;
+          whitelistRef.current = saved.whitelist;
+          setDictRaw(saved.dictRaw);
+          setWhitelist(saved.whitelist);
+          if (targetId === DEFAULT_PROFILE_ID) {
+            defaultDictRawRef.current = saved.dictRaw;
+            defaultWhitelistRef.current = saved.whitelist;
+            setDefaultDictRaw(saved.dictRaw);
+            setDefaultWhitelist(saved.whitelist);
+          }
+          if (mergedTags.addedTags > 0) {
+            setCustomTags(mergedTags.customTags);
+            await persistSettings({ customTags: mergedTags.customTags });
+          }
+          await refreshProfilesList();
+          setPendingDictRestore(null);
+          showToast(
+            `已用备份覆盖「${targetName}」词库（${imported.dictionary.length} 条词、${imported.whitelist.length} 条白名单）；原词库已存至历史备份`
+          );
+        }
+      } catch (e) {
+        showToast(`恢复词库失败：${e instanceof Error ? e.message : String(e)}`, {
+          durationMs: 5000,
+        });
+      } finally {
+        setDictRestoring(false);
+      }
+    },
+    [
+      autoDictTerms,
+      customTags,
+      flushPendingDictionarySave,
+      pendingDictRestore,
+      persistDictionaryImmediate,
+      persistSettings,
+      profiles,
+      refreshProfilesList,
+      showToast,
+    ]
+  );
+
+  const handleRestoreDictBackup = useCallback(
+    async (backupId: string) => {
+      const boot = await restoreDictBackupApi(backupId);
+      setDictStorageError(null);
+      setDictSaveError(null);
+      setDictSaveStatus("saved");
+      setProfiles(boot.profiles);
+      defaultDictRawRef.current = boot.defaultProfile.dictRaw;
+      defaultWhitelistRef.current = boot.defaultProfile.whitelist;
+      setDefaultDictRaw(boot.defaultProfile.dictRaw);
+      setDefaultWhitelist(boot.defaultProfile.whitelist);
+      activeProfileIdRef.current = DEFAULT_PROFILE_ID;
+      setActiveProfileId(DEFAULT_PROFILE_ID);
+      dictRawRef.current = boot.defaultProfile.dictRaw;
+      whitelistRef.current = boot.defaultProfile.whitelist;
+      setDictRaw(boot.defaultProfile.dictRaw);
+      setWhitelist(boot.defaultProfile.whitelist);
+      showToast("已从历史备份无损恢复词库");
+    },
+    [showToast]
+  );
 
   const persistDictionaryDebounced = useCallback(
     (nextDictRaw: string, nextWhitelist: string[]) => {
@@ -4526,46 +4693,8 @@ export const App: React.FC = () => {
             applyDictRawChange(filtered);
             showToast("已清理全部模型自动词条");
           }}
-          onExportToml={async () => {
-            const path = await exportDepartmentTomlApi({
-              whitelist,
-              dictRaw,
-              autoDictTerms: Array.from(autoDictTerms),
-              filename: "自定义词库.toml",
-              defaultDir: exportDirInfo.sharedDir,
-              autoOpenFolder,
-            });
-            if (!path) return;
-            showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
-          }}
-          onImportToml={async () => {
-            try {
-              const imported = await importDepartmentTomlApi();
-              if (!imported) return;
-              const merged = mergeImportedDepartmentConfig(
-                dictRawRef.current,
-                whitelistRef.current,
-                autoDictTerms,
-                imported
-              );
-              dictRawRef.current = merged.dictRaw;
-              whitelistRef.current = merged.whitelist;
-              setDictRaw(merged.dictRaw);
-              setWhitelist(merged.whitelist);
-              await persistDictionaryImmediate(merged.dictRaw, merged.whitelist);
-              const parts: string[] = [];
-              if (merged.addedGroups > 0) parts.push(`新增 ${merged.addedGroups} 条词库`);
-              if (merged.addedAliases > 0) parts.push(`合并 ${merged.addedAliases} 个简称`);
-              if (merged.addedWhitelist > 0) parts.push(`新增 ${merged.addedWhitelist} 条白名单`);
-              showToast(
-                parts.length > 0
-                  ? `已导入自定义词库：${parts.join("，")}`
-                  : "配置中的词条与白名单均已存在"
-              );
-            } catch (e) {
-              showToast(`导入自定义词库失败：${e instanceof Error ? e.message : String(e)}`);
-            }
-          }}
+          onExportToml={() => void handleExportDepartmentToml()}
+          onImportToml={() => void handlePickDepartmentTomlForRestore()}
           onAddWhitelist={(term) => {
             if (!whitelistRef.current.includes(term)) {
               applyWhitelistChange([...whitelistRef.current, term]);
@@ -4586,23 +4715,7 @@ export const App: React.FC = () => {
           dictDataDir={dictDataDir}
           onRetryDictSave={retryPendingDictSave}
           onDismissRecoveryNotice={() => setDictRecoveryNotice(null)}
-          onListDictBackups={listDictBackupsApi}
-          onRestoreDictBackup={async (backupId) => {
-            const boot = await restoreDictBackupApi(backupId);
-            setDictStorageError(null);
-            setDictSaveError(null);
-            setDictSaveStatus("saved");
-            setProfiles(boot.profiles);
-            setDefaultDictRaw(boot.defaultProfile.dictRaw);
-            setDefaultWhitelist(boot.defaultProfile.whitelist);
-            activeProfileIdRef.current = DEFAULT_PROFILE_ID;
-            setActiveProfileId(DEFAULT_PROFILE_ID);
-            dictRawRef.current = boot.defaultProfile.dictRaw;
-            whitelistRef.current = boot.defaultProfile.whitelist;
-            setDictRaw(boot.defaultProfile.dictRaw);
-            setWhitelist(boot.defaultProfile.whitelist);
-            showToast("已从历史备份无损恢复词库");
-          }}
+          onOpenDictBackups={() => setDictBackupsOpen(true)}
           onOpenDictDir={() => {
             void openDictDirApi()
               .then((dir) => showToast(`已打开词库目录：${dir}`))
@@ -5109,22 +5222,15 @@ export const App: React.FC = () => {
             showToast(e instanceof Error ? e.message : String(e));
           }
         }}
-        onExportDepartmentToml={async () => {
-          const path = await exportDepartmentTomlApi({
-            whitelist,
-            dictRaw,
-            autoDictTerms: Array.from(autoDictTerms),
-            filename: "自定义词库.toml",
-            defaultDir: exportDirInfo.sharedDir,
-            autoOpenFolder,
-          });
-          if (!path) return;
-          showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
-        }}
+        activeProfileName={activeProfileSummary.name}
+        onExportDepartmentToml={() => void handleExportDepartmentToml()}
+        onRestoreDepartmentToml={() => void handlePickDepartmentTomlForRestore()}
+        onOpenDictBackups={() => setDictBackupsOpen(true)}
         onOpenDict={() => {
           setSettingsOpen(false);
           handleSwitchTab("dict");
         }}
+        suppressEscapeClose={pendingDictRestore !== null || dictBackupsOpen}
         mappingHistoryStorage={mappingHistoryStorage}
         postExportAuditEnabled={postExportAuditEnabled}
         legacyImportPromptMode={legacyImportPromptMode}
@@ -5159,6 +5265,29 @@ export const App: React.FC = () => {
             stats.legacyPlaintextExists;
           showToast(left ? "有还原记录没能清空，请稍后再试" : "已清空还原记录");
         }}
+      />
+
+      <DictRestoreModal
+        open={pendingDictRestore !== null}
+        imported={pendingDictRestore}
+        activeProfileName={activeProfileSummary.name}
+        currentDictCount={parseDictDsl(dictRaw, autoDictTerms).length}
+        restoring={dictRestoring}
+        onClose={() => setPendingDictRestore(null)}
+        onConfirm={(mode) => void handleConfirmDictRestore(mode)}
+      />
+
+      <DictBackupsModal
+        open={dictBackupsOpen}
+        dictDataDir={dictDataDir}
+        onListDictBackups={listDictBackupsApi}
+        onRestoreDictBackup={handleRestoreDictBackup}
+        onOpenDictDir={() => {
+          void openDictDirApi()
+            .then((dir) => showToast(`已打开词库目录：${dir}`))
+            .catch((e) => showToast(`打开词库目录失败：${String(e)}`));
+        }}
+        onClose={() => setDictBackupsOpen(false)}
       />
 
       <LegacyImportSheet

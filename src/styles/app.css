@@ -3974,6 +3974,11 @@ textarea {
   z-index: 50;
 }
 
+.sheet-backdrop.sheet-backdrop-elevated {
+  z-index: 65;
+  background: rgba(15, 23, 42, 0.44);
+}
+
 .sheet {
   width: 500px;
   max-width: 92vw;
@@ -4161,6 +4166,13 @@ textarea {
 
 .setting-row-context-muted {
   opacity: 0.72;
+}
+
+.setting-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .setting-title-inline {
@@ -7170,6 +7182,71 @@ textarea {
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent-border);
+}
+
+.dict-backup-tag.is-safety {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  border-color: var(--amber-border);
+}
+
+.dict-restore-sheet {
+  width: 520px;
+}
+
+.dict-restore-file-card {
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.dict-restore-file-name {
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.dict-restore-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dict-restore-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.dict-restore-mode-grid {
+  margin-bottom: 10px;
+}
+
+.security-mode-card.is-replace.selected {
+  border-color: var(--amber-ink);
+  background: var(--amber-bg);
+}
+
+.dict-restore-safety-note {
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .dict-backup-sub {

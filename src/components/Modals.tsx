@@ -427,8 +427,12 @@ interface SettingsSheetProps {
   onOpenModelsDir: () => void;
   onOpenOfflineModelsPage: () => void;
   onCopyOfflineModelsUrl: () => void;
+  activeProfileName: string;
   onExportDepartmentToml: () => void;
+  onRestoreDepartmentToml: () => void;
+  onOpenDictBackups: () => void;
   onOpenDict: () => void;
+  suppressEscapeClose?: boolean;
   mappingHistoryStorage: MappingHistoryStorage;
   postExportAuditEnabled: boolean;
   legacyImportPromptMode: LegacyImportPromptMode;
@@ -522,8 +526,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onOpenModelsDir,
   onOpenOfflineModelsPage,
   onCopyOfflineModelsUrl,
+  activeProfileName,
   onExportDepartmentToml,
+  onRestoreDepartmentToml,
+  onOpenDictBackups,
   onOpenDict,
+  suppressEscapeClose = false,
   mappingHistoryStorage,
   postExportAuditEnabled,
   legacyImportPromptMode,
@@ -598,7 +606,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   }, [strictOfflineMode]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || suppressEscapeClose) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -607,7 +615,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, onClose]);
+  }, [open, suppressEscapeClose, onClose]);
 
   const backdropDismiss = useBackdropDismiss(onClose);
 
@@ -1736,7 +1744,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">备份词库</div>
+                    <div className="setting-title setting-title-inline">
+                      <span>备份词库</span>
+                      <span
+                        className="setting-context-pill"
+                        data-testid="settings-dict-profile-badge"
+                      >
+                        当前：{activeProfileName}
+                      </span>
+                    </div>
                     <div className="setting-desc">修改会自动保存。换电脑或发给同事时再导出。</div>
                   </div>
                   <button
@@ -1747,6 +1763,33 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   >
                     导出词库…
                   </button>
+                </div>
+
+                <div className="setting-row" data-testid="settings-restore-dict-row">
+                  <div>
+                    <div className="setting-title">恢复词库</div>
+                    <div className="setting-desc">
+                      从之前导出的文件恢复，或退回到本机自动留存的历史备份。
+                    </div>
+                  </div>
+                  <div className="setting-row-actions">
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      data-testid="settings-restore-dict-btn"
+                      onClick={onRestoreDepartmentToml}
+                    >
+                      从文件恢复…
+                    </button>
+                    <button
+                      className="btn btn-sm btn-ghost"
+                      type="button"
+                      data-testid="settings-dict-backups-btn"
+                      onClick={onOpenDictBackups}
+                    >
+                      历史备份…
+                    </button>
+                  </div>
                 </div>
               </>
             )}
