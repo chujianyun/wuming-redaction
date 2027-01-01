@@ -1,10 +1,10 @@
 import React, { useEffect } from "react";
-import { MappingHistoryStorage, SecurityStatus } from "../types";
+import { SecurityStatus } from "../types";
+import { describeHistory } from "../utils/mappingHistory";
 
 interface SecurityWhiteboxPopoverProps {
   open: boolean;
   strictOfflineMode: boolean;
-  mappingHistoryStorage: MappingHistoryStorage;
   securityStatus: SecurityStatus;
   globalMappingCount: number;
   onClose: () => void;
@@ -23,7 +23,6 @@ function formatRecordTime(iso: string): string {
 export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = ({
   open,
   strictOfflineMode,
-  mappingHistoryStorage,
   securityStatus,
   globalMappingCount,
   onClose,
@@ -121,15 +120,14 @@ export const SecurityWhiteboxPopover: React.FC<SecurityWhiteboxPopoverProps> = (
           </span>
         </div>
         <div className="wb-row">
-          <span className="wb-label">磁盘明文历史</span>
-          <span
-            className="wb-value wb-mono"
-            data-testid="security-disk-history-status"
-            style={{ color: "var(--green-ink)" }}
-          >
-            {mappingHistoryStorage === "encrypted_local"
-              ? `0 明文 · 加密留存 ${securityStatus.encryptedDiskHistoryEntries ?? 0} 条`
-              : "0 条（已禁用明文落盘）"}
+          <span className="wb-label">粘贴文本的还原记录</span>
+          <span className="wb-value" data-testid="security-disk-history-status">
+            {describeHistory({
+              memoryEntries: securityStatus.memoryHistoryEntries ?? 0,
+              encryptedDiskEntries: securityStatus.encryptedDiskHistoryEntries ?? 0,
+              legacyPlaintextExists: securityStatus.plaintextDiskHistoryPresent ?? false,
+              encryptedUnreadable: securityStatus.encryptedHistoryUnreadable ?? false,
+            })}
           </span>
         </div>
         <div className="wb-row">

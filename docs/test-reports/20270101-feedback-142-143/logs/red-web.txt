@@ -1,0 +1,9 @@
+FAIL 分类和每一项的位置 - Expected values to be strictly deep-equal:
+FAIL 纯内存：只在内存，重开后没有 - The input did not match the regular expression /现在没有记录/. Input:
+FAIL 搬家后开关照常保存，旧设置不丢 - locator.click: Timeout 5000ms exceeded.
+FAIL 跳转：管理分类标签到词库管理，打开词库到词库页 - locator.click: Timeout 5000ms exceeded.
+FAIL 过期的清掉，7 天内的留下，底部浮层显示真实条数 - locator.waitFor: Timeout 5000ms exceeded.
+FAIL 记录读不出来：如实显示，不覆盖 - locator.waitFor: Timeout 5000ms exceeded.
+FAIL 本次脱敏的钥匙仍提示退出前保存 - locator.innerText: Timeout 5000ms exceeded.
+FAIL 加密保存：重开后能还原，提示会过期，能清空 - locator.innerText: Timeout 5000ms exceeded.
+共 8，失败 8

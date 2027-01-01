@@ -180,8 +180,10 @@ try {
   };
   await addTerm("示例去重");
   const rows = page.locator(".dict-row", { hasText: "示例去重科技有限公司" });
+  await rows.filter({ hasText: "示例去重" }).first().waitFor();
   const total = await page.locator(".dict-row").count();
   await addTerm("去重科技");
+  await rows.filter({ hasText: "去重科技" }).first().waitFor(); // 负载高时 150ms 不够
   assert((await rows.count()) === 1, "same primary must stay one row");
   assert((await page.locator(".dict-row").count()) === total, "adding the same primary must not add a row");
   const rowText = await rows.innerText();

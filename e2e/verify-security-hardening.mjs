@@ -1,7 +1,7 @@
 // 安全止血包 E2E 自动化验证与截图脚本：
-// 1. 偏好设置 → 安全与数据：默认「纯内存模式 · 零落盘」、支持切换「本地加密留存剪贴板历史」与「立即清空历史」、支持「导出后自动执行零残留反向自检」开关
+// 1. 偏好设置 → 安全与数据：还原记录默认退出就清除、支持切换加密保存 7 天与「清空记录」、支持「导出后自动执行零残留反向自检」开关
 // 2. 导出脱敏文件：完成后不落盘明文历史，自动执行零残留自检，在状态栏与安全白盒展示「0 残留」并可打开完整自检报告弹窗 & 导出自检凭证
-// 3. 本地安全白盒 & 真·阅后即焚：展示磁盘明文历史 0 条、ONNX 缓存与最近导出自检，点击「阅后即焚」后全链路清零
+// 3. 本地安全白盒 & 真·阅后即焚：展示还原记录的真实条数、ONNX 缓存与最近导出自检，点击「阅后即焚」后全链路清零
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -63,15 +63,14 @@ try {
   await page.getByTestId("settings-nav-security").click();
   await page.getByTestId("mapping-history-storage-setting").waitFor({ state: "visible" });
 
-  const modeBadge = await page.getByTestId("mapping-history-mode-badge").innerText();
-  assert.ok(modeBadge.includes("纯内存"), `expected memory-only badge, got: ${modeBadge}`);
+  const memoryOnly = page.getByTestId("history-mode-memory-only").locator("input");
+  assert.equal(await memoryOnly.isChecked(), true);
   assert.equal(await page.getByTestId("post-export-audit-toggle").isChecked(), true);
   await shot(page, "01-security-settings-memory-only.png");
 
   // 切换到本地加密留存再切回纯内存，验证持久化与清理
   await page.getByTestId("history-mode-encrypted-local").click();
-  const encBadge = await page.getByTestId("mapping-history-mode-badge").innerText();
-  assert.ok(encBadge.includes("AES-256-GCM"), `expected encrypted badge, got: ${encBadge}`);
+  assert.equal(await memoryOnly.isChecked(), false);
   await page.getByTestId("history-mode-memory-only").click();
   await page.getByTestId("clear-mapping-history-btn").click();
   await page.keyboard.press("Escape");
@@ -120,11 +119,11 @@ try {
   await page.keyboard.press("Escape");
   await auditModal.waitFor({ state: "detached" });
 
-  // Step 4: 打开本地安全白盒，核验 0 明文历史、ONNX 缓存与最近导出自检状态
+  // Step 4: 打开本地安全白盒，核验还原记录、ONNX 缓存与最近导出自检状态
   await page.getByTestId("security-whitebox-trigger").click();
   const whitebox = page.getByTestId("security-whitebox-popover");
   await whitebox.waitFor({ state: "visible" });
-  assert.ok((await page.getByTestId("security-disk-history-status").innerText()).includes("0 条"));
+  assert.ok((await page.getByTestId("security-disk-history-status").innerText()).includes("现在没有记录"));
   assert.ok((await page.getByTestId("security-last-audit-status").innerText()).includes("0 残留"));
   assert.match(await page.getByTestId("security-session-mappings").innerText(), /^[1-9]\d* 条/);
   await shot(page, "04-security-whitebox-audit-status.png");

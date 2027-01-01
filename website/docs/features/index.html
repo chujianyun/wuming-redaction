@@ -6,7 +6,7 @@
     <title>核心功能指南 · 悟鸣文档脱敏专家 文档</title>
     <meta
       name="description"
-      content="深入了解悟鸣文档脱敏专家的全部实用功能：支持的文件格式、三层本地识别引擎、划词入库与白名单、项目 Profile、剪贴板速脱、Office 元数据净化与无损还原。"
+      content="深入了解悟鸣文档脱敏专家的全部实用功能：支持的文件格式、三层本地识别引擎、划词入库与白名单、项目 Profile、从剪贴板新建、Office 元数据净化与无损还原。"
     />
     <link rel="canonical" href="https://redaction.wumingai.xyz/docs/features/" />
     <meta name="color-scheme" content="light dark" />
@@ -179,7 +179,7 @@
               <li><a href="#engine">三层本地识别引擎</a></li>
               <li><a href="#manual">手动补脱、放行与词库</a></li>
               <li><a href="#profiles">项目 / 客户级 Profile</a></li>
-              <li><a href="#clipboard">剪贴板速脱与速还</a></li>
+              <li><a href="#clipboard">从剪贴板新建</a></li>
               <li><a href="#export-meta">按批次归档与元数据净化</a></li>
               <li><a href="#restore">文档还原与自动匹配钥匙</a></li>
             </ul>
@@ -332,7 +332,7 @@
           <li><strong>点击占位符一键放行</strong>：右侧预览区中，点击任意已脱敏的彩色占位符，可以单条放行、存为词库或直接加入「永不脱敏白名单」。</li>
           <li><strong>划词补脱 / 入库</strong>：在右侧预览区直接用鼠标划选 1–40 字的未脱敏漏词，或在查词后点一下查到的词，会就地弹出操作窗：写明这个词还有几处没脱敏，可选「仅本次脱敏」，或按 <code>企 / 人 / 项 / 区 / 址</code> 加入词库（点「更多」看其余分类）。队列里所有文件会一起处理，且不拦截正常的 <kbd>⌘/Ctrl</kbd> + <kbd>C</kbd> 复制。</li>
           <li><strong>冲突兜底与 5 秒撤销</strong>：如果划选的词原本在白名单里，会自动移出并入库；如果对应规则开关被关着也会自动重新开启。操作后 5 秒内点 Toast 的「撤销」即可完整回滚。</li>
-          <li><strong>团队词库共享（TOML）</strong>：在「词库与白名单」页可以把本部门沉淀好的必脱词与白名单导出为 <code>.toml</code> 文件发给同事导入，避免每人重复配置。</li>
+          <li><strong>团队词库共享（TOML）</strong>：在「词库」页或「设置 → 词库管理」可以把本部门沉淀好的必脱词与白名单导出为 <code>.toml</code> 文件发给同事导入，避免每人重复配置。</li>
         </ul>
 
         <h2 id="profiles">项目 / 客户级脱敏 Profile</h2>
@@ -345,14 +345,16 @@
           <li>支持将单个项目 Profile 导出为 <code>.json</code> 文件或从文件导入，方便归档与团队复用。</li>
         </ul>
 
-        <h2 id="clipboard">剪贴板速脱 / 速还与系统托盘</h2>
+        <h2 id="clipboard">从剪贴板新建</h2>
         <p>
-          发微信、钉钉或往网页 AI 对话框贴几段文字时，不必每次都切回主窗口导入文件：
+          发微信、钉钉或往网页 AI 对话框贴几段文字时，不用先存成文件：
         </p>
         <ul>
-          <li>软件启动后会在系统菜单栏 / 托盘驻留图标，提供「打开主窗口」「剪贴板速脱」「剪贴板速还」「退出」四个快捷项。</li>
-          <li>在任意软件里复制文本后，按全局快捷键 <kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>（Windows 为 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>）即可唤起剪贴板速脱弹窗，确认后按 <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> 直接把脱敏结果写回剪贴板。</li>
-          <li>全局快捷键可在「设置」里随时开启或关闭。</li>
+          <li><strong>脱敏</strong>：复制文字后，按全局快捷键 <kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>（Windows 为 <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>），或点「文档脱敏」左侧的「从剪贴板新建」。文字会进入主窗口并自动脱敏，核对后点「复制当前份」。</li>
+          <li><strong>还原</strong>：复制 AI 改好的文字，点菜单栏 / 托盘图标里的「从剪贴板新建还原」，再选用本次脱敏、历史记录或还原钥匙。</li>
+          <li><strong>菜单栏 / 托盘图标</strong>：有「打开主窗口」「从剪贴板新建脱敏」「从剪贴板新建还原」「退出」四项。</li>
+          <li><strong>还原记录</strong>：粘贴的文字点「复制当前份」后，会记下替换对照，默认退出软件就清除。在「设置 → 安全与数据」可改为在本机加密保存 7 天，也可随时清空。打开的文件不记录，请用还原钥匙。</li>
+          <li>全局快捷键可在「设置 → 通用与关于」里开启或关闭。</li>
         </ul>
 
         <h2 id="export-meta">按批次目录归档与 Office 元数据净化</h2>

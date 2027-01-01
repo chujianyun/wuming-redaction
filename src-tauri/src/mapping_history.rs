@@ -12,13 +12,15 @@ use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const MAX_HISTORY_ENTRIES: usize = 30;
 pub const MAX_HISTORY_AGE_DAYS: u64 = 7;
 const MS_PER_DAY: u64 = 86_400_000;
+/// Stored in existing history files, so the value cannot change even though the UI no longer uses the name.
+const PASTED_TEXT_SOURCE: &str = "剪贴板速脱";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,10 +63,19 @@ pub struct MappingHistoryStats {
     pub memory_entries: usize,
     pub encrypted_disk_entries: usize,
     pub legacy_plaintext_exists: bool,
+    /// The encrypted file exists but cannot be read or decrypted right now.
+    pub encrypted_unreadable: bool,
 }
 
 static MEMORY_HISTORY: LazyLock<Mutex<Vec<MappingHistoryEntry>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// Serializes every access to the real history files: the background cleanup runs alongside commands.
+static DISK_HISTORY: Mutex<()> = Mutex::new(());
+
+fn lock_disk() -> MutexGuard<'static, ()> {
+    DISK_HISTORY.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub fn legacy_plaintext_history_path() -> PathBuf {
     default_app_data_dir().join("mapping_history.json")
@@ -127,16 +138,16 @@ pub fn purge_legacy_plaintext_history() -> bool {
     secure_delete_file(&legacy_plaintext_history_path())
 }
 
+/// An existing key is never replaced: that would make the records it protects unreadable for good.
 fn load_or_create_key(key_path: &Path) -> Result<[u8; 32], String> {
-    if key_path.is_file() {
-        if let Ok(raw) = fs::read(key_path) {
-            if raw.len() == 32 {
-                let mut key = [0u8; 32];
-                key.copy_from_slice(&raw);
-                restrict_file_permissions(key_path);
-                return Ok(key);
-            }
+    match fs::read(key_path) {
+        Ok(raw) => {
+            let key = <[u8; 32]>::try_from(raw).map_err(|_| "历史密钥已损坏".to_string())?;
+            restrict_file_permissions(key_path);
+            return Ok(key);
         }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("读取历史密钥失败: {e}")),
     }
     let parent = key_path
         .parent()
@@ -168,72 +179,83 @@ fn load_or_create_key(key_path: &Path) -> Result<[u8; 32], String> {
     Ok(key)
 }
 
-fn load_encrypted_store(enc_path: &Path) -> MappingHistoryStore {
-    let Ok(raw) = fs::read_to_string(enc_path) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
+/// `Ok(None)` means there is no history file. An error means the file may still hold valid records,
+/// so callers must not overwrite it.
+fn load_encrypted_store(enc_path: &Path) -> Result<Option<MappingHistoryStore>, String> {
+    let raw = match fs::read_to_string(enc_path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("读取历史映射失败: {e}")),
     };
-    let Ok(env) = serde_json::from_str::<EncryptedHistoryEnvelope>(&raw) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
-    };
+    let env: EncryptedHistoryEnvelope =
+        serde_json::from_str(&raw).map_err(|e| format!("解析历史映射失败: {e}"))?;
     if env.version != 2 || env.cipher != "aes-256-gcm" {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
+        return Err("不支持的历史映射格式".to_string());
     }
-    let key_path = default_history_key_path(enc_path);
-    let Ok(key_bytes) = fs::read(&key_path) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
+    let key = fs::read(default_history_key_path(enc_path))
+        .map_err(|e| format!("读取历史密钥失败: {e}"))?;
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| "历史密钥已损坏".to_string())?;
+    let nonce = B64
+        .decode(env.nonce)
+        .ok()
+        .filter(|n| n.len() == 12)
+        .ok_or_else(|| "历史映射已损坏".to_string())?;
+    let ciphertext = B64
+        .decode(env.ciphertext)
+        .map_err(|_| "历史映射已损坏".to_string())?;
+    let plaintext = cipher
+        .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref())
+        .map_err(|_| "解密历史映射失败".to_string())?;
+    serde_json::from_slice(&plaintext)
+        .map(Some)
+        .map_err(|e| format!("解析历史映射失败: {e}"))
+}
+
+/// Loads the records that are still valid and drops expired ones from disk as well.
+fn load_unexpired(enc_path: &Path, current_ms: u64) -> Result<Vec<MappingHistoryEntry>, String> {
+    let mut store = match load_encrypted_store(enc_path) {
+        Ok(Some(store)) => store,
+        Ok(None) => return Ok(Vec::new()),
+        Err(err) => {
+            // No record is newer than the last write, so an untouched file holds only expired ones.
+            let expired = fs::metadata(enc_path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .is_some_and(|t| {
+                    current_ms.saturating_sub(t.as_millis() as u64) > MAX_HISTORY_AGE_DAYS * MS_PER_DAY
+                });
+            if expired {
+                delete_encrypted_files(enc_path);
+                return Ok(Vec::new());
+            }
+            return Err(err);
+        }
     };
-    if key_bytes.len() != 32 {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
+    let before = store.entries.len();
+    prune_entries(&mut store.entries, current_ms);
+    if store.entries.is_empty() {
+        delete_encrypted_files(enc_path);
+    } else if store.entries.len() != before {
+        let _ = save_encrypted_store(enc_path, &store);
     }
-    let Ok(nonce_bytes) = B64.decode(env.nonce) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
-    };
-    let Ok(ciphertext) = B64.decode(env.ciphertext) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
-    };
-    if nonce_bytes.len() != 12 {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
+    Ok(store.entries)
+}
+
+/// Deletes the key, the ciphertext and any temp file an interrupted save left next to them.
+fn delete_encrypted_files(enc_path: &Path) -> bool {
+    let mut removed = secure_delete_file(&default_history_key_path(enc_path));
+    removed |= secure_delete_file(enc_path);
+    let dir = enc_path.parent().unwrap_or_else(|| Path::new("."));
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".tmp")
+            && (name.starts_with(".mapping_history.") || name.starts_with(".history.key."))
+        {
+            removed |= secure_delete_file(&entry.path());
+        }
     }
-    let Ok(cipher) = Aes256Gcm::new_from_slice(&key_bytes) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
-    };
-    let Ok(plaintext) = cipher.decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_ref()) else {
-        return MappingHistoryStore {
-            version: 2,
-            entries: Vec::new(),
-        };
-    };
-    serde_json::from_slice::<MappingHistoryStore>(&plaintext).unwrap_or(MappingHistoryStore {
-        version: 2,
-        entries: Vec::new(),
-    })
+    removed
 }
 
 fn save_encrypted_store(enc_path: &Path, store: &MappingHistoryStore) -> Result<(), String> {
@@ -390,7 +412,7 @@ pub fn record_encrypted_history_at(
     if mappings.is_empty() {
         return Ok(0);
     }
-    let mut store = load_encrypted_store(enc_path);
+    let mut store = load_encrypted_store(enc_path)?.unwrap_or_default();
     store.version = 2;
     let count = upsert_entry(&mut store.entries, mappings, source, current_ms);
     save_encrypted_store(enc_path, &store)?;
@@ -402,13 +424,7 @@ pub fn match_encrypted_history_at(
     ai_text: &str,
     current_ms: u64,
 ) -> Option<MatchedMappingHistory> {
-    let mut store = load_encrypted_store(enc_path);
-    let before = store.entries.len();
-    prune_entries(&mut store.entries, current_ms);
-    if store.entries.len() != before {
-        let _ = save_encrypted_store(enc_path, &store);
-    }
-    match_best_in_entries(&store.entries, ai_text)
+    match_best_in_entries(&load_unexpired(enc_path, current_ms).ok()?, ai_text)
 }
 
 /// Records mapping history according to the configured privacy storage policy.
@@ -431,7 +447,8 @@ pub fn record_mapping_history_with_policy(
         upsert_entry(&mut guard, mappings.clone(), source, now)
     };
 
-    if policy == MappingHistoryStorage::EncryptedLocal && source == "剪贴板速脱" {
+    if policy == MappingHistoryStorage::EncryptedLocal && source == PASTED_TEXT_SOURCE {
+        let _disk = lock_disk();
         return record_encrypted_history_at(
             &default_encrypted_history_path(),
             mappings,
@@ -457,13 +474,8 @@ pub fn match_mapping_history_with_policy(
         combined.extend(guard.iter().cloned());
     }
     if policy == MappingHistoryStorage::EncryptedLocal {
-        let mut store = load_encrypted_store(&default_encrypted_history_path());
-        let before = store.entries.len();
-        prune_entries(&mut store.entries, now);
-        if store.entries.len() != before {
-            let _ = save_encrypted_store(&default_encrypted_history_path(), &store);
-        }
-        combined.extend(store.entries);
+        let _disk = lock_disk();
+        combined.extend(load_unexpired(&default_encrypted_history_path(), now).unwrap_or_default());
     }
     match_best_in_entries(&combined, ai_text)
 }
@@ -480,26 +492,53 @@ pub fn clear_all_mapping_history() -> (usize, bool) {
         })
         .unwrap_or(0);
 
-    let enc_path = default_encrypted_history_path();
-    let key_path = default_history_key_path(&enc_path);
-    let removed_legacy = purge_legacy_plaintext_history();
-    let removed_enc = secure_delete_file(&enc_path);
-    let removed_key = secure_delete_file(&key_path);
-
-    (mem_cleared, removed_legacy || removed_enc || removed_key)
+    (mem_cleared, purge_disk_mapping_history())
 }
 
 /// Removes only disk-persisted history files (e.g. when switching back to `MemoryOnly` mode).
 pub fn purge_disk_mapping_history() -> bool {
-    let enc_path = default_encrypted_history_path();
-    let key_path = default_history_key_path(&enc_path);
-    let a = purge_legacy_plaintext_history();
-    let b = secure_delete_file(&enc_path);
-    let c = secure_delete_file(&key_path);
-    a || b || c
+    let _disk = lock_disk();
+    purge_disk_files()
 }
 
-pub fn get_mapping_history_stats(policy: MappingHistoryStorage) -> MappingHistoryStats {
+fn purge_disk_files() -> bool {
+    let plaintext = purge_legacy_plaintext_history();
+    delete_encrypted_files(&default_encrypted_history_path()) || plaintext
+}
+
+/// Drops whatever should no longer be kept: expired records always, every file in `MemoryOnly` mode.
+pub fn maintain_mapping_history() {
+    if let Ok(mut guard) = MEMORY_HISTORY.lock() {
+        prune_entries(&mut guard, now_ms());
+    }
+    // The mode is read while holding the lock, so a record saved right after switching to
+    // encrypted storage cannot be purged because of the previous mode.
+    let _disk = lock_disk();
+    match crate::settings::load_settings().map(|s| s.mapping_history_storage) {
+        Ok(MappingHistoryStorage::MemoryOnly) => {
+            purge_disk_files();
+        }
+        Ok(MappingHistoryStorage::EncryptedLocal) => {
+            purge_legacy_plaintext_history();
+            let _ = load_unexpired(&default_encrypted_history_path(), now_ms());
+        }
+        // Unknown mode: never guess, the encrypted records may still be wanted.
+        Err(_) => {
+            purge_legacy_plaintext_history();
+        }
+    }
+}
+
+/// Cleans up at startup and then hourly, so records also expire while the app stays open.
+pub fn start_history_maintenance() {
+    std::thread::spawn(|| loop {
+        maintain_mapping_history();
+        std::thread::sleep(Duration::from_secs(60 * 60));
+    });
+}
+
+/// Reports what is actually in memory and on disk, whatever the configured mode is.
+pub fn get_mapping_history_stats() -> MappingHistoryStats {
     let now = now_ms();
     let memory_entries = MEMORY_HISTORY
         .lock()
@@ -508,17 +547,13 @@ pub fn get_mapping_history_stats(policy: MappingHistoryStorage) -> MappingHistor
             guard.len()
         })
         .unwrap_or(0);
-    let encrypted_disk_entries = if policy == MappingHistoryStorage::EncryptedLocal {
-        let mut store = load_encrypted_store(&default_encrypted_history_path());
-        prune_entries(&mut store.entries, now);
-        store.entries.len()
-    } else {
-        0
-    };
+    let _disk = lock_disk();
+    let encrypted = load_unexpired(&default_encrypted_history_path(), now);
     MappingHistoryStats {
         memory_entries,
-        encrypted_disk_entries,
+        encrypted_disk_entries: encrypted.as_ref().map_or(0, Vec::len),
         legacy_plaintext_exists: legacy_plaintext_history_path().is_file(),
+        encrypted_unreadable: encrypted.is_err(),
     }
 }
 
@@ -587,7 +622,7 @@ mod tests {
             .unwrap();
         }
 
-        let store = load_encrypted_store(&path);
+        let store = load_encrypted_store(&path).unwrap().unwrap();
         assert_eq!(store.entries.len(), MAX_HISTORY_ENTRIES);
         assert!(store.entries.iter().all(|e| e.mappings[0].orig != "过期公司"));
         assert_eq!(store.entries[0].mappings[0].orig, "公司34");

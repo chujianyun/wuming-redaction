@@ -45,9 +45,9 @@ function startVite() {
   });
 }
 
-async function openSecuritySettings(page) {
+async function openFileSettings(page) {
   await page.locator('button[title="设置"], button:has-text("设置")').first().click();
-  await page.locator('.settings-nav button:has-text("安全与数据")').first().click();
+  await page.locator('.settings-nav button:has-text("文件与导出")').first().click();
   await page.locator('[data-testid="export-folder-setting"]').waitFor({ state: "visible" });
 }
 
@@ -91,17 +91,15 @@ async function run() {
     page.on("pageerror", (e) => pageErrors.push(String(e)));
 
     await page.goto(URL, { waitUntil: "networkidle" });
-    await openSecuritySettings(page);
+    await openFileSettings(page);
 
     // 1. Default state verification
     const pathText = (await page.locator('[data-testid="export-dir-path"]').textContent())?.trim();
     assert.equal(pathText, "~/Documents/悟鸣文档脱敏专家/导出");
     const settingText = await page.locator('[data-testid="export-folder-setting"]').textContent();
     // v0.3.19 起每次导出放进独立任务文件夹，词库改存软件内，整包删除不影响词库
-    assert.ok(settingText?.includes("脱敏稿"));
-    assert.ok(settingText?.includes("已还原"));
-    assert.ok(settingText?.includes("还原钥匙.wmap"));
-    assert.ok(settingText?.includes("自定义词库自动保存在软件内"));
+    // 反馈 #143 起不再写「可放心全选清空」，改为提醒里面可能有还原钥匙
+    assert.ok(settingText?.includes("里面可能有还原钥匙；没有另外保存的话，删掉后就无法还原那一批"), settingText);
     assert.equal(await page.locator('[data-testid="export-dir-custom-badge"]').count(), 0);
     assert.equal(await page.locator('[data-testid="reset-export-dir-btn"]').count(), 0);
 
@@ -124,17 +122,17 @@ async function run() {
     console.log("PASS 2: custom export dir updated & badge shown");
 
     // 3. Toggle autoOpenFolder off & verify persistence across reload
-    const checkbox = page.locator('[data-testid="export-folder-setting"] input[type="checkbox"]');
+    const checkbox = page.locator('[data-testid="auto-open-folder-toggle"]');
     assert.equal(await checkbox.isChecked(), true);
     await checkbox.uncheck();
     assert.equal(await checkbox.isChecked(), false);
 
     await page.reload({ waitUntil: "networkidle" });
-    await openSecuritySettings(page);
+    await openFileSettings(page);
     const persistedPath = (await page.locator('[data-testid="export-dir-path"]').textContent())?.trim();
     assert.equal(persistedPath, customPath);
     assert.equal(
-      await page.locator('[data-testid="export-folder-setting"] input[type="checkbox"]').isChecked(),
+      await page.locator('[data-testid="auto-open-folder-toggle"]').isChecked(),
       false
     );
     console.log("PASS 3: custom export dir & autoOpenFolder persisted across reload");
@@ -155,7 +153,7 @@ async function run() {
     await page.getByText(`已打开脱敏文件保存位置：${customPath}/已脱敏`).waitFor({ state: "visible" });
     await page.screenshot({ path: path.join(OUT_DIR, "04-open-redacted-dir.png") });
     console.log("PASS 4b: toolbar button opens the redacted folder");
-    await openSecuritySettings(page);
+    await openFileSettings(page);
 
     // 5. Reset back to default
     await page.locator('[data-testid="reset-export-dir-btn"]').click();

@@ -224,7 +224,7 @@ try {
       if (ws === "redact") {
         await page.keyboard.press("Escape");
         await page.getByTestId("settings-btn").click();
-        await page.getByTestId("settings-nav-rules").click();
+        await page.getByTestId("settings-nav-files").click();
         const row = await page.getByTestId("legacy-import-prompt-setting").innerText();
         check(`${theme}/settings`, () => {
           for (const t of ["排版可能有变化时提醒（推荐）", "每次都提醒", "不提醒", "读不了的文件仍会提示"]) assert.ok(row.includes(t), `${t}: ${row}`);

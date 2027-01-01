@@ -37,8 +37,7 @@ pub fn run() {
 
     builder
         .setup(|app| {
-            // Security hygiene: securely wipe any legacy unencrypted mapping_history.json on startup.
-            let _ = mapping_history::purge_legacy_plaintext_history();
+            mapping_history::start_history_maintenance();
 
             #[cfg(desktop)]
             {

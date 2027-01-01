@@ -432,6 +432,8 @@ export interface MappingHistoryStats {
   memoryEntries: number;
   encryptedDiskEntries: number;
   legacyPlaintextExists: boolean;
+  /** The encrypted file is there but cannot be read right now. */
+  encryptedUnreadable: boolean;
 }
 
 export type ExecutionProviderKind = "coreml" | "metal" | "directml" | "cuda" | "cpu";
@@ -586,6 +588,7 @@ export interface SecurityStatus {
   memoryHistoryEntries?: number;
   encryptedDiskHistoryEntries?: number;
   plaintextDiskHistoryPresent?: boolean;
+  encryptedHistoryUnreadable?: boolean;
   lastExportAudit?: ExportAuditSummary | null;
 }
 

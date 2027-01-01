@@ -1,0 +1,25 @@
+PASS 6 个分类：离线模型,脱敏与还原,词库管理,文件与导出,安全与数据,通用与关于
+PASS 1280 models 不溢出
+PASS 1280 rules 不溢出
+PASS 1280 dict 不溢出
+PASS 1280 files 不溢出
+PASS 1280 security 不溢出
+PASS 1280 general 不溢出
+高度 {"models":755,"rules":1351,"dict":507,"files":507,"security":507,"general":1008}
+PASS 管理分类标签 → 词库管理
+PASS 打开词库 → 词库页
+PASS 复制的是脱敏稿
+PASS 加密保存 1 条
+PASS 还原提示：历史记录会过期，要长期用请保存钥匙
+PASS 还原内容逐字一致
+PASS 底部浮层显示真实条数：已加密保存 1 条
+PASS 清空后没有记录
+PASS 8 天前的清掉，6 天前的留下
+PASS 1060×680 深色 models 不溢出
+PASS 1060×680 深色 rules 不溢出
+PASS 1060×680 深色 dict 不溢出
+PASS 1060×680 深色 files 不溢出
+PASS 1060×680 深色 security 不溢出
+PASS 1060×680 深色 general 不溢出
+共 22，失败 0
+[21 "反馈 142-143 上线前验收" ready: p1 "悟鸣文档脱敏专家"]

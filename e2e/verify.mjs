@@ -1651,7 +1651,7 @@ async function run() {
 
       // 3) Settings global shortcut toggle
       await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
-      await tourPage.locator(".settings-nav-btn", { hasText: "脱敏与还原" }).click();
+      await tourPage.locator(".settings-nav-btn", { hasText: "通用与关于" }).click();
       const gsToggle = tourPage.locator('[data-testid="global-shortcut-toggle"]');
       await gsToggle.waitFor({ state: "visible" });
       assert.equal(await gsToggle.isChecked(), true, "global shortcut should default to enabled");
@@ -1867,13 +1867,13 @@ async function run() {
       );
       await tourPage.screenshot({ path: path.join(OUT_DIR, "38a-dict-autosave.png") });
 
-      // Open Settings -> 安全与数据 tab and verify two-bucket explanation + cleanup button
+      // Open Settings -> 文件与导出 tab and verify two-bucket explanation + cleanup button
       await tourPage.locator(".titlebar-right button", { hasText: "设置" }).click();
       await tourPage.waitForSelector(".settings-sheet");
-      await tourPage.locator(".settings-nav button", { hasText: "安全与数据" }).click();
+      await tourPage.locator(".settings-nav button", { hasText: "文件与导出" }).click();
       const subdirsText = await tourPage.locator(".export-dir-subdirs").innerText();
       assert.ok(
-        subdirsText.includes("独立任务文件夹") && subdirsText.includes("自定义词库自动保存在软件内"),
+        subdirsText.includes("每次导出放一个文件夹") && subdirsText.includes("删掉后就无法还原那一批"),
         `expected clean export dir explanation, got: ${subdirsText}`
       );
       const storageRow = tourPage.locator('[data-testid="export-storage-row"]');

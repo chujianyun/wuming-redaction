@@ -103,8 +103,8 @@ try {
     const navLabels = await page.locator(".settings-nav-btn").allInnerTexts();
     assert.deepEqual(
       navLabels.map((s) => s.trim()),
-      ["离线模型", "脱敏与还原", "安全与数据", "通用与关于"],
-      `导航应为 4 栏，实际：${JSON.stringify(navLabels)}`
+      ["离线模型", "脱敏与还原", "词库管理", "文件与导出", "安全与数据", "通用与关于"],
+      `导航应为 6 栏，实际：${JSON.stringify(navLabels)}`
     );
 
     // 切到「通用与关于」，应包含外观主题、软件更新、安全合规与免责声明
@@ -122,10 +122,8 @@ try {
     assert.equal(await page.locator('[data-testid="settings-disclaimer-row"]').count(), 0);
     const secText = await page.locator(".settings-content").innerText();
     assert.ok(secText.includes("严格纯离线模式"));
-    // v0.3.37 安全加固后，「内存零落盘保障」改为可选的存储方式，默认仍是不写磁盘
-    assert.ok(secText.includes("纯内存模式（推荐 · 默认）"));
-    assert.ok(secText.includes("纯内存 · 零落盘"), "默认应处于不写磁盘的状态");
-    assert.ok(secText.includes("导出自定义词库 (.toml)"));
+    assert.equal(await page.getByTestId("history-mode-memory-only").locator("input").isChecked(), true, "默认不写磁盘");
+    assert.ok(!secText.includes("词库"), "词库导出已移到「词库管理」（反馈 #142）");
     await page.screenshot({ path: path.join(OUT_DIR, "02-settings-security-purified.png") });
 
     await context.close();

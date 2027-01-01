@@ -50,6 +50,7 @@ import {
   playDropEffectSound,
   prefersReducedMotion,
 } from "../utils/dropEffects";
+import { describeHistory } from "../utils/mappingHistory";
 import { countSuspects } from "../utils/review";
 import { computeEffectiveExportStem, computeRestoredFilenamePreview, splitFilenameStem } from "../utils/exportFilename";
 import { AmountScaleControl } from "./AmountScaleControl";
@@ -332,9 +333,20 @@ const DropEffectSettingsSection: React.FC<DropEffectSettingsSectionProps> = ({
   );
 };
 
+const SETTINGS_TABS = [
+  { id: "models", label: "离线模型" },
+  { id: "rules", label: "脱敏与还原" },
+  { id: "dict", label: "词库管理" },
+  { id: "files", label: "文件与导出" },
+  { id: "security", label: "安全与数据" },
+  { id: "general", label: "通用与关于" },
+] as const;
+
+export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
+
 interface SettingsSheetProps {
   open: boolean;
-  initialTab?: "models" | "rules" | "security" | "general";
+  initialTab?: SettingsTab;
   strictOfflineMode: boolean;
   customModelSourceUrl: string | null;
   offlineModelEnabled: boolean;
@@ -416,6 +428,7 @@ interface SettingsSheetProps {
   onOpenOfflineModelsPage: () => void;
   onCopyOfflineModelsUrl: () => void;
   onExportDepartmentToml: () => void;
+  onOpenDict: () => void;
   mappingHistoryStorage: MappingHistoryStorage;
   postExportAuditEnabled: boolean;
   legacyImportPromptMode: LegacyImportPromptMode;
@@ -510,6 +523,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onOpenOfflineModelsPage,
   onCopyOfflineModelsUrl,
   onExportDepartmentToml,
+  onOpenDict,
   mappingHistoryStorage,
   postExportAuditEnabled,
   legacyImportPromptMode,
@@ -519,7 +533,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   onChangeLegacyImportPromptMode,
   onClearMappingHistory,
 }) => {
-  const [tab, setTab] = useState<"models" | "rules" | "security" | "general">(initialTab);
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [sourceDraft, setSourceDraft] = useState(customModelSourceUrl ?? "");
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -648,34 +662,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
         <div className="settings-layout">
           <nav className="settings-nav">
-            <button
-              className={`settings-nav-btn ${tab === "models" ? "active" : ""}`}
-              data-testid="settings-nav-models"
-              onClick={() => setTab("models")}
-            >
-              离线模型
-            </button>
-            <button
-              className={`settings-nav-btn ${tab === "rules" ? "active" : ""}`}
-              data-testid="settings-nav-rules"
-              onClick={() => setTab("rules")}
-            >
-              脱敏与还原
-            </button>
-            <button
-              className={`settings-nav-btn ${tab === "security" ? "active" : ""}`}
-              data-testid="settings-nav-security"
-              onClick={() => setTab("security")}
-            >
-              安全与数据
-            </button>
-            <button
-              className={`settings-nav-btn ${tab === "general" ? "active" : ""}`}
-              data-testid="settings-nav-general"
-              onClick={() => setTab("general")}
-            >
-              通用与关于
-            </button>
+            {SETTINGS_TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                className={`settings-nav-btn ${tab === id ? "active" : ""}`}
+                data-testid={`settings-nav-${id}`}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
 
           <div className="settings-content">
@@ -772,6 +768,15 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     ) : null}
                   </div>
                   <div className="models-toolbar-actions">
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      data-testid="open-models-dir-btn"
+                      title="~/.wredaction/models，可把离线模型包放进来"
+                      onClick={onOpenModelsDir}
+                    >
+                      打开目录
+                    </button>
                     <button
                       className="btn btn-sm"
                       data-testid="rescan-models-btn"
@@ -1518,92 +1523,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </select>
                 </div>
 
-                <div className="setting-row setting-row-stacked" data-testid="custom-tags-section">
-                  <div>
-                    <div className="setting-title">自定义脱敏标签</div>
-                    <div className="setting-desc">
-                      新增单个中文汉字代号（如「合 · 合同号」），脱敏时生成{" "}
-                      <code>{placeholderStyle === "lenticular" ? "【合01】" : "〔合01〕"}</code>
-                      ，并同步显示在划词浮层「更多」与词库分类中。删除标签不会影响已入库词条与历史还原。
-                    </div>
-                  </div>
-                  <div className="custom-tags-form">
-                    <input
-                      className="input custom-tag-code-input"
-                      data-testid="custom-tag-code-input"
-                      placeholder="单字"
-                      maxLength={2}
-                      value={newTagCode}
-                      onChange={(e) => {
-                        setNewTagCode(e.target.value);
-                        if (customTagError) setCustomTagError(null);
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
-                    />
-                    <input
-                      className="input custom-tag-label-input"
-                      data-testid="custom-tag-label-input"
-                      placeholder="标签名称（如：合同号）"
-                      maxLength={10}
-                      value={newTagLabel}
-                      onChange={(e) => {
-                        setNewTagLabel(e.target.value);
-                        if (customTagError) setCustomTagError(null);
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      data-testid="custom-tag-add-btn"
-                      onClick={handleAddCustomTag}
-                    >
-                      添加
-                    </button>
-                  </div>
-                  {customTagError && (
-                    <div className="custom-tag-error" data-testid="custom-tag-error">
-                      {customTagError}
-                    </div>
-                  )}
-                  {customTags.length > 0 && (
-                    <div className="custom-tags-list" data-testid="custom-tags-list">
-                      {customTags.map((t) => (
-                        <span
-                          key={t.code}
-                          className="custom-tag-chip"
-                          data-testid={`custom-tag-chip-${t.code}`}
-                        >
-                          <span className="custom-tag-chip-code">{t.code}</span>
-                          <span className="custom-tag-chip-label">{t.label}</span>
-                          <span className="custom-tag-chip-preview">
-                            {placeholderStyle === "lenticular" ? `【${t.code}01】` : `〔${t.code}01〕`}
-                          </span>
-                          <button
-                            type="button"
-                            className="custom-tag-chip-remove"
-                            data-testid={`custom-tag-remove-${t.code}`}
-                            aria-label={`删除自定义标签 ${t.label}`}
-                            onClick={() => handleRemoveCustomTag(t.code)}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">金额仅脱数字、保留“万元/亿元”量词</div>
-                    <div className="setting-desc">
-                      防止 AI 改写后还原出现“4850万元万元”叠词，默认强制开启。
-                    </div>
-                  </div>
-                  <input type="checkbox" checked disabled />
-                </div>
-
                 <div className="setting-row" data-testid="region-merge-adjacent-setting">
                   <div>
                     <div className="setting-title">合并连续多级地域名</div>
@@ -1693,20 +1612,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">将本地模型新发现词自动加入词库</div>
-                    <div className="setting-desc">
-                      默认关闭（推荐在预览区底部人工勾选收纳）。开启后自动词条将带“模型自动”标签。
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoAddModelTerms}
-                    onChange={(e) => onToggleAutoAddModelTerms(e.target.checked)}
-                  />
-                </div>
-
-                <div className="setting-row">
-                  <div>
                     <div className="setting-title">复制时默认附带防改写提示</div>
                     <div className="setting-desc">
                       在复制脱敏文本末尾追加一行提示，告知外部 AI 原样保留占位标记。
@@ -1718,204 +1623,138 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onChange={(e) => onToggleAppendGuard(e.target.checked)}
                   />
                 </div>
+              </>
+            )}
 
-                <div
-                  className="setting-row setting-row-stacked"
-                  data-testid="legacy-import-prompt-setting"
-                >
+            {tab === "dict" && (
+              <>
+                <div className="setting-row">
                   <div>
-                    <div className="setting-title">导入老版文件（.doc / .xls / .ppt 等）</div>
+                    <div className="setting-title">词条和白名单</div>
+                    <div className="setting-desc">添加、修改、删除词条，请到顶部「词库」。</div>
                   </div>
-                  <div
-                    className="legacy-policy-radio-list"
-                    role="radiogroup"
-                    aria-label="导入老版文件时的提醒"
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    data-testid="settings-open-dict-btn"
+                    onClick={onOpenDict}
                   >
-                    {(
-                      [
-                        {
-                          value: "ask_on_degraded",
-                          title: "排版可能有变化时提醒（推荐）",
-                        },
-                        { value: "always_ask", title: "每次都提醒" },
-                        { value: "never", title: "不提醒", desc: "读不了的文件仍会提示" },
-                      ] as const
-                    ).map((opt) => (
-                      <label
-                        key={opt.value}
-                        className={`legacy-policy-card ${
-                          legacyImportPromptMode === opt.value ? "selected" : ""
-                        }`}
-                        data-testid={`legacy-prompt-mode-${opt.value}`}
-                      >
-                        <input
-                          type="radio"
-                          name="legacyImportPromptMode"
-                          checked={legacyImportPromptMode === opt.value}
-                          onChange={() => onChangeLegacyImportPromptMode(opt.value)}
-                        />
-                        <div className="legacy-policy-card-body">
-                          <div className="legacy-policy-card-title">{opt.title}</div>
-                          {"desc" in opt && (
-                            <div className="legacy-policy-card-desc">{opt.desc}</div>
-                          )}
-                        </div>
-                      </label>
-                    ))}
+                    打开词库
+                  </button>
+                </div>
+
+                <div className="setting-row setting-row-stacked" data-testid="custom-tags-section">
+                  <div>
+                    <div className="setting-title">自定义分类标签</div>
+                    <div className="setting-desc">
+                      内置分类不够用时，自己加一个。例如「合 · 合同号」，脱敏后显示为{" "}
+                      <code>{placeholderStyle === "lenticular" ? "【合01】" : "〔合01〕"}</code>
+                      。删除标签不影响已有词条。
+                    </div>
                   </div>
+                  <div className="custom-tags-form">
+                    <input
+                      className="input custom-tag-code-input"
+                      data-testid="custom-tag-code-input"
+                      placeholder="单字"
+                      maxLength={2}
+                      value={newTagCode}
+                      onChange={(e) => {
+                        setNewTagCode(e.target.value);
+                        if (customTagError) setCustomTagError(null);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
+                    />
+                    <input
+                      className="input custom-tag-label-input"
+                      data-testid="custom-tag-label-input"
+                      placeholder="标签名称（如：合同号）"
+                      maxLength={10}
+                      value={newTagLabel}
+                      onChange={(e) => {
+                        setNewTagLabel(e.target.value);
+                        if (customTagError) setCustomTagError(null);
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && handleAddCustomTag()}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      data-testid="custom-tag-add-btn"
+                      onClick={handleAddCustomTag}
+                    >
+                      添加
+                    </button>
+                  </div>
+                  {customTagError && (
+                    <div className="custom-tag-error" data-testid="custom-tag-error">
+                      {customTagError}
+                    </div>
+                  )}
+                  {customTags.length > 0 && (
+                    <div className="custom-tags-list" data-testid="custom-tags-list">
+                      {customTags.map((t) => (
+                        <span
+                          key={t.code}
+                          className="custom-tag-chip"
+                          data-testid={`custom-tag-chip-${t.code}`}
+                        >
+                          <span className="custom-tag-chip-code">{t.code}</span>
+                          <span className="custom-tag-chip-label">{t.label}</span>
+                          <span className="custom-tag-chip-preview">
+                            {placeholderStyle === "lenticular" ? `【${t.code}01】` : `〔${t.code}01〕`}
+                          </span>
+                          <button
+                            type="button"
+                            className="custom-tag-chip-remove"
+                            data-testid={`custom-tag-remove-${t.code}`}
+                            aria-label={`删除自定义标签 ${t.label}`}
+                            onClick={() => handleRemoveCustomTag(t.code)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="setting-row">
                   <div>
-                    <div className="setting-title">
-                      全局快捷键从剪贴板新建脱敏（
-                      {navigator.userAgent.toLowerCase().includes("windows")
-                        ? globalShortcut
-                        : globalShortcut.replace("Alt+", "Option+")}
-                      ）
-                    </div>
+                    <div className="setting-title">模型找到的新词自动加入词库</div>
                     <div className="setting-desc">
-                      在任意软件复制文本后，按全局快捷键或点击系统托盘图标即可唤起主窗口并从剪贴板新建文档脱敏。
+                      关闭时，由你在脱敏页确认后再加入。
                     </div>
                   </div>
                   <input
                     type="checkbox"
-                    data-testid="global-shortcut-toggle"
-                    checked={globalShortcutEnabled}
-                    onChange={(e) => onToggleGlobalShortcut(e.target.checked)}
+                    data-testid="auto-add-model-terms-toggle"
+                    checked={autoAddModelTerms}
+                    onChange={(e) => onToggleAutoAddModelTerms(e.target.checked)}
                   />
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">备份词库</div>
+                    <div className="setting-desc">修改会自动保存。换电脑或发给同事时再导出。</div>
+                  </div>
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    data-testid="settings-export-dict-btn"
+                    onClick={onExportDepartmentToml}
+                  >
+                    导出词库…
+                  </button>
                 </div>
               </>
             )}
 
-            {tab === "security" && (
+            {tab === "files" && (
               <>
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">严格纯离线模式</div>
-                    <div className="setting-desc">
-                      开启后不能在线下载模型、自动更新和提交问题反馈，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    data-testid="strict-offline-toggle"
-                    checked={strictOfflineMode}
-                    onChange={(e) => onToggleStrictOffline(e.target.checked)}
-                  />
-                </div>
-
-                <div className="setting-row setting-row-stacked" data-testid="mapping-history-storage-setting">
-                  <div className="setting-row-head">
-                    <div>
-                      <div className="setting-title">会话映射与剪贴板历史存储策略</div>
-                      <div className="setting-desc">
-                        文档脱敏的对照表永不写入本地历史文件（仅按需导出加密 <code>.wmap</code>）。剪贴板速脱历史可按需选择：
-                      </div>
-                    </div>
-                    <span
-                      className={mappingHistoryStorage === "memory_only" ? "pill-ok" : "pill-warn"}
-                      data-testid="mapping-history-mode-badge"
-                    >
-                      {mappingHistoryStorage === "memory_only" ? "纯内存 · 零落盘" : "AES-256-GCM 加密留存"}
-                    </span>
-                  </div>
-
-                  <div className="security-mode-grid">
-                    <label
-                      className={`security-mode-card ${mappingHistoryStorage === "memory_only" ? "selected" : ""}`}
-                      data-testid="history-mode-memory-only"
-                    >
-                      <div className="security-mode-card-head">
-                        <input
-                          type="radio"
-                          name="mappingHistoryStorage"
-                          checked={mappingHistoryStorage === "memory_only"}
-                          onChange={() => onChangeMappingHistoryStorage("memory_only")}
-                        />
-                        <span>纯内存模式（推荐 · 默认）</span>
-                      </div>
-                      <div className="security-mode-card-desc">
-                        所有对照映射仅驻留当前会话内存，退出或点击「阅后即焚」即销毁，磁盘 0 明文历史残留。
-                      </div>
-                    </label>
-                    <label
-                      className={`security-mode-card ${mappingHistoryStorage === "encrypted_local" ? "selected" : ""}`}
-                      data-testid="history-mode-encrypted-local"
-                    >
-                      <div className="security-mode-card-head">
-                        <input
-                          type="radio"
-                          name="mappingHistoryStorage"
-                          checked={mappingHistoryStorage === "encrypted_local"}
-                          onChange={() => onChangeMappingHistoryStorage("encrypted_local")}
-                        />
-                        <span>本地加密留存剪贴板历史</span>
-                      </div>
-                      <div className="security-mode-card-desc">
-                        仅对「剪贴板速脱」使用本机密钥 + AES-256-GCM 加密保存（最近 30 条 / 7 天，权限 0600）。
-                      </div>
-                    </label>
-                  </div>
-
-                  <div className="export-storage-row" data-testid="mapping-history-status-row">
-                    <span className="export-storage-meta">
-                      {mappingHistoryStorage === "memory_only"
-                        ? `当前磁盘明文历史：0 条 · 会话内存缓存 ${mappingHistoryStats?.memoryEntries ?? 0} 条`
-                        : `当前加密留存 ${mappingHistoryStats?.encryptedDiskEntries ?? 0} 条（0 明文落盘）· 会话内存 ${mappingHistoryStats?.memoryEntries ?? 0} 条`}
-                    </span>
-                    <button
-                      className="btn btn-sm"
-                      type="button"
-                      data-testid="clear-mapping-history-btn"
-                      onClick={onClearMappingHistory}
-                    >
-                      立即清空历史
-                    </button>
-                  </div>
-                </div>
-
-                <div className="setting-row" data-testid="post-export-audit-setting">
-                  <div>
-                    <div className="setting-title">导出后自动执行「零残留反向自检」</div>
-                    <div className="setting-desc">
-                      脱敏文件导出后，自动解压复核 Office 全部内部 XML、关系表及嵌套图表源表，校验本次脱敏原文 0 残留。
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    data-testid="post-export-audit-toggle"
-                    checked={postExportAuditEnabled}
-                    onChange={(e) => onTogglePostExportAudit(e.target.checked)}
-                  />
-                </div>
-
-                <div className="setting-row">
-                  <div>
-                    <div className="setting-title">本地离线模型目录</div>
-                    <div className="setting-desc">
-                      ~/.wredaction/models（可将内网 U 盘离线包放入该目录）
-                    </div>
-                  </div>
-                  <button className="btn btn-sm" onClick={onOpenModelsDir}>
-                    打开目录
-                  </button>
-                </div>
-
                 <div className="setting-row setting-row-stacked" data-testid="export-folder-setting">
-                  <div className="setting-row-head">
-                    <div>
-                      <div className="setting-title">导出后自动打开所在文件夹</div>
-                      <div className="setting-desc">
-                        在 macOS Finder 或 Windows 资源管理器中高亮选中导出文件，方便直接拖拽分享。
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={autoOpenFolder}
-                      onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
-                    />
-                  </div>
+                  <div className="setting-title">导出目录</div>
 
                   <div className="export-dir-panel">
                     <div className="export-dir-top">
@@ -1964,9 +1803,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       {exportDirInfo.effectiveDir}
                     </div>
                     <div className="export-dir-subdirs">
-                      本目录仅存放每次脱敏生成的独立任务文件夹（含 <code>脱敏稿</code>、
-                      <code>已还原</code>、<code>还原钥匙.wmap</code>
-                      ），可放心全选清空或整包删除；自定义词库自动保存在软件内。
+                      每次导出放一个文件夹，里面可能有<strong>还原钥匙</strong>
+                      ；没有另外保存的话，删掉后就无法还原那一批。
                     </div>
                     <div className="export-storage-row" data-testid="export-storage-row">
                       <span className="export-storage-meta">
@@ -1976,7 +1814,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                                 ? `${(exportStorageStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
                                 : `${Math.max(1, Math.round(exportStorageStats.totalBytes / 1024))} KB`
                             }）`
-                          : "任务文件夹可随时整包删除，不影响本机词库"}
+                          : "正在统计任务文件夹…"}
                         {exportStorageStats && exportStorageStats.oldBatchCount > 0
                           ? ` · 其中 ${exportStorageStats.oldBatchCount} 个超过 ${exportStorageStats.olderThanDays} 天`
                           : ""}
@@ -2004,16 +1842,155 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
 
                 <div className="setting-row">
+                  <div className="setting-title">导出后打开所在文件夹</div>
+                  <input
+                    type="checkbox"
+                    data-testid="auto-open-folder-toggle"
+                    aria-label="导出后打开所在文件夹"
+                    checked={autoOpenFolder}
+                    onChange={(e) => onToggleAutoOpenFolder(e.target.checked)}
+                  />
+                </div>
+
+                <div
+                  className="setting-row setting-row-stacked"
+                  data-testid="legacy-import-prompt-setting"
+                >
                   <div>
-                    <div className="setting-title">导出自定义词库 (.toml)</div>
+                    <div className="setting-title">导入老版文件（.doc / .xls / .ppt 等）</div>
+                  </div>
+                  <div
+                    className="legacy-policy-radio-list"
+                    role="radiogroup"
+                    aria-label="导入老版文件时的提醒"
+                  >
+                    {(
+                      [
+                        {
+                          value: "ask_on_degraded",
+                          title: "排版可能有变化时提醒（推荐）",
+                        },
+                        { value: "always_ask", title: "每次都提醒" },
+                        { value: "never", title: "不提醒", desc: "读不了的文件仍会提示" },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`legacy-policy-card ${
+                          legacyImportPromptMode === opt.value ? "selected" : ""
+                        }`}
+                        data-testid={`legacy-prompt-mode-${opt.value}`}
+                      >
+                        <input
+                          type="radio"
+                          name="legacyImportPromptMode"
+                          checked={legacyImportPromptMode === opt.value}
+                          onChange={() => onChangeLegacyImportPromptMode(opt.value)}
+                        />
+                        <div className="legacy-policy-card-body">
+                          <div className="legacy-policy-card-title">{opt.title}</div>
+                          {"desc" in opt && (
+                            <div className="legacy-policy-card-desc">{opt.desc}</div>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === "security" && (
+              <>
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">严格纯离线模式</div>
                     <div className="setting-desc">
-                      软件内自定义必脱词库与白名单修改已自动保存，无需日常导出；仅在换电脑备份或发给同事时点击另存为。
+                      开启后不能在线下载模型、自动更新和提交问题反馈，软件零网络请求；扩展模型仅支持通过「手动导入」安装。
                     </div>
                   </div>
-                  <button className="btn btn-sm" type="button" onClick={onExportDepartmentToml}>
-                    另存为自定义词库 (.toml)
-                  </button>
+                  <input
+                    type="checkbox"
+                    data-testid="strict-offline-toggle"
+                    checked={strictOfflineMode}
+                    onChange={(e) => onToggleStrictOffline(e.target.checked)}
+                  />
                 </div>
+
+                <div className="setting-row setting-row-stacked" data-testid="mapping-history-storage-setting">
+                  <div>
+                    <div className="setting-title">粘贴文本的还原记录</div>
+                    <div className="setting-desc">
+                      粘贴的文字点「复制当前份」后，会记下替换对照，方便还原 AI 改过的内容。打开的文件不记录，请用还原钥匙。
+                    </div>
+                  </div>
+
+                  <div className="security-mode-grid">
+                    {(
+                      [
+                        {
+                          value: "memory_only",
+                          testid: "history-mode-memory-only",
+                          title: "退出就清除（推荐）",
+                          desc: "重开软件后，需要用还原钥匙。",
+                        },
+                        {
+                          value: "encrypted_local",
+                          testid: "history-mode-encrypted-local",
+                          title: "在本机加密保存 7 天",
+                          desc: "最多 30 条，重开软件后仍能还原。密钥和记录都在这台电脑上，能用你电脑账号的人也能还原。",
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`security-mode-card ${mappingHistoryStorage === opt.value ? "selected" : ""}`}
+                        data-testid={opt.testid}
+                      >
+                        <div className="security-mode-card-head">
+                          <input
+                            type="radio"
+                            name="mappingHistoryStorage"
+                            checked={mappingHistoryStorage === opt.value}
+                            onChange={() => onChangeMappingHistoryStorage(opt.value)}
+                          />
+                          <span>{opt.title}</span>
+                        </div>
+                        <div className="security-mode-card-desc">{opt.desc}</div>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="export-storage-row" data-testid="mapping-history-status-row">
+                    <span className="export-storage-meta">
+                      {mappingHistoryStats ? describeHistory(mappingHistoryStats) : "正在读取…"}
+                    </span>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      data-testid="clear-mapping-history-btn"
+                      onClick={onClearMappingHistory}
+                    >
+                      清空记录
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row" data-testid="post-export-audit-setting">
+                  <div>
+                    <div className="setting-title">导出后自动执行「零残留反向自检」</div>
+                    <div className="setting-desc">
+                      脱敏文件导出后，自动解压复核 Office 全部内部 XML、关系表及嵌套图表源表，校验本次脱敏原文 0 残留。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="post-export-audit-toggle"
+                    checked={postExportAuditEnabled}
+                    onChange={(e) => onTogglePostExportAudit(e.target.checked)}
+                  />
+                </div>
+
               </>
             )}
 
@@ -2072,6 +2049,25 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       </label>
                     ))}
                   </div>
+                </div>
+
+                <div className="setting-row">
+                  <div>
+                    <div className="setting-title">
+                      全局快捷键（
+                      {navigator.userAgent.toLowerCase().includes("windows")
+                        ? globalShortcut
+                        : globalShortcut.replace("Alt+", "Option+")}
+                      ）
+                    </div>
+                    <div className="setting-desc">在其他软件复制文字后按下，直接新建脱敏。</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="global-shortcut-toggle"
+                    checked={globalShortcutEnabled}
+                    onChange={(e) => onToggleGlobalShortcut(e.target.checked)}
+                  />
                 </div>
 
                 <DropEffectSettingsSection

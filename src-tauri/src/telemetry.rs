@@ -34,6 +34,8 @@ pub struct SecurityStatus {
     pub encrypted_disk_history_entries: usize,
     #[serde(default)]
     pub plaintext_disk_history_present: bool,
+    #[serde(default)]
+    pub encrypted_history_unreadable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_export_audit: Option<ExportAuditSummary>,
 }
@@ -125,11 +127,12 @@ impl TelemetryState {
                 status.active_backend = fallback_backend;
             }
         }
-        let hist = get_mapping_history_stats(settings.mapping_history_storage);
+        let hist = get_mapping_history_stats();
         status.onnx_cache_entries = onnx_doc_cache_len();
         status.memory_history_entries = hist.memory_entries;
         status.encrypted_disk_history_entries = hist.encrypted_disk_entries;
         status.plaintext_disk_history_present = hist.legacy_plaintext_exists;
+        status.encrypted_history_unreadable = hist.encrypted_unreadable;
         status
     }
 }

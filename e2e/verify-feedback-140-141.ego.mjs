@@ -194,7 +194,7 @@ await reset();
 await p.click(id("settings-btn"));
 await p.click(id("settings-nav-security"));
 await p.evaluate(() => document.querySelector('[data-testid="mapping-history-storage-setting"]').scrollIntoView());
-verify((await text('[data-testid="mapping-history-storage-setting"] .setting-desc')).startsWith("文档脱敏的对照表"), "设置：对照表说明正确");
+verify((await text('[data-testid="mapping-history-storage-setting"] .setting-desc')).startsWith("粘贴的文字点「复制当前份」后"), "设置：还原记录说明正确");
 verify((await text('[data-testid="post-export-audit-setting"] .setting-desc')).startsWith("脱敏文件导出后"), "设置：自检说明正确");
 await shot("13-设置", ['[data-testid="mapping-history-storage-setting"] .setting-desc', '[data-testid="post-export-audit-setting"] .setting-desc']);
 

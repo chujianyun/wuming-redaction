@@ -10,7 +10,7 @@
 // 4. OA pseudo .doc ([PSEUDO_DOC_HTML|...]): always opens Tier 3 LegacyImportSheet (even under `never` mode)
 //    instead of vanishing 6s toast, with direct open-source-file & reveal-in-folder actions.
 // 5. Remember-my-choice checkbox persists `legacyImportPromptMode: "never"`, skips subsequent Tier 2 modal,
-//    and SettingsSheet ("脱敏与还原") allows switching back to `ask_on_degraded` to restore prompts.
+//    and SettingsSheet ("文件与导出") allows switching back to `ask_on_degraded` to restore prompts.
 // 6. RestoreView mounts ConversionDiagPopover for legacy docs and does not falsely claim "原格式保真" on degraded docs.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -338,7 +338,7 @@ try {
 
   // --- Scene 5: SettingsSheet restores prompt mode back to ask_on_degraded ---
   await page.getByTestId("settings-btn").click();
-  await page.getByTestId("settings-nav-rules").click();
+  await page.getByTestId("settings-nav-files").click();
   const settingRow = page.getByTestId("legacy-import-prompt-setting");
   await settingRow.waitFor({ state: "visible", timeout: 3000 });
   await page.getByTestId("legacy-prompt-mode-ask_on_degraded").click();

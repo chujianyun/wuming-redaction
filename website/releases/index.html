@@ -162,12 +162,80 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.94 -->
+        <article class="release-entry is-latest" id="v0.3.94">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.94">v0.3.94</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2027-01-01">2027-01-01</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.94"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">偏好设置重新归类，还原记录到期自动清理</h2>
+            <p class="release-summary">词库和导出的设置各有了自己的位置。粘贴文本的还原记录到期会清掉，页面只显示真实条数。已有设置不受影响。</p>
+
+            <div class="change-group">
+              <span class="change-label">优化</span>
+              <ul class="change-list">
+                <li><strong>设置更好找。</strong> 新增「词库管理」和「文件与导出」。自定义分类标签在前者，导出目录和导入老版文件的提醒在后者。</li>
+                <li><strong>还原记录说清楚。</strong> 写明记什么、留多久。选「加密保存 7 天」时，密钥和记录都在这台电脑上，能用你电脑账号的人也能还原。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>过期记录会清掉。</strong> 启动时清一次，软件一直开着也会定时清。7 天内的记录保留。</li>
+                <li><strong>读不出的记录不再被覆盖。</strong> 7 天内先留着，并提示你。</li>
+                <li><strong>显示真实条数。</strong> 设置页和底部安全信息不再固定写「0 条」。</li>
+                <li><strong>用历史记录还原后会提醒。</strong> 历史会过期，要长期用请保存钥匙。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_macos-arm64.dmg"
+                download="wuming-redaction_0.3.94_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.94_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.94_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.94_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.93 -->
-        <article class="release-entry is-latest" id="v0.3.93">
+        <article class="release-entry" id="v0.3.93">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.93">v0.3.93</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2027-01-01">2027-01-01</time>
             <a
@@ -194,7 +262,7 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
                 data-release-link="macos-arm64"

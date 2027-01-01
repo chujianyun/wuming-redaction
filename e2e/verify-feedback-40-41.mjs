@@ -209,9 +209,9 @@ try {
 
   // ── 场景 3：设置中自定义标签拦截保留代号「临」 ──
   await page.locator('[data-testid="settings-btn"]').click();
-  const settingsNavRules = page.locator('[data-testid="settings-nav-rules"]');
-  await settingsNavRules.waitFor({ timeout: 5000 });
-  await settingsNavRules.click();
+  const settingsNavDict = page.locator('[data-testid="settings-nav-dict"]');
+  await settingsNavDict.waitFor({ timeout: 5000 });
+  await settingsNavDict.click();
   const tagCodeInput = page.locator('[data-testid="custom-tag-code-input"]');
   const tagLabelInput = page.locator('[data-testid="custom-tag-label-input"]');
   await tagCodeInput.waitFor({ timeout: 5000 });

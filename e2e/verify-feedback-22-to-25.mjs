@@ -112,15 +112,15 @@ try {
     await page.waitForTimeout(300);
     assert.equal(await sheet.count(), 0, "历史配置含 showDisclaimerOnStartup=true 也不应自动弹出");
 
-    // 打开偏好设置 → 安全与数据：核对 #23 自定义词库文案
+    // 打开偏好设置 → 词库管理（反馈 #142 起从「安全与数据」移来）：核对 #23 自定义词库文案
     await page.locator('[data-testid="settings-btn"]').click();
-    await page.getByRole("button", { name: "安全与数据" }).click();
+    await page.getByTestId("settings-nav-dict").click();
     const settingsText = await page.locator(".settings-sheet").innerText();
-    assert.ok(settingsText.includes("导出自定义词库 (.toml)"), "设置页应显示导出自定义词库 (.toml)");
-    assert.ok(settingsText.includes("另存为自定义词库 (.toml)"), "设置页应显示另存为自定义词库 (.toml)");
+    assert.ok(settingsText.includes("备份词库"), "设置页应显示备份词库");
     assert.ok(!settingsText.includes("共用词库"), `设置页不应残留「共用词库」：${settingsText}`);
     await page.screenshot({ path: path.join(OUT_DIR, "02-settings-security-custom-dict-and-disclaimer.png") });
-    await page.getByRole("button", { name: /另存为自定义词库/ }).scrollIntoViewIfNeeded();
+    await page.getByTestId("settings-export-dict-btn").click();
+    await page.getByTestId("toast").filter({ hasText: "已导出自定义词库" }).waitFor();
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(OUT_DIR, "02b-settings-custom-dict-export.png") });
 

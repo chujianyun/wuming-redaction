@@ -67,7 +67,7 @@ export function RestoreKeyBar({batch:b, count, onPick, onSave, onClearDocs}: Pro
               {f.path} · {f.totalDocTokens ? `${f.matchedTokens}/${f.totalDocTokens} 个编号` : f.relationLabel}
             </option>)}
           </select>}
-        {b.options.map(option => <button className="btn btn-sm" key={option.label} disabled={b.busy}
+        {b.options.map(option => <button className="btn btn-sm" key={option.kind} disabled={b.busy}
           onClick={() => void b.unlock("", option)}>用{option.label}（{option.mappings.length} 条）</button>)}
         <button className="btn btn-sm btn-primary" data-testid="restore-import-key-btn"
           onClick={onPick}>{choose ? "从本机选择…" : "选择钥匙"}</button>
@@ -116,9 +116,10 @@ export function RestoreKeyTools({batch:b, onSave}: Pick<Props, "batch" | "onSave
   if (!b.key || b.conflict || b.lost || b.changing) return null;
   return (
     <>
-      <span className="pane-meta" title={b.saved?.path}>
+      <span className="pane-meta" data-testid="restore-key-note" title={b.saved?.path}>
         {b.saved ? `已载入钥匙：${b.saved.path.split(/[\\/]/).pop()}（${b.mappings.length} 条）`
-          : b.key.label + (b.key.label === "剪贴板历史" ? " · 历史会过期" : " · 退出前请保存钥匙")}
+          : b.key.kind === "history" ? "历史记录会过期，要长期用请保存钥匙"
+          : `${b.key.label} · 退出前请保存钥匙`}
       </span>
       <div className="gate-actions">
         {!b.saved && <button className="btn btn-sm btn-primary" onClick={onSave}>保存钥匙</button>}

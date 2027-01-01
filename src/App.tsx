@@ -124,6 +124,7 @@ import { openScope } from "./utils/openOccurrences";
 import { countSuspects } from "./utils/review";
 import { DEFAULT_RULE_CONFIG, dictSwitch, normalizeRules } from "./utils/ruleSwitches";
 import {
+  type SettingsTab,
   ContactSheet,
   DisclaimerSheet,
   DiscoverSheet,
@@ -582,7 +583,7 @@ export const App: React.FC = () => {
   const burnGeneration = useRef(0);
   const [lastExportBatchDir, setLastExportBatchDir] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"models" | "rules" | "security" | "general">("models");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("models");
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -2968,13 +2969,17 @@ export const App: React.FC = () => {
     if (!activeRes) return;
     const guard = buildGuardPrompt(activeRes.mappings);
     await navigator.clipboard.writeText(activeRes.redactedText + guard);
+    let historySaved = true;
     if (
       activeDoc &&
       !activeDoc.sourcePath &&
       activeRes.mappings.length > 0 &&
       canUseRedactionModeForRestore(rules.redactionMode)
     ) {
-      void recordMappingHistoryApi(activeRes.mappings, "剪贴板速脱").catch(() => undefined);
+      historySaved = await recordMappingHistoryApi(activeRes.mappings).then(
+        () => true,
+        () => false
+      );
     }
     const pending = countSuspects(activeRes.segments, reviewedTerms);
     showToast(
@@ -2982,7 +2987,7 @@ export const App: React.FC = () => {
         rules.redactionMode === "mask" && activeRes.mappings.length > 0 ? "，这份内容无法还原" : ""
       }${
         pending > 0 ? `，其中 ${pending} 处待确认内容未脱敏` : ""
-      }`,
+      }${historySaved ? "" : "。还原记录没有保存成功，请用还原钥匙"}`,
       pending > 0
         ? { actionLabel: "去确认", onAction: () => setReviewSignal((n) => n + 1) }
         : undefined
@@ -4391,7 +4396,7 @@ export const App: React.FC = () => {
           onRemoveEntryFromDict={handleRemoveEntryFromDict}
           customTags={customTags}
           onOpenCustomTagSettings={() => {
-            setSettingsTab("rules");
+            setSettingsTab("dict");
             setSettingsOpen(true);
           }}
           reviewedTerms={reviewedTerms}
@@ -4690,7 +4695,6 @@ export const App: React.FC = () => {
       <SecurityWhiteboxPopover
         open={trustOpen}
         strictOfflineMode={strictOfflineMode}
-        mappingHistoryStorage={mappingHistoryStorage}
         securityStatus={securityStatus}
         globalMappingCount={globalMappings.length}
         onClose={() => setTrustOpen(false)}
@@ -5117,6 +5121,10 @@ export const App: React.FC = () => {
           if (!path) return;
           showToast(`已导出自定义词库（副本发完可随时删除，不影响本机词库）：${path}`);
         }}
+        onOpenDict={() => {
+          setSettingsOpen(false);
+          handleSwitchTab("dict");
+        }}
         mappingHistoryStorage={mappingHistoryStorage}
         postExportAuditEnabled={postExportAuditEnabled}
         legacyImportPromptMode={legacyImportPromptMode}
@@ -5144,7 +5152,12 @@ export const App: React.FC = () => {
           const stats = await clearMappingHistoryApi();
           setMappingHistoryStats(stats);
           void getSecurityStatusApi().then(setSecurityStatus).catch(() => undefined);
-          showToast("已彻底清空内存与本地加密映射历史");
+          const left =
+            stats.memoryEntries > 0 ||
+            stats.encryptedDiskEntries > 0 ||
+            stats.encryptedUnreadable ||
+            stats.legacyPlaintextExists;
+          showToast(left ? "有还原记录没能清空，请稍后再试" : "已清空还原记录");
         }}
       />
 

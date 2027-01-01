@@ -11,7 +11,9 @@ const NO_RESULTS: Record<string, DocRestoreResult> = {};
 
 type Location = { path: string; batchDir: string | null };
 type Receipt = Location & { revision: string };
-type Key = { mappings: MappingEntry[]; label: string; receipt?: Receipt };
+/** Where the key came from. Labels are display text only, so behavior must not depend on them. */
+type KeyKind = "session" | "history" | "file";
+type Key = { kind: KeyKind; mappings: MappingEntry[]; label: string; receipt?: Receipt };
 type Sources = { batch: MappingEntry[] };
 type Binding = Sources & { key: Key; directories: Set<string> };
 type Job = { docs: RestoreDoc[]; key: Key | null };
@@ -43,7 +45,7 @@ async function readKey({ path, batchDir }: Location, password: string): Promise<
   const revision = await wmapRevisionApi(path);
   const mappings = await importWmapFromPathApi(path, password);
   if (await wmapRevisionApi(path) !== revision) throw new Error("读取时钥匙已变化，请重试。");
-  return { label: "已载入钥匙", mappings, receipt: { path, batchDir, revision } };
+  return { kind: "file", label: "已载入钥匙", mappings, receipt: { path, batchDir, revision } };
 }
 
 async function checkSaved(key: Key) {
@@ -87,7 +89,7 @@ export function useRestoreBatch(
   const sessionReversible = canUseRedactionModeForRestore(redactionMode) && !conflictingMappings(batch, batch);
   const sessionKey: Key | null = !sessionReversible || !batch.length ? null
     : batchSaved && sameMappings(batchSaved.mappings, batch)
-      ? batchSaved : { mappings: batch, label: "本次脱敏" };
+      ? batchSaved : { kind: "session", mappings: batch, label: "本次脱敏" };
   const ambiguous = useMemo(() => conflictingMappings(mappings, mappings), [mappings]);
   const newDirectory = useMemo(() => !!binding && [...directories(docs)].some(dir =>
     !binding.directories.has(dir) && (!saved?.batchDir ||
@@ -165,7 +167,7 @@ export function useRestoreBatch(
         matchMappingHistoryApi(active.aiText).catch(() => null),
       ]);
       if (!cancelled) setFound({doc: active, files, history: history?.mappings.length
-        ? { mappings: history.mappings, label: "历史记录" } : undefined});
+        ? { kind: "history", mappings: history.mappings, label: "历史记录" } : undefined});
     }, 220);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [visible, active, key, choosing, ignored]);
@@ -268,7 +270,7 @@ export function useRestoreBatch(
     useBatch: useCallback((included: RestoreDoc[]) => {
       if (!canUseRedactionModeForRestore(latest.current.redactionMode) || conflictingMappings(batch, batch)) return;
       bind(batchSaved && sameMappings(batchSaved.mappings, batch)
-        ? batchSaved : { mappings: batch, label: "本次脱敏" }, included);
+        ? batchSaved : { kind: "session", mappings: batch, label: "本次脱敏" }, included);
     }, [batchSaved, batch, bind]),
     current: () => latestContext.current === context && operation.current === generation,
   };

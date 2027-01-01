@@ -1,0 +1,20 @@
+test reading_stats_also_expires_entries_on_disk ... FAILED
+test memory_only_startup_removes_leftover_ciphertext_key_and_plaintext ... FAILED
+test encrypted_files_are_removed_once_everything_expired ... FAILED
+test damaged_key_or_ciphertext_is_kept_until_it_must_have_expired ... FAILED
+test encrypted_startup_drops_only_expired_entries ... FAILED
+test stats_report_what_is_really_on_disk_even_in_memory_mode ... FAILED
+test unreadable_history_is_kept_and_never_overwritten ... FAILED
+test clear_works_even_when_history_is_unreadable ... ok
+test unreadable_settings_never_trigger_deletion_of_encrypted_history ... ok
+thread 'reading_stats_also_expires_entries_on_disk' (1067248) panicked at tests/mapping_history_retention.rs:115:5:
+thread 'memory_only_startup_removes_leftover_ciphertext_key_and_plaintext' (1067247) panicked at tests/mapping_history_retention.rs:84:9:
+mapping_history.enc 应被清掉
+thread 'encrypted_files_are_removed_once_everything_expired' (1067245) panicked at tests/mapping_history_retention.rs:106:5:
+thread 'damaged_key_or_ciphertext_is_kept_until_it_must_have_expired' (1067244) panicked at tests/mapping_history_retention.rs:159:5:
+thread 'encrypted_startup_drops_only_expired_entries' (1067246) panicked at tests/mapping_history_retention.rs:97:5:
+过期条目仍能解开
+thread 'stats_report_what_is_really_on_disk_even_in_memory_mode' (1067249) panicked at tests/mapping_history_retention.rs:122:5:
+thread 'unreadable_history_is_kept_and_never_overwritten' (1067250) panicked at tests/mapping_history_retention.rs:133:5:
+test result: FAILED. 2 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+error: test failed, to rerun pass `--test mapping_history_retention`

@@ -1356,18 +1356,12 @@ pub fn cmd_match_mapping_history(ai_text: String) -> Option<MatchedMappingHistor
 #[tauri::command]
 pub fn cmd_clear_mapping_history() -> MappingHistoryStats {
     let _ = clear_all_mapping_history();
-    let policy = load_settings()
-        .unwrap_or_default()
-        .mapping_history_storage;
-    get_mapping_history_stats(policy)
+    get_mapping_history_stats()
 }
 
 #[tauri::command]
 pub fn cmd_get_mapping_history_stats() -> MappingHistoryStats {
-    let policy = load_settings()
-        .unwrap_or_default()
-        .mapping_history_storage;
-    get_mapping_history_stats(policy)
+    get_mapping_history_stats()
 }
 
 #[tauri::command]

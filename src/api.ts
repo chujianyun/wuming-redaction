@@ -3127,6 +3127,9 @@ export async function saveSettingsApi(settings: AppSettings): Promise<void> {
     setBrowserUpdateStatus({ kind: "idle" });
   }
   saveBrowserSettings(settings);
+  if (settings.mappingHistoryStorage === "memory_only") {
+    window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
+  }
 }
 
 export async function exitAppApi(): Promise<boolean> {
@@ -3265,38 +3268,58 @@ interface BrowserHistoryEntry {
 
 let browserMemoryHistory: BrowserHistoryEntry[] = [];
 
-export async function recordMappingHistoryApi(
-  mappings: MappingEntry[],
-  source = "剪贴板速脱"
-): Promise<number> {
+const MAPPING_HISTORY_MAX_AGE_MS = 7 * 86_400_000;
+/** Written into existing history files, so the value stays although the UI no longer uses the name. */
+const PASTED_TEXT_SOURCE = "剪贴板速脱";
+
+function dropExpired(list: BrowserHistoryEntry[]): BrowserHistoryEntry[] {
+  return list.filter(
+    (e) => e.mappings.length > 0 && Date.now() - e.createdAtMs <= MAPPING_HISTORY_MAX_AGE_MS
+  );
+}
+
+/** Saved history without expired entries, which are removed from storage too. Throws when unreadable. */
+function loadStoredBrowserHistory(): BrowserHistoryEntry[] {
+  const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
+  if (!raw) return [];
+  const stored = JSON.parse(raw) as BrowserHistoryEntry[];
+  const valid = dropExpired(stored);
+  if (valid.length !== stored.length) storeBrowserHistory(valid);
+  return valid;
+}
+
+function storeBrowserHistory(list: BrowserHistoryEntry[]) {
+  if (list.length) window.localStorage.setItem(BROWSER_MAPPING_HISTORY_KEY, JSON.stringify(list));
+  else window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
+}
+
+function browserHistoryStats(): MappingHistoryStats {
+  browserMemoryHistory = dropExpired(browserMemoryHistory);
+  const stats = {
+    memoryEntries: browserMemoryHistory.length,
+    encryptedDiskEntries: 0,
+    legacyPlaintextExists: false,
+    encryptedUnreadable: false,
+  };
+  try {
+    stats.encryptedDiskEntries = loadStoredBrowserHistory().length;
+  } catch {
+    stats.encryptedUnreadable = true;
+  }
+  return stats;
+}
+
+/** Keeps the mappings of pasted text so the AI's reply can be restored later. */
+export async function recordMappingHistoryApi(mappings: MappingEntry[]): Promise<number> {
   if (mappings.length === 0) return 0;
   if (isTauriRuntime()) {
-    return invoke<number>("cmd_record_mapping_history", { mappings, source });
+    return invoke<number>("cmd_record_mapping_history", { mappings, source: PASTED_TEXT_SOURCE });
   }
   const now = Date.now();
-  const maxAge = 7 * 86_400_000;
-  browserMemoryHistory = browserMemoryHistory
-    .filter((e) => e.mappings?.length > 0 && now - e.createdAtMs <= maxAge)
-    .slice(0, 29);
-  browserMemoryHistory.unshift({
-    id: `hist_${now}`,
-    createdAtMs: now,
-    source,
-    mappings,
-  });
-  const settings = loadBrowserSettings();
-  if (settings.mappingHistoryStorage === "encrypted_local" && source === "剪贴板速脱") {
-    try {
-      window.localStorage.setItem(BROWSER_MAPPING_HISTORY_KEY, JSON.stringify(browserMemoryHistory));
-    } catch {
-      // ignore storage errors
-    }
-  } else {
-    try {
-      window.localStorage.removeItem(BROWSER_MAPPING_HISTORY_KEY);
-    } catch {
-      // ignore
-    }
+  const entry = { id: `hist_${now}`, createdAtMs: now, source: PASTED_TEXT_SOURCE, mappings };
+  browserMemoryHistory = [entry, ...dropExpired(browserMemoryHistory)].slice(0, 30);
+  if (loadBrowserSettings().mappingHistoryStorage === "encrypted_local") {
+    storeBrowserHistory([entry, ...loadStoredBrowserHistory()].slice(0, 30));
   }
   return browserMemoryHistory.length;
 }
@@ -3310,13 +3333,9 @@ export async function matchMappingHistoryApi(
   }
   try {
     const settings = loadBrowserSettings();
-    let list: BrowserHistoryEntry[] = [...browserMemoryHistory];
+    let list = dropExpired(browserMemoryHistory);
     if (settings.mappingHistoryStorage === "encrypted_local") {
-      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
-      if (raw) {
-        const stored: BrowserHistoryEntry[] = JSON.parse(raw);
-        list = [...list, ...stored];
-      }
+      list = [...list, ...loadStoredBrowserHistory()];
     }
     const docTokens = new Set(extractBrowserDocTokens(aiText));
     if (docTokens.size === 0) return null;
@@ -3359,28 +3378,14 @@ export async function clearMappingHistoryApi(): Promise<MappingHistoryStats> {
   } catch {
     // ignore
   }
-  return { memoryEntries: 0, encryptedDiskEntries: 0, legacyPlaintextExists: false };
+  return browserHistoryStats();
 }
 
 export async function getMappingHistoryStatsApi(): Promise<MappingHistoryStats> {
   if (isTauriRuntime()) {
     return invoke<MappingHistoryStats>("cmd_get_mapping_history_stats");
   }
-  const settings = loadBrowserSettings();
-  let diskCount = 0;
-  if (settings.mappingHistoryStorage === "encrypted_local") {
-    try {
-      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
-      if (raw) diskCount = (JSON.parse(raw) as unknown[]).length;
-    } catch {
-      diskCount = 0;
-    }
-  }
-  return {
-    memoryEntries: browserMemoryHistory.length,
-    encryptedDiskEntries: diskCount,
-    legacyPlaintextExists: false,
-  };
+  return browserHistoryStats();
 }
 
 export async function burnSessionApi(): Promise<BurnSessionReport> {
@@ -4078,15 +4083,7 @@ export async function getSecurityStatusApi(): Promise<SecurityStatus> {
   const recent: OutboundRequestRecord[] = settings.strictOfflineMode
     ? []
     : browserTelemetry.recentOutboundRequests.slice(0, 10);
-  let encryptedDiskCount = 0;
-  if (settings.mappingHistoryStorage === "encrypted_local") {
-    try {
-      const raw = window.localStorage.getItem(BROWSER_MAPPING_HISTORY_KEY);
-      if (raw) encryptedDiskCount = (JSON.parse(raw) as unknown[]).length;
-    } catch {
-      encryptedDiskCount = 0;
-    }
-  }
+  const history = browserHistoryStats();
   return {
     outboundRequestCount: settings.strictOfflineMode ? 0 : browserTelemetry.outboundRequestCount,
     recentOutboundRequests: recent,
@@ -4095,9 +4092,10 @@ export async function getSecurityStatusApi(): Promise<SecurityStatus> {
     lastRedactDurationMs: browserTelemetry.lastRedactDurationMs,
     lastLayerCounts: { ...browserTelemetry.lastLayerCounts },
     onnxCacheEntries: 0,
-    memoryHistoryEntries: browserMemoryHistory.length,
-    encryptedDiskHistoryEntries: encryptedDiskCount,
-    plaintextDiskHistoryPresent: false,
+    memoryHistoryEntries: history.memoryEntries,
+    encryptedDiskHistoryEntries: history.encryptedDiskEntries,
+    plaintextDiskHistoryPresent: history.legacyPlaintextExists,
+    encryptedHistoryUnreadable: history.encryptedUnreadable,
     lastExportAudit: browserTelemetry.lastExportAudit ?? null,
   };
 }
