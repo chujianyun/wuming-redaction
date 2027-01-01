@@ -186,6 +186,8 @@ node e2e/run-all.mjs suspects feedback-71
 pnpm tauri build
 ```
 
+网页回归目前有 2 个已知失败：`verify-feedback-123-124` 和 `verify-feedback-127-128`，原因是窗口宽 1060 时，还原页底栏的「清单」按钮被「另存为…」挤出可见区域，修好后应转为通过。出现其他失败都算新问题。
+
 ### 设计与架构文档
 - [GLOSSARY.md](GLOSSARY.md)：核心领域术语表
 - [docs/adr/](docs/adr/)：关键架构决策记录（按需模型下载、GPU 优先加速回退、ONNX TokenClassification 协议、离线边界内的签名更新）
