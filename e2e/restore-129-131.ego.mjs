@@ -1,5 +1,5 @@
 // Start Vite on 127.0.0.1:49684, then run ego-browser nodejs < e2e/restore-129-131.ego.mjs.
-// Only the localhost browser adapter is exercised here. No system file or clipboard access.
+// Only the localhost browser adapter is exercised here. No system file access; the clipboard is stubbed and its permission denied.
 const name = "文档还原 · 129–131 开发验收";
 const t = (await listTaskSpaces()).some(s => s.name === name)
   ? await useTaskSpace(name) : await createTaskSpace(name);
@@ -45,9 +45,22 @@ const fixture = async () => p.evaluate(() => {
   document.documentElement.setAttribute("translate","no");
   window.demoClipboard = [];
   Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
-    writeText:async s=>window.demoClipboard.push(s), readText:async ()=>""
+    writeText:async s=>window.demoClipboard.push(s), readText:async ()=>window.demoClipText || ""
   }});
 });
+// v0.3.92 起还原页默认是空的，先新建一份再填返回稿。
+const draft = async text => {
+  await click(id("restore-add-blank-btn"));
+  await fill(id("restore-ai-textarea"), text);
+};
+// 「剪贴板速脱」已并入左侧「从剪贴板新建」，内容进入同一批脱敏稿。
+const fromClipboard = async text => {
+  await click('role:button[name*="文档脱敏"]');
+  await p.evaluate(value => { window.demoClipText = value; }, text);
+  await click(id("quick-paste-redact-btn"));
+  await p.waitForFunction(value => document.querySelector('[data-testid="redact-source-textarea"]')?.value === value &&
+    document.querySelector(".preview-surface")?.textContent.includes("〔邮"), text, {timeout: 4000});
+};
 const unlock = async password => {
   await fill(id("passphrase-input"), password);
   await click(id("passphrase-confirm-btn"));
@@ -66,6 +79,9 @@ const blocked = async title => {
 };
 await p.cdp("Emulation.setDeviceMetricsOverride", {width:1280,height:768,deviceScaleFactor:1,mobile:false});
 await p.goto("http://127.0.0.1:49684/");
+const {targetInfo} = await p.cdp("Target.getTargetInfo");
+for (const name of ["clipboard-read","clipboard-write"]) await p.cdp("Browser.setPermission", {
+  permission:{name}, setting:"denied", origin:"http://127.0.0.1:49684", browserContextId:targetInfo.browserContextId});
 await p.evaluate(() => {
   localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({
     version:1, acceptedDisclaimerVersion:1, onboardingCompleted:true, autoCheckUpdates:false,
@@ -86,7 +102,7 @@ await p.reload();
 await fixture();
 await click('role:button[name*="文档还原"]');
 await shot("01-choose",id("restore-import-key-btn"));
-await fill(id("restore-ai-textarea"), "甲稿：〔邮01〕和〔邮02〕，回执发〔邮01〕。");
+await draft("甲稿：〔邮01〕和〔邮02〕，回执发〔邮01〕。");
 await wait(() => document.querySelector('[data-testid="restore-auto-wmap-bar"]'));
 const inline = await p.evaluate(() => !!document.querySelector('.main-area input[type=password]'));
 verify(inline && await p.evaluate(() => ![...document.querySelectorAll("button")].some(e => e.innerText === "导入钥匙")), "129 可信匹配仅保留就地口令入口");
@@ -138,12 +154,10 @@ await ready();
 await click('role:button[name*="复制当前终稿"]');
 await wait(()=>window.demoClipboard.length === 1);
 verify(await p.evaluate(()=>window.demoClipboard[0] === "甲稿：demo@example.invalid和lab@example.invalid，回执发demo@example.invalid。"),"确认原钥匙后复制的是甲稿");
-await click(id("quick-clipboard-btn"));
-await fill(id("quick-clip-input"), "丙稿：quick@example.invalid。");
-await wait(()=>document.querySelector(".quick-clip-preview")?.innerText.includes("〔邮01〕"));
-await click(id("quick-write-clipboard-btn"));
+await fromClipboard("丙稿：quick@example.invalid。");
+await click('role:button[name*="文档还原"]');
 await paused();
-await blocked("速脱同编号暂停还原，不混入剪贴板对照表");
+await blocked("剪贴板新建稿同编号暂停还原，不混入新对照表");
 await shot("07-quick",id("restore-conflict"),".preview-surface span");
 await click('role:button[name*="继续用"]');
 await ready();
@@ -185,8 +199,8 @@ await click(id("restore-unrestored-confirm-fuzzy-btn"));
 await wait(()=>document.querySelector(".restore-legend")?.innerText.includes("已还原 2"));
 await fill(id("restore-ai-textarea"),"第二份〔邮01〕");
 await click(".queue-item:not(.active) .queue-remove");
-await wait(()=>document.querySelector(".restore-legend")?.innerText.includes("未还原处数未知"));
-verify(await p.evaluate(()=>!document.body.innerText.includes("未还原 0")&&document.querySelector(".gate-bar").innerText.includes("1 项")),"未见项单列，未还原处数未知不报零");
+await wait(()=>document.querySelector(".restore-legend")?.innerText.includes("钥匙另有 1 项未出现"));
+verify(await p.evaluate(()=>!document.body.innerText.includes("未还原 0")&&document.querySelector(".gate-bar").innerText.includes("1 项")),"未见项单列，不报「未还原 0」");
 await shot("10-unknown",id("restore-status"),id("restore-legend"));
 await p.evaluate(()=>{
   const k="wuming_redaction_mock_wmaps_v1";
@@ -216,7 +230,7 @@ await ready();
 verify(await p.evaluate(()=>!document.querySelector('[data-testid="restore-conflict"]')&&!document.body.innerText.includes("重新保存")),"保存失败留在原位，可重试后恢复原对照表");
 await p.reload(); await fixture();
 await click('role:button[name*="文档还原"]');
-await fill(id("restore-ai-textarea"),"〔邮01〕〔邮02〕");
+await draft("〔邮01〕〔邮02〕");
 await wait(()=>document.querySelector('[aria-label="选择候选钥匙"]'));
 verify(await p.evaluate(()=>document.querySelector('[aria-label="选择候选钥匙"]').options.length===3 &&
   !document.querySelector(".wmap-match-bar")),"多把同编号钥匙须先核对");
@@ -225,22 +239,27 @@ await see();
 await p.selectOption('[aria-label="选择候选钥匙"]',"0");
 await unlock("save-demo");
 await ready();
-verify(await p.evaluate(()=>!document.querySelector(".preview-surface").textContent.includes("quick@")),"保存再载入仅覆盖本批，未夹带速脱内容");
+verify(await p.evaluate(()=>!document.querySelector(".preview-surface").textContent.includes("quick@")),"保存再载入仅覆盖本批，未夹带剪贴板新建内容");
 await p.reload(); await fixture();
-await click(id("quick-clipboard-btn"));
-await fill(id("quick-clip-input"),"临时稿：temporary@example.invalid");
-await wait(()=>document.querySelector(".quick-clip-preview")?.innerText.includes("〔邮01〕"));
-await click(id("quick-write-clipboard-btn"));
+await fromClipboard("临时稿：temporary@example.invalid");
 await click('role:button[name*="文档还原"]');
-await click('role:button[name*="用剪贴板速脱"]');
+await draft("返回稿〔邮01〕");
+await click('role:button[name*="用本次脱敏"]');
 await wait(()=>document.body.innerText.includes("退出前请保存钥匙"));
 await shot("14-temp",".queue-footer-stack .pane-meta",".queue-footer-stack .gate-actions");
 await click('role:button[name="换钥匙"]');
-verify(await p.evaluate(()=>document.body.innerText.includes("请先保存")),"临时速脱允许保存，换钥匙前保护唯一凭据");
+verify(await p.evaluate(()=>document.body.innerText.includes("请先保存")),"临时钥匙允许保存，换钥匙前保护唯一凭据");
 await click('role:button[name="取消换钥匙"]');
+// 脱敏稿再加一个新词，本批对照表就和还原页正在用的临时钥匙不同了。
+await click('role:button[name*="文档脱敏"]');
+await fill(id("redact-source-textarea"),"临时稿：temporary@example.invalid，另抄送 extra@example.invalid");
+await wait(()=>document.querySelector(".preview-surface")?.textContent.includes("〔邮02〕"));
+await click('role:button[name*="文档还原"]');
+await click(".queue-item .queue-remove");
 await click(id("restore-load-demo-btn"));
-verify(await p.evaluate(()=>document.body.innerText.includes("尚未保存") &&
-  document.body.innerText.includes("剪贴板速脱 ·")), "演示稿不能覆盖唯一的临时钥匙");
+await wait(()=>document.querySelector(".toast")?.innerText.includes("尚未保存"));
+verify(await p.evaluate(()=>!document.querySelector(".queue-item") &&
+  document.body.innerText.includes("本次脱敏 · 退出前请保存钥匙")), "演示稿不能覆盖唯一的临时钥匙");
 await p.reload(); await fixture();
 await p.evaluate(()=>{
   const k="wuming_redaction_mock_wmaps_v1";
@@ -251,7 +270,7 @@ await p.evaluate(()=>{
   localStorage.setItem(k, JSON.stringify([manual,wrong]));
 });
 await click('role:button[name*="文档还原"]');
-await fill(id("restore-ai-textarea"),"手选稿〔邮01〕〔邮02〕");
+await draft("手选稿〔邮01〕〔邮02〕");
 await wait(()=>document.querySelector('[data-testid="restore-import-key-btn"]'));
 const pick = async name => {
   await see();
@@ -325,3 +344,4 @@ verify(await p.evaluate(()=>document.querySelector(".preview-surface").textConte
   !document.querySelector(".preview-surface").textContent.includes("demo@")), "主动更换已核对的钥匙后，两稿同时重算");
 await shot("18-changed",".queue-footer-stack .pane-meta:nth-child(2)",".tok-restored",id("restore-legend"));
 if (failures.length) throw Error(failures.join(" | "));
+await t.finish({ keep: [] });
