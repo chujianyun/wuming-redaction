@@ -76,7 +76,7 @@ async function open({ width, height, tags = 0, win = true, dark = false, docs = 
       };
     }, { name: "示例.docx", ext: "docx", path: "/demo/示例.docx", content: TEXT, warning: null, formatFidelity: "exact_xml", conversionDiag: null });
   }
-  await page.goto(URL, { waitUntil: "load" });
+  await page.goto(URL, { waitUntil: "load", timeout: 30000 });
   await page.locator(".seg-btn").first().waitFor();
   const id = (t) => page.getByTestId(t);
   if (docs.length) {

@@ -37,7 +37,7 @@ async function open(width, win) {
     if (win) Object.defineProperty(navigator, "platform", { value: "Win32" });
     localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, themeMode: "light", highlightRestored: true }));
   }, win);
-  await page.goto(URL, { waitUntil: "load" });
+  await page.goto(URL, { waitUntil: "load", timeout: 30000 });
   await page.locator(".seg-btn").first().waitFor();
   return { ctx, page, id: (t) => page.getByTestId(t), tab: (n) => page.locator(".seg-btn", { hasText: n }).click() };
 }

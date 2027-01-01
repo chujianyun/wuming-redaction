@@ -131,7 +131,7 @@ async function open({ width = 1280, height = 768, win = false, wmaps = [] } = {}
     },
     { wmaps, win }
   );
-  await page.goto(URL, { waitUntil: "load" });
+  await page.goto(URL, { waitUntil: "load", timeout: 30000 });
   await page.locator(".seg-btn").first().waitFor();
   const id = (t) => page.getByTestId(t);
   return {

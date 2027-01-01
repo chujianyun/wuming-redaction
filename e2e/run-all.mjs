@@ -17,7 +17,7 @@ const names = args.length ? args.map((n) => (n.startsWith("verify") ? n : `verif
 const unknown = names.filter((n) => !all.includes(n));
 if (unknown.length || !(jobs > 0)) throw new Error(`参数不对：${unknown.join("、") || "-j"}`);
 // 有几个脚本读 dist；每次先构建，免得测到旧代码。
-execFileSync("node_modules/.bin/vite", ["build"], { stdio: ["ignore", "ignore", "inherit"] });
+execFileSync("node_modules/.bin/vite", ["build", "--logLevel", "error"], { stdio: "inherit" });
 
 const basePort = 20000 + (process.pid % 400) * 100;
 const run = (name, i) => new Promise((resolve) => {

@@ -46,7 +46,7 @@ async function open({ width = 1283, height = 820, win = false, dark = false, doc
     localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, themeMode: dark ? "dark" : "light" }));
     for (const [k, v] of Object.entries(store)) localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
   }, { win, dark, store });
-  await page.goto(URL, { waitUntil: "load" });
+  await page.goto(URL, { waitUntil: "load", timeout: 30000 });
   await page.locator(".seg-btn").first().waitFor();
   await page.locator('.queue-pane input[accept]').setInputFiles(docs.map(([name, t]) => ({ name, mimeType: "text/plain", buffer: Buffer.from(t) })));
   await page.getByTestId("preview-mode-strip").waitFor();

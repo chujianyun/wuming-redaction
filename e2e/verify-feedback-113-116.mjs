@@ -47,7 +47,7 @@ async function open({ width = 1283, height = 820, win = false, wmap = false } = 
     localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({ version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, themeMode: "light", highlightRestored: true }));
     if (wmap) localStorage.setItem("wuming_redaction_mock_wmaps_v1", JSON.stringify([{ path: "/demo/A/key.wmap", fileName: "【勿发AI】还原钥匙.wmap", batchDir: "/demo/A", passphrase: "demo", mappings: KEY, tokens: ["企01", "人01"], docStems: [], modifiedAtMs: 1 }]));
   }, { KEY, wmap, win });
-  await page.goto(URL, { waitUntil: "load" });
+  await page.goto(URL, { waitUntil: "load", timeout: 30000 });
   await page.locator(".seg-btn").first().waitFor();
   const id = (t) => page.getByTestId(t);
   return {

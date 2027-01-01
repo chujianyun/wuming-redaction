@@ -29,7 +29,7 @@ try {
   await page.addInitScript(() => localStorage.setItem("wuming_redaction_settings_v1", JSON.stringify({
     version: 1, acceptedDisclaimerVersion: 1, showDisclaimerOnStartup: false, onboardingCompleted: true, themeMode: "light",
   })));
-  await page.goto(URL, { waitUntil: "networkidle" });
+  await page.goto(URL, { waitUntil: "networkidle", timeout: 30000 });
   const step = async (name, fn, shot) => {
     await fn();
     if (shot) await page.locator(".toast").waitFor({ state: "hidden" }).catch(() => {});
