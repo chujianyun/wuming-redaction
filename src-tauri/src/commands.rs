@@ -1572,6 +1572,12 @@ pub fn cmd_save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result
             &settings.global_shortcut,
         );
     }
+    #[cfg(target_os = "windows")]
+    if previous.windows_context_menu_enabled != settings.windows_context_menu_enabled {
+        crate::opened_files::windows_context_menu::sync_windows_context_menu(
+            settings.windows_context_menu_enabled,
+        )?;
+    }
     Ok(())
 }
 

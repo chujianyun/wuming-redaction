@@ -22,7 +22,8 @@ pub fn run() {
     #[cfg(target_os = "windows")]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
         commands::show_main_window(app);
-        opened_files::receive(app, opened_files::paths_from_args(&args, cwd.as_ref()));
+        let (action, paths) = opened_files::parse_opened_args(&args, cwd.as_ref());
+        opened_files::receive_with_action(app, action, paths);
     }));
 
     let builder = builder
@@ -100,7 +101,8 @@ pub fn run() {
                 }
                 let args: Vec<String> = std::env::args().collect();
                 let cwd = std::env::current_dir().unwrap_or_default();
-                opened_files::receive(app.handle(), opened_files::paths_from_args(&args, &cwd));
+                let (action, paths) = opened_files::parse_opened_args(&args, &cwd);
+                opened_files::receive_with_action(app.handle(), action, paths);
             }
             Ok(())
         })
@@ -111,6 +113,7 @@ pub fn run() {
             commands::cmd_cancel_load_files,
             commands::cmd_find_wmaps_in_dirs,
             opened_files::cmd_take_opened_files,
+            opened_files::cmd_take_opened_batches,
             commands::cmd_inspect_documents_metadata,
             commands::cmd_read_clipboard_text,
             commands::cmd_write_clipboard_text,

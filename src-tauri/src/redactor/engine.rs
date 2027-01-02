@@ -31,8 +31,9 @@ use crate::redactor::table_fields::{
     allowed, fields_in_text, judge, known_parts, normalize_label, replaced_anywhere, whole_cell_only, whole_cells, TableField,
 };
 use crate::redactor::synthetic::{
-    choose_scale_factor, format_doc_no_placeholder_keep_year, format_partial_date_placeholder,
-    mask_entity_with_opts, scale_amount_text, SyntheticGenerator,
+    choose_collision_free_scale_factor, format_doc_no_placeholder_keep_year,
+    format_partial_date_placeholder, has_standalone_token_in_corpus, mask_entity_with_opts,
+    scale_amount_text, SyntheticGenerator,
 };
 #[cfg(test)]
 use crate::redactor::synthetic::mask_entity;
@@ -525,41 +526,8 @@ impl TokenAllocator {
                     self.synthetic.mark_used(&chosen);
                     chosen
                 } else if span.category == EntityCategory::Amount {
-                    if let Some(factor) = self.scale_factor {
-                        if let Some(scaled) = scale_amount_text(&span.text, factor) {
-                            if scaled != span.text
-                                && !self.used_tokens.contains(&scaled)
-                                && !self.corpus_haystack.contains(&scaled)
-                            {
-                                self.synthetic.mark_used(&scaled);
-                                scaled
-                            } else {
-                                self.synthetic.generate_with_suffix(
-                                    &span.text,
-                                    span.category,
-                                    alias_info.map(|a| a.group_id),
-                                    alias_info.map_or(0, |a| a.alias_slot),
-                                    config.keep_entity_suffix,
-                                )
-                            }
-                        } else {
-                            self.synthetic.generate_with_suffix(
-                                &span.text,
-                                span.category,
-                                alias_info.map(|a| a.group_id),
-                                alias_info.map_or(0, |a| a.alias_slot),
-                                config.keep_entity_suffix,
-                            )
-                        }
-                    } else {
-                        self.synthetic.generate_with_suffix(
-                            &span.text,
-                            span.category,
-                            alias_info.map(|a| a.group_id),
-                            alias_info.map_or(0, |a| a.alias_slot),
-                            config.keep_entity_suffix,
-                        )
-                    }
+                    self.synthetic
+                        .next_synthetic_amount(&span.text, self.scale_factor)
                 } else {
                     self.synthetic.generate_with_suffix(
                         &span.text,
@@ -588,7 +556,7 @@ impl TokenAllocator {
                         if let Some(scaled) = scale_amount_text(&span.text, factor) {
                             if scaled != span.text
                                 && !self.used_tokens.contains(&scaled)
-                                && !self.corpus_haystack.contains(&scaled)
+                                && !has_standalone_token_in_corpus(&self.corpus_haystack, &scaled)
                             {
                                 scaled
                             } else {
@@ -687,6 +655,7 @@ impl TokenAllocator {
         };
 
         self.used_tokens.insert(token.clone());
+        self.synthetic.mark_used(&token);
         let entry = MappingEntry {
             token,
             orig: span.text.clone(),
@@ -874,16 +843,8 @@ fn redact_batch_internal(
         doc.content.hash(&mut seed_hasher);
     }
     let batch_seed = seed_hasher.finish();
-    let active_scale_factor =
-        if config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask {
-            Some(config.custom_scale_factor_f64().unwrap_or_else(|| {
-                choose_scale_factor(batch_seed.wrapping_add(config.amount_scale_seed_offset as u64))
-            }))
-        } else {
-            None
-        };
-    let need_haystack =
-        config.redaction_mode == RedactionMode::Synthetic || active_scale_factor.is_some();
+    let need_haystack = config.redaction_mode == RedactionMode::Synthetic
+        || (config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask);
     let corpus_haystack: String = if need_haystack {
         docs.iter()
             .map(|d| d.content.as_str())
@@ -898,12 +859,6 @@ fn redact_batch_internal(
         month: config.date_month,
         day: config.date_day,
     };
-    let mut shared_allocator = TokenAllocator::new(
-        batch_seed,
-        corpus_haystack.clone(),
-        active_scale_factor,
-        date_opts,
-    );
     let mut results = Vec::with_capacity(docs.len());
     let mut global_discovered_seen = HashSet::new();
     let mut global_discovered = Vec::new();
@@ -1014,6 +969,35 @@ fn redact_batch_internal(
         }
         prepared_docs.push((accepted, suspects, doc_anchors));
     }
+
+    let batch_amount_texts: Vec<String> = prepared_docs
+        .iter()
+        .flat_map(|(accepted, _, _)| {
+            accepted
+                .iter()
+                .filter(|s| s.category == EntityCategory::Amount)
+                .map(|s| s.text.clone())
+        })
+        .collect();
+    let active_scale_factor =
+        if config.amount_proportional_scale && config.redaction_mode != RedactionMode::Mask {
+            Some(config.custom_scale_factor_f64().unwrap_or_else(|| {
+                choose_collision_free_scale_factor(
+                    batch_seed,
+                    config.amount_scale_seed_offset,
+                    &batch_amount_texts,
+                    &corpus_haystack,
+                )
+            }))
+        } else {
+            None
+        };
+    let mut shared_allocator = TokenAllocator::new(
+        batch_seed,
+        corpus_haystack.clone(),
+        active_scale_factor,
+        date_opts,
+    );
 
     // Pass 2: Inject two-channel bare short region spans (Channel 2 admin enumeration + Channel 1
     // derived anchors) and allocate deterministic tokens.

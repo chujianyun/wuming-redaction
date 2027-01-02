@@ -541,6 +541,14 @@ export interface AppSettings {
   postExportAuditEnabled: boolean;
   legacyImportPromptMode: LegacyImportPromptMode;
   placeholderColorMode?: PlaceholderColorMode;
+  windowsContextMenuEnabled?: boolean;
+}
+
+export type OpenAction = "redact" | "restore";
+
+export interface OpenedFilesBatch {
+  action: OpenAction;
+  paths: string[];
 }
 
 export interface OutboundRequestRecord {

@@ -24,11 +24,12 @@ import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findWhitelistRanges, resolveGeneralOrgSpans } from "./utils/generalOrgRules";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
-  chooseScaleFactor,
+  chooseCollisionFreeScaleFactor,
   fixedToScaleFactor,
   formatAliasSuffix,
   formatDocNoPlaceholderKeepYear,
   formatPartialDatePlaceholder,
+  hasStandaloneTokenInCorpus,
   hashStringsToSeed,
   maskEntity,
   scaleAmountText,
@@ -92,6 +93,7 @@ import {
   MappingHistoryStats,
   MatchSource,
   MAX_CUSTOM_TAGS,
+  OpenedFilesBatch,
   ModelDownloadProgress,
   OfflineModelInfo,
   OutboundRequestRecord,
@@ -232,12 +234,10 @@ function browserFallbackRedactBatch(
   });
 
   const batchSeed = hashStringsToSeed(docs.map((d) => d.content));
-  const activeScaleFactor =
-    rules.amountProportionalScale && rules.redactionMode !== "mask"
-      ? fixedToScaleFactor(rules.amountScaleCustomFactor) ??
-        chooseScaleFactor((batchSeed + ((rules.amountScaleSeedOffset ?? 0) >>> 0)) >>> 0)
-      : null;
-  const needHaystack = rules.redactionMode === "synthetic" || activeScaleFactor !== null;
+  let activeScaleFactor: number | null = null;
+  const needHaystack =
+    rules.redactionMode === "synthetic" ||
+    (rules.amountProportionalScale && rules.redactionMode !== "mask");
   const corpusHaystack = needHaystack ? docs.map((d) => d.content).join("\n") : "";
 
   type AllocState = {
@@ -295,19 +295,9 @@ function browserFallbackRedactBatch(
       token = explicitRep;
       state.synthetic.markUsed(token);
     } else if (rules.redactionMode === "synthetic") {
-      if (category === "amount" && activeScaleFactor !== null) {
-        const scaled = scaleAmountText(text, activeScaleFactor);
-        if (
-          scaled &&
-          scaled !== text &&
-          !state.usedTokens.has(scaled) &&
-          !state.corpusHaystack.includes(scaled)
-        ) {
-          state.synthetic.markUsed(scaled);
-          token = scaled;
-        }
-      }
-      if (!token) {
+      if (category === "amount") {
+        token = state.synthetic.nextSyntheticAmount(text, activeScaleFactor);
+      } else {
         token = state.synthetic.generate(
           text,
           category,
@@ -323,7 +313,7 @@ function browserFallbackRedactBatch(
           scaled &&
           scaled !== text &&
           !state.usedTokens.has(scaled) &&
-          !state.corpusHaystack.includes(scaled)
+          !hasStandaloneTokenInCorpus(state.corpusHaystack, scaled)
         ) {
           token = scaled;
         }
@@ -374,6 +364,7 @@ function browserFallbackRedactBatch(
     }
 
     state.usedTokens.add(token);
+    state.synthetic.markUsed(token);
     const entry: MappingEntry = {
       token,
       orig: text,
@@ -841,6 +832,20 @@ function browserFallbackRedactBatch(
         batchAnchorStems.add(s);
       }
     }
+  }
+
+  if (rules.amountProportionalScale && rules.redactionMode !== "mask") {
+    const batchAmountTexts = pass1Docs.flatMap((item) =>
+      item.primaryAccepted.filter((s) => s.category === "amount").map((s) => s.text)
+    );
+    activeScaleFactor =
+      fixedToScaleFactor(rules.amountScaleCustomFactor) ??
+      chooseCollisionFreeScaleFactor(
+        batchSeed,
+        rules.amountScaleSeedOffset ?? 0,
+        batchAmountTexts,
+        corpusHaystack
+      );
   }
 
   const results: DocRedactionResult[] = pass1Docs.map(({ doc, primaryAccepted, suspects: found }) => {
@@ -1781,14 +1786,25 @@ export async function findWmapsInDirsApi(paths: string[]): Promise<string[]> {
 }
 
 /** Files sent from the system context menu or "Open with", including the ones that started the app. */
-export async function listenOpenedFiles(handler: (paths: string[]) => void): Promise<() => void> {
+export async function listenOpenedFiles(
+  handler: (batches: OpenedFilesBatch[]) => void
+): Promise<() => void> {
   if (!isTauriRuntime()) {
-    return () => {};
+    const onBrowserBatches = (ev: Event) => {
+      const detail = (ev as CustomEvent<OpenedFilesBatch[]>).detail;
+      if (Array.isArray(detail) && detail.length > 0) {
+        handler(detail);
+      }
+    };
+    window.addEventListener("wuming-opened-batches", onBrowserBatches);
+    return () => {
+      window.removeEventListener("wuming-opened-batches", onBrowserBatches);
+    };
   }
   let timer: number | undefined;
   const collect = async () => {
-    const paths = await invoke<string[]>("cmd_take_opened_files");
-    if (paths.length > 0) handler(paths);
+    const batches = await invoke<OpenedFilesBatch[]>("cmd_take_opened_batches");
+    if (batches.length > 0) handler(batches);
   };
   const unlisten = await listen("files-opened", () => {
     // Windows starts one process per selected file; wait briefly so they arrive as one batch.
@@ -3105,6 +3121,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   postExportAuditEnabled: true,
   legacyImportPromptMode: "ask_on_degraded",
   placeholderColorMode: "source",
+  windowsContextMenuEnabled: true,
 };
 
 const browserProgressListeners = new Set<(progress: ModelDownloadProgress) => void>();
@@ -3203,6 +3220,7 @@ function loadBrowserSettings(): AppSettings {
           : "ask_on_degraded",
       placeholderColorMode:
         parsed.placeholderColorMode === "category" ? "category" : "source",
+      windowsContextMenuEnabled: parsed.windowsContextMenuEnabled ?? true,
     };
   } catch {
     return { ...DEFAULT_APP_SETTINGS, rules: { ...DEFAULT_RULE_CONFIG } };

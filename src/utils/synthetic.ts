@@ -786,8 +786,91 @@ export function hashStringsToSeed(items: string[]): number {
   return h >>> 0;
 }
 
+const EXTENDED_SCALE_FACTORS = [1.17, 0.83, 1.47, 1.57, 0.47, 0.53, 1.83, 2.27];
+
 export function chooseScaleFactor(seed: number): number {
   return SAFE_SCALE_FACTORS[Math.abs(seed) % SAFE_SCALE_FACTORS.length];
+}
+
+function isAsciiAlphaNum(ch: string | undefined): boolean {
+  return !!ch && /^[0-9A-Za-z]$/.test(ch);
+}
+
+function isAsciiDigit(ch: string | undefined): boolean {
+  return !!ch && /^[0-9]$/.test(ch);
+}
+
+/** Matches `restore::has_clean_token_boundary` in Rust for boundary-aligned corpus checks. */
+export function hasCleanTokenBoundary(
+  text: string,
+  start: number,
+  end: number,
+  token: string
+): boolean {
+  const first = token.charAt(0);
+  const last = token.charAt(token.length - 1);
+  const prev = start > 0 ? text.charAt(start - 1) : "";
+  const next = end < text.length ? text.charAt(end) : "";
+
+  if (isAsciiAlphaNum(first)) {
+    if (isAsciiAlphaNum(prev)) return false;
+    if (isAsciiDigit(first) && (prev === "." || prev === ",") && start >= 2) {
+      if (isAsciiDigit(text.charAt(start - 2))) return false;
+    }
+  }
+  if (isAsciiAlphaNum(last)) {
+    if (isAsciiAlphaNum(next)) return false;
+    if (isAsciiDigit(last) && (next === "." || next === ",") && end + 1 < text.length) {
+      if (isAsciiDigit(text.charAt(end + 1))) return false;
+    }
+  }
+  return true;
+}
+
+export function hasStandaloneTokenInCorpus(haystack: string, token: string): boolean {
+  if (!haystack || !token) return false;
+  let idx = 0;
+  while ((idx = haystack.indexOf(token, idx)) !== -1) {
+    if (hasCleanTokenBoundary(haystack, idx, idx + token.length, token)) {
+      return true;
+    }
+    idx += 1;
+  }
+  return false;
+}
+
+export function chooseCollisionFreeScaleFactor(
+  seed: number,
+  seedOffset: number,
+  amountTexts: string[],
+  corpusHaystack: string
+): number {
+  const start = Math.abs((seed + (seedOffset >>> 0)) >>> 0) % SAFE_SCALE_FACTORS.length;
+  const candidates: number[] = [];
+  for (let i = 0; i < SAFE_SCALE_FACTORS.length; i += 1) {
+    candidates.push(SAFE_SCALE_FACTORS[(start + i) % SAFE_SCALE_FACTORS.length]);
+  }
+  candidates.push(...EXTENDED_SCALE_FACTORS);
+
+  const uniqueArabic = Array.from(
+    new Set(amountTexts.filter((s) => /\d+(?:,\d{3})*(?:\.\d+)?/.test(s)))
+  );
+  if (uniqueArabic.length === 0) return candidates[0];
+
+  for (const factor of candidates) {
+    const seenScaled = new Set<string>();
+    const ok = uniqueArabic.every((orig) => {
+      const scaled =
+        scaleAmountText(orig, factor) ?? scaleAmountTextWithMinPrecision(orig, factor, 4);
+      if (!scaled || scaled === orig) return false;
+      if (hasStandaloneTokenInCorpus(corpusHaystack, scaled)) return false;
+      if (seenScaled.has(scaled)) return false;
+      seenScaled.add(scaled);
+      return true;
+    });
+    if (ok) return factor;
+  }
+  return candidates[0];
 }
 
 export function formatAliasSuffix(aliasSlot: number): string {
@@ -806,7 +889,31 @@ function formatWithCommas(intStr: string): string {
   return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-export function scaleAmountText(orig: string, factor: number): string | null {
+function formatScaledNumberWithPrecision(
+  val: number,
+  origDecimals: number,
+  precision: number,
+  trimTrailing: boolean,
+  hadCommas: boolean
+): string {
+  const pow = 10 ** precision;
+  const rounded = Math.round(val * pow) / pow;
+  let formatted = rounded.toFixed(precision);
+  if ((origDecimals === 0 || trimTrailing) && formatted.includes(".")) {
+    formatted = formatted.replace(/\.?0+$/, "");
+  }
+  if (hadCommas) {
+    const [ip, fp] = formatted.split(".");
+    formatted = fp !== undefined ? `${formatWithCommas(ip)}.${fp}` : formatWithCommas(ip);
+  }
+  return formatted;
+}
+
+function scaleAmountTextWithMinPrecision(
+  orig: string,
+  factor: number,
+  minPrecision: number
+): string | null {
   if (!Number.isFinite(factor) || factor <= 0) return null;
   const m = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(orig);
   if (!m) return null;
@@ -819,19 +926,27 @@ export function scaleAmountText(orig: string, factor: number): string | null {
   if (!Number.isFinite(val) || val === 0) return null;
   const scaled = val * factor;
   if (!Number.isFinite(scaled) || scaled <= 0) return null;
-  const precision = origDecimals > 0 ? Math.min(origDecimals, 4) : 2;
+  const precision =
+    minPrecision > 0
+      ? Math.min(Math.max(origDecimals, minPrecision), 6)
+      : origDecimals > 0
+      ? Math.min(origDecimals, 4)
+      : 2;
   const pow = 10 ** precision;
   const rounded = Math.round(scaled * pow) / pow;
   if (!Number.isFinite(rounded) || rounded <= 0) return null;
-  let formatted = rounded.toFixed(precision);
-  if (origDecimals === 0 && formatted.includes(".")) {
-    formatted = formatted.replace(/\.?0+$/, "");
-  }
-  if (hadCommas) {
-    const [ip, fp] = formatted.split(".");
-    formatted = fp !== undefined ? `${formatWithCommas(ip)}.${fp}` : formatWithCommas(ip);
-  }
+  const formatted = formatScaledNumberWithPrecision(
+    scaled,
+    origDecimals,
+    precision,
+    minPrecision > origDecimals,
+    hadCommas
+  );
   return `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
+}
+
+export function scaleAmountText(orig: string, factor: number): string | null {
+  return scaleAmountTextWithMinPrecision(orig, factor, 0);
 }
 
 function isLeapYear(year: number): boolean {
@@ -2274,9 +2389,7 @@ export class SyntheticGenerator {
         break;
       }
       case "amount": {
-        const factor = chooseScaleFactor(this.seed);
-        candidate = scaleAmountText(orig, factor) ?? `示例金额${String(this.nextCounter(category)).padStart(2, "0")}`;
-        break;
+        return this.nextSyntheticAmount(orig, null);
       }
       case "doc_no": {
         const n = this.nextCounter(category);
@@ -2328,6 +2441,103 @@ export class SyntheticGenerator {
     }
     this.usedTokens.add(finalToken);
     return finalToken;
+  }
+
+  private isSafeAmountCandidate(orig: string, candidate: string): boolean {
+    return (
+      candidate.length > 0 &&
+      candidate !== orig &&
+      !this.usedTokens.has(candidate) &&
+      !hasStandaloneTokenInCorpus(this.corpusHaystack, candidate)
+    );
+  }
+
+  nextSyntheticAmount(orig: string, preferredFactor: number | null = null): string {
+    const m = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(orig);
+    if (m) {
+      const numStr = m[0];
+      const hadCommas = numStr.includes(",");
+      const clean = numStr.replace(/,/g, "");
+      const dotIdx = clean.indexOf(".");
+      const origDecimals = dotIdx >= 0 ? clean.length - dotIdx - 1 : 0;
+      const val = Number(clean);
+      const parsedVal = Number.isFinite(val) && val > 0 ? val : null;
+
+      const tryFactor = (factor: number): string | null => {
+        const direct = scaleAmountText(orig, factor);
+        if (direct && this.isSafeAmountCandidate(orig, direct)) return direct;
+        const precise = scaleAmountTextWithMinPrecision(orig, factor, 4);
+        if (precise && this.isSafeAmountCandidate(orig, precise)) return precise;
+        return null;
+      };
+
+      const tryPerturbation = (baseVal: number): string | null => {
+        const prec = Math.min(Math.max(origDecimals, 2), 4);
+        const step = 10 ** -prec;
+        for (let attempt = 1; attempt <= 2000; attempt += 1) {
+          const mag = Math.floor((attempt + 1) / 2);
+          const signed = attempt % 2 === 1 ? mag : -mag;
+          const candVal = baseVal + signed * step;
+          if (!Number.isFinite(candVal) || candVal <= 0) continue;
+          const formatted = formatScaledNumberWithPrecision(candVal, prec, prec, false, hadCommas);
+          const out = `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
+          if (this.isSafeAmountCandidate(orig, out)) return out;
+        }
+        return null;
+      };
+
+      if (preferredFactor !== null) {
+        const tok = tryFactor(preferredFactor);
+        if (tok) {
+          this.usedTokens.add(tok);
+          return tok;
+        }
+        if (parsedVal !== null) {
+          const pert = tryPerturbation(parsedVal * preferredFactor);
+          if (pert) {
+            this.usedTokens.add(pert);
+            return pert;
+          }
+        }
+      }
+
+      const start = Math.abs(this.seed) % SAFE_SCALE_FACTORS.length;
+      for (let i = 0; i < SAFE_SCALE_FACTORS.length; i += 1) {
+        const tok = tryFactor(SAFE_SCALE_FACTORS[(start + i) % SAFE_SCALE_FACTORS.length]);
+        if (tok) {
+          this.usedTokens.add(tok);
+          return tok;
+        }
+      }
+      for (const f of EXTENDED_SCALE_FACTORS) {
+        const tok = tryFactor(f);
+        if (tok) {
+          this.usedTokens.add(tok);
+          return tok;
+        }
+      }
+
+      if (parsedVal !== null) {
+        const baseFactor = preferredFactor ?? chooseScaleFactor(this.seed);
+        const pert = tryPerturbation(parsedVal * baseFactor);
+        if (pert) {
+          this.usedTokens.add(pert);
+          return pert;
+        }
+      }
+    }
+
+    for (let i = 0; i < 2000; i += 1) {
+      const n = this.nextCounter("amount");
+      const cand = `示例金额${String(n).padStart(2, "0")}`;
+      if (this.isSafeCandidate(cand)) {
+        this.usedTokens.add(cand);
+        return cand;
+      }
+    }
+    const fallback = `示例金额${String(this.nextCounter("amount")).padStart(2, "0")}`;
+    this.usedTokens.add(fallback);
+    return fallback;
   }
 }
 

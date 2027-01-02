@@ -433,6 +433,9 @@ export const App: React.FC = () => {
   const [globalShortcut, setGlobalShortcut] = useState<string>(
     DEFAULT_APP_SETTINGS.globalShortcut
   );
+  const [windowsContextMenuEnabled, setWindowsContextMenuEnabled] = useState<boolean>(
+    DEFAULT_APP_SETTINGS.windowsContextMenuEnabled ?? true
+  );
   const [metadataSummaries, setMetadataSummaries] = useState<DocumentMetadataSummary[]>([]);
   const [sessionOnlyTerms, setSessionOnlyTerms] = useState<DictGroup[]>([]);
   const [sessionIgnoredTerms, setSessionIgnoredTerms] = useState<ReadonlySet<string>>(new Set());
@@ -531,6 +534,7 @@ export const App: React.FC = () => {
       redactExportFilename,
       globalShortcutEnabled,
       globalShortcut,
+      windowsContextMenuEnabled,
       activeProfileId,
       customTags,
       mappingHistoryStorage,
@@ -562,6 +566,7 @@ export const App: React.FC = () => {
     redactExportFilename,
     globalShortcutEnabled,
     globalShortcut,
+    windowsContextMenuEnabled,
     activeProfileId,
     customTags,
     mappingHistoryStorage,
@@ -1783,6 +1788,7 @@ export const App: React.FC = () => {
         );
         setGlobalShortcutEnabled(loadedSettings.globalShortcutEnabled ?? true);
         setGlobalShortcut(loadedSettings.globalShortcut ?? "Alt+Shift+R");
+        setWindowsContextMenuEnabled(loadedSettings.windowsContextMenuEnabled ?? true);
         setCustomTags(
           Array.isArray(loadedSettings.customTags)
             ? loadedSettings.customTags.filter((t) => !CODE_TO_CATEGORY[t.code])
@@ -2625,17 +2631,26 @@ export const App: React.FC = () => {
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let disposed = false;
-    listenOpenedFiles((paths) => {
+    listenOpenedFiles((batches) => {
       if (disposed) return;
-      setTab("redact");
-      void loadFilesByPathsApi(paths).then((batch) => {
-        if (disposed) return;
-        if (batch.cancelled) {
-          showToast("已取消导入，已保持当前队列不变");
-          return;
+      void (async () => {
+        for (const item of batches) {
+          if (disposed || item.paths.length === 0) continue;
+          if (item.action === "restore") {
+            setTab("restore");
+            await ingestRestorePaths(item.paths, false);
+          } else {
+            setTab("redact");
+            const batch = await loadFilesByPathsApi(item.paths);
+            if (disposed) return;
+            if (batch.cancelled) {
+              showToast("已取消导入，已保持当前队列不变");
+              return;
+            }
+            ingestLoadedFilesToRedact(batch.items);
+          }
         }
-        ingestLoadedFilesToRedact(batch.items);
-      });
+      })();
     }).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;
@@ -2644,7 +2659,7 @@ export const App: React.FC = () => {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [ingestLoadedFilesToRedact]);
+  }, [ingestLoadedFilesToRedact, ingestRestorePaths, showToast]);
 
   const handleAddFiles = useCallback(async () => {
     const batch = await pickAndLoadDocuments({ mode: "redact" });
@@ -5123,6 +5138,13 @@ export const App: React.FC = () => {
         onToggleGlobalShortcut={(enabled) => {
           setGlobalShortcutEnabled(enabled);
           void persistSettings({ globalShortcutEnabled: enabled });
+        }}
+        windowsContextMenuEnabled={windowsContextMenuEnabled}
+        onToggleWindowsContextMenu={(enabled) => {
+          setWindowsContextMenuEnabled(enabled);
+          void persistSettings({ windowsContextMenuEnabled: enabled }).then(() => {
+            showToast(enabled ? "已开启资源管理器右键菜单" : "已关闭资源管理器右键菜单");
+          });
         }}
         onOpenExportDir={async () => {
           try {

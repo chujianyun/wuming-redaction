@@ -31,6 +31,7 @@
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
 				<string>public.folder</string>
+				<string>com.wuming.redaction.wmap</string>
 			</array>
 		</dict>
 	</array>
@@ -88,6 +89,23 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.wuming.redaction.wmap</string>
+			<key>UTTypeDescription</key>
+			<string>悟鸣脱敏还原钥匙</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wmap</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<!-- Finder 右键菜单项，一次可接收多个文件。 -->
 	<key>NSServices</key>
@@ -123,6 +141,39 @@
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
 				<string>public.folder</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>加入悟鸣还原队列</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>addToRestoreQueue</string>
+			<key>NSPortName</key>
+			<string>悟鸣文档脱敏专家</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>com.microsoft.word.doc</string>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>com.microsoft.excel.xls</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>org.openwpsformat.wordprocessing.document</string>
+				<string>cn.wps.text</string>
+				<string>org.openwpsformat.spreadsheetml.sheet</string>
+				<string>org.openwpsformat.presentationml.presentation</string>
+				<string>org.libreoffice.wks-document</string>
+				<string>public.comma-separated-values-text</string>
+				<string>com.adobe.pdf</string>
+				<string>net.daringfireball.markdown</string>
+				<string>public.plain-text</string>
+				<string>public.folder</string>
+				<string>com.wuming.redaction.wmap</string>
 			</array>
 		</dict>
 	</array>

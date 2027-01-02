@@ -415,6 +415,8 @@ interface SettingsSheetProps {
   globalShortcutEnabled: boolean;
   globalShortcut: string;
   onToggleGlobalShortcut: (enabled: boolean) => void;
+  windowsContextMenuEnabled: boolean;
+  onToggleWindowsContextMenu: (enabled: boolean) => void;
   onOpenExportDir: () => void;
   onChangeExportDir: () => void;
   onResetExportDir: () => void;
@@ -514,6 +516,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   globalShortcutEnabled,
   globalShortcut,
   onToggleGlobalShortcut,
+  windowsContextMenuEnabled,
+  onToggleWindowsContextMenu,
   onOpenExportDir,
   onChangeExportDir,
   onResetExportDir,
@@ -2112,6 +2116,23 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     onChange={(e) => onToggleGlobalShortcut(e.target.checked)}
                   />
                 </div>
+
+                {navigator.userAgent.toLowerCase().includes("windows") && (
+                  <div className="setting-row" data-testid="windows-context-menu-setting">
+                    <div>
+                      <div className="setting-title">资源管理器右键菜单</div>
+                      <div className="setting-desc">
+                        右键文件或文件夹时，显示「加入脱敏队列 / 加入还原队列」。
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      data-testid="windows-context-menu-toggle"
+                      checked={windowsContextMenuEnabled}
+                      onChange={(e) => onToggleWindowsContextMenu(e.target.checked)}
+                    />
+                  </div>
+                )}
 
                 <DropEffectSettingsSection
                   enabled={dropEffectEnabled}

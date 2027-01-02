@@ -170,7 +170,7 @@ struct CandidateMatch<'a> {
     kind: MatchKindTag<'a>,
 }
 
-fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &str) -> bool {
+pub fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &str) -> bool {
     let first = token.chars().next();
     let last = token.chars().next_back();
     let prev = text[..start].chars().next_back();

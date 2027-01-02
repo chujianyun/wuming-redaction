@@ -13,15 +13,15 @@ fn files_wait_in_order_until_taken_once() {
     }
     let files = OpenedFiles::default();
     assert!(files.add(paths.clone()));
-    // Repeats (including via parent folder) and missing files are ignored.
-    assert!(!files.add([paths[0].clone(), dir.path().into(), dir.path().join("没有.txt")]));
+    // Repeats and missing files are ignored.
+    assert!(!files.add([paths[0].clone(), dir.path().join("没有.txt")]));
     let expected: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into()).collect();
     assert_eq!(files.take(), expected);
     assert!(files.take().is_empty());
 }
 
 #[test]
-fn folders_expand_recursively_to_supported_documents_only() {
+fn folders_are_preserved_in_queue_and_expanded_by_loader_to_supported_documents_only() {
     let dir = tempdir().unwrap();
     let sub = dir.path().join("子目录");
     let hidden_dir = dir.path().join(".git");
@@ -41,8 +41,17 @@ fn folders_expand_recursively_to_supported_documents_only() {
     let files = OpenedFiles::default();
     assert!(files.add([dir.path().to_path_buf()]));
     let taken = files.take();
+    assert_eq!(taken, vec![dir.path().to_string_lossy().into_owned()]);
+
+    let cancel = AtomicBool::new(false);
+    let batch = run_load_files_with_progress(taken, false, &cancel, |_| {});
+    let loaded_paths: Vec<String> = batch
+        .items
+        .into_iter()
+        .filter_map(|r| r.ok().map(|f| f.path))
+        .collect();
     assert_eq!(
-        taken,
+        loaded_paths,
         vec![
             root_txt.to_string_lossy().into_owned(),
             sub_md.to_string_lossy().into_owned(),

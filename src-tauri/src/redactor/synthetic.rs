@@ -706,8 +706,75 @@ const SAFE_SCALE_FACTORS: &[f64] = &[
     1.27, 1.33, 1.37, 1.43, 1.63, 1.73, 1.87, 2.13, 2.37,
 ];
 
+/// Extended non-round fallback factors when every primary factor collides in a crowded corpus.
+const EXTENDED_SCALE_FACTORS: &[f64] = &[
+    1.17, 0.83, 1.47, 1.57, 0.47, 0.53, 1.83, 2.27,
+];
+
 pub fn choose_scale_factor(seed: u64) -> f64 {
     SAFE_SCALE_FACTORS[(seed as usize) % SAFE_SCALE_FACTORS.len()]
+}
+
+/// Checks whether `token` appears in `haystack` at a standalone token boundary using the exact
+/// same boundary rules as `restore::has_clean_token_boundary`. Prevents embedded substrings
+/// (e.g. `381` inside phone `13812345678` or `2381`) from falsely triggering amount collisions
+/// while still protecting standalone corpus numbers (e.g. `第381号`, `381户`).
+pub fn has_standalone_token_in_corpus(haystack: &str, token: &str) -> bool {
+    if haystack.is_empty() || token.is_empty() {
+        return false;
+    }
+    haystack.match_indices(token).any(|(start, matched)| {
+        crate::restore::has_clean_token_boundary(haystack, start, start + matched.len(), token)
+    })
+}
+
+/// Selects a unified proportional scaling factor for a batch, starting from the deterministic
+/// seed slot and skipping any factor that would cause a standalone corpus collision or pairwise
+/// rounding collision among the batch's Arabic amounts.
+pub fn choose_collision_free_scale_factor(
+    seed: u64,
+    seed_offset: u32,
+    amount_texts: &[String],
+    corpus_haystack: &str,
+) -> f64 {
+    let start = (seed.wrapping_add(seed_offset as u64) as usize) % SAFE_SCALE_FACTORS.len();
+    let mut candidates = Vec::with_capacity(SAFE_SCALE_FACTORS.len() + EXTENDED_SCALE_FACTORS.len());
+    for i in 0..SAFE_SCALE_FACTORS.len() {
+        candidates.push(SAFE_SCALE_FACTORS[(start + i) % SAFE_SCALE_FACTORS.len()]);
+    }
+    candidates.extend_from_slice(EXTENDED_SCALE_FACTORS);
+
+    let mut unique_arabic: Vec<&str> = Vec::new();
+    let mut seen_orig: HashSet<&str> = HashSet::new();
+    for raw in amount_texts {
+        let s = raw.as_str();
+        if amount_number_regex().is_match(s) && seen_orig.insert(s) {
+            unique_arabic.push(s);
+        }
+    }
+    if unique_arabic.is_empty() {
+        return candidates[0];
+    }
+
+    for &factor in &candidates {
+        let mut seen_scaled: HashSet<String> = HashSet::with_capacity(unique_arabic.len());
+        let all_clean = unique_arabic.iter().all(|orig| {
+            let scaled = scale_amount_text(orig, factor)
+                .or_else(|| scale_amount_text_with_min_precision(orig, factor, 4));
+            match scaled {
+                Some(tok) => {
+                    tok != *orig
+                        && !has_standalone_token_in_corpus(corpus_haystack, &tok)
+                        && seen_scaled.insert(tok)
+                }
+                None => false,
+            }
+        });
+        if all_clean {
+            return factor;
+        }
+    }
+    candidates[0]
 }
 
 fn amount_number_regex() -> &'static Regex {
@@ -737,17 +804,17 @@ fn format_with_commas(int_str: &str) -> String {
     out
 }
 
-fn format_scaled_number(val: f64, orig_decimals: usize, had_commas: bool) -> String {
-    let precision = if orig_decimals > 0 {
-        orig_decimals.min(4)
-    } else {
-        // Keep up to 2 decimal places when scaling an integer so exact ratios are preserved.
-        2
-    };
+fn format_scaled_number_with_precision(
+    val: f64,
+    orig_decimals: usize,
+    precision: usize,
+    trim_trailing: bool,
+    had_commas: bool,
+) -> String {
     let factor = 10f64.powi(precision as i32);
     let rounded = (val * factor).round() / factor;
     let raw = format!("{:.prec$}", rounded, prec = precision);
-    let trimmed = if orig_decimals == 0 && raw.contains('.') {
+    let trimmed = if (orig_decimals == 0 || trim_trailing) && raw.contains('.') {
         raw.trim_end_matches('0').trim_end_matches('.').to_string()
     } else {
         raw
@@ -762,10 +829,11 @@ fn format_scaled_number(val: f64, orig_decimals: usize, had_commas: bool) -> Str
     }
 }
 
-/// Scales the Arabic numeric portion of an amount string by `factor`, preserving currency symbols,
-/// comma grouping, and units. Returns `None` for non-Arabic uppercase Chinese numerals, invalid
-/// factors, or values that would collapse to zero / non-finite numbers.
-pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
+fn scale_amount_text_with_min_precision(
+    orig: &str,
+    factor: f64,
+    min_precision: usize,
+) -> Option<String> {
     if !factor.is_finite() || factor <= 0.0 {
         return None;
     }
@@ -785,7 +853,9 @@ pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
     if !scaled.is_finite() || scaled <= 0.0 {
         return None;
     }
-    let precision = if orig_decimals > 0 {
+    let precision = if min_precision > 0 {
+        orig_decimals.max(min_precision).min(6)
+    } else if orig_decimals > 0 {
         orig_decimals.min(4)
     } else {
         2
@@ -795,12 +865,25 @@ pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
     if !rounded.is_finite() || rounded <= 0.0 {
         return None;
     }
-    let formatted = format_scaled_number(scaled, orig_decimals, had_commas);
+    let formatted = format_scaled_number_with_precision(
+        scaled,
+        orig_decimals,
+        precision,
+        min_precision > orig_decimals,
+        had_commas,
+    );
     let mut out = String::with_capacity(orig.len() + 4);
     out.push_str(&orig[..m.start()]);
     out.push_str(&formatted);
     out.push_str(&orig[m.end()..]);
     Some(out)
+}
+
+/// Scales the Arabic numeric portion of an amount string by `factor`, preserving currency symbols,
+/// comma grouping, and units. Returns `None` for non-Arabic uppercase Chinese numerals, invalid
+/// factors, or values that would collapse to zero / non-finite numbers.
+pub fn scale_amount_text(orig: &str, factor: f64) -> Option<String> {
+    scale_amount_text_with_min_precision(orig, factor, 0)
 }
 
 fn is_leap_year(y: i32) -> bool {
@@ -2311,6 +2394,128 @@ impl SyntheticGenerator {
         *c
     }
 
+    fn is_safe_amount_candidate(&self, orig: &str, candidate: &str) -> bool {
+        !candidate.is_empty()
+            && candidate != orig
+            && !self.used_tokens.contains(candidate)
+            && !has_standalone_token_in_corpus(&self.corpus_haystack, candidate)
+    }
+
+    /// Generates a collision-free numeric synthetic amount without ever appending `-2` suffixes.
+    /// Uses boundary-aligned corpus collision checking (matching `restore::has_clean_token_boundary`)
+    /// so embedded substrings in phone/ID numbers do not reject valid scaled amounts, while
+    /// standalone corpus numbers and rounding duplicates are cleanly avoided via factor rotation
+    /// or minimal numeric perturbation.
+    pub fn next_synthetic_amount(&mut self, orig: &str, preferred_factor: Option<f64>) -> String {
+        if let Some(m) = amount_number_regex().find(orig) {
+            let num_str = m.as_str();
+            let had_commas = num_str.contains(',');
+            let clean = num_str.replace(',', "");
+            let orig_decimals = clean
+                .split_once('.')
+                .map(|(_, frac)| frac.len())
+                .unwrap_or(0);
+            let parsed_val = clean.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
+
+            let try_factor = |gen: &Self, factor: f64| -> Option<String> {
+                if let Some(cand) = scale_amount_text(orig, factor) {
+                    if gen.is_safe_amount_candidate(orig, &cand) {
+                        return Some(cand);
+                    }
+                }
+                if let Some(cand) = scale_amount_text_with_min_precision(orig, factor, 4) {
+                    if gen.is_safe_amount_candidate(orig, &cand) {
+                        return Some(cand);
+                    }
+                }
+                None
+            };
+
+            let try_perturbation = |gen: &Self, base_val: f64| -> Option<String> {
+                let prec = orig_decimals.clamp(2, 4);
+                let step = 10f64.powi(-(prec as i32));
+                for attempt in 1..=2000i32 {
+                    let mag = (attempt + 1) / 2;
+                    let signed = if attempt % 2 == 1 { mag } else { -mag };
+                    let cand_val = base_val + (signed as f64) * step;
+                    if !cand_val.is_finite() || cand_val <= 0.0 {
+                        continue;
+                    }
+                    let formatted = format_scaled_number_with_precision(
+                        cand_val,
+                        prec,
+                        prec,
+                        false,
+                        had_commas,
+                    );
+                    let mut out = String::with_capacity(orig.len() + 6);
+                    out.push_str(&orig[..m.start()]);
+                    out.push_str(&formatted);
+                    out.push_str(&orig[m.end()..]);
+                    if gen.is_safe_amount_candidate(orig, &out) {
+                        return Some(out);
+                    }
+                }
+                None
+            };
+
+            // 1. Preferred / batch factor first (preserves proportional scaling whenever possible).
+            if let Some(pf) = preferred_factor {
+                if let Some(tok) = try_factor(self, pf) {
+                    self.used_tokens.insert(tok.clone());
+                    return tok;
+                }
+                // Under an explicit proportional factor, prefer minimal numeric perturbation
+                // around `val * pf` so ratios stay closely aligned even on a real standalone hit.
+                if let Some(val) = parsed_val {
+                    if let Some(tok) = try_perturbation(self, val * pf) {
+                        self.used_tokens.insert(tok.clone());
+                        return tok;
+                    }
+                }
+            }
+
+            // 2. Deterministic factor rotation across SAFE + EXTENDED pools.
+            let start = (self.seed as usize) % SAFE_SCALE_FACTORS.len();
+            for i in 0..SAFE_SCALE_FACTORS.len() {
+                let f = SAFE_SCALE_FACTORS[(start + i) % SAFE_SCALE_FACTORS.len()];
+                if let Some(tok) = try_factor(self, f) {
+                    self.used_tokens.insert(tok.clone());
+                    return tok;
+                }
+            }
+            for &f in EXTENDED_SCALE_FACTORS {
+                if let Some(tok) = try_factor(self, f) {
+                    self.used_tokens.insert(tok.clone());
+                    return tok;
+                }
+            }
+
+            // 3. Guaranteed numeric perturbation fallback (never emits `-2`).
+            if let Some(val) = parsed_val {
+                let base_factor = preferred_factor.unwrap_or_else(|| choose_scale_factor(self.seed));
+                if let Some(tok) = try_perturbation(self, val * base_factor) {
+                    self.used_tokens.insert(tok.clone());
+                    return tok;
+                }
+            }
+        }
+
+        // Non-Arabic amount (e.g. Chinese uppercase numerals) or zero value.
+        for _ in 0..2000usize {
+            let n = self.next_counter(EntityCategory::Amount);
+            let cand = format!("示例金额{:02}", n);
+            if self.is_safe_candidate(&cand) {
+                self.used_tokens.insert(cand.clone());
+                return cand;
+            }
+        }
+        let n = self.next_counter(EntityCategory::Amount);
+        let fallback = format!("示例金额{:02}", n);
+        self.used_tokens.insert(fallback.clone());
+        fallback
+    }
+
     /// Takes the next number when one is already in the text or would pass as a real one. A "-2"
     /// suffix, as used for names, would no longer look like a number.
     fn next_fake_number(&mut self, orig: &str, category: EntityCategory) -> String {
@@ -2868,12 +3073,7 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Amount => {
-                // Only reached when proportional scaling is OFF in synthetic mode.
-                let factor = choose_scale_factor(self.seed);
-                scale_amount_text(orig, factor).unwrap_or_else(|| {
-                    let n = self.next_counter(category);
-                    format!("示例金额{:02}", n)
-                })
+                return self.next_synthetic_amount(orig, None);
             }
             EntityCategory::DocNo => {
                 let n = self.next_counter(category);

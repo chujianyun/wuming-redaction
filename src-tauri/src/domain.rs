@@ -955,6 +955,8 @@ pub struct AppSettings {
     pub legacy_import_prompt_mode: LegacyImportPromptMode,
     #[serde(default)]
     pub placeholder_color_mode: PlaceholderColorMode,
+    #[serde(default = "default_true")]
+    pub windows_context_menu_enabled: bool,
 }
 
 impl Default for AppSettings {
@@ -991,6 +993,7 @@ impl Default for AppSettings {
             post_export_audit_enabled: true,
             legacy_import_prompt_mode: LegacyImportPromptMode::AskOnDegraded,
             placeholder_color_mode: PlaceholderColorMode::Source,
+            windows_context_menu_enabled: true,
         }
     }
 }
