@@ -1,19 +1,19 @@
 {
-  "version": "0.3.95",
-  "notes": "偏好设置「词库管理」补充「恢复词库」：支持从导出文件预览并合并或覆盖恢复（覆盖前自动留存安全快照）、直接退回本机历史备份，导出同步附带自定义分类标签，并修复固定替换词丢失与 Windows UTF-8 BOM 兼容问题。",
-  "pub_date": "2027-01-01T16:49:49Z",
+  "version": "0.3.96",
+  "notes": "悟鸣文档脱敏专家 v0.3.96 发布：Windows 右键菜单升级为 1 行「脱敏 / 还原」级联入口并支持设置页一键开关（macOS 同步补齐 Finder 还原服务）；彻底修复多文档拟真金额碰撞误拼 -2 问题，守恒等比缩放比例与无损还原。",
+  "pub_date": "2027-01-02T03:37:18Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGg2Mit1dVJINTRaTnhybmM5N0lLcmt6R3R6endHL0tKSEN0Q1A0aHI0UGt0aEJDc3p0Sys1LzFJZG95dDkvbHRmM1ZkRDduMlJHZ0V1K09UcXRBaWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIyMjM2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuOTUKTWJuUDhOSmxTTktFOGFaYkJIejl3QUo1VnF6OGZaYzVqL1NHQkdUNVU4bVpNalFraXJsT3dBc0s3SnBROXVlN1ZVc0NodEg4MDNXaXh6dTZiZ3RZRGc9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_macos-arm64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGxmZ0hiTmwwSXA3RzRWaGw5TkN2RnFMdDFCWTI0d05VMkFnWW43dE82ZUZEcHFpTTNsVFN3aGJFNFZ6VnU4eWZ0UG40VmpuS0RMSjJldkloL2dRUFFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODU3ODk1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62LmFwcC50YXIuZ3oJdmVyc2lvbjowLjMuOTYKc21GZ05WKzVzVVArMzQ2c0txSXZ2c2p2SzlGUzJuakRSTGsxNW0wTERIb0dOTFZlUzhCNTI1Ym84eUFkcGI3dzg0WVBPSk9LYkhaMitEVU9rUlpUQVE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_macos-arm64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHR5eHNOeVJlM2dhc21UUmZJeDBiMDhoUndZUGh4Q2xxcHFUOStwVXBPNlVRa0RqQjVmcGdlMWdRUVpJY3V2ckcxOXE3VXFGNUdrMU8wVzdTMlZ1V1FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIyMzk1CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45NV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjk1CnlFanFrcXBucDFmN1ZGeGF0TlRzTHNMU3RLb1Z2elBBTk96bXFseWpCbHFKSjlFai91NDRMbVR6cDRuTnQxdFVGODZIWUFaYmVDZHhuRVlPL3dWQ0N3PT0K",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdGtYeWtLcFZyMCtJUUFNanpid2pIdXdOMU01bm1jMEtWb3JaRXA4TUYvSFVKdU9YNGlXYlUyWUp4MDdJQUdGSVA2UkhpeDFNNVNuOEJDT05yY2VBdGdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODU4MTA2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45Nl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjk2CnlXcGhEWk1iZGJqaThuRVhhMjFsNS9TYTJIV3JBeEc3TnZ2WlhweVRwNmxxK3dkeVF1QVhWVkxRc0QvU3VqZ0hZSmpHVThOeUxadEdzcHdmdC9rMUFnPT0K",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_windows-x64-setup.exe"
     },
     "windows-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHRRSHBDbUlrampncTE4UXltM2tZY21tUUdpemxWL1FQazlPTlFXSUNrMWpxMmljUFlGdndWbG1BdDg3NnpFcjNPSERKZ2o2Wks0U3dWYmVrTTlyS3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODIyNTA3CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45NV9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuOTUKa3hqTyt2bjRIcFVwQ2haRlRhcGpRcTNMeW9RVjJ3cU5iL0l0aTV0ZTd2TW56bVFRQWt0bWIrV1E0SFhTSDlUVzMxcm1iaHVtdlp3ZmV0Z0RZejlBRFE9PQo=",
-      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-arm64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZXk1YU51UGNBdHZlQWIvK3NiZlBKY2dYTGtMR2w2ZVliWERpTzBFblVoeTZZZmNhcUdSMVh3TzRRRUdvSHJGV1J4OW05ZGdYNXczY0JtSEc1MFNJODlldXhXNUE5eFFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODU4MjY2CWZpbGU65oKf6bij5paH5qGj6ISx5pWP5LiT5a62XzAuMy45Nl9hcm02NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuOTYKWm8wQjJNNGtIQmJUK0lrT2dORk5DVjJOdTR0WldXUWUxaEF3L3NNeHBaeGNRS29wRnpkeXZYVXdKcEtuR01aams0SnduOWgvbHdkdmlpeURkSVBSRFE9PQo=",
+      "url": "https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_windows-arm64-setup.exe"
     }
   }
 }

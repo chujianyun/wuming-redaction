@@ -119,7 +119,7 @@
 
         <a class="btn small ghost" href="https://training.wumingai.xyz" target="_blank" rel="noopener noreferrer">悟鸣官网</a>
         <a class="btn small dl" href="/#downloads">
-          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.95</span>
+          下载 <span class="nav-ver" id="nav-version" data-release="version">v0.3.96</span>
         </a>
 
         <button
@@ -162,12 +162,79 @@
       </header>
 
       <div class="release-list">
+        <!-- v0.3.96 -->
+        <article class="release-entry is-latest" id="v0.3.96">
+          <div class="release-aside">
+            <div class="release-ver-row">
+              <a class="release-ver" href="#v0.3.96">v0.3.96</a>
+              <span class="release-badge">最新版</span>
+            </div>
+            <time class="release-date" datetime="2027-01-02">2027-01-02</time>
+            <a
+              class="release-gh-link"
+              href="https://github.com/chujianyun/wuming-redaction/releases/tag/v0.3.96"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Release ↗
+            </a>
+          </div>
+
+          <div class="release-body">
+            <h2 class="release-title">右键菜单升级为「脱敏 / 还原」级联入口，根治拟真金额误拼 -2 问题</h2>
+            <p class="release-summary">Windows 资源管理器右键菜单升级为 1 行级联菜单，可一键分别加入「脱敏队列」或「还原队列」；同时彻底修复多文档批处理中拟真金额撞上手机号等数字子串后产出 <code>-2</code> 后缀的问题。</p>
+
+            <div class="change-group">
+              <span class="change-label">新增</span>
+              <ul class="change-list">
+                <li><strong>Windows 右键级联菜单支持直达脱敏与还原。</strong> 右键文件或文件夹仅占 1 行「悟鸣文档脱敏 ▸」，悬停展开「加入脱敏队列」与「加入还原队列」；右键 <code>.wmap</code> 文件可直接载入还原钥匙。覆盖升级自动清理旧版注册表键，无重复项。</li>
+                <li><strong>设置页新增「资源管理器右键菜单」开关。</strong> Windows 端可在「偏好设置 → 通用与关于」随时开启或关闭右键菜单，即时生效，无需重装软件。</li>
+                <li><strong>macOS Finder 服务对称补齐。</strong> 新增「加入悟鸣还原队列」服务入口，与「加入悟鸣脱敏队列」保持一致体验。</li>
+              </ul>
+            </div>
+
+            <div class="change-group">
+              <span class="change-label">修复</span>
+              <ul class="change-list">
+                <li><strong>根治拟真金额误拼 <code>-2</code> 后缀。</strong> 脱敏侧数字碰撞检测与还原侧边界规则对齐，不再被手机号、银行卡号等长数字子串误杀；等比缩放模式预选全批无碰撞统一因子，守恒财务报表比例；极端独立数字或极小金额冲突改用自然数值微调，彻底杜绝 <code>381-2</code>。</li>
+                <li><strong>完善右键还原队列与空目录提示。</strong> 右键传入文件夹时保留原始目录路径，还原模式自动跳过 <code>已还原/</code> 子目录并自动发现同/父目录 <code>.wmap</code> 钥匙；空目录或无支持文档时弹出明确提示，不再静默无反应。</li>
+              </ul>
+            </div>
+
+            <div class="release-downloads" id="latest-release-downloads">
+              <a
+                class="release-dl-chip"
+                data-release-link="macos-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_macos-arm64.dmg"
+                download="wuming-redaction_0.3.96_macos-arm64.dmg"
+              >
+                macOS (Apple Silicon) <span>DMG</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-x64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_windows-x64-setup.exe"
+                download="wuming-redaction_0.3.96_windows-x64-setup.exe"
+              >
+                Windows x64 <span>EXE</span>
+              </a>
+              <a
+                class="release-dl-chip"
+                data-release-link="windows-arm64"
+                href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.96_windows-arm64-setup.exe"
+                download="wuming-redaction_0.3.96_windows-arm64-setup.exe"
+              >
+                Windows ARM64 <span>EXE</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
         <!-- v0.3.95 -->
-        <article class="release-entry is-latest" id="v0.3.95">
+        <article class="release-entry" id="v0.3.95">
           <div class="release-aside">
             <div class="release-ver-row">
               <a class="release-ver" href="#v0.3.95">v0.3.95</a>
-              <span class="release-badge">最新版</span>
             </div>
             <time class="release-date" datetime="2027-01-02">2027-01-02</time>
             <a
@@ -202,10 +269,9 @@
               </ul>
             </div>
 
-            <div class="release-downloads" id="latest-release-downloads">
+            <div class="release-downloads">
               <a
                 class="release-dl-chip"
-                data-release-link="macos-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_macos-arm64.dmg"
                 download="wuming-redaction_0.3.95_macos-arm64.dmg"
               >
@@ -213,7 +279,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-x64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-x64-setup.exe"
                 download="wuming-redaction_0.3.95_windows-x64-setup.exe"
               >
@@ -221,7 +286,6 @@
               </a>
               <a
                 class="release-dl-chip"
-                data-release-link="windows-arm64"
                 href="https://mingmingruyue-hz.oss-cn-hangzhou.aliyuncs.com/2025/wuming-redaction_0.3.95_windows-arm64-setup.exe"
                 download="wuming-redaction_0.3.95_windows-arm64-setup.exe"
               >
