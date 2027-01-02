@@ -1,0 +1,675 @@
+(node:87417) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ 法律名保留：上述做法不符合《中华人民共和国商业银行法》第三十五条 (49.261292ms)
+✖ 法律名保留：依据《中华人民共和国商业银行法（2015年修正）》执行 (10.430208ms)
+✖ 法律名保留：依据《中华人民共和国中国人民银行法》第四条 (1.269334ms)
+✖ 法律名保留：依据《中国人民银行法》第四条 (0.975583ms)
+✔ 法律名保留：依据《银行业监督管理法》和《公司法》 (1.05925ms)
+✖ 法律名保留：不符合中华人民共和国商业银行法第三十五条 (0.631125ms)
+✖ 法律名保留：不符合商业银行法第三十五条 (0.553083ms)
+✖ 法律名保留：适用中国人民银行法。 (0.555333ms)
+✖ 法律名保留：依据《中华人民共和国外资银行管理条例》执行 (1.695709ms)
+✖ 法律名保留：依据《农村商业银行管理暂行规定》执行 (0.499208ms)
+✖ 法律名保留：依据《中华人民共和国合伙企业法》和合伙企业法 (0.530792ms)
+✖ 法律名保留：依据中华人民共和国村民委员会组织法开展选举 (0.983875ms)
+✔ 法律名保留：依据《中华人民共和国人民法院组织法》 (0.431916ms)
+✖ 法律名保留：依据《中华人民共和国香港特别行政区基本法》 (1.41625ms)
+✔ 法律名保留：依据《海南自由贸易港法》执行 (0.397333ms)
+✖ 法律名保留：开户行为中华人民共和国商业银行 (0.415917ms)
+✔ 真实名称照常替换：根据《招商银行内部管理办法》执行 (1.365042ms)
+✔ 真实名称照常替换：根据《杭州云启科技有限公司章程》执行 (0.584792ms)
+✔ 真实名称照常替换：根据《楚雄万和医院管理办法》执行 (0.595125ms)
+✔ 真实名称照常替换：根据《关于昆明市审计局经费的批复》执行 (0.954666ms)
+✔ 真实名称照常替换：依据《昆明市城市管理条例》第三条 (0.577417ms)
+✔ 真实名称照常替换：招商银行法务部来函 (0.800042ms)
+✔ 真实名称照常替换：招商银行法定代表人变更 (0.667584ms)
+✖ 真实名称照常替换：中华人民共和国建设银行已到账 (0.785791ms)
+✔ 真实名称照常替换：中国人民银行已批复 (5.880667ms)
+✖ 真实名称照常替换：中华人民共和国杭州云启科技有限公司认为商业银行法适用 (0.815708ms)
+✖ 真实名称照常替换：共和国际酒店有限公司 (0.456708ms)
+✔ 真实名称照常替换：上海舒适用品有限公司已到账 (0.38975ms)
+✖ 真实名称照常替换：违反招商银行规定 (0.38275ms)
+✔ 词库里的词优先于法律名 (0.633541ms)
+✖ 大量人名：自然、不重复、后面紧跟数字也能还原 (7.558584ms)
+✖ 大量带称谓的人名：自然、不重复、后面紧跟数字也能还原 (4.418083ms)
+✖ 大量普通公司：自然、不重复、后面紧跟数字也能还原 (52.949542ms)
+✖ 大量银行：自然、不重复、后面紧跟数字也能还原 (65.402208ms)
+✖ 大量带行业的公司：自然、不重复、后面紧跟数字也能还原 (43.199625ms)
+✖ 大量公立单位：自然、不重复、后面紧跟数字也能还原 (46.561583ms)
+✖ 大量不带后缀的单位：自然、不重复、后面紧跟数字也能还原 (9.013917ms)
+✖ 大量道路：自然、不重复、后面紧跟数字也能还原 (30.817167ms)
+✖ 大量小区：自然、不重复、后面紧跟数字也能还原 (61.412375ms)
+✖ 大量没有门牌的地址：自然、不重复、后面紧跟数字也能还原 (6.446709ms)
+✖ 大量项目：自然、不重复、后面紧跟数字也能还原 (6.199459ms)
+✖ 大量地名：自然、不重复、后面紧跟数字也能还原 (55.7735ms)
+✖ 大量不带后缀的地名：自然、不重复、后面紧跟数字也能还原 (16.706875ms)
+✖ 一批 1434 个地名共用映射：自然、前后一致、完整还原 (343.056958ms)
+✖ 旧钥匙里的编号假名后面紧跟数字：先待确认，确认后还原 (0.339333ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 13
+ℹ fail 32
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1600.461417
+
+✖ failing tests:
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：上述做法不符合《中华人民共和国商业银行法》第三十五条 (49.261292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '国商业银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中华人民共和国商业银行法（2015年修正）》执行 (10.430208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   '国商业银行',
+      '2015年'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中华人民共和国中国人民银行法》第四条 (1.269334ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '国中国人民银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中国人民银行法》第四条 (0.975583ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '中国人民银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：不符合中华人民共和国商业银行法第三十五条 (0.631125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '国商业银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：不符合商业银行法第三十五条 (0.553083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '不符合商业银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：适用中国人民银行法。 (0.555333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '适用中国人民银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中华人民共和国外资银行管理条例》执行 (1.695709ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '国外资银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《农村商业银行管理暂行规定》执行 (0.499208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '农村商业银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中华人民共和国合伙企业法》和合伙企业法 (0.530792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '中华人民共和国合伙企业'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据中华人民共和国村民委员会组织法开展选举 (0.983875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '依据中华人民共和国村民委员会'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：依据《中华人民共和国香港特别行政区基本法》 (1.41625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '香港特别行政区'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:37:3
+✖ 法律名保留：开户行为中华人民共和国商业银行 (0.415917ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   '国商业银行'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:40:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:47:3
+✖ 真实名称照常替换：中华人民共和国建设银行已到账 (0.785791ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   '国建设银行'
+  -   '建设银行'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:49:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:47:3
+✖ 真实名称照常替换：中华人民共和国杭州云启科技有限公司认为商业银行法适用 (0.815708ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   '国杭州云启科技有限公司'
+  -   '杭州云启科技有限公司'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:49:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:47:3
+✖ 真实名称照常替换：共和国际酒店有限公司 (0.456708ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   '国际酒店有限公司'
+  -   '共和国际酒店有限公司'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:49:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:47:3
+✖ 真实名称照常替换：违反招商银行规定 (0.38275ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   '违反招商银行'
+  -   '招商银行'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:49:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量人名：自然、不重复、后面紧跟数字也能还原 (7.558584ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：林某41
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '林某41',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量带称谓的人名：自然、不重复、后面紧跟数字也能还原 (4.418083ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：林局长-2
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '林局长-2',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量普通公司：自然、不重复、后面紧跟数字也能还原 (52.949542ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例企业25有限公司
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例企业25有限公司',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量银行：自然、不重复、后面紧跟数字也能还原 (65.402208ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例商33银行
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例商33银行',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量带行业的公司：自然、不重复、后面紧跟数字也能还原 (43.199625ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例商33医药有限公司
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例商33医药有限公司',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量公立单位：自然、不重复、后面紧跟数字也能还原 (46.561583ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例机构25医院
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例机构25医院',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量不带后缀的单位：自然、不重复、后面紧跟数字也能还原 (9.013917ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例企业25
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例企业25',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量道路：自然、不重复、后面紧跟数字也能还原 (30.817167ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例道25路40号
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例道25路40号',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量小区：自然、不重复、后面紧跟数字也能还原 (61.412375ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例地段25小区
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例地段25小区',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量没有门牌的地址：自然、不重复、后面紧跟数字也能还原 (6.446709ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：云溪街88号-2
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '云溪街88号-2',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量项目：自然、不重复、后面紧跟数字也能还原 (6.199459ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：晨曦平台计划-2
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '晨曦平台计划-2',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量地名：自然、不重复、后面紧跟数字也能还原 (55.7735ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例地区65县
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例地区65县',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:60:3
+✖ 大量不带后缀的地名：自然、不重复、后面紧跟数字也能还原 (16.706875ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例地区65
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:30
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:69:13)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例地区65',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:75:1
+✖ 一批 1434 个地名共用映射：自然、前后一致、完整还原 (343.056958ms)
+  AssertionError [ERR_ASSERTION]: 编号式假名：示例地区60自治旗
+      at assertNatural (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:27:41)
+      at file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:80:78
+      at Array.forEach (<anonymous>)
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:80:61)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '示例地区60自治旗',
+    expected: /示例|林某|User |-\d+$/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }
+
+test at e2e/test-feedback-147-unit.mjs:85:1
+✖ 旧钥匙里的编号假名后面紧跟数字：先待确认，确认后还原 (0.339333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   '后面紧跟数字',
+  -   '后面紧跟数字',
+  -   '后面紧跟数字'
+  - ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/wuming-admin/147/main-wt/e2e/test-feedback-147-unit.mjs:90:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,84 @@
+   Compiling wuming-redaction v0.3.96 (/private/tmp/wuming-admin/147/main-wt/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.13s
+     Running tests/feedback_147.rs (/tmp/wuming-admin/147/repro/target/debug/deps/feedback_147-cd19a9579eca31c9)
+
+running 11 tests
+test amounts_from_old_keys_never_match_inside_longer_numbers ... ok
+test numbered_names_from_old_keys_before_a_digit_ask_for_confirmation ... FAILED
+test law_names_stay_in_preview_confirm_list_and_export ... FAILED
+test words_the_user_listed_win_over_law_names ... ok
+test english_names_keep_natural_and_restore_before_digits ... FAILED
+test crowds_of_every_kind_get_natural_unique_names_and_restore_before_digits ... FAILED
+test addresses_made_of_numbers_only_stay_distinct ... FAILED
+test a_batch_full_of_places_shares_names_and_restores ... FAILED
+test real_names_are_still_redacted_around_and_inside_titles ... FAILED
+test separate_mappings_also_restore ... ok
+test real_docx_and_xlsx_exports_match_the_preview_and_restore ... FAILED
+
+failures:
+
+---- numbered_names_from_old_keys_before_a_digit_ask_for_confirmation stdout ----
+
+thread 'numbered_names_from_old_keys_before_a_digit_ask_for_confirmation' (859168) panicked at tests/feedback_147.rs:224:5:
+assertion `left == right` failed
+  left: (3, 0)
+ right: (3, 4)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- law_names_stay_in_preview_confirm_list_and_export stdout ----
+
+thread 'law_names_stay_in_preview_confirm_list_and_export' (859167) panicked at tests/feedback_147.rs:99:13:
+assertion `left == right` failed: 上述做法不符合《中华人民共和国商业银行法》第三十五条
+  left: ["国商业银行"]
+ right: []
+
+---- english_names_keep_natural_and_restore_before_digits stdout ----
+
+thread 'english_names_keep_natural_and_restore_before_digits' (859166) panicked at tests/feedback_147.rs:67:5:
+编号式假名：User 11
+
+---- crowds_of_every_kind_get_natural_unique_names_and_restore_before_digits stdout ----
+
+thread 'crowds_of_every_kind_get_natural_unique_names_and_restore_before_digits' (859165) panicked at tests/feedback_147.rs:67:5:
+编号式假名：林某41
+
+---- addresses_made_of_numbers_only_stay_distinct stdout ----
+
+thread 'addresses_made_of_numbers_only_stay_distinct' (859163) panicked at tests/feedback_147.rs:69:5:
+带编号的假名：685号楼-2
+
+---- a_batch_full_of_places_shares_names_and_restores stdout ----
+
+thread 'a_batch_full_of_places_shares_names_and_restores' (859162) panicked at tests/feedback_147.rs:67:5:
+编号式假名：示例地区65自治州
+
+---- real_names_are_still_redacted_around_and_inside_titles stdout ----
+
+thread 'real_names_are_still_redacted_around_and_inside_titles' (859170) panicked at tests/feedback_147.rs:118:9:
+assertion `left == right` failed: 中华人民共和国建设银行已到账
+  left: ["国建设银行"]
+ right: ["建设银行"]
+
+---- real_docx_and_xlsx_exports_match_the_preview_and_restore stdout ----
+
+thread 'real_docx_and_xlsx_exports_match_the_preview_and_restore' (859169) panicked at tests/feedback_147.rs:305:9:
+assertion `left == right` failed: docx：没有完整还原
+  left: "上述做法不符合《中华人民共和国商业银行法》，也不符合中国人民银行法。中国人民银行已批复。\n省厅要求分别对昆明、昭通、文山、红河、示例地区3145个州（市）实施审计；\n要求昆明市审计局对本辖区进行审计。\n要求昭通市市审计局对本辖区进行审计。\n要求红河州审计局对本辖区进行审计。\n要求保山市2024年完成。"
+ right: "上述做法不符合《中华人民共和国商业银行法》，也不符合中国人民银行法。中国人民银行已批复。\n省厅要求分别对昆明、昭通、文山、红河、保山5个州（市）实施审计；\n要求昆明市审计局对本辖区进行审计。\n要求昭通市市审计局对本辖区进行审计。\n要求红河州审计局对本辖区进行审计。\n要求保山市2024年完成。"
+
+
+failures:
+    a_batch_full_of_places_shares_names_and_restores
+    addresses_made_of_numbers_only_stay_distinct
+    crowds_of_every_kind_get_natural_unique_names_and_restore_before_digits
+    english_names_keep_natural_and_restore_before_digits
+    law_names_stay_in_preview_confirm_list_and_export
+    numbered_names_from_old_keys_before_a_digit_ask_for_confirmation
+    real_docx_and_xlsx_exports_match_the_preview_and_restore
+    real_names_are_still_redacted_around_and_inside_titles
+
+test result: FAILED. 3 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.71s
+
+error: test failed, to rerun pass `--test feedback_147`
+error: 1 target failed:
+    `--test feedback_147`

@@ -1,0 +1,8 @@
+FAIL verify-feedback-123-124（退出码 1，13s）
+FAIL verify-feedback-127-128（退出码 1，19s）
+FAIL verify-feedback-89（退出码 1，25s）
+FAIL verify-feedback-93-94-95（退出码 1，18s）
+FAIL verify-feedback-99-100（退出码 1，12s）
+FAIL verify-legacy-import-confirm（退出码 1，13s）
+共 77，通过 71，失败 6，用时 275s
+日志：/var/folders/y7/7z5_d38573dfml5v4g427sqc0000gn/T/wuming-e2e-bFld0o

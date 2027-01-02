@@ -1,0 +1,2 @@
+8affb0be4e78b353593c60b086740797de13aedbdaf0023d507f443f784c5933  wuming-redaction_0.3.96-feedback147-test_windows-arm64-setup.exe
+33cb45f9dc6fb40f36f2d2891f63a56d94eaaa681750dd5bbd384e92388f49c7  wuming-redaction_0.3.96-feedback147-test_windows-x64-setup.exe
