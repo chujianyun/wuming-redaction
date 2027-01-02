@@ -320,3 +320,16 @@ fn addresses_made_of_numbers_only_stay_distinct() {
     tokens.iter().for_each(|t| assert_natural(t));
     assert_restores(&docs, &out);
 }
+
+#[test]
+fn keys_holding_names_no_longer_handed_out_still_restore() {
+    let key: Vec<MappingEntry> = "清河 云溪 南溪 兰溪 北辰 兴业 广安 向阳 宁远 裕民 永兴 嘉禾 泰和 海棠 傅临川"
+        .split(' ')
+        .zip("甲乙丙丁戊己庚辛壬癸子丑寅卯辰".chars())
+        .map(|(token, c)| old_key(token, &format!("原名{c}"), EntityCategory::Region))
+        .collect();
+    let text: String = key.iter().map(|m| format!("{}5个，", m.token)).collect();
+    let back = restore_document("x", &text, &key, false);
+    assert_eq!(back.restored_text, key.iter().map(|m| format!("{}5个，", m.orig)).collect::<String>());
+    assert_eq!(back.fuzzy_count, 0);
+}

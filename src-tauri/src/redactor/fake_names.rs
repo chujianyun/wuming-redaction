@@ -209,6 +209,20 @@ mod tests {
         }
     }
 
+    /// Short forms count too: `傅临川` may appear as `临川`, `嘉禾生物` as `嘉禾`.
+    #[test]
+    fn handwritten_names_are_never_a_real_region() {
+        let real: Vec<&str> = crate::redactor::synthetic::handwritten_names()
+            .filter(|name| {
+                let chars: Vec<char> = name.chars().collect();
+                let mut forms: Vec<String> = (2..=chars.len()).map(|n| chars[..n].iter().collect()).collect();
+                forms.push(chars[1..].iter().collect());
+                forms.iter().any(|form| is_admin_region_stem(form))
+            })
+            .collect();
+        assert!(real.is_empty(), "与真实地名同名：{real:?}");
+    }
+
     #[test]
     fn english_names_never_repeat() {
         let names: HashSet<String> = (0..20_000).map(|i| english_name(11, i)).collect();

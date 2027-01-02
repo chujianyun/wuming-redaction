@@ -1,10 +1,10 @@
-✔ #132：第 3 步精准指向文档还原单按钮，1/2 步含空间指向且保留关键事实 (0.972625ms)
-✔ #134：文档还原空态页使用居中导入卡，且不提前出现「选择钥匙」按钮 (8.621166ms)
-✔ #135：仿真模式钥匙全部命中时不再报黄色警报和「未还原处数未知」 (3.956542ms)
-✔ #135：仿真模式若有钥匙项未出现，应标黄并给出直达查看入口 (1.480875ms)
-✔ #133：右栏提供「另存为…」、左栏单双份动态文案，且导出确认窗包含固定「立即保存」按钮 (3.89325ms)
-✔ #137：不可逆掩码模式严禁用于还原演示，真实一码多词冲突提供准确说明与清空脱困按钮 (1.124167ms)
-✔ #136/#138：撤掉顶栏重复「剪贴板速脱」按钮与残缺小弹窗，统一收口至全功能主工作区 (0.542708ms)
+✔ #132：第 3 步精准指向文档还原单按钮，1/2 步含空间指向且保留关键事实 (0.652792ms)
+✔ #134：文档还原空态页使用居中导入卡，且不提前出现「选择钥匙」按钮 (9.725167ms)
+✔ #135：仿真模式钥匙全部命中时不再报黄色警报和「未还原处数未知」 (4.77425ms)
+✔ #135：仿真模式若有钥匙项未出现，应标黄并给出直达查看入口 (2.340416ms)
+✔ #133：右栏提供「另存为…」、左栏单双份动态文案，且导出确认窗包含固定「立即保存」按钮 (6.073667ms)
+✔ #137：不可逆掩码模式严禁用于还原演示，真实一码多词冲突提供准确说明与清空脱困按钮 (2.10925ms)
+✔ #136/#138：撤掉顶栏重复「剪贴板速脱」按钮与残缺小弹窗，统一收口至全功能主工作区 (2.718833ms)
 ℹ tests 7
 ℹ suites 0
 ℹ pass 7
@@ -12,12 +12,12 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 659.670084
-✔ #140：引导第 1 步保留前半句，末句说明全程离线 (0.956083ms)
-✔ #141：顶部入口和提到入口的地方都用新名称 (1.186666ms)
-✔ #141：取消提示不再写「批量」 (0.240625ms)
-✔ #141：软件、帮助和说明里没有残留旧入口名 (22.133666ms)
-✔ 多份才出现的「批量导出还原终稿」保留 (0.132334ms)
+ℹ duration_ms 601.477
+✔ #140：引导第 1 步保留前半句，末句说明全程离线 (1.08625ms)
+✔ #141：顶部入口和提到入口的地方都用新名称 (0.815959ms)
+✔ #141：取消提示不再写「批量」 (0.3475ms)
+✔ #141：软件、帮助和说明里没有残留旧入口名 (19.758791ms)
+✔ 多份才出现的「批量导出还原终稿」保留 (0.267625ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -25,11 +25,11 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 132.549708
-✔ #144：浏览器端 TOML 解析剥离 Windows UTF-8 BOM 并保留自定义标签与固定替换词 (4.458834ms)
-✔ #144：合并导入保留新建词条和已有词条的固定替换词（customReplacement） (0.893875ms)
-✔ #144：合并自定义分类标签去重、跳过系统保留代号并遵守数量上限 (0.928125ms)
-✔ #144：浏览器端序列化与解析往返无损保留词条、固定替换词、白名单和自定义标签 (1.506458ms)
+ℹ duration_ms 72.85275
+✔ #144：浏览器端 TOML 解析剥离 Windows UTF-8 BOM 并保留自定义标签与固定替换词 (2.108ms)
+✔ #144：合并导入保留新建词条和已有词条的固定替换词（customReplacement） (0.536ms)
+✔ #144：合并自定义分类标签去重、跳过系统保留代号并遵守数量上限 (0.24375ms)
+✔ #144：浏览器端序列化与解析往返无损保留词条、固定替换词、白名单和自定义标签 (0.37825ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -37,65 +37,68 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 749.896875
-(node:88574) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+ℹ duration_ms 453.975
+(node:16808) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ 法律名保留：上述做法不符合《中华人民共和国商业银行法》第三十五条 (120.095458ms)
-✔ 法律名保留：依据《中华人民共和国商业银行法（2015年修正）》执行 (6.277166ms)
-✔ 法律名保留：依据《中华人民共和国中国人民银行法》第四条 (1.926167ms)
-✔ 法律名保留：依据《中国人民银行法》第四条 (3.247333ms)
-✔ 法律名保留：依据《银行业监督管理法》和《公司法》 (0.965084ms)
-✔ 法律名保留：不符合中华人民共和国商业银行法第三十五条 (0.584209ms)
-✔ 法律名保留：不符合商业银行法第三十五条 (0.877708ms)
-✔ 法律名保留：适用中国人民银行法。 (1.109625ms)
-✔ 法律名保留：依据《中华人民共和国外资银行管理条例》执行 (0.855375ms)
-✔ 法律名保留：依据《农村商业银行管理暂行规定》执行 (2.608958ms)
-✔ 法律名保留：依据《中华人民共和国合伙企业法》和合伙企业法 (0.902541ms)
-✔ 法律名保留：依据中华人民共和国村民委员会组织法开展选举 (0.661292ms)
-✔ 法律名保留：依据《中华人民共和国人民法院组织法》 (0.341ms)
-✔ 法律名保留：依据《中华人民共和国香港特别行政区基本法》 (22.308292ms)
-✔ 法律名保留：依据《海南自由贸易港法》执行 (3.47275ms)
-✔ 法律名保留：开户行为中华人民共和国商业银行 (0.864875ms)
-✔ 真实名称照常替换：根据《招商银行内部管理办法》执行 (4.263167ms)
-✔ 真实名称照常替换：根据《杭州云启科技有限公司章程》执行 (0.817208ms)
-✔ 真实名称照常替换：根据《楚雄万和医院管理办法》执行 (0.752083ms)
-✔ 真实名称照常替换：根据《关于昆明市审计局经费的批复》执行 (0.763459ms)
-✔ 真实名称照常替换：依据《昆明市城市管理条例》第三条 (0.495583ms)
-✔ 真实名称照常替换：招商银行法务部来函 (0.39175ms)
-✔ 真实名称照常替换：招商银行法定代表人变更 (0.341375ms)
-✔ 真实名称照常替换：中华人民共和国建设银行已到账 (1.0325ms)
-✔ 真实名称照常替换：中国人民银行已批复 (3.172333ms)
-✔ 真实名称照常替换：中华人民共和国杭州云启科技有限公司认为商业银行法适用 (0.984625ms)
-✔ 真实名称照常替换：共和国际酒店有限公司 (5.246541ms)
-✔ 真实名称照常替换：上海舒适用品有限公司已到账 (4.641709ms)
-✔ 真实名称照常替换：违反招商银行规定 (1.631292ms)
-✔ 词库里的词优先于法律名 (1.132833ms)
-✔ 大量人名：自然、不重复、后面紧跟数字也能还原 (283.935ms)
-✔ 大量带称谓的人名：自然、不重复、后面紧跟数字也能还原 (63.893375ms)
-✔ 大量普通公司：自然、不重复、后面紧跟数字也能还原 (202.375916ms)
-✔ 大量银行：自然、不重复、后面紧跟数字也能还原 (365.822666ms)
-✔ 大量带行业的公司：自然、不重复、后面紧跟数字也能还原 (176.468375ms)
-✔ 大量公立单位：自然、不重复、后面紧跟数字也能还原 (175.212166ms)
-✔ 大量不带后缀的单位：自然、不重复、后面紧跟数字也能还原 (68.920959ms)
-✔ 大量道路：自然、不重复、后面紧跟数字也能还原 (156.336125ms)
-✔ 大量小区：自然、不重复、后面紧跟数字也能还原 (136.606958ms)
-✔ 大量没有门牌的地址：自然、不重复、后面紧跟数字也能还原 (54.867875ms)
-✔ 大量项目：自然、不重复、后面紧跟数字也能还原 (29.063792ms)
-✔ 大量地名：自然、不重复、后面紧跟数字也能还原 (320.81225ms)
-✔ 大量不带后缀的地名：自然、不重复、后面紧跟数字也能还原 (33.235958ms)
-✔ 一批 1434 个地名共用映射：自然、前后一致、完整还原 (1094.804625ms)
-✔ 旧钥匙里的编号假名后面紧跟数字：先待确认，确认后还原 (0.611542ms)
-ℹ tests 45
+✔ 法律名保留：上述做法不符合《中华人民共和国商业银行法》第三十五条 (43.438959ms)
+✔ 法律名保留：依据《中华人民共和国商业银行法（2015年修正）》执行 (2.567458ms)
+✔ 法律名保留：依据《中华人民共和国中国人民银行法》第四条 (1.15875ms)
+✔ 法律名保留：依据《中国人民银行法》第四条 (0.729167ms)
+✔ 法律名保留：依据《银行业监督管理法》和《公司法》 (0.687625ms)
+✔ 法律名保留：不符合中华人民共和国商业银行法第三十五条 (0.49525ms)
+✔ 法律名保留：不符合商业银行法第三十五条 (0.82625ms)
+✔ 法律名保留：适用中国人民银行法。 (0.885917ms)
+✔ 法律名保留：依据《中华人民共和国外资银行管理条例》执行 (0.853333ms)
+✔ 法律名保留：依据《农村商业银行管理暂行规定》执行 (0.681583ms)
+✔ 法律名保留：依据《中华人民共和国合伙企业法》和合伙企业法 (0.487625ms)
+✔ 法律名保留：依据中华人民共和国村民委员会组织法开展选举 (0.550208ms)
+✔ 法律名保留：依据《中华人民共和国人民法院组织法》 (0.304375ms)
+✔ 法律名保留：依据《中华人民共和国香港特别行政区基本法》 (2.410209ms)
+✔ 法律名保留：依据《海南自由贸易港法》执行 (0.535458ms)
+✔ 法律名保留：开户行为中华人民共和国商业银行 (0.54ms)
+✔ 真实名称照常替换：根据《招商银行内部管理办法》执行 (3.041166ms)
+✔ 真实名称照常替换：根据《杭州云启科技有限公司章程》执行 (0.851334ms)
+✔ 真实名称照常替换：根据《楚雄万和医院管理办法》执行 (0.694167ms)
+✔ 真实名称照常替换：根据《关于昆明市审计局经费的批复》执行 (0.7395ms)
+✔ 真实名称照常替换：依据《昆明市城市管理条例》第三条 (0.542834ms)
+✔ 真实名称照常替换：招商银行法务部来函 (0.37175ms)
+✔ 真实名称照常替换：招商银行法定代表人变更 (0.341917ms)
+✔ 真实名称照常替换：中华人民共和国建设银行已到账 (0.36725ms)
+✔ 真实名称照常替换：中国人民银行已批复 (0.306583ms)
+✔ 真实名称照常替换：中华人民共和国杭州云启科技有限公司认为商业银行法适用 (0.442ms)
+✔ 真实名称照常替换：共和国际酒店有限公司 (0.295375ms)
+✔ 真实名称照常替换：上海舒适用品有限公司已到账 (0.268833ms)
+✔ 真实名称照常替换：违反招商银行规定 (0.275334ms)
+✔ 词库里的词优先于法律名 (1.068541ms)
+✔ 大量人名：自然、不重复、后面紧跟数字也能还原 (13.61875ms)
+✔ 大量带称谓的人名：自然、不重复、后面紧跟数字也能还原 (11.598125ms)
+✔ 大量普通公司：自然、不重复、后面紧跟数字也能还原 (50.653166ms)
+✔ 大量银行：自然、不重复、后面紧跟数字也能还原 (41.855959ms)
+✔ 大量带行业的公司：自然、不重复、后面紧跟数字也能还原 (40.558208ms)
+✔ 大量公立单位：自然、不重复、后面紧跟数字也能还原 (36.212625ms)
+✔ 大量不带后缀的单位：自然、不重复、后面紧跟数字也能还原 (9.612166ms)
+✔ 大量道路：自然、不重复、后面紧跟数字也能还原 (39.227833ms)
+✔ 大量小区：自然、不重复、后面紧跟数字也能还原 (30.982292ms)
+✔ 大量没有门牌的地址：自然、不重复、后面紧跟数字也能还原 (11.82125ms)
+✔ 大量项目：自然、不重复、后面紧跟数字也能还原 (10.041375ms)
+✔ 大量地名：自然、不重复、后面紧跟数字也能还原 (86.642708ms)
+✔ 大量不带后缀的地名：自然、不重复、后面紧跟数字也能还原 (17.031625ms)
+✔ 一批 1434 个地名共用映射：自然、前后一致、完整还原 (164.162459ms)
+✔ 旧钥匙里的编号假名后面紧跟数字：先待确认，确认后还原 (0.589334ms)
+✔ 原有假名不与县级以上地名同名，简称也不同名 (0.529ms)
+✔ 原有假名与桌面端一致 (0.970292ms)
+✔ 旧钥匙里换掉的假名仍能还原 (0.196625ms)
+ℹ tests 48
 ℹ suites 0
-ℹ pass 45
+ℹ pass 48
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 5528.282875
-✔ only a brand-new user gets the guide automatically (0.816417ms)
-✔ guide stays at 3 short steps and keeps the facts that affect user files (0.239458ms)
-✔ card stays inside the window and never covers the highlighted target (0.293833ms)
+ℹ duration_ms 1015.137833
+✔ only a brand-new user gets the guide automatically (0.598416ms)
+✔ guide stays at 3 short steps and keeps the facts that affect user files (0.265542ms)
+✔ card stays inside the window and never covers the highlighted target (0.343167ms)
 ℹ tests 3
 ℹ suites 0
 ℹ pass 3
@@ -103,60 +106,60 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 752.014083
-(node:88784) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+ℹ duration_ms 86.752833
+(node:16844) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ 多份文件、多处（placeholder） (158.724ms)
-✔ 多份文件、多处（synthetic） (1.127125ms)
-✔ 多份文件、多处（mask） (0.96ms)
-✔ 长词里的不算（placeholder） (1.73225ms)
-✔ 长词里的不算（synthetic） (2.057334ms)
-✔ 长词里的不算（mask） (0.852125ms)
-✔ 新词更长，会盖过已有短词（placeholder） (0.719959ms)
-✔ 新词更长，会盖过已有短词（synthetic） (0.634833ms)
-✔ 新词更长，会盖过已有短词（mask） (3.596333ms)
-✔ 已经在词库里（placeholder） (0.43175ms)
-✔ 已经在词库里（synthetic） (0.27125ms)
-✔ 已经在词库里（mask） (0.208083ms)
-✔ 前面的本次词先占住了（placeholder） (0.241209ms)
-✔ 前面的本次词先占住了（synthetic） (0.168792ms)
-✔ 前面的本次词先占住了（mask） (0.174416ms)
-✔ 白名单里的长词拦不住（placeholder） (0.2485ms)
-✔ 白名单里的长词拦不住（synthetic） (0.21ms)
-✔ 白名单里的长词拦不住（mask） (0.193ms)
-✔ 词本身在白名单，选了会移出（placeholder） (0.1515ms)
-✔ 词本身在白名单，选了会移出（synthetic） (0.132333ms)
-✔ 词本身在白名单，选了会移出（mask） (0.127167ms)
-✔ 区分大小写（placeholder） (0.176083ms)
-✔ 区分大小写（synthetic） (0.132542ms)
-✔ 区分大小写（mask） (0.131834ms)
-✔ 公司全称已脱敏，只算单独出现的（placeholder） (0.726667ms)
-✔ 公司全称已脱敏，只算单独出现的（synthetic） (0.481334ms)
-✔ 公司全称已脱敏，只算单独出现的（mask） (0.225625ms)
-✔ 手机号里的数字不算（placeholder） (0.322083ms)
-✔ 手机号里的数字不算（synthetic） (43.620708ms)
-✔ 手机号里的数字不算（mask） (0.533584ms)
-✔ 数字夹在长数字里不算（placeholder） (0.308ms)
-✔ 数字夹在长数字里不算（synthetic） (13.080875ms)
-✔ 数字夹在长数字里不算（mask） (0.363875ms)
-✔ 自定义可以处理长数字中的一段（placeholder） (0.195542ms)
-✔ 自定义可以处理长数字中的一段（synthetic） (0.161583ms)
-✔ 自定义可以处理长数字中的一段（mask） (0.140917ms)
-✔ 普通分类处理不了长数字中的一段（placeholder） (0.13375ms)
-✔ 普通分类处理不了长数字中的一段（synthetic） (0.128042ms)
-✔ 普通分类处理不了长数字中的一段（mask） (0.122ms)
-✔ 金额不拆小数（placeholder） (142.839083ms)
-✔ 金额不拆小数（synthetic） (0.505667ms)
-✔ 金额不拆小数（mask） (0.52ms)
-✔ 跨着已脱敏内容（placeholder） (0.368625ms)
-✔ 跨着已脱敏内容（synthetic） (0.536958ms)
-✔ 跨着已脱敏内容（mask） (0.349625ms)
-✔ 连着重复的字（placeholder） (0.263542ms)
-✔ 连着重复的字（synthetic） (0.259542ms)
-✔ 连着重复的字（mask） (0.572083ms)
-✔ 待确认内容也算（placeholder） (1.040834ms)
-✔ 待确认内容也算（synthetic） (0.853667ms)
-✔ 待确认内容也算（mask） (4.482167ms)
+✔ 多份文件、多处（placeholder） (34.344917ms)
+✔ 多份文件、多处（synthetic） (1.010875ms)
+✔ 多份文件、多处（mask） (0.83775ms)
+✔ 长词里的不算（placeholder） (0.976875ms)
+✔ 长词里的不算（synthetic） (0.643542ms)
+✔ 长词里的不算（mask） (0.547ms)
+✔ 新词更长，会盖过已有短词（placeholder） (0.36375ms)
+✔ 新词更长，会盖过已有短词（synthetic） (0.279375ms)
+✔ 新词更长，会盖过已有短词（mask） (0.282333ms)
+✔ 已经在词库里（placeholder） (0.331708ms)
+✔ 已经在词库里（synthetic） (0.280167ms)
+✔ 已经在词库里（mask） (0.238833ms)
+✔ 前面的本次词先占住了（placeholder） (0.329625ms)
+✔ 前面的本次词先占住了（synthetic） (0.249667ms)
+✔ 前面的本次词先占住了（mask） (0.20975ms)
+✔ 白名单里的长词拦不住（placeholder） (0.362042ms)
+✔ 白名单里的长词拦不住（synthetic） (0.250166ms)
+✔ 白名单里的长词拦不住（mask） (0.23375ms)
+✔ 词本身在白名单，选了会移出（placeholder） (0.188959ms)
+✔ 词本身在白名单，选了会移出（synthetic） (0.170042ms)
+✔ 词本身在白名单，选了会移出（mask） (0.164667ms)
+✔ 区分大小写（placeholder） (0.227792ms)
+✔ 区分大小写（synthetic） (0.168ms)
+✔ 区分大小写（mask） (0.171958ms)
+✔ 公司全称已脱敏，只算单独出现的（placeholder） (0.790667ms)
+✔ 公司全称已脱敏，只算单独出现的（synthetic） (0.536041ms)
+✔ 公司全称已脱敏，只算单独出现的（mask） (0.26925ms)
+✔ 手机号里的数字不算（placeholder） (0.354666ms)
+✔ 手机号里的数字不算（synthetic） (9.459459ms)
+✔ 手机号里的数字不算（mask） (0.383875ms)
+✔ 数字夹在长数字里不算（placeholder） (0.204708ms)
+✔ 数字夹在长数字里不算（synthetic） (0.16825ms)
+✔ 数字夹在长数字里不算（mask） (0.1485ms)
+✔ 自定义可以处理长数字中的一段（placeholder） (0.133875ms)
+✔ 自定义可以处理长数字中的一段（synthetic） (0.132583ms)
+✔ 自定义可以处理长数字中的一段（mask） (0.125125ms)
+✔ 普通分类处理不了长数字中的一段（placeholder） (0.12125ms)
+✔ 普通分类处理不了长数字中的一段（synthetic） (0.121ms)
+✔ 普通分类处理不了长数字中的一段（mask） (0.216916ms)
+✔ 金额不拆小数（placeholder） (0.185708ms)
+✔ 金额不拆小数（synthetic） (0.127791ms)
+✔ 金额不拆小数（mask） (0.119916ms)
+✔ 跨着已脱敏内容（placeholder） (0.161834ms)
+✔ 跨着已脱敏内容（synthetic） (0.153209ms)
+✔ 跨着已脱敏内容（mask） (0.135084ms)
+✔ 连着重复的字（placeholder） (0.121417ms)
+✔ 连着重复的字（synthetic） (0.11875ms)
+✔ 连着重复的字（mask） (0.11575ms)
+✔ 待确认内容也算（placeholder） (0.256292ms)
+✔ 待确认内容也算（synthetic） (0.154333ms)
+✔ 待确认内容也算（mask） (0.1405ms)
 ℹ tests 51
 ℹ suites 0
 ℹ pass 51
@@ -164,15 +167,15 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2166.613792
-✔ 116：正文没有的颜色，底部不出现 (91.722833ms)
-✔ 116：颜色说明写明数量，并与正文一致 (11.040042ms)
-✔ 116：多份文件时只说明当前这份 (2.495792ms)
-✔ 116：标题和空白页提示不误导 (1.266166ms)
-✔ 116、129：无钥匙或未命中时不能导出和复制，有效命中可以 (12.872542ms)
-✔ 131：疑似、未匹配与未出现项各算各的，别把待确认编号算入未出现 (0.849333ms)
-✔ 131：空稿、部分无命中和异步缺结果都不能判整批成功 (0.482875ms)
-✔ 129：相同编号带不同后缀、不同原词视为冲突，完全相同可复用 (19.79375ms)
+ℹ duration_ms 468.045083
+✔ 116：正文没有的颜色，底部不出现 (29.398417ms)
+✔ 116：颜色说明写明数量，并与正文一致 (25.567875ms)
+✔ 116：多份文件时只说明当前这份 (2.359917ms)
+✔ 116：标题和空白页提示不误导 (2.970792ms)
+✔ 116、129：无钥匙或未命中时不能导出和复制，有效命中可以 (10.352125ms)
+✔ 131：疑似、未匹配与未出现项各算各的，别把待确认编号算入未出现 (0.376709ms)
+✔ 131：空稿、部分无命中和异步缺结果都不能判整批成功 (0.529875ms)
+✔ 129：相同编号带不同后缀、不同原词视为冲突，完全相同可复用 (11.276542ms)
 ℹ tests 8
 ℹ suites 0
 ℹ pass 8
@@ -180,11 +183,11 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3460.178666
-✔ restoreSourceRuns：精确/仿真/疑似/未匹配均映射到准确原段 (1.467125ms)
-✔ restoreSourceRuns：纯文本编辑防抖期间，修改区外的高亮保持稳定不漂移 (0.148875ms)
-✔ restoreLegend：去除冗余颜色前缀并返回结构化计数，同时延续 #116 诚实原则 (0.14575ms)
-✔ RestoreView SSR：同时为只读 Office 和纯文本渲染中栏着色层、可点击芯片与未还原清单按钮 (164.353167ms)
+ℹ duration_ms 667.959709
+✔ restoreSourceRuns：精确/仿真/疑似/未匹配均映射到准确原段 (1.222333ms)
+✔ restoreSourceRuns：纯文本编辑防抖期间，修改区外的高亮保持稳定不漂移 (0.139541ms)
+✔ restoreLegend：去除冗余颜色前缀并返回结构化计数，同时延续 #116 诚实原则 (0.14425ms)
+✔ RestoreView SSR：同时为只读 Office 和纯文本渲染中栏着色层、可点击芯片与未还原清单按钮 (13.81975ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -192,13 +195,13 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2789.9525
-✔ drop effects converge to 4 featured + 5 more while preserving all 9 legacy styles (1.03775ms)
-✔ inDocSearch finds case-insensitive matches, splits highlights, and counts preview segments (0.282541ms)
-✔ crossDocReview navigates seamlessly forward and backward across documents with pending items (0.282916ms)
-✔ category color groups stay strictly within 5 restrained semantic groups (0.11375ms)
-✔ category coloring CSS uses unified tokens across light/dark/system-dark and styles both tok-core and tok-suffix (4.453125ms)
-✔ preview footer has narrow-container responsive guard and no 5-dot category legend clutter (0.899875ms)
+ℹ duration_ms 539.739583
+✔ drop effects converge to 4 featured + 5 more while preserving all 9 legacy styles (0.894792ms)
+✔ inDocSearch finds case-insensitive matches, splits highlights, and counts preview segments (0.277959ms)
+✔ crossDocReview navigates seamlessly forward and backward across documents with pending items (0.285709ms)
+✔ category color groups stay strictly within 5 restrained semantic groups (0.113667ms)
+✔ category coloring CSS uses unified tokens across light/dark/system-dark and styles both tok-core and tok-suffix (4.8145ms)
+✔ preview footer has narrow-container responsive guard and no 5-dot category legend clutter (1.056ms)
 ℹ tests 6
 ℹ suites 0
 ℹ pass 6
@@ -206,12 +209,12 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 11.966667
-✔ direct single-row rule switches keep 8 top-level entries and accurate default counts (0.740375ms)
-✔ Plan B removes sandbox card, the old 9-step onboarding tour, 10s walkthrough, and press-and-hold burn files (0.243584ms)
-✔ Plan B sets drop effects default to false and placeholder color mode default to source (0.073666ms)
-✔ Plan B CSS restores single-row rule-bar, bottom-right subtle light toast, and cleans up removed UI styles (2.763167ms)
-✔ Feedback 106/111/112 source invariants: magnifier toggle, shortcut modal removed, toast durations converged (2.915208ms)
+ℹ duration_ms 11.775459
+✔ direct single-row rule switches keep 8 top-level entries and accurate default counts (0.653333ms)
+✔ Plan B removes sandbox card, the old 9-step onboarding tour, 10s walkthrough, and press-and-hold burn files (0.208ms)
+✔ Plan B sets drop effects default to false and placeholder color mode default to source (0.066125ms)
+✔ Plan B CSS restores single-row rule-bar, bottom-right subtle light toast, and cleans up removed UI styles (2.45575ms)
+✔ Feedback 106/111/112 source invariants: magnifier toggle, shortcut modal removed, toast durations converged (1.58175ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -219,4 +222,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 1418.1875
+ℹ duration_ms 591.138708
