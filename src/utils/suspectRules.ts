@@ -8,6 +8,7 @@ import {
   ORG_ALWAYS_LEAD,
   ORG_UNLESS_SHORT_LEAD,
 } from "./generalOrgRules";
+import { LawTitles } from "./lawTitles";
 import { findUnclearRegions } from "./regionRules";
 import type { EntityCategory, RuleConfig } from "../types";
 import { anyContact, ruleAllows } from "./ruleSwitches";
@@ -63,7 +64,7 @@ const PERSON_VERB = new RegExp(
   "g"
 );
 const AMOUNT =
-  /(?:金额|报价|总价|单价|合计|总计|总额|预算|价款|货款|税额|含税价|不含税价|未税价|违约金|保证金|质保金|押金|租金|服务费|工资|薪资|月薪|年薪|奖金|尾款|定金|首付款|首付|投资|营收|收入|利润|成本|费用)[^0-9\r\n。；;！？]{0,6}?(?:\r?\n[^0-9\r\n。；;！？]{0,4}?)?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:[ ]?[万亿])?)/g;
+  /(?:金额|报价|总价|单价|合计|总计|总额|预算|价款|货款|税额|含税价|不含税价|未税价|违约金|保证金|质保金|押金|租金|服务费|工资|薪资|月薪|年薪|奖金|尾款|定金|首付款|首付|投资|营收|收入|利润|成本|费用)[^0-9\r\n。；;！？]{0,6}?(?:\r?\n[^0-9\r\n。；;！？]{0,4}?)?((?:[1-9][0-9]{0,2}(?:[ \u00A0\u202F\u2009][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ ]?[万亿])?)/g;
 const IP = /[0-9]{1,3}(?:\.[0-9]{1,3}){3}/g;
 const SECRET =
   /(?:密码|口令|密钥|password|passwd|pwd|token|secret|api[_-]?key)["']?[ \t]*(?:[：:=]|为|是)[ \t]*["']?([A-Za-z0-9!@#%^&*_+=.~-]{6,64})/gi;
@@ -132,7 +133,7 @@ function trimLead(
       const rest = body.slice(p + cue.length);
       const insideName =
         (cue === "为" && body.charAt(p - 1) === "华") ||
-        (cue === "和" && inSet("平谐信记美", rest.charAt(0)));
+        (cue === "和" && (body.charAt(p - 1) === "共" || inSet("国平谐信记美", rest.charAt(0))));
       if (!insideName && rest.length >= minLeft) {
         cut += p + cue.length;
         break;
@@ -156,6 +157,7 @@ const SUFFIX_CONTINUES: Record<string, string> = {
 };
 
 function orgRanges(text: string): Array<[number, number]> {
+  const lawTitles = LawTitles.find(text);
   const out: Array<[number, number]> = [];
   for (const m of text.matchAll(ORG_SUFFIX)) {
     const suffixAt = m.index;
@@ -190,7 +192,9 @@ function orgRanges(text: string): Array<[number, number]> {
       : /^[某各该本每这那两几多一其等家所个此]/.test(body) || GENERIC_ORGS.has(body);
     const continues = inSet(SUFFIX_CONTINUES[m[0]] ?? "", text.charAt(end));
     const runOn = weak && body.length > (start === sentenceStart ? 8 : 10);
-    if (body.length >= 2 && !generic && !continues && !runOn) out.push([start, end]);
+    if (body.length >= 2 && !generic && !continues && !runOn && !lawTitles.covers(start, end, "org")) {
+      out.push([start, end]);
+    }
   }
   return out;
 }
@@ -277,6 +281,7 @@ export function findSuspectRanges(
   rules: RuleConfig,
   whitelist: ReadonlySet<string>
 ): SuspectRange[] {
+  const lawTitles = LawTitles.find(text);
   const urls = [...text.matchAll(URL_RE)].map((m) => [m.index, m.index + m[0].length]);
   const wlRanges = findWhitelistRanges(text, whitelist);
   const out: SuspectRange[] = [];
@@ -285,6 +290,7 @@ export function findSuspectRanges(
     if (
       !value ||
       !ruleAllows(rules, category) ||
+      lawTitles.covers(start, end, category) ||
       whitelist.has(value) ||
       wlRanges.some(([ws, we]) => start < we && ws < end) ||
       urls.some(([s, e]) => start < e && s < end) ||

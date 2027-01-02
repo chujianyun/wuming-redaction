@@ -2,11 +2,13 @@
 // Deterministic L2 general enterprise & industry institution recognizer.
 
 import { endsWithVerbAndLevel, isLevelOnly, stripActions } from "./placeGuard";
+import { extractCorporateIndustry, ORG_INDUSTRY_CORES } from "./entitySuffix";
+import { LawTitles } from "./lawTitles";
 import type { EntityCategory, MatchSource } from "../types";
 import type { MergeableSpan } from "./regionRules";
 
 export const ORG_ALWAYS_LEAD = [
-  "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
+  "委托", "根据", "关于", "以及", "包括", "包含", "不含", "另含", "含有", "通过", "其中", "我们", "甲方", "乙方", "丙方",
   "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
   "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
   "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
@@ -134,7 +136,7 @@ export function isWeakOrgGeneric(body: string, suffix: string): boolean {
 }
 
 const GENERAL_ORG_SUFFIX_RE =
-  /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|集团公司|合伙企业|律师事务所|会计师事务所|税务师事务所|资产评估事务所|公证处|中心支公司|分公司|支公司|营业部|办事处|中心支行|分行|支行|中西医结合医院|妇幼保健院|保健院|卫生院|医院|口腔诊所|中医诊所|医疗美容门诊部|诊所|门诊部|健康体检中心|体检中心|医疗中心|中心血站|连锁药房|大药房|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社|研究院|设计院|研究所|银行|大学|学院/g;
+  /(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|集团公司|合伙企业|律师事务所|会计师事务所|税务师事务所|资产评估事务所|审计事务所|公证处|中心支公司|分公司|支公司|营业部|办事处|中心支行|分行|支行|中西医结合医院|妇幼保健院|保健院|卫生院|医院|口腔诊所|中医诊所|医疗美容门诊部|诊所|门诊部|健康体检中心|体检中心|医疗中心|中心血站|连锁药房|大药房|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社|研究院|设计院|研究所|经营部|经销部|工作室|商行|制药厂|制造厂|加工厂|食品厂|服装厂|家具厂|机械厂|化工厂|印刷厂|水泥厂|建材厂|电子厂|电器厂|纺织厂|塑料厂|五金厂|工厂|银行|大学|学院|公司/g;
 
 const CHANNEL1_EXACT = new Set([
   "股份公司",
@@ -144,8 +146,79 @@ const CHANNEL1_EXACT = new Set([
   "会计师事务所",
   "税务师事务所",
   "资产评估事务所",
+  "审计事务所",
   "公证处",
 ]);
+
+const SOLE_PROPRIETORSHIP_SUFFIXES = new Set(["经营部", "经销部", "工作室", "商行"]);
+
+const ORG_INDUSTRY_CORE_SET = new Set(ORG_INDUSTRY_CORES);
+
+const GENERIC_COMMERCIAL_STEMS_LIST = [
+  "中标", "招标", "投标", "施工", "承建", "承包", "分包", "挂靠", "拟选", "候选", "入选",
+  "指定", "委托", "采购", "供货", "供应", "运营", "开发", "成立", "设立", "组建", "注册",
+  "注销", "收购", "合并", "参股", "全资", "旗下", "关联", "外包", "上市", "国有", "民营",
+  "私营", "外资", "合资", "独资", "大型", "中型", "小型", "知名", "著名", "专业", "正规",
+  "本地", "当地", "周边", "附近", "上述", "前述", "有关", "相关", "其他", "其余", "所有",
+  "全部", "各类", "各大", "多个", "部分", "不同", "普通", "一般", "传统", "现代", "新兴",
+  "新型", "初创", "头部", "龙头", "骨干", "核心", "项目", "平台", "代理", "第三方", "母",
+  "子", "总", "全资子", "控股子", "关联方", "合作方", "甲", "乙", "丙", "丁",
+  "个体", "个人", "名师", "劳模", "创新", "创业", "科研", "技能", "大师", "博士", "专家",
+  "党员", "志愿", "创意", "摄影", "美术", "音乐", "舞蹈", "书法", "心理", "法律", "家政",
+  "维修", "美容", "美发", "图文", "烟酒", "茶烟", "副食", "日杂", "农资", "农机", "蔬菜",
+  "水果", "生鲜", "水产", "鲜花", "鞋帽", "母婴", "办公", "文具", "电脑", "数码", "手机",
+  "家电", "瓷砖", "门窗", "木业", "钢材", "石材", "管业", "劳保", "保健", "茶叶", "土特产",
+  "直营", "批发", "零售", "特产", "智能", "数字", "绿色", "灯塔", "超级", "未来", "地下",
+  "无人", "智慧", "电池", "芯片", "代工", "黑", "老", "新", "大", "小",
+];
+const GENERIC_COMMERCIAL_STEMS = new Set(GENERIC_COMMERCIAL_STEMS_LIST);
+
+function isFactorySuffix(suffix: string): boolean {
+  return suffix === "工厂" || suffix.endsWith("厂");
+}
+
+function isGenericTailOrEmpty(tail: string): boolean {
+  return (
+    !tail ||
+    GENERIC_ORGS.has(tail) ||
+    ORG_INDUSTRY_CORE_SET.has(tail) ||
+    GENERIC_COMMERCIAL_STEMS.has(tail)
+  );
+}
+
+function isGenericCommercialStem(stem: string): boolean {
+  if (
+    Array.from(stem).length < 2 ||
+    isWeakOrgGeneric(stem, "") ||
+    GENERIC_ORGS.has(stem) ||
+    ORG_INDUSTRY_CORE_SET.has(stem) ||
+    GENERIC_COMMERCIAL_STEMS.has(stem)
+  ) {
+    return true;
+  }
+  const stemLen = Array.from(stem).length;
+  for (const w of GENERIC_COMMERCIAL_STEMS_LIST) {
+    const wLen = Array.from(w).length;
+    if (wLen >= 2 && stem.startsWith(w) && stemLen <= wLen + 2 && isGenericTailOrEmpty(stem.slice(w.length))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isValidShortCompanyBody(body: string): boolean {
+  if (isWeakOrgGeneric(body, "公司")) return false;
+  const [stem, industry] = extractCorporateIndustry(body);
+  if (!industry) return false;
+  return !isGenericCommercialStem(stem);
+}
+
+function isValidProprietorshipOrFactoryBody(body: string, suffix: string): boolean {
+  if (isWeakOrgGeneric(body, suffix) || isGenericCommercialStem(body)) return false;
+  const [stem, industry] = extractCorporateIndustry(body);
+  if (industry && isGenericCommercialStem(stem)) return false;
+  return true;
+}
 
 const BRANCH_SUFFIXES = new Set([
   "中心支公司",
@@ -225,7 +298,9 @@ function trimLead(text: string, start: number, bodyEnd: number): number {
       const rest = body.slice(p + cue.length);
       const insideName =
         (cue === "为" && body.charAt(p - 1) === "华") ||
-        (cue === "和" && rest.length > 0 && "平谐信记美顺康泰瑞".includes(rest.charAt(0)));
+        (cue === "和" &&
+          (body.charAt(p - 1) === "共" ||
+            (rest.length > 0 && "国平谐信记美顺康泰瑞".includes(rest.charAt(0)))));
       if (!insideName && rest.length >= 2) {
         cut += p + cue.length;
         break;
@@ -265,6 +340,7 @@ function wrapsWhitelistedTail(
 }
 
 function scanGeneralOrgRanges(text: string): Array<[number, number, boolean, number]> {
+  const lawTitles = LawTitles.find(text);
   const out: Array<[number, number, boolean, number]> = [];
   for (const m of text.matchAll(GENERAL_ORG_SUFFIX_RE)) {
     const suffix = m[0];
@@ -273,7 +349,7 @@ function scanGeneralOrgRanges(text: string): Array<[number, number, boolean, num
     const last = out[out.length - 1];
     const floor = last ? last[1] : 0;
     let start = suffixAt;
-    while (start > floor && suffixAt - start < 20 && /^[\u4e00-\u9fa5（）()]$/.test(text[start - 1])) {
+    while (start > floor && suffixAt - start < 24 && /^[\u4e00-\u9fa5（）()]$/.test(text[start - 1])) {
       start -= 1;
     }
 
@@ -321,14 +397,31 @@ function scanGeneralOrgRanges(text: string): Array<[number, number, boolean, num
       continue;
     }
 
-    const generic = weak
-      ? isWeakOrgGeneric(body, suffix)
-      : /^[某各该本每这那两几多一其等家所个此]/.test(body) || GENERIC_ORGS.has(body);
+    if (lawTitles.covers(start, end, "org")) {
+      continue;
+    }
+
+    const generic =
+      suffix === "公司"
+        ? !isValidShortCompanyBody(body)
+        : SOLE_PROPRIETORSHIP_SUFFIXES.has(suffix) || isFactorySuffix(suffix)
+        ? !isValidProprietorshipOrFactoryBody(body, suffix)
+        : weak
+        ? isWeakOrgGeneric(body, suffix)
+        : /^[某各该本每这那两几多一其等家所个此]/.test(body) || GENERIC_ORGS.has(body);
     if (generic) {
       continue;
     }
 
-    const maxWeakBody = BRANCH_SUFFIXES.has(suffix)
+    const maxWeakBody = SOLE_PROPRIETORSHIP_SUFFIXES.has(suffix)
+      ? start === sentenceStart
+        ? 16
+        : 18
+      : suffix === "公司" || isFactorySuffix(suffix)
+      ? start === sentenceStart
+        ? 12
+        : 14
+      : BRANCH_SUFFIXES.has(suffix)
       ? start === sentenceStart
         ? 6
         : 8

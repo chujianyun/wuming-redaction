@@ -10,6 +10,7 @@ use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::fake_numbers::is_own_fake;
 use crate::redactor::general_org::resolve_general_org_spans;
 use crate::redactor::hardware::ExecutionContext;
+use crate::redactor::law_titles::LawTitles;
 use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
 };
@@ -959,6 +960,13 @@ fn redact_batch_internal(
         } else {
             accepted
         };
+        let law_titles = LawTitles::find(&doc.content);
+        let accepted: Vec<Span> = accepted
+            .into_iter()
+            .filter(|s| {
+                s.source == MatchSource::Dict || !law_titles.covers(s.start, s.end, s.category)
+            })
+            .collect();
         let doc_anchors = if config.region_admin {
             extract_anchor_region_stems_from_spans(&accepted)
         } else {
@@ -1017,7 +1025,12 @@ fn redact_batch_internal(
                 &whitelist_set,
             );
             if !short_regions.is_empty() {
-                accepted.extend(short_regions);
+                let law_titles = LawTitles::find(&doc.content);
+                accepted.extend(
+                    short_regions
+                        .into_iter()
+                        .filter(|s| !law_titles.covers(s.start, s.end, s.category)),
+                );
                 accepted.sort_by_key(|s| s.start);
             }
         }

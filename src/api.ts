@@ -22,6 +22,7 @@ import {
 } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findWhitelistRanges, resolveGeneralOrgSpans } from "./utils/generalOrgRules";
+import { LawTitles } from "./utils/lawTitles";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseCollisionFreeScaleFactor,
@@ -616,29 +617,29 @@ function browserFallbackRedactBatch(
 
       const prefixTarget = rules.keepAmountUnit ? 1 : 0;
       addAmountRegex(
-        /(?:¥|￥|\$|€|£)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        /(?:¥|￥|\$|€|£)[ \t]*((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
         prefixTarget
       );
       addAmountRegex(
-        /(?:¥|￥|\$|€|£)[ \t]*[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        /(?:¥|￥|\$|€|£)[ \t]*[\[【（(〔][ \t]*((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
         prefixTarget
       );
       addAmountRegex(
-        /(?<![A-Za-z])(?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        /(?<![A-Za-z])(?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
         prefixTarget
       );
       addAmountRegex(
-        /(?<![A-Za-z])(?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
+        /(?<![A-Za-z])(?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*[\[【（(〔][ \t]*((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?/g,
         prefixTarget
       );
 
       const suffixTarget = rules.keepAmountUnit ? 1 : 0;
       addAmountRegex(
-        /(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)/g,
+        /(?<![0-9.])((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)/g,
         suffixTarget
       );
       addAmountRegex(
-        /[\[【（(〔][ \t]*(\d+(?:,\d{3})*(?:\.\d+)?)[ \t]*[\]】）)〕][ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)/g,
+        /[\[【（(〔][ \t]*((?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?))[ \t]*[\]】）)〕][ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)/g,
         suffixTarget
       );
 
@@ -818,9 +819,13 @@ function browserFallbackRedactBatch(
     const generalOrgResolvedAccepted = rules.orgGeneral
       ? resolveGeneralOrgSpans(doc.content, orgResolvedAccepted, wl)
       : orgResolvedAccepted;
-    const primaryAccepted = rules.regionMergeAdjacent
+    const mergedAddrAccepted = rules.regionMergeAdjacent
       ? mergeAdjacentRegionAddressSpans(doc.content, generalOrgResolvedAccepted)
       : generalOrgResolvedAccepted;
+    const lawTitles = LawTitles.find(doc.content);
+    const primaryAccepted = mergedAddrAccepted.filter(
+      (s) => s.source === "dict" || !lawTitles.covers(s.start, s.end, s.category)
+    );
 
     return { doc, primaryAccepted, suspects };
   });
@@ -863,9 +868,12 @@ function browserFallbackRedactBatch(
         wl
       );
       if (shortRegions.length > 0) {
+        const lawTitles = LawTitles.find(doc.content);
         finalAccepted = [
           ...primaryAccepted,
-          ...shortRegions.map((r) => ({ ...r, source: "regex" as const })),
+          ...shortRegions
+            .filter((r) => !lawTitles.covers(r.start, r.end, r.category))
+            .map((r) => ({ ...r, source: "regex" as const })),
         ].sort((a, b) => a.start - b.start);
       }
     }

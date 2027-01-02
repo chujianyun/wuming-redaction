@@ -5,12 +5,12 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
-/// Returns `true` when `token` looks like a proportionally scaled amount (e.g. `63万元`, `RMB630`, `€315`, `1,200.50`).
+/// Returns `true` when `token` looks like a proportionally scaled amount (e.g. `63万元`, `RMB630`, `€315`, `1,200.50`, `1 647.87`).
 pub fn is_scaled_amount_token(token: &str) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"^(?:(?:¥|￥|\$|€|£|RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*)?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?$",
+            r"^(?:(?:¥|￥|\$|€|£|RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*)?(?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?$",
         )
         .unwrap()
     })

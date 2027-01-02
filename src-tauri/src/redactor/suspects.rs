@@ -8,6 +8,7 @@ use crate::domain::{EntityCategory, RuleConfig, Span};
 use crate::redactor::general_org::{
     is_weak_org_generic, GENERIC_ORGS, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD,
 };
+use crate::redactor::law_titles::LawTitles;
 use crate::redactor::regions::{find_unclear_regions, find_whitelist_ranges, RegionRuleOptions};
 use crate::redactor::rules::{is_valid_luhn, is_valid_uscc, looks_like_cn_id_card};
 use regex::Regex;
@@ -75,7 +76,7 @@ fn patterns() -> &'static Patterns {
             org_suffix: re(r"(?:集团)?(?:股份)?有限(?:责任)?公司|股份公司|中心支公司|分公司|支公司|营业部|集团公司|合伙企业|律师事务所|会计师事务所|税务师事务所|资产评估事务所|事务所|公证处|研究院|设计院|研究所|集团|银行|中心支行|分行|支行|妇幼保健院|保健院|卫生院|医院|口腔诊所|中医诊所|医疗美容门诊部|诊所|门诊部|健康体检中心|体检中心|医疗中心|中心血站|连锁药房|大药房|大学|学院|广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社"),
             person_title: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{0,2}})(先生|女士|小姐|老师|同志|总)")),
             person_verb: re(&format!(r"([{SURNAMES}][\u{{4e00}}-\u{{9fa5}}]{{1,2}})(?:表示|认为|指出|介绍|强调|汇报|提出|签字|签名)")),
-            amount: re(r"(?:金额|报价|总价|单价|合计|总计|总额|预算|价款|货款|税额|含税价|不含税价|未税价|违约金|保证金|质保金|押金|租金|服务费|工资|薪资|月薪|年薪|奖金|尾款|定金|首付款|首付|投资|营收|收入|利润|成本|费用)[^0-9\r\n。；;！？]{0,6}?(?:\r?\n[^0-9\r\n。；;！？]{0,4}?)?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?(?:[ ]?[万亿])?)"),
+            amount: re(r"(?:金额|报价|总价|单价|合计|总计|总额|预算|价款|货款|税额|含税价|不含税价|未税价|违约金|保证金|质保金|押金|租金|服务费|工资|薪资|月薪|年薪|奖金|尾款|定金|首付款|首付|投资|营收|收入|利润|成本|费用)[^0-9\r\n。；;！？]{0,6}?(?:\r?\n[^0-9\r\n。；;！？]{0,4}?)?((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ ]?[万亿])?)"),
             ip: re(r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}"),
             secret: re(r#"(?i)(?:密码|口令|密钥|password|passwd|pwd|token|secret|api[_-]?key)["']?[ \t]*(?:[：:=]|为|是)[ \t]*["']?([A-Za-z0-9!@#%^&*_+=.~-]{6,64})"#),
         }
@@ -129,7 +130,9 @@ fn trim_lead(
         let found = body.rmatch_indices(cue).map(|(p, _)| p).find(|&p| {
             let after = p + cue.len();
             let inside_name = (*cue == "为" && body[..p].ends_with('华'))
-                || (*cue == "和" && body[after..].starts_with(['平', '谐', '信', '记', '美']));
+                || (*cue == "和"
+                    && (body[..p].ends_with('共')
+                        || body[after..].starts_with(['国', '平', '谐', '信', '记', '美'])));
             !inside_name && body[after..].chars().count() >= min_left
         });
         if let Some(p) = found {
@@ -155,6 +158,7 @@ pub(crate) fn category_for_label(label: &str) -> EntityCategory {
 }
 
 fn org_spans(text: &str) -> Vec<(usize, usize)> {
+    let law_titles = LawTitles::find(text);
     let mut out: Vec<(usize, usize)> = Vec::new();
     for m in patterns().org_suffix.find_iter(text) {
         let floor = out.last().map_or(0, |&(_, end)| end);
@@ -248,7 +252,12 @@ fn org_spans(text: &str) -> Vec<(usize, usize)> {
         };
         // Without a suffix as strong as `有限公司`, a long untrimmed run is a sentence, not a name.
         let run_on = weak && body_len > if start == sentence_start { 8 } else { 10 };
-        if body_len >= 2 && !generic && !continues && !run_on {
+        if body_len >= 2
+            && !generic
+            && !continues
+            && !run_on
+            && !law_titles.covers(start, m.end(), EntityCategory::Org)
+        {
             out.push((start, m.end()));
         }
     }
@@ -320,6 +329,7 @@ pub fn find_suspect_spans(
     whitelist: &HashSet<String>,
 ) -> Vec<SuspectSpan> {
     let p = patterns();
+    let law_titles = LawTitles::find(text);
     let urls: Vec<(usize, usize)> = p.url.find_iter(text).map(|m| (m.start(), m.end())).collect();
     let wl_ranges = find_whitelist_ranges(text, whitelist);
     let mut out: Vec<SuspectSpan> = Vec::new();
@@ -329,6 +339,7 @@ pub fn find_suspect_spans(
         }
         let value = &text[start..end];
         if value.is_empty()
+            || law_titles.covers(start, end, category)
             || whitelist.contains(value)
             || wl_ranges.iter().any(|&(ws, we)| start < we && ws < end)
             || urls.iter().any(|&(s, e)| start < e && s < end)

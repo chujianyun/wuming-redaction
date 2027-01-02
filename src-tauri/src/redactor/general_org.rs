@@ -23,14 +23,16 @@
 //! Strictly mirrored 1:1 in `src/utils/generalOrgRules.ts`.
 
 use crate::domain::{EntityCategory, MatchSource, Span};
+use crate::redactor::law_titles::LawTitles;
 use crate::redactor::place_guard::{ends_with_verb_and_level, is_level_only, strip_actions};
 use crate::redactor::regions::find_whitelist_ranges;
+use crate::redactor::suffix::{extract_corporate_industry, ORG_INDUSTRY_CORES};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
 pub(crate) const ORG_ALWAYS_LEAD: &[&str] = &[
-    "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
+    "委托", "根据", "关于", "以及", "包括", "包含", "不含", "另含", "含有", "通过", "其中", "我们", "甲方", "乙方", "丙方",
     "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
     "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
     "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
@@ -203,8 +205,13 @@ fn matchers() -> &'static GeneralOrgMatchers {
                 r"广播电视台|电视台|日报社|晚报社|晨报社|早报社|商报社|时报社|报社|出版社|杂志社|通讯社|",
                 // Channel 2: Research & Engineering
                 r"研究院|设计院|研究所|",
+                // Channel 2: Sole proprietorships, factories & short corporate forms (Feedback #148/#149)
+                r"审计事务所|经营部|经销部|工作室|商行|",
+                r"制药厂|制造厂|加工厂|食品厂|服装厂|家具厂|机械厂|化工厂|印刷厂|水泥厂|建材厂|电子厂|电器厂|纺织厂|塑料厂|五金厂|工厂|",
                 // Channel 2: Finance & Higher Education
-                r"银行|大学|学院"
+                r"银行|大学|学院|",
+                // Short company form (must pass strict industry+brand guard below)
+                r"公司"
             ),
         )
         .expect("valid general org regex"),
@@ -231,8 +238,81 @@ fn is_channel1_strong(suffix: &str) -> bool {
                 | "会计师事务所"
                 | "税务师事务所"
                 | "资产评估事务所"
+                | "审计事务所"
                 | "公证处"
         )
+}
+
+fn is_sole_proprietorship_suffix(suffix: &str) -> bool {
+    matches!(suffix, "经营部" | "经销部" | "工作室" | "商行")
+}
+
+fn is_factory_suffix(suffix: &str) -> bool {
+    suffix == "工厂" || suffix.ends_with('厂')
+}
+
+/// Generic non-brand modifiers/nouns that must not pass as a company/shop/factory brand stem.
+const GENERIC_COMMERCIAL_STEMS: &[&str] = &[
+    "中标", "招标", "投标", "施工", "承建", "承包", "分包", "挂靠", "拟选", "候选", "入选",
+    "指定", "委托", "采购", "供货", "供应", "运营", "开发", "成立", "设立", "组建", "注册",
+    "注销", "收购", "合并", "参股", "全资", "旗下", "关联", "外包", "上市", "国有", "民营",
+    "私营", "外资", "合资", "独资", "大型", "中型", "小型", "知名", "著名", "专业", "正规",
+    "本地", "当地", "周边", "附近", "上述", "前述", "有关", "相关", "其他", "其余", "所有",
+    "全部", "各类", "各大", "多个", "部分", "不同", "普通", "一般", "传统", "现代", "新兴",
+    "新型", "初创", "头部", "龙头", "骨干", "核心", "项目", "平台", "代理", "第三方", "母",
+    "子", "总", "全资子", "控股子", "关联方", "合作方", "甲", "乙", "丙", "丁",
+    // Studio / proprietorship / factory generic descriptors
+    "个体", "个人", "名师", "劳模", "创新", "创业", "科研", "技能", "大师", "博士", "专家",
+    "党员", "志愿", "创意", "摄影", "美术", "音乐", "舞蹈", "书法", "心理", "法律", "家政",
+    "维修", "美容", "美发", "图文", "烟酒", "茶烟", "副食", "日杂", "农资", "农机", "蔬菜",
+    "水果", "生鲜", "水产", "鲜花", "鞋帽", "母婴", "办公", "文具", "电脑", "数码", "手机",
+    "家电", "瓷砖", "门窗", "木业", "钢材", "石材", "管业", "劳保", "保健", "茶叶", "土特产",
+    "直营", "批发", "零售", "特产", "智能", "数字", "绿色", "灯塔", "超级", "未来", "地下",
+    "无人", "智慧", "电池", "芯片", "代工", "黑", "老", "新", "大", "小",
+];
+
+fn is_generic_commercial_stem(stem: &str) -> bool {
+    stem.chars().count() < 2
+        || is_weak_org_generic(stem, "")
+        || GENERIC_ORGS.contains(&stem)
+        || ORG_INDUSTRY_CORES.contains(&stem)
+        || GENERIC_COMMERCIAL_STEMS.contains(&stem)
+        || GENERIC_COMMERCIAL_STEMS
+            .iter()
+            .filter(|w| w.chars().count() >= 2)
+            .any(|w| stem.starts_with(w) && stem.chars().count() <= w.chars().count() + 2 && is_generic_tail_or_empty(&stem[w.len()..]))
+}
+
+fn is_generic_tail_or_empty(tail: &str) -> bool {
+    tail.is_empty()
+        || GENERIC_ORGS.contains(&tail)
+        || ORG_INDUSTRY_CORES.contains(&tail)
+        || GENERIC_COMMERCIAL_STEMS.contains(&tail)
+}
+
+/// Short `XX<行业>公司` (e.g. `楚雄宏城家具公司`, `星河建筑公司`) must carry a known industry core
+/// AND a clean non-generic brand stem of >= 2 chars, strictly blocking generic phrases like
+/// `该公司`, `上市公司`, `建筑公司`, `国有建筑公司`, `专业招标代理公司`.
+fn is_valid_short_company_body(body: &str) -> bool {
+    if is_weak_org_generic(body, "公司") {
+        return false;
+    }
+    let (stem, industry) = extract_corporate_industry(body);
+    if industry.is_none() {
+        return false;
+    }
+    !is_generic_commercial_stem(stem)
+}
+
+fn is_valid_proprietorship_or_factory_body(body: &str, suffix: &str) -> bool {
+    if is_weak_org_generic(body, suffix) || is_generic_commercial_stem(body) {
+        return false;
+    }
+    let (stem, industry) = extract_corporate_industry(body);
+    if industry.is_some() && is_generic_commercial_stem(stem) {
+        return false;
+    }
+    true
 }
 
 fn is_branch_suffix(suffix: &str) -> bool {
@@ -292,7 +372,9 @@ fn trim_lead(text: &str, start: usize, body_end: usize) -> usize {
             let after = p + cue.len();
             let inside_name = (*cue == "为" && body[..p].ends_with('华'))
                 || (*cue == "和"
-                    && body[after..].starts_with(['平', '谐', '信', '记', '美', '顺', '康', '泰', '瑞']));
+                    && (body[..p].ends_with('共')
+                        || body[after..]
+                            .starts_with(['国', '平', '谐', '信', '记', '美', '顺', '康', '泰', '瑞'])));
             !inside_name && body[after..].chars().count() >= 2
         });
         if let Some(p) = found {
@@ -332,13 +414,14 @@ fn wraps_whitelisted_tail(
 }
 
 fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize, bool, usize)> {
+    let law_titles = LawTitles::find(text);
     let mut out: Vec<(usize, usize, bool, usize)> = Vec::new();
     for m in matchers().suffix_re.find_iter(text) {
         let suffix = m.as_str();
         let floor = out.last().map_or(0, |&(_, end, _, _)| end);
         let mut start = m.start();
         for (count, (idx, c)) in text[floor..m.start()].char_indices().rev().enumerate() {
-            if count >= 20 || !(is_han(c) || "（）()".contains(c)) {
+            if count >= 24 || !(is_han(c) || "（）()".contains(c)) {
                 break;
             }
             start = floor + idx;
@@ -397,7 +480,15 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize, bool, usize)> {
             continue;
         }
 
-        let generic = if weak {
+        if law_titles.covers(start, m.end(), EntityCategory::Org) {
+            continue;
+        }
+
+        let generic = if suffix == "公司" {
+            !is_valid_short_company_body(body)
+        } else if is_sole_proprietorship_suffix(suffix) || is_factory_suffix(suffix) {
+            !is_valid_proprietorship_or_factory_body(body, suffix)
+        } else if weak {
             is_weak_org_generic(body, suffix)
         } else {
             body.starts_with([
@@ -410,8 +501,13 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize, bool, usize)> {
         }
 
         // Standalone branch suffixes (`XX分公司`/`XX支公司`) require clean non-generic prefix and
-        // modest length.
-        let max_weak_body = if is_branch_suffix(suffix) {
+        // modest length. Sole proprietorships frequently carry full city/district/street + brand +
+        // trade prefixes (e.g. `楚雄市鹿城霓缦之恋家纺经营部`).
+        let max_weak_body = if is_sole_proprietorship_suffix(suffix) {
+            if start == sentence_start { 16 } else { 18 }
+        } else if suffix == "公司" || is_factory_suffix(suffix) {
+            if start == sentence_start { 12 } else { 14 }
+        } else if is_branch_suffix(suffix) {
             if start == sentence_start { 6 } else { 8 }
         } else if start == sentence_start {
             8
