@@ -82,27 +82,27 @@ fn rules() -> &'static CompiledRules {
         uscc: Regex::new(r"(?:^|[^0-9A-Z])([0-9A-HJ-NPQRTUWXY]{2}[0-9]{6}[0-9A-HJ-NPQRTUWXY]{10})(?:[^0-9A-Z]|$)").unwrap(),
         email: Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap(),
         amount_prefix_symbol: Regex::new(
-            r"((?:¥|￥|\$|€|£)[ \t]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+            r"((?:¥|￥|\$|€|£)[ \t]*((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
         amount_prefix_symbol_bracketed: Regex::new(
-            r"((?:¥|￥|\$|€|£)[ \t]*[\[【（(〔][ \t]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+            r"((?:¥|￥|\$|€|£)[ \t]*[\[【（(〔][ \t]*((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
         amount_prefix_code: Regex::new(
-            r"((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+            r"((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
         amount_prefix_code_bracketed: Regex::new(
-            r"((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*[\[【（(〔][ \t]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
+            r"((?:RMB|CNY|USD|EUR|HKD|GBP|JPY)[ \t]*[\[【（(〔][ \t]*((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))(?:[ \t]*[\]】）)〕])?(?:[ \t]*(?:(?:万|亿|千|百)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)|万|亿))?)",
         )
         .unwrap(),
         amount_suffix: Regex::new(
-            r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
+            r"(?:^|[^0-9.])(((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))[ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元))",
         )
         .unwrap(),
         amount_suffix_bracketed: Regex::new(
-            r"[\[【（(〔][ \t]*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)[ \t]*[\]】）)〕][ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
+            r"[\[【（(〔][ \t]*((?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?))[ \t]*[\]】）)〕][ \t]*(?:万|亿)?(?:元|人民币|美元|美金|欧元|港元|港币|英镑|日元)",
         )
         .unwrap(),
         amount_cn_upper_with_unit: Regex::new(
@@ -359,10 +359,12 @@ fn push_amount_spans(
     claimed_ranges: &mut Vec<(usize, usize)>,
     out: &mut Vec<Span>,
 ) {
-    for caps in regex.captures_iter(text) {
+    let mut pos = 0usize;
+    while let Some(caps) = regex.captures_at(text, pos) {
         let Some(full_match) = caps.get(full_group_idx) else {
-            continue;
+            break;
         };
+        pos = full_match.end().max(pos + 1);
         let Some(target_match) = caps.get(target_group_idx) else {
             continue;
         };
@@ -576,22 +578,23 @@ pub fn find_regex_spans_with_region_merge(
             &mut spans,
         );
 
-        let suffix_target = if config.keep_amount_unit { 1 } else { 0 };
+        let suffix_target = if config.keep_amount_unit { 2 } else { 1 };
         push_amount_spans(
             &r.amount_suffix,
             text,
-            0,
+            1,
             suffix_target,
             whitelist,
             |_| true,
             &mut claimed_amount_ranges,
             &mut spans,
         );
+        let bracketed_suffix_target = if config.keep_amount_unit { 1 } else { 0 };
         push_amount_spans(
             &r.amount_suffix_bracketed,
             text,
             0,
-            suffix_target,
+            bracketed_suffix_target,
             whitelist,
             |_| true,
             &mut claimed_amount_ranges,

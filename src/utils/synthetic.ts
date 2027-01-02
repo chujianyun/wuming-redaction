@@ -8,6 +8,15 @@ import {
   extractCorporateIndustry,
   extractKeptEntitySuffix,
 } from "./entitySuffix";
+import {
+  nextCombinatorialName,
+  nextCombinatorialPerson,
+  BRAND_PARTS,
+  COMPOUND_PARTS,
+  PLACE_PARTS,
+  PUBLIC_ORG_PARTS,
+  ROAD_PARTS,
+} from "./fakeNames";
 import { nthFakeNumber, passesAChecksum } from "./fakeNumbers";
 import { parsePublicOrgParts } from "./publicOrgRules";
 import {
@@ -600,8 +609,8 @@ const PROJECT_POOL = [
 ];
 
 export const REGION_BASE_POOL = [
-  "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
-  "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+  "清澜", "明湖", "云渚", "青松", "松林", "南汀", "东岚", "白鹭",
+  "翠竹", "兰渚", "锦绣", "北渚", "枫林", "碧水", "银杏", "晨露",
   "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
   "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
   "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
@@ -839,6 +848,18 @@ export function hasStandaloneTokenInCorpus(haystack: string, token: string): boo
   return false;
 }
 
+const AMOUNT_NUMBER_RE =
+  /(?:[1-9]\d{0,2}(?:[ \u00A0\u202F\u2009]\d{3})+(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?)/;
+
+function detectAmountGroupSep(numStr: string): string | null {
+  const m = /[, \u00A0\u202F\u2009]/.exec(numStr);
+  return m ? m[0] : null;
+}
+
+function stripAmountGroupSeps(numStr: string): string {
+  return numStr.replace(/[, \u00A0\u202F\u2009]/g, "");
+}
+
 export function chooseCollisionFreeScaleFactor(
   seed: number,
   seedOffset: number,
@@ -853,7 +874,7 @@ export function chooseCollisionFreeScaleFactor(
   candidates.push(...EXTENDED_SCALE_FACTORS);
 
   const uniqueArabic = Array.from(
-    new Set(amountTexts.filter((s) => /\d+(?:,\d{3})*(?:\.\d+)?/.test(s)))
+    new Set(amountTexts.filter((s) => AMOUNT_NUMBER_RE.test(s)))
   );
   if (uniqueArabic.length === 0) return candidates[0];
 
@@ -885,8 +906,8 @@ export function formatAliasSuffix(aliasSlot: number): string {
   return out;
 }
 
-function formatWithCommas(intStr: string): string {
-  return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function formatWithGroupSep(intStr: string, sep: string): string {
+  return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
 
 function formatScaledNumberWithPrecision(
@@ -894,7 +915,7 @@ function formatScaledNumberWithPrecision(
   origDecimals: number,
   precision: number,
   trimTrailing: boolean,
-  hadCommas: boolean
+  groupSep: string | null
 ): string {
   const pow = 10 ** precision;
   const rounded = Math.round(val * pow) / pow;
@@ -902,9 +923,9 @@ function formatScaledNumberWithPrecision(
   if ((origDecimals === 0 || trimTrailing) && formatted.includes(".")) {
     formatted = formatted.replace(/\.?0+$/, "");
   }
-  if (hadCommas) {
+  if (groupSep !== null) {
     const [ip, fp] = formatted.split(".");
-    formatted = fp !== undefined ? `${formatWithCommas(ip)}.${fp}` : formatWithCommas(ip);
+    formatted = fp !== undefined ? `${formatWithGroupSep(ip, groupSep)}.${fp}` : formatWithGroupSep(ip, groupSep);
   }
   return formatted;
 }
@@ -915,11 +936,11 @@ function scaleAmountTextWithMinPrecision(
   minPrecision: number
 ): string | null {
   if (!Number.isFinite(factor) || factor <= 0) return null;
-  const m = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(orig);
+  const m = AMOUNT_NUMBER_RE.exec(orig);
   if (!m) return null;
   const numStr = m[0];
-  const hadCommas = numStr.includes(",");
-  const clean = numStr.replace(/,/g, "");
+  const groupSep = detectAmountGroupSep(numStr);
+  const clean = stripAmountGroupSeps(numStr);
   const dotIdx = clean.indexOf(".");
   const origDecimals = dotIdx >= 0 ? clean.length - dotIdx - 1 : 0;
   const val = Number(clean);
@@ -940,7 +961,7 @@ function scaleAmountTextWithMinPrecision(
     origDecimals,
     precision,
     minPrecision > origDecimals,
-    hadCommas
+    groupSep
   );
   return `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
 }
@@ -1895,6 +1916,12 @@ export class SyntheticGenerator {
   private neutralCorpCounter = 0;
   private addressCompoundCounter = 0;
   private roadCounter = 0;
+  private regionComboCursor = { value: 0 };
+  private neutralCorpComboCursor = { value: 0 };
+  private publicOrgComboCursor = { value: 0 };
+  private roadComboCursor = { value: 0 };
+  private addressComboCursor = { value: 0 };
+  private personComboCursor = { value: 0 };
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
   private corporateBrandBases = new Map<string, string>();
@@ -2001,7 +2028,20 @@ export class SyntheticGenerator {
           break;
         }
       }
-      if (!chosen) chosen = `示例机构${String(n).padStart(2, "0")}`;
+      if (!chosen) {
+        chosen =
+          nextCombinatorialName(
+            PUBLIC_ORG_PARTS,
+            this.seed,
+            this.publicOrgComboCursor,
+            (c) =>
+              !this.corpusHaystack.includes(c) &&
+              !this.usedPublicOrgBases.has(c) &&
+              !this.usedRegionBases.has(c) &&
+              !this.usedNeutralCorpBrands.has(c) &&
+              !this.usedTokens.has(c)
+          ) ?? `示例机构${String(n).padStart(2, "0")}`;
+      }
       this.usedPublicOrgBases.add(chosen);
     } else {
       const start = this.seed % ORG_BASE_POOL.length;
@@ -2013,7 +2053,19 @@ export class SyntheticGenerator {
           break;
         }
       }
-      if (!chosen) chosen = `示例企业${String(n).padStart(2, "0")}`;
+      if (!chosen) {
+        chosen =
+          nextCombinatorialName(
+            BRAND_PARTS,
+            (this.seed + 13) >>> 0,
+            this.neutralCorpComboCursor,
+            (c) =>
+              !this.corpusHaystack.includes(c) &&
+              !this.usedOrgBases.has(c) &&
+              !this.usedNeutralCorpBrands.has(c) &&
+              !this.usedTokens.has(c)
+          ) ?? `示例企业${String(n).padStart(2, "0")}`;
+      }
       this.usedOrgBases.add(chosen);
     }
     if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
@@ -2040,7 +2092,20 @@ export class SyntheticGenerator {
         break;
       }
     }
-    if (!chosen) chosen = `示例商${String(n).padStart(2, "0")}`;
+    if (!chosen) {
+      chosen =
+        nextCombinatorialName(
+          BRAND_PARTS,
+          this.seed,
+          this.neutralCorpComboCursor,
+          (c) =>
+            !this.corpusHaystack.includes(c) &&
+            !this.usedNeutralCorpBrands.has(c) &&
+            !this.usedRegionBases.has(c) &&
+            !this.usedPublicOrgBases.has(c) &&
+            !this.usedTokens.has(c)
+        ) ?? `示例商${String(n).padStart(2, "0")}`;
+    }
     this.usedNeutralCorpBrands.add(chosen);
     if (corefKey) this.corporateBrandBases.set(corefKey, chosen);
     if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
@@ -2058,7 +2123,20 @@ export class SyntheticGenerator {
         break;
       }
     }
-    if (!chosen) chosen = `示例地区${String(n).padStart(2, "0")}`;
+    if (!chosen) {
+      chosen =
+        nextCombinatorialName(
+          PLACE_PARTS,
+          this.seed,
+          this.regionComboCursor,
+          (c) =>
+            !this.corpusHaystack.includes(c) &&
+            !this.usedRegionBases.has(c) &&
+            !this.usedPublicOrgBases.has(c) &&
+            !this.usedNeutralCorpBrands.has(c) &&
+            !this.usedTokens.has(c)
+        ) ?? `示例地区${String(n).padStart(2, "0")}`;
+    }
     this.usedRegionBases.add(chosen);
     return chosen;
   }
@@ -2090,7 +2168,18 @@ export class SyntheticGenerator {
         break;
       }
     }
-    if (!chosen) chosen = `示例地段${String(n).padStart(2, "0")}`;
+    if (!chosen) {
+      chosen =
+        nextCombinatorialName(
+          COMPOUND_PARTS,
+          this.seed,
+          this.addressComboCursor,
+          (c) =>
+            !this.corpusHaystack.includes(c) &&
+            !this.usedAddressBases.has(c) &&
+            !this.usedTokens.has(c)
+        ) ?? `示例地段${String(n).padStart(2, "0")}`;
+    }
     this.usedAddressBases.add(chosen);
     return chosen;
   }
@@ -2115,7 +2204,18 @@ export class SyntheticGenerator {
         break;
       }
     }
-    if (!chosen) chosen = `示例道${String(n).padStart(2, "0")}`;
+    if (!chosen) {
+      chosen =
+        nextCombinatorialName(
+          ROAD_PARTS,
+          this.seed,
+          this.roadComboCursor,
+          (c) =>
+            !this.corpusHaystack.includes(c) &&
+            !this.usedRoadBases.has(c) &&
+            !this.usedTokens.has(c)
+        ) ?? `示例道${String(n).padStart(2, "0")}`;
+    }
     this.usedRoadBases.add(chosen);
     return chosen;
   }
@@ -2184,7 +2284,15 @@ export class SyntheticGenerator {
         break;
       }
     }
-    if (!chosen) chosen = isAscii ? `User ${String(n).padStart(2, "0")}` : `林某${String(n).padStart(2, "0")}`;
+    if (!chosen) {
+      chosen = isAscii
+        ? `User ${String(n).padStart(2, "0")}`
+        : nextCombinatorialPerson(
+            this.seed,
+            this.personComboCursor,
+            (c) => !this.usedTokens.has(c) && !this.corpusHaystack.includes(c)
+          ) ?? `林某${String(n).padStart(2, "0")}`;
+    }
     if (groupId !== undefined) this.groupPersonBase.set(groupId, chosen);
     return chosen;
   }
@@ -2453,11 +2561,11 @@ export class SyntheticGenerator {
   }
 
   nextSyntheticAmount(orig: string, preferredFactor: number | null = null): string {
-    const m = /\d+(?:,\d{3})*(?:\.\d+)?/.exec(orig);
+    const m = AMOUNT_NUMBER_RE.exec(orig);
     if (m) {
       const numStr = m[0];
-      const hadCommas = numStr.includes(",");
-      const clean = numStr.replace(/,/g, "");
+      const groupSep = detectAmountGroupSep(numStr);
+      const clean = stripAmountGroupSeps(numStr);
       const dotIdx = clean.indexOf(".");
       const origDecimals = dotIdx >= 0 ? clean.length - dotIdx - 1 : 0;
       const val = Number(clean);
@@ -2479,7 +2587,7 @@ export class SyntheticGenerator {
           const signed = attempt % 2 === 1 ? mag : -mag;
           const candVal = baseVal + signed * step;
           if (!Number.isFinite(candVal) || candVal <= 0) continue;
-          const formatted = formatScaledNumberWithPrecision(candVal, prec, prec, false, hadCommas);
+          const formatted = formatScaledNumberWithPrecision(candVal, prec, prec, false, groupSep);
           const out = `${orig.slice(0, m.index)}${formatted}${orig.slice(m.index + numStr.length)}`;
           if (this.isSafeAmountCandidate(orig, out)) return out;
         }

@@ -5,6 +5,10 @@
 
 use crate::domain::EntityCategory;
 use crate::redactor::dates::DateRuleOptions;
+use crate::redactor::fake_names::{
+    next_combinatorial_name, next_combinatorial_person, BRAND_PARTS, COMPOUND_PARTS, PLACE_PARTS,
+    PUBLIC_ORG_PARTS, ROAD_PARTS,
+};
 use crate::redactor::fake_numbers::{nth_fake_number, passes_a_checksum};
 use crate::redactor::public_org::parse_public_org_parts;
 use crate::redactor::regions::{
@@ -606,8 +610,8 @@ const PROJECT_POOL: &[&str] = &[
 ];
 
 const REGION_BASE_POOL: &[&str] = &[
-    "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
-    "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+    "清澜", "明湖", "云渚", "青松", "松林", "南汀", "东岚", "白鹭",
+    "翠竹", "兰渚", "锦绣", "北渚", "枫林", "碧水", "银杏", "晨露",
     "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
     "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
     "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
@@ -779,15 +783,33 @@ pub fn choose_collision_free_scale_factor(
 
 fn amount_number_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"\d+(?:,\d{3})*(?:\.\d+)?").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?:[1-9][0-9]{0,2}(?:[ \u{00A0}\u{202F}\u{2009}][0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)",
+        )
+        .unwrap()
+    })
 }
 
-fn format_with_commas(int_str: &str) -> String {
+fn detect_amount_group_sep(num_str: &str) -> Option<char> {
+    num_str
+        .chars()
+        .find(|&c| matches!(c, ',' | ' ' | '\u{00A0}' | '\u{202F}' | '\u{2009}'))
+}
+
+fn strip_amount_group_seps(num_str: &str) -> String {
+    num_str
+        .chars()
+        .filter(|&c| !matches!(c, ',' | ' ' | '\u{00A0}' | '\u{202F}' | '\u{2009}'))
+        .collect()
+}
+
+fn format_with_group_sep(int_str: &str, sep: char) -> String {
     let bytes = int_str.as_bytes();
     if bytes.len() <= 3 {
         return int_str.to_string();
     }
-    let mut out = String::with_capacity(bytes.len() + bytes.len() / 3);
+    let mut out = String::with_capacity(bytes.len() + (bytes.len() / 3) * sep.len_utf8());
     let first_group = bytes.len() % 3;
     let mut idx = 0;
     if first_group > 0 {
@@ -796,7 +818,7 @@ fn format_with_commas(int_str: &str) -> String {
     }
     while idx < bytes.len() {
         if !out.is_empty() {
-            out.push(',');
+            out.push(sep);
         }
         out.push_str(&int_str[idx..idx + 3]);
         idx += 3;
@@ -809,7 +831,7 @@ fn format_scaled_number_with_precision(
     orig_decimals: usize,
     precision: usize,
     trim_trailing: bool,
-    had_commas: bool,
+    group_sep: Option<char>,
 ) -> String {
     let factor = 10f64.powi(precision as i32);
     let rounded = (val * factor).round() / factor;
@@ -819,13 +841,13 @@ fn format_scaled_number_with_precision(
     } else {
         raw
     };
-    if !had_commas {
+    let Some(sep) = group_sep else {
         return trimmed;
-    }
+    };
     if let Some((int_part, frac_part)) = trimmed.split_once('.') {
-        format!("{}.{}", format_with_commas(int_part), frac_part)
+        format!("{}.{}", format_with_group_sep(int_part, sep), frac_part)
     } else {
-        format_with_commas(&trimmed)
+        format_with_group_sep(&trimmed, sep)
     }
 }
 
@@ -839,8 +861,8 @@ fn scale_amount_text_with_min_precision(
     }
     let m = amount_number_regex().find(orig)?;
     let num_str = m.as_str();
-    let had_commas = num_str.contains(',');
-    let clean = num_str.replace(',', "");
+    let group_sep = detect_amount_group_sep(num_str);
+    let clean = strip_amount_group_seps(num_str);
     let orig_decimals = clean
         .split_once('.')
         .map(|(_, frac)| frac.len())
@@ -870,7 +892,7 @@ fn scale_amount_text_with_min_precision(
         orig_decimals,
         precision,
         min_precision > orig_decimals,
-        had_commas,
+        group_sep,
     );
     let mut out = String::with_capacity(orig.len() + 4);
     out.push_str(&orig[..m.start()]);
@@ -2318,6 +2340,12 @@ pub struct SyntheticGenerator {
     neutral_corp_counter: usize,
     address_compound_counter: usize,
     road_counter: usize,
+    region_combo_cursor: usize,
+    neutral_corp_combo_cursor: usize,
+    public_org_combo_cursor: usize,
+    road_combo_cursor: usize,
+    address_combo_cursor: usize,
+    person_combo_cursor: usize,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
     corporate_brand_bases: HashMap<String, String>,
@@ -2360,6 +2388,12 @@ impl SyntheticGenerator {
             neutral_corp_counter: 0,
             address_compound_counter: 0,
             road_counter: 0,
+            region_combo_cursor: 0,
+            neutral_corp_combo_cursor: 0,
+            public_org_combo_cursor: 0,
+            road_combo_cursor: 0,
+            address_combo_cursor: 0,
+            person_combo_cursor: 0,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
             corporate_brand_bases: HashMap::new(),
@@ -2409,8 +2443,8 @@ impl SyntheticGenerator {
     pub fn next_synthetic_amount(&mut self, orig: &str, preferred_factor: Option<f64>) -> String {
         if let Some(m) = amount_number_regex().find(orig) {
             let num_str = m.as_str();
-            let had_commas = num_str.contains(',');
-            let clean = num_str.replace(',', "");
+            let group_sep = detect_amount_group_sep(num_str);
+            let clean = strip_amount_group_seps(num_str);
             let orig_decimals = clean
                 .split_once('.')
                 .map(|(_, frac)| frac.len())
@@ -2446,7 +2480,7 @@ impl SyntheticGenerator {
                         prec,
                         prec,
                         false,
-                        had_commas,
+                        group_sep,
                     );
                     let mut out = String::with_capacity(orig.len() + 6);
                     out.push_str(&orig[..m.start()]);
@@ -2601,7 +2635,24 @@ impl SyntheticGenerator {
                     }
                 }
                 if picked.is_empty() {
-                    picked = format!("示例机构{:02}", n);
+                    let corpus = &self.corpus_haystack;
+                    let used_pub = &self.used_public_org_bases;
+                    let used_reg = &self.used_region_bases;
+                    let used_brand = &self.used_neutral_corp_brands;
+                    let used_tok = &self.used_tokens;
+                    picked = next_combinatorial_name(
+                        PUBLIC_ORG_PARTS,
+                        self.seed,
+                        &mut self.public_org_combo_cursor,
+                        |c| {
+                            !corpus.contains(c)
+                                && !used_pub.contains(c)
+                                && !used_reg.contains(c)
+                                && !used_brand.contains(c)
+                                && !used_tok.contains(c)
+                        },
+                    )
+                    .unwrap_or_else(|| format!("示例机构{:02}", n));
                 }
                 self.used_public_org_bases.insert(picked.clone());
                 picked
@@ -2618,7 +2669,22 @@ impl SyntheticGenerator {
                     }
                 }
                 if picked.is_empty() {
-                    picked = format!("示例企业{:02}", n);
+                    let corpus = &self.corpus_haystack;
+                    let used_org = &self.used_org_bases;
+                    let used_brand = &self.used_neutral_corp_brands;
+                    let used_tok = &self.used_tokens;
+                    picked = next_combinatorial_name(
+                        BRAND_PARTS,
+                        self.seed.wrapping_add(13),
+                        &mut self.neutral_corp_combo_cursor,
+                        |c| {
+                            !corpus.contains(c)
+                                && !used_org.contains(c)
+                                && !used_brand.contains(c)
+                                && !used_tok.contains(c)
+                        },
+                    )
+                    .unwrap_or_else(|| format!("示例企业{:02}", n));
                 }
                 self.used_org_bases.insert(picked.clone());
                 picked
@@ -2657,7 +2723,24 @@ impl SyntheticGenerator {
             }
         }
         if chosen.is_empty() {
-            chosen = format!("示例商{:02}", n);
+            let corpus = &self.corpus_haystack;
+            let used_brand = &self.used_neutral_corp_brands;
+            let used_reg = &self.used_region_bases;
+            let used_pub = &self.used_public_org_bases;
+            let used_tok = &self.used_tokens;
+            chosen = next_combinatorial_name(
+                BRAND_PARTS,
+                self.seed,
+                &mut self.neutral_corp_combo_cursor,
+                |c| {
+                    !corpus.contains(c)
+                        && !used_brand.contains(c)
+                        && !used_reg.contains(c)
+                        && !used_pub.contains(c)
+                        && !used_tok.contains(c)
+                },
+            )
+            .unwrap_or_else(|| format!("示例商{:02}", n));
         }
         self.used_neutral_corp_brands.insert(chosen.clone());
         if !coref_key.is_empty() {
@@ -2682,7 +2765,24 @@ impl SyntheticGenerator {
             }
         }
         if chosen.is_empty() {
-            chosen = format!("示例地区{:02}", n);
+            let corpus = &self.corpus_haystack;
+            let used_reg = &self.used_region_bases;
+            let used_pub = &self.used_public_org_bases;
+            let used_brand = &self.used_neutral_corp_brands;
+            let used_tok = &self.used_tokens;
+            chosen = next_combinatorial_name(
+                PLACE_PARTS,
+                self.seed,
+                &mut self.region_combo_cursor,
+                |c| {
+                    !corpus.contains(c)
+                        && !used_reg.contains(c)
+                        && !used_pub.contains(c)
+                        && !used_brand.contains(c)
+                        && !used_tok.contains(c)
+                },
+            )
+            .unwrap_or_else(|| format!("示例地区{:02}", n));
         }
         self.used_region_bases.insert(chosen.clone());
         chosen
@@ -2723,7 +2823,16 @@ impl SyntheticGenerator {
             }
         }
         if chosen.is_empty() {
-            chosen = format!("示例地段{:02}", n);
+            let corpus = &self.corpus_haystack;
+            let used_addr = &self.used_address_bases;
+            let used_tok = &self.used_tokens;
+            chosen = next_combinatorial_name(
+                COMPOUND_PARTS,
+                self.seed,
+                &mut self.address_combo_cursor,
+                |c| !corpus.contains(c) && !used_addr.contains(c) && !used_tok.contains(c),
+            )
+            .unwrap_or_else(|| format!("示例地段{:02}", n));
         }
         self.used_address_bases.insert(chosen.clone());
         chosen
@@ -2752,7 +2861,16 @@ impl SyntheticGenerator {
             }
         }
         if chosen.is_empty() {
-            chosen = format!("示例道{:02}", n);
+            let corpus = &self.corpus_haystack;
+            let used_road = &self.used_road_bases;
+            let used_tok = &self.used_tokens;
+            chosen = next_combinatorial_name(
+                ROAD_PARTS,
+                self.seed,
+                &mut self.road_combo_cursor,
+                |c| !corpus.contains(c) && !used_road.contains(c) && !used_tok.contains(c),
+            )
+            .unwrap_or_else(|| format!("示例道{:02}", n));
         }
         self.used_road_bases.insert(chosen.clone());
         chosen
@@ -2838,7 +2956,12 @@ impl SyntheticGenerator {
             chosen = if is_ascii {
                 format!("User {:02}", n)
             } else {
-                format!("林某{:02}", n)
+                let corpus = &self.corpus_haystack;
+                let used_tok = &self.used_tokens;
+                next_combinatorial_person(self.seed, &mut self.person_combo_cursor, |c| {
+                    !used_tok.contains(c) && !corpus.contains(c)
+                })
+                .unwrap_or_else(|| format!("林某{:02}", n))
             };
         }
         if let Some(gid) = group_id {
@@ -3577,8 +3700,8 @@ mod tests {
         );
         let corp_base = partnership.strip_suffix("合伙企业").unwrap();
         assert!(
-            ORG_BASE_POOL.contains(&corp_base),
-            "合伙企业 must use Corporate pool, got {corp_base}"
+            NEUTRAL_CORP_BRAND_POOL.contains(&corp_base),
+            "合伙企业 must use industry-neutral corporate brand pool, got {corp_base}"
         );
     }
 
