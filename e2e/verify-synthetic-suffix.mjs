@@ -111,7 +111,7 @@ try {
   const assertPublicBase = (orig, got, base) => {
     const level = /^.{1,3}?([州县市镇乡])/.exec(orig);
     if (!level) {
-      assert.ok(PUBLIC_BASES.includes(base) || base.startsWith("示例机构"), `${orig} -> ${got} expected public base, got "${base}"`);
+      assert.ok(PUBLIC_BASES.includes(base), `${orig} -> ${got} expected public base, got "${base}"`);
       return;
     }
     const fake = regionPool.map((r) => r + level[1]).find((r) => base.startsWith(r));

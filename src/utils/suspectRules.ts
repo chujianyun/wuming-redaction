@@ -7,6 +7,7 @@ import {
   isWeakOrgGeneric,
   ORG_ALWAYS_LEAD,
   ORG_UNLESS_SHORT_LEAD,
+  trimLead,
 } from "./generalOrgRules";
 import { findUnclearRegions } from "./regionRules";
 import type { EntityCategory, RuleConfig } from "../types";
@@ -111,35 +112,6 @@ function standsAlone(text: string, start: number, end: number): boolean {
     !joins(next) &&
     !(next === "." && /^[A-Za-z0-9]$/.test(text.charAt(end + 1)))
   );
-}
-
-function trimLead(
-  text: string,
-  start: number,
-  bodyEnd: number,
-  always: string[],
-  unlessShort: string[],
-  minLeft: number
-): number {
-  let cut = start;
-  for (const cue of always) {
-    const pos = text.slice(cut, bodyEnd).lastIndexOf(cue);
-    if (pos >= 0) cut += pos + cue.length;
-  }
-  for (const cue of unlessShort) {
-    const body = text.slice(cut, bodyEnd);
-    for (let p = body.lastIndexOf(cue); p >= 0; p = p > 0 ? body.lastIndexOf(cue, p - 1) : -1) {
-      const rest = body.slice(p + cue.length);
-      const insideName =
-        (cue === "为" && body.charAt(p - 1) === "华") ||
-        (cue === "和" && inSet("平谐信记美", rest.charAt(0)));
-      if (!insideName && rest.length >= minLeft) {
-        cut += p + cue.length;
-        break;
-      }
-    }
-  }
-  return cut;
 }
 
 const WEAK_SUFFIX = new Set([

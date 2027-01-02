@@ -1229,6 +1229,11 @@ fn authoritative_admin_stems() -> &'static HashSet<String> {
     })
 }
 
+/// Whether `name` is a real division at county level or above, without its `市` / `县`.
+pub(crate) fn is_admin_region_stem(name: &str) -> bool {
+    authoritative_admin_stems().contains(name)
+}
+
 fn authoritative_admin_full_set() -> &'static HashSet<&'static str> {
     static FULL: OnceLock<HashSet<&'static str>> = OnceLock::new();
     FULL.get_or_init(|| {

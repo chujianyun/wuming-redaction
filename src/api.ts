@@ -22,6 +22,7 @@ import {
 } from "./utils/regionRules";
 import { resolvePublicOrgSpans } from "./utils/publicOrgRules";
 import { findWhitelistRanges, resolveGeneralOrgSpans } from "./utils/generalOrgRules";
+import { LawTitles } from "./utils/lawTitles";
 import { findUrlAndDomainRanges } from "./utils/urlRules";
 import {
   chooseCollisionFreeScaleFactor,
@@ -870,6 +871,9 @@ function browserFallbackRedactBatch(
       }
     }
 
+    const lawTitles = new LawTitles(doc.content);
+    finalAccepted = lawTitles.dropSpans(finalAccepted);
+
     const suspects = [...found, ...findOrgRemainders(doc.content, rules, finalAccepted)];
     // Confirming a term replaces it everywhere, so every other occurrence is marked too.
     const wlRanges = findWhitelistRanges(doc.content, wl);
@@ -906,6 +910,7 @@ function browserFallbackRedactBatch(
       if (
         !wl.has(s.text) &&
         !touchesWl(s.start, s.end) &&
+        !lawTitles.covers(s) &&
         ![...finalAccepted, ...openSuspects].some((o) => s.start < o.end && o.start < s.end)
       ) {
         openSuspects.push(s);
@@ -1151,6 +1156,7 @@ function browserFallbackRedactBatch(
           ].sort((a, b) => a.start - b.start);
         }
       }
+      finalStemAccepted = new LawTitles(origStem).dropSpans(finalStemAccepted);
       if (finalStemAccepted.length > 0) {
         let outStem = "";
         let stemCursor = 0;
@@ -1305,13 +1311,35 @@ function hasCleanRestoreBoundary(text: string, start: number, end: number, token
   const next = text.charAt(end);
   if (/[A-Za-z0-9]/.test(first)) {
     if (/[A-Za-z0-9]/.test(prev)) return false;
-    if (/\d/.test(first) && prev === "." && /\d/.test(text.charAt(start - 2))) return false;
+    if (/\d/.test(first) && /[.,]/.test(prev) && /\d/.test(text.charAt(start - 2))) return false;
   }
   if (/[A-Za-z0-9]/.test(last)) {
     if (/[A-Za-z0-9]/.test(next)) return false;
-    if (/\d/.test(last) && next === "." && /\d/.test(text.charAt(end + 1))) return false;
+    if (/\d/.test(last) && /[.,]/.test(next) && /\d/.test(text.charAt(end + 1))) return false;
   }
   return true;
+}
+
+/**
+ * Older versions numbered a fake name once they ran out of them (`示例地区350`, `林某45`, `启航数智工程-2`).
+ * A digit right behind it (`示例地区350|5个州`) leaves open where the number ends, so the user decides.
+ */
+function isNumberedNameBeforeDigit(entry: MappingEntry, text: string, end: number): boolean {
+  return (
+    ["person", "org", "region", "address", "project"].includes(entry.category) &&
+    /^[^\x00-\x7f].*\d$/.test(entry.token) &&
+    /^[.,]?\d/.test(text.slice(end, end + 2))
+  );
+}
+
+/** `Alice Meng3次`: a name made of letters ends where the digits start. */
+function isEnglishNameBeforeDigit(entry: MappingEntry, text: string, start: number, end: number): boolean {
+  return (
+    entry.category === "person" &&
+    / .*[A-Za-z]$/.test(entry.token) &&
+    /\d/.test(text.charAt(end)) &&
+    !/[A-Za-z0-9]/.test(text.charAt(start - 1))
+  );
 }
 
 function browserFallbackRestoreBatch(
@@ -1514,8 +1542,14 @@ function browserFallbackRestoreBatch(
       let pos = 0;
       while ((pos = d.aiText.indexOf(needle, pos)) !== -1) {
         const end = pos + needle.length;
-        if (allowEmbeddedDigits || hasCleanRestoreBoundary(d.aiText, pos, end, needle)) {
+        if (
+          allowEmbeddedDigits ||
+          hasCleanRestoreBoundary(d.aiText, pos, end, needle) ||
+          isEnglishNameBeforeDigit(entry, d.aiText, pos, end)
+        ) {
           cands.push({ start: pos, end, priority: 4, kind: "literal", entry });
+        } else if (isNumberedNameBeforeDigit(entry, d.aiText, end)) {
+          cands.push({ start: pos, end, priority: 1, kind: "fuzzy", entry, reason: "后面紧跟数字" });
         }
         pos += needle.length;
       }

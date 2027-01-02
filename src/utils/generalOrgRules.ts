@@ -1,12 +1,13 @@
 // 1:1 TypeScript mirror of `src-tauri/src/redactor/general_org.rs` (Feedback #78).
 // Deterministic L2 general enterprise & industry institution recognizer.
 
+import { COUNTRY } from "./lawTitles";
 import { endsWithVerbAndLevel, isLevelOnly, stripActions } from "./placeGuard";
 import type { EntityCategory, MatchSource } from "../types";
 import type { MergeableSpan } from "./regionRules";
 
 export const ORG_ALWAYS_LEAD = [
-  "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
+  "不符合", "违反", "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
   "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
   "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
   "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
@@ -213,25 +214,39 @@ function isKnownBrandEnding(body: string): boolean {
   return BRAND_ENDINGS.some((b) => body.endsWith(b));
 }
 
-function trimLead(text: string, start: number, bodyEnd: number): number {
+/**
+ * Drops the sentence lead-in that Chinese text glues to a name. `always` cues cut wherever they
+ * appear; `unlessShort` cues also occur inside names, so they only cut when at least `minLeft`
+ * characters remain before `bodyEnd`.
+ */
+export function trimLead(
+  text: string,
+  start: number,
+  bodyEnd: number,
+  always: string[],
+  unlessShort: string[],
+  minLeft: number
+): number {
   let cut = start;
-  for (const cue of ORG_ALWAYS_LEAD) {
+  for (const cue of always) {
     const pos = text.slice(cut, bodyEnd).lastIndexOf(cue);
     if (pos >= 0) cut += pos + cue.length;
   }
-  for (const cue of ORG_UNLESS_SHORT_LEAD) {
+  for (const cue of unlessShort) {
     const body = text.slice(cut, bodyEnd);
     for (let p = body.lastIndexOf(cue); p >= 0; p = p > 0 ? body.lastIndexOf(cue, p - 1) : -1) {
       const rest = body.slice(p + cue.length);
       const insideName =
         (cue === "为" && body.charAt(p - 1) === "华") ||
-        (cue === "和" && rest.length > 0 && "平谐信记美顺康泰瑞".includes(rest.charAt(0)));
-      if (!insideName && rest.length >= 2) {
+        (cue === "和" &&
+          (/^[平谐信记美顺康泰瑞]/.test(rest) || (body.charAt(p - 1) === "共" && rest.startsWith("国"))));
+      if (!insideName && rest.length >= minLeft) {
         cut += p + cue.length;
         break;
       }
     }
   }
+  if (text.slice(cut, bodyEnd).startsWith(COUNTRY)) cut += COUNTRY.length;
   return cut;
 }
 
@@ -297,7 +312,7 @@ function scanGeneralOrgRanges(text: string): Array<[number, number, boolean, num
     }
 
     const sentenceStart = start;
-    start = trimLead(text, start, suffixAt);
+    start = trimLead(text, start, suffixAt, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD, 2);
     while (start < suffixAt) {
       const c = text[start];
       const body = text.slice(start, suffixAt);

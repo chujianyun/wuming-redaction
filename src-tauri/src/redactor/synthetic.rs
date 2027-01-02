@@ -5,6 +5,7 @@
 
 use crate::domain::EntityCategory;
 use crate::redactor::dates::DateRuleOptions;
+use crate::redactor::fake_names::{self, english_name, NameSource};
 use crate::redactor::fake_numbers::{nth_fake_number, passes_a_checksum};
 use crate::redactor::public_org::parse_public_org_parts;
 use crate::redactor::regions::{
@@ -52,6 +53,27 @@ const PUBLIC_ORG_BASE_POOL: &[&str] = &[
     "雪松", "金桂", "幽兰", "碧禾", "碧荷", "晴川", "暖阳", "星澜",
     "云杉", "竹影", "汀兰", "苇岸", "松涛", "柳岸", "桂香", "秋水",
 ];
+
+/// Every handwritten fake name.
+pub(crate) fn handwritten_names() -> impl Iterator<Item = &'static str> {
+    [
+        PERSON_POOL,
+        ORG_BASE_POOL,
+        NEUTRAL_CORP_BRAND_POOL,
+        PUBLIC_ORG_BASE_POOL,
+        PROJECT_POOL,
+        REGION_BASE_POOL,
+        ROAD_BASE_POOL,
+        ADDRESS_COMPOUND_BASE_POOL,
+    ]
+    .into_iter()
+    .flatten()
+    .copied()
+}
+
+/// Line of business that follows a built brand, as in `启明智联`.
+const ORG_TRADES: &[&str] = &["智联", "数科", "信安", "智造", "新能", "精工", "光电", "物联", "新材", "软件", "测绘", "咨询"];
+const PROJECT_KINDS: &[&str] = &["工程", "项目", "计划"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OrgSuffixKind {
@@ -606,8 +628,8 @@ const PROJECT_POOL: &[&str] = &[
 ];
 
 const REGION_BASE_POOL: &[&str] = &[
-    "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
-    "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+    "碧潭", "明湖", "银滩", "青松", "松林", "雪岭", "东岚", "白鹭",
+    "翠竹", "暖溪", "锦绣", "晚枫", "枫林", "碧水", "银杏", "晨露",
     "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
     "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
     "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
@@ -664,8 +686,8 @@ const PERSON_TITLES: &[&str] = &[
 ];
 
 const ADDRESS_POOL: &[&str] = &[
-    "青松路101号", "明湖大道208号", "云溪街88号", "晨光路56号",
-    "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
+    "青松路101号", "明湖大道208号", "暖阳街88号", "晨光路56号",
+    "星海北路312号", "翠竹南街19号", "晚枫路420号", "锦绣大道66号",
 ];
 
 /// Independent road/street stem pool strictly disjoint from all other pools.
@@ -2307,6 +2329,25 @@ fn decompose_public_org(orig: &str) -> Option<DecomposedPublicOrg<'_>> {
     None
 }
 
+/// `启明` of `启明智联`; `None` when the base is a bare brand or a public name.
+fn brand_before_trade(base: &str) -> Option<&str> {
+    if let Some(i) = ORG_BASE_POOL.iter().position(|b| *b == base) {
+        return ORG_BASE_POOL[i].char_indices().nth(2).map(|(at, _)| &base[..at]);
+    }
+    ORG_TRADES.iter().find_map(|t| base.strip_suffix(t)).filter(|b| !b.is_empty())
+}
+
+fn is_free(candidate: &str, used: &HashSet<String>, corpus: &str) -> bool {
+    !candidate.is_empty() && !used.contains(candidate) && !corpus.contains(candidate)
+}
+
+/// The next name of `$source` that is neither used nor in the text.
+macro_rules! take_name {
+    ($self:ident . $source:ident . $next:ident) => {
+        $self.$source.$next(|name| is_free(name, &$self.used_tokens, &$self.corpus_haystack))
+    };
+}
+
 pub struct SyntheticGenerator {
     seed: u64,
     date_opts: DateRuleOptions,
@@ -2314,10 +2355,18 @@ pub struct SyntheticGenerator {
     date_month_offset: i32,
     date_offset_days: i32,
     counters: HashMap<EntityCategory, usize>,
-    public_org_counter: usize,
-    neutral_corp_counter: usize,
-    address_compound_counter: usize,
-    road_counter: usize,
+    persons: NameSource,
+    english_cursor: u64,
+    orgs: NameSource,
+    brands: NameSource,
+    public_orgs: NameSource,
+    projects: NameSource,
+    regions: NameSource,
+    roads: NameSource,
+    compounds: NameSource,
+    addresses: NameSource,
+    /// Set while replacing a name that turned out to be taken: shared parts are drawn anew.
+    fresh: bool,
     group_org_base: HashMap<usize, String>,
     group_person_base: HashMap<usize, String>,
     corporate_brand_bases: HashMap<String, String>,
@@ -2325,12 +2374,6 @@ pub struct SyntheticGenerator {
     road_bases: HashMap<String, String>,
     address_compound_bases: HashMap<String, String>,
     grassroots_bases: HashMap<String, String>,
-    used_org_bases: HashSet<String>,
-    used_neutral_corp_brands: HashSet<String>,
-    used_public_org_bases: HashSet<String>,
-    used_region_bases: HashSet<String>,
-    used_road_bases: HashSet<String>,
-    used_address_bases: HashSet<String>,
     used_tokens: HashSet<String>,
     corpus_haystack: String,
 }
@@ -2356,10 +2399,17 @@ impl SyntheticGenerator {
             date_month_offset,
             date_offset_days,
             counters: HashMap::new(),
-            public_org_counter: 0,
-            neutral_corp_counter: 0,
-            address_compound_counter: 0,
-            road_counter: 0,
+            persons: NameSource::new(seed, PERSON_POOL, fake_names::PERSON),
+            english_cursor: 0,
+            orgs: NameSource::new(seed, ORG_BASE_POOL, fake_names::BRAND),
+            brands: NameSource::new(seed, NEUTRAL_CORP_BRAND_POOL, fake_names::BRAND),
+            public_orgs: NameSource::new(seed, PUBLIC_ORG_BASE_POOL, fake_names::PUBLIC_ORG),
+            projects: NameSource::new(seed, PROJECT_POOL, fake_names::PROJECT),
+            regions: NameSource::new(seed, REGION_BASE_POOL, fake_names::PLACE),
+            roads: NameSource::new(seed, ROAD_BASE_POOL, fake_names::ROAD),
+            compounds: NameSource::new(seed, ADDRESS_COMPOUND_BASE_POOL, fake_names::COMPOUND),
+            addresses: NameSource::new(seed, ADDRESS_POOL, fake_names::ROAD),
+            fresh: false,
             group_org_base: HashMap::new(),
             group_person_base: HashMap::new(),
             corporate_brand_bases: HashMap::new(),
@@ -2367,12 +2417,6 @@ impl SyntheticGenerator {
             road_bases: HashMap::new(),
             address_compound_bases: HashMap::new(),
             grassroots_bases: HashMap::new(),
-            used_org_bases: HashSet::new(),
-            used_neutral_corp_brands: HashSet::new(),
-            used_public_org_bases: HashSet::new(),
-            used_region_bases: HashSet::new(),
-            used_road_bases: HashSet::new(),
-            used_address_bases: HashSet::new(),
             used_tokens: HashSet::new(),
             corpus_haystack,
         }
@@ -2383,9 +2427,7 @@ impl SyntheticGenerator {
     }
 
     fn is_safe_candidate(&self, candidate: &str) -> bool {
-        !candidate.is_empty()
-            && !self.used_tokens.contains(candidate)
-            && !self.corpus_haystack.contains(candidate)
+        is_free(candidate, &self.used_tokens, &self.corpus_haystack)
     }
 
     fn next_counter(&mut self, category: EntityCategory) -> usize {
@@ -2581,120 +2623,53 @@ impl SyntheticGenerator {
         format!("{ny}年{nm:02}月{nd:02}日")
     }
 
+    fn group_base(&self, group_id: Option<usize>) -> Option<String> {
+        if self.fresh {
+            return None;
+        }
+        self.group_org_base.get(&group_id?).cloned()
+    }
+
+    fn remember_group_base(&mut self, group_id: Option<usize>, base: &str) {
+        if let Some(gid) = group_id.filter(|_| !self.fresh) {
+            self.group_org_base.insert(gid, base.to_string());
+        }
+    }
+
     fn pick_org_base(&mut self, group_id: Option<usize>, kind: OrgSuffixKind) -> String {
-        if let Some(gid) = group_id {
-            if let Some(base) = self.group_org_base.get(&gid) {
-                return base.clone();
-            }
+        if let Some(base) = self.group_base(group_id) {
+            return base;
         }
         let chosen = match kind {
-            OrgSuffixKind::Public => {
-                self.public_org_counter += 1;
-                let n = self.public_org_counter;
-                let start = (self.seed as usize) % PUBLIC_ORG_BASE_POOL.len();
-                let mut picked = String::new();
-                for attempt in 0..PUBLIC_ORG_BASE_POOL.len() {
-                    let cand = PUBLIC_ORG_BASE_POOL[(start + n - 1 + attempt) % PUBLIC_ORG_BASE_POOL.len()];
-                    if !self.corpus_haystack.contains(cand) && !self.used_public_org_bases.contains(cand) {
-                        picked = cand.to_string();
-                        break;
-                    }
-                }
-                if picked.is_empty() {
-                    picked = format!("示例机构{:02}", n);
-                }
-                self.used_public_org_bases.insert(picked.clone());
-                picked
-            }
-            OrgSuffixKind::Corporate => {
-                let start = (self.seed as usize) % ORG_BASE_POOL.len();
-                let n = self.next_counter(EntityCategory::Org);
-                let mut picked = String::new();
-                for attempt in 0..ORG_BASE_POOL.len() {
-                    let cand = ORG_BASE_POOL[(start + n - 1 + attempt) % ORG_BASE_POOL.len()];
-                    if !self.corpus_haystack.contains(cand) && !self.used_org_bases.contains(cand) {
-                        picked = cand.to_string();
-                        break;
-                    }
-                }
-                if picked.is_empty() {
-                    picked = format!("示例企业{:02}", n);
-                }
-                self.used_org_bases.insert(picked.clone());
-                picked
-            }
+            OrgSuffixKind::Public => take_name!(self.public_orgs.next),
+            OrgSuffixKind::Corporate => take_name!(self.orgs.next_handwritten).unwrap_or_else(|| {
+                let trade = ORG_TRADES[self.next_counter(EntityCategory::Org) % ORG_TRADES.len()];
+                format!("{}{trade}", take_name!(self.brands.next_built))
+            }),
         };
-        if let Some(gid) = group_id {
-            self.group_org_base.insert(gid, chosen.clone());
-        }
+        self.remember_group_base(group_id, &chosen);
         chosen
     }
 
     fn pick_neutral_corp_brand(&mut self, group_id: Option<usize>, coref_key: &str) -> String {
-        if let Some(gid) = group_id {
-            if let Some(base) = self.group_org_base.get(&gid) {
-                return base.clone();
-            }
+        if let Some(base) = self.group_base(group_id) {
+            return base;
         }
-        if !coref_key.is_empty() {
-            if let Some(existing) = self.corporate_brand_bases.get(coref_key) {
-                let b = existing.clone();
-                if let Some(gid) = group_id {
-                    self.group_org_base.insert(gid, b.clone());
-                }
-                return b;
-            }
+        let known = self.corporate_brand_bases.get(coref_key).filter(|_| !self.fresh).cloned();
+        let chosen = known.unwrap_or_else(|| take_name!(self.brands.next));
+        if !self.fresh {
+            self.corporate_brand_bases.insert(coref_key.to_string(), chosen.clone());
         }
-        self.neutral_corp_counter += 1;
-        let n = self.neutral_corp_counter;
-        let start = (self.seed as usize) % NEUTRAL_CORP_BRAND_POOL.len();
-        let mut chosen = String::new();
-        for attempt in 0..NEUTRAL_CORP_BRAND_POOL.len() {
-            let cand = NEUTRAL_CORP_BRAND_POOL[(start + n - 1 + attempt) % NEUTRAL_CORP_BRAND_POOL.len()];
-            if !self.corpus_haystack.contains(cand) && !self.used_neutral_corp_brands.contains(cand) {
-                chosen = cand.to_string();
-                break;
-            }
-        }
-        if chosen.is_empty() {
-            chosen = format!("示例商{:02}", n);
-        }
-        self.used_neutral_corp_brands.insert(chosen.clone());
-        if !coref_key.is_empty() {
-            self.corporate_brand_bases
-                .insert(coref_key.to_string(), chosen.clone());
-        }
-        if let Some(gid) = group_id {
-            self.group_org_base.insert(gid, chosen.clone());
-        }
-        chosen
-    }
-
-    fn pick_region_base(&mut self) -> String {
-        let start = (self.seed as usize) % REGION_BASE_POOL.len();
-        let n = self.next_counter(EntityCategory::Region);
-        let mut chosen = String::new();
-        for attempt in 0..REGION_BASE_POOL.len() {
-            let cand = REGION_BASE_POOL[(start + n - 1 + attempt) % REGION_BASE_POOL.len()];
-            if !self.corpus_haystack.contains(cand) && !self.used_region_bases.contains(cand) {
-                chosen = cand.to_string();
-                break;
-            }
-        }
-        if chosen.is_empty() {
-            chosen = format!("示例地区{:02}", n);
-        }
-        self.used_region_bases.insert(chosen.clone());
+        self.remember_group_base(group_id, &chosen);
         chosen
     }
 
     fn get_or_pick_region_atom_base(&mut self, atom_full: &str) -> String {
-        if let Some(existing) = self.region_atom_bases.get(atom_full) {
+        if let Some(existing) = self.region_atom_bases.get(atom_full).filter(|_| !self.fresh) {
             return existing.clone();
         }
-        let base = self.pick_region_base();
-        self.region_atom_bases
-            .insert(atom_full.to_string(), base.clone());
+        let base = take_name!(self.regions.next);
+        self.region_atom_bases.entry(atom_full.to_string()).or_insert_with(|| base.clone());
         base
     }
 
@@ -2709,66 +2684,34 @@ impl SyntheticGenerator {
         out
     }
 
-    fn pick_address_compound_base(&mut self) -> String {
-        self.address_compound_counter += 1;
-        let n = self.address_compound_counter;
-        let start = (self.seed as usize) % ADDRESS_COMPOUND_BASE_POOL.len();
-        let mut chosen = String::new();
-        for attempt in 0..ADDRESS_COMPOUND_BASE_POOL.len() {
-            let cand =
-                ADDRESS_COMPOUND_BASE_POOL[(start + n - 1 + attempt) % ADDRESS_COMPOUND_BASE_POOL.len()];
-            if !self.corpus_haystack.contains(cand) && !self.used_address_bases.contains(cand) {
-                chosen = cand.to_string();
-                break;
-            }
-        }
-        if chosen.is_empty() {
-            chosen = format!("示例地段{:02}", n);
-        }
-        self.used_address_bases.insert(chosen.clone());
-        chosen
-    }
-
     fn get_or_pick_address_compound_base(&mut self, compound_full: &str) -> String {
-        if let Some(existing) = self.address_compound_bases.get(compound_full) {
+        if let Some(existing) = self.address_compound_bases.get(compound_full).filter(|_| !self.fresh) {
             return existing.clone();
         }
-        let base = self.pick_address_compound_base();
-        self.address_compound_bases
-            .insert(compound_full.to_string(), base.clone());
+        let base = take_name!(self.compounds.next);
+        self.address_compound_bases.entry(compound_full.to_string()).or_insert_with(|| base.clone());
         base
-    }
-
-    fn pick_road_base(&mut self) -> String {
-        self.road_counter += 1;
-        let n = self.road_counter;
-        let start = (self.seed as usize) % ROAD_BASE_POOL.len();
-        let mut chosen = String::new();
-        for attempt in 0..ROAD_BASE_POOL.len() {
-            let cand = ROAD_BASE_POOL[(start + n - 1 + attempt) % ROAD_BASE_POOL.len()];
-            if !self.corpus_haystack.contains(cand) && !self.used_road_bases.contains(cand) {
-                chosen = cand.to_string();
-                break;
-            }
-        }
-        if chosen.is_empty() {
-            chosen = format!("示例道{:02}", n);
-        }
-        self.used_road_bases.insert(chosen.clone());
-        chosen
     }
 
     fn get_or_pick_road_base(&mut self, road_full: &str) -> String {
-        if let Some(existing) = self.road_bases.get(road_full) {
+        if let Some(existing) = self.road_bases.get(road_full).filter(|_| !self.fresh) {
             return existing.clone();
         }
-        let base = self.pick_road_base();
-        self.road_bases.insert(road_full.to_string(), base.clone());
+        let base = take_name!(self.roads.next);
+        self.road_bases.entry(road_full.to_string()).or_insert_with(|| base.clone());
         base
     }
 
+    /// A whole street address for text that cannot be taken apart.
+    fn pick_street_address(&mut self) -> String {
+        take_name!(self.addresses.next_handwritten).unwrap_or_else(|| {
+            let number = 18 + self.next_counter(EntityCategory::Address) * 7 % 480;
+            format!("{}路{number}号", take_name!(self.roads.next_built))
+        })
+    }
+
     fn get_or_pick_grassroots_base(&mut self, local_key: &str) -> String {
-        if let Some(existing) = self.grassroots_bases.get(local_key) {
+        if let Some(existing) = self.grassroots_bases.get(local_key).filter(|_| !self.fresh) {
             return existing.clone();
         }
         let base = self.pick_org_base(None, OrgSuffixKind::Public);
@@ -2804,6 +2747,11 @@ impl SyntheticGenerator {
             out.push_str(&comp_base);
             out.push_str(comp.suffix);
         }
+        if out.is_empty() && self.fresh {
+            // `3号楼` alone has no name to change, so it gets one.
+            out.push_str(&take_name!(self.compounds.next));
+            out.push('苑');
+        }
         for seg in &parts.units {
             out.push_str(seg.leading_space);
             out.push_str(&fake_unit_code(self.seed, seg.code, seg.unit_suffix));
@@ -2817,34 +2765,31 @@ impl SyntheticGenerator {
     }
 
     fn pick_person_base(&mut self, orig: &str, group_id: Option<usize>) -> String {
-        if let Some(gid) = group_id {
-            if let Some(base) = self.group_person_base.get(&gid) {
-                return base.clone();
-            }
+        let group_id = group_id.filter(|_| !self.fresh);
+        if let Some(base) = group_id.and_then(|gid| self.group_person_base.get(&gid)) {
+            return base.clone();
         }
-        let is_ascii = orig.is_ascii();
-        let pool = if is_ascii { ASCII_PERSON_POOL } else { PERSON_POOL };
-        let start = (self.seed as usize) % pool.len();
-        let n = self.next_counter(EntityCategory::Person);
-        let mut chosen = String::new();
-        for attempt in 0..pool.len() {
-            let cand = pool[(start + n - 1 + attempt) % pool.len()];
-            if self.is_safe_candidate(cand) {
-                chosen = cand.to_string();
-                break;
-            }
-        }
-        if chosen.is_empty() {
-            chosen = if is_ascii {
-                format!("User {:02}", n)
-            } else {
-                format!("林某{:02}", n)
-            };
-        }
+        let chosen = if orig.is_ascii() { self.pick_english_name() } else { take_name!(self.persons.next) };
         if let Some(gid) = group_id {
             self.group_person_base.insert(gid, chosen.clone());
         }
         chosen
+    }
+
+    fn pick_english_name(&mut self) -> String {
+        loop {
+            let at = self.english_cursor;
+            self.english_cursor += 1;
+            let pool = ASCII_PERSON_POOL.len() as u64;
+            let name = if at < pool {
+                ASCII_PERSON_POOL[((self.seed % pool + at) % pool) as usize].to_string()
+            } else {
+                english_name(self.seed, at - pool)
+            };
+            if self.is_safe_candidate(&name) {
+                return name;
+            }
+        }
     }
 
     pub fn generate(
@@ -2865,13 +2810,47 @@ impl SyntheticGenerator {
         alias_slot: usize,
         keep_suffix: bool,
     ) -> String {
-        let candidate = match category {
+        let mut token = self.draw_token(orig, category, alias_group_id, alias_slot, keep_suffix);
+        if matches!(
+            category,
+            EntityCategory::Person
+                | EntityCategory::Org
+                | EntityCategory::Region
+                | EntityCategory::Address
+                | EntityCategory::Project
+        ) {
+            self.fresh = true;
+            while !self.is_safe_candidate(&token) {
+                token = self.draw_token(orig, category, alias_group_id, alias_slot, keep_suffix);
+            }
+            self.fresh = false;
+        } else if !matches!(category, EntityCategory::Date | EntityCategory::Amount) && !self.is_safe_candidate(&token) {
+            if let Some(alt) =
+                (2..=999).map(|n| format!("{token}-{n}")).find(|alt| self.is_safe_candidate(alt))
+            {
+                token = alt;
+            }
+        }
+        self.used_tokens.insert(token.clone());
+        token
+    }
+
+    /// One candidate; the caller checks whether it is still free.
+    fn draw_token(
+        &mut self,
+        orig: &str,
+        category: EntityCategory,
+        alias_group_id: Option<usize>,
+        alias_slot: usize,
+        keep_suffix: bool,
+    ) -> String {
+        match category {
             EntityCategory::Person => {
                 let base = self.pick_person_base(orig, alias_group_id);
                 if !orig.is_ascii() {
                     if keep_suffix {
                         if let Some((stem, title)) = extract_person_title(orig) {
-                            if stem.chars().count() <= 2 {
+                            if stem.chars().count() <= 2 && !self.fresh {
                                 let surname: String = base.chars().take(1).collect();
                                 format!("{surname}{title}")
                             } else {
@@ -2986,17 +2965,15 @@ impl SyntheticGenerator {
                     if alias_slot > 0 {
                         if let Some((suf, _)) = detected {
                             format!("{base}{suf}")
-                        } else if base.chars().count() == 2 {
+                        } else if let Some(brand) = brand_before_trade(&base) {
+                            if orig.chars().count() <= 2 { brand.to_string() } else { base }
+                        } else {
                             // Alias of an industry-typed neutral-brand org (e.g. `华东能源` for `华东能源集团有限公司`)
                             if let (_, Some(ind)) = extract_corporate_industry(orig.trim()) {
                                 format!("{base}{ind}")
                             } else {
                                 base
                             }
-                        } else if orig.chars().count() <= 2 {
-                            base.chars().take(2).collect()
-                        } else {
-                            base
                         }
                     } else if let Some((suf, _)) = detected {
                         format!("{base}{suf}")
@@ -3006,12 +2983,12 @@ impl SyntheticGenerator {
                 }
             }
             EntityCategory::Project => {
-                let n = self.next_counter(category);
-                let base = PROJECT_POOL[((self.seed as usize) + n - 1) % PROJECT_POOL.len()];
-                if alias_slot > 0 {
-                    base.chars().take(4).collect()
+                if let Some(base) = take_name!(self.projects.next_handwritten) {
+                    if alias_slot > 0 { base.chars().take(4).collect() } else { base }
                 } else {
-                    base.to_string()
+                    let base = take_name!(self.projects.next_built);
+                    let kind = PROJECT_KINDS[self.next_counter(category) % PROJECT_KINDS.len()];
+                    if alias_slot > 0 { base } else { format!("{base}{kind}") }
                 }
             }
             EntityCategory::Phone
@@ -3025,9 +3002,7 @@ impl SyntheticGenerator {
                 format!("demo{:02}@example.test", n)
             }
             EntityCategory::Date => {
-                let token = self.next_synthetic_date(orig);
-                self.used_tokens.insert(token.clone());
-                return token;
+                self.next_synthetic_date(orig)
             }
             EntityCategory::Region => {
                 if keep_suffix {
@@ -3057,23 +3032,20 @@ impl SyntheticGenerator {
                     } else if let Some(suf) = detect_address_suffix(orig) {
                         let base = self.get_or_pick_address_compound_base(orig);
                         if has_road_house_prefix(orig) {
-                            let n = self.next_counter(category);
-                            let road = ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()];
+                            let road = self.pick_street_address();
                             format!("{road}{base}{suf}")
                         } else {
                             format!("{base}{suf}")
                         }
                     } else {
-                        let n = self.next_counter(category);
-                        ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
+                        self.pick_street_address()
                     }
                 } else {
-                    let n = self.next_counter(category);
-                    ADDRESS_POOL[((self.seed as usize) + n - 1) % ADDRESS_POOL.len()].to_string()
+                    self.pick_street_address()
                 }
             }
             EntityCategory::Amount => {
-                return self.next_synthetic_amount(orig, None);
+                self.next_synthetic_amount(orig, None)
             }
             EntityCategory::DocNo => {
                 let n = self.next_counter(category);
@@ -3112,20 +3084,7 @@ impl SyntheticGenerator {
                 let n = self.next_counter(category);
                 format!("示例专词{:02}", n)
             }
-        };
-
-        let mut final_token = candidate;
-        if !self.is_safe_candidate(&final_token) {
-            for suffix in 2..=999 {
-                let alt = format!("{final_token}-{suffix}");
-                if self.is_safe_candidate(&alt) {
-                    final_token = alt;
-                    break;
-                }
-            }
         }
-        self.used_tokens.insert(final_token.clone());
-        final_token
     }
 }
 
@@ -3561,7 +3520,7 @@ mod tests {
                 }
             } else {
                 assert!(
-                    pub_set.contains(base) || base.starts_with("示例机构"),
+                    pub_set.contains(base),
                     "{orig} -> {tok}, expected public base, got {base}"
                 );
             }

@@ -143,7 +143,7 @@ const RuleGroupSwitch: React.FC<RuleSwitchesProps & { group: RuleGroup }> = ({
   );
 };
 
-const ORG_PREVIEW_SAMPLE = "中共明湖市委宣传部 ｜ 青松博爱医院 ｜ 启明股份有限公司云溪分公司";
+const ORG_PREVIEW_SAMPLE = "中共明湖市委宣传部 ｜ 青松博爱医院 ｜ 启明股份有限公司晨露分公司";
 
 const OrgMenuPreview: React.FC<{ rules: RuleConfig }> = ({ rules }) => {
   const parts = useMemo(() => {

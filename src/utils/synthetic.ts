@@ -8,6 +8,7 @@ import {
   extractCorporateIndustry,
   extractKeptEntitySuffix,
 } from "./entitySuffix";
+import * as fakeNames from "./fakeNames";
 import { nthFakeNumber, passesAChecksum } from "./fakeNumbers";
 import { parsePublicOrgParts } from "./publicOrgRules";
 import {
@@ -50,6 +51,32 @@ export const PUBLIC_ORG_BASE_POOL = [
   "雪松", "金桂", "幽兰", "碧禾", "碧荷", "晴川", "暖阳", "星澜",
   "云杉", "竹影", "汀兰", "苇岸", "松涛", "柳岸", "桂香", "秋水",
 ];
+
+/** Every handwritten fake name. */
+export function handwrittenNames(): string[] {
+  return [
+    PERSON_POOL,
+    ORG_BASE_POOL,
+    NEUTRAL_CORP_BRAND_POOL,
+    PUBLIC_ORG_BASE_POOL,
+    PROJECT_POOL,
+    REGION_BASE_POOL,
+    ROAD_BASE_POOL,
+    ADDRESS_COMPOUND_BASE_POOL,
+  ].flat();
+}
+
+/** Line of business that follows a built brand, as in `启明智联`. */
+const ORG_TRADES = ["智联", "数科", "信安", "智造", "新能", "精工", "光电", "物联", "新材", "软件", "测绘", "咨询"];
+const PROJECT_KINDS = ["工程", "项目", "计划"];
+const NAMED_CATEGORIES: EntityCategory[] = ["person", "org", "region", "address", "project"];
+
+/** `启明` of `启明智联`; `null` when the base is a bare brand or a public name. */
+function brandBeforeTrade(base: string): string | null {
+  if (ORG_BASE_POOL.includes(base)) return base.slice(0, 2);
+  const trade = ORG_TRADES.find((t) => base.length > t.length && base.endsWith(t));
+  return trade ? base.slice(0, -trade.length) : null;
+}
 
 type OrgSuffixKind = "corporate" | "public";
 
@@ -600,8 +627,8 @@ const PROJECT_POOL = [
 ];
 
 export const REGION_BASE_POOL = [
-  "清河", "明湖", "云溪", "青松", "松林", "南溪", "东岚", "白鹭",
-  "翠竹", "兰溪", "锦绣", "北辰", "枫林", "碧水", "银杏", "晨露",
+  "碧潭", "明湖", "银滩", "青松", "松林", "雪岭", "东岚", "白鹭",
+  "翠竹", "暖溪", "锦绣", "晚枫", "枫林", "碧水", "银杏", "晨露",
   "烟波", "霜林", "霁月", "岚烟", "秋岚", "春汀", "苍松", "青萝",
   "碧岫", "丹枫", "素溪", "澄潭", "翠谷", "幽谷", "静川", "朗溪",
   "明汀", "晴岚", "霞湾", "霜渚", "梅坞", "桃溪", "杏林", "桐溪",
@@ -657,8 +684,8 @@ const PERSON_TITLES = [
 ];
 
 const ADDRESS_POOL = [
-  "青松路101号", "明湖大道208号", "云溪街88号", "晨光路56号",
-  "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
+  "青松路101号", "明湖大道208号", "暖阳街88号", "晨光路56号",
+  "星海北路312号", "翠竹南街19号", "晚枫路420号", "锦绣大道66号",
 ];
 
 // Independent road/street stem pool strictly disjoint from all other pools.
@@ -1891,10 +1918,18 @@ export class SyntheticGenerator {
   private dateMonthOffset: number;
   private dateOffsetDays: number;
   private counters = new Map<EntityCategory, number>();
-  private publicOrgCounter = 0;
-  private neutralCorpCounter = 0;
-  private addressCompoundCounter = 0;
-  private roadCounter = 0;
+  private persons: fakeNames.NameSource;
+  private englishCursor = 0;
+  private orgs: fakeNames.NameSource;
+  private brands: fakeNames.NameSource;
+  private publicOrgs: fakeNames.NameSource;
+  private projects: fakeNames.NameSource;
+  private regions: fakeNames.NameSource;
+  private roads: fakeNames.NameSource;
+  private compounds: fakeNames.NameSource;
+  private addresses: fakeNames.NameSource;
+  /** Set while replacing a name that turned out to be taken: shared parts are drawn anew. */
+  private fresh = false;
   private groupOrgBase = new Map<number, string>();
   private groupPersonBase = new Map<number, string>();
   private corporateBrandBases = new Map<string, string>();
@@ -1902,12 +1937,6 @@ export class SyntheticGenerator {
   private roadBases = new Map<string, string>();
   private addressCompoundBases = new Map<string, string>();
   private grassrootsBases = new Map<string, string>();
-  private usedOrgBases = new Set<string>();
-  private usedNeutralCorpBrands = new Set<string>();
-  private usedPublicOrgBases = new Set<string>();
-  private usedRegionBases = new Set<string>();
-  private usedRoadBases = new Set<string>();
-  private usedAddressBases = new Set<string>();
   private usedTokens = new Set<string>();
   private corpusHaystack: string;
 
@@ -1919,19 +1948,27 @@ export class SyntheticGenerator {
     this.dateMonthOffset = 3 + (this.seed % 7);
     this.dateOffsetDays = 11 + (this.seed % 17);
     this.corpusHaystack = corpusHaystack;
+    const source = (pool: readonly string[], parts: fakeNames.Parts) =>
+      new fakeNames.NameSource(this.seed, pool, parts);
+    this.persons = source(PERSON_POOL, fakeNames.PERSON);
+    this.orgs = source(ORG_BASE_POOL, fakeNames.BRAND);
+    this.brands = source(NEUTRAL_CORP_BRAND_POOL, fakeNames.BRAND);
+    this.publicOrgs = source(PUBLIC_ORG_BASE_POOL, fakeNames.PUBLIC_ORG);
+    this.projects = source(PROJECT_POOL, fakeNames.PROJECT);
+    this.regions = source(REGION_BASE_POOL, fakeNames.PLACE);
+    this.roads = source(ROAD_BASE_POOL, fakeNames.ROAD);
+    this.compounds = source(ADDRESS_COMPOUND_BASE_POOL, fakeNames.COMPOUND);
+    this.addresses = source(ADDRESS_POOL, fakeNames.ROAD);
   }
 
   markUsed(token: string) {
     this.usedTokens.add(token);
   }
 
-  private isSafeCandidate(candidate: string): boolean {
-    return (
-      candidate.length > 0 &&
-      !this.usedTokens.has(candidate) &&
-      !this.corpusHaystack.includes(candidate)
-    );
-  }
+  private isSafeCandidate = (candidate: string): boolean =>
+    candidate.length > 0 &&
+    !this.usedTokens.has(candidate) &&
+    !this.corpusHaystack.includes(candidate);
 
   private nextCounter(category: EntityCategory): number {
     const next = (this.counters.get(category) ?? 0) + 1;
@@ -1985,90 +2022,34 @@ export class SyntheticGenerator {
     return `${ny}年${String(nm).padStart(2, "0")}月${String(nd).padStart(2, "0")}日`;
   }
 
+  /** What `key` was given before, or a new name that later lookups of `key` share. */
+  private shared<K>(known: Map<K, string>, key: K, pick: () => string): string {
+    const existing = known.get(key);
+    if (existing !== undefined && !this.fresh) return existing;
+    const base = pick();
+    if (existing === undefined) known.set(key, base);
+    return base;
+  }
+
   private pickOrgBase(groupId: number | undefined, kind: OrgSuffixKind): string {
-    if (groupId !== undefined && this.groupOrgBase.has(groupId)) {
-      return this.groupOrgBase.get(groupId)!;
-    }
-    let chosen = "";
-    if (kind === "public") {
-      this.publicOrgCounter += 1;
-      const n = this.publicOrgCounter;
-      const start = this.seed % PUBLIC_ORG_BASE_POOL.length;
-      for (let i = 0; i < PUBLIC_ORG_BASE_POOL.length; i++) {
-        const cand = PUBLIC_ORG_BASE_POOL[(start + n - 1 + i) % PUBLIC_ORG_BASE_POOL.length];
-        if (!this.corpusHaystack.includes(cand) && !this.usedPublicOrgBases.has(cand)) {
-          chosen = cand;
-          break;
-        }
-      }
-      if (!chosen) chosen = `示例机构${String(n).padStart(2, "0")}`;
-      this.usedPublicOrgBases.add(chosen);
-    } else {
-      const start = this.seed % ORG_BASE_POOL.length;
-      const n = this.nextCounter("org");
-      for (let i = 0; i < ORG_BASE_POOL.length; i++) {
-        const cand = ORG_BASE_POOL[(start + n - 1 + i) % ORG_BASE_POOL.length];
-        if (!this.corpusHaystack.includes(cand) && !this.usedOrgBases.has(cand)) {
-          chosen = cand;
-          break;
-        }
-      }
-      if (!chosen) chosen = `示例企业${String(n).padStart(2, "0")}`;
-      this.usedOrgBases.add(chosen);
-    }
-    if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
-    return chosen;
+    const pick = () => {
+      if (kind === "public") return this.publicOrgs.next(this.isSafeCandidate);
+      const handwritten = this.orgs.nextHandwritten(this.isSafeCandidate);
+      if (handwritten) return handwritten;
+      const trade = ORG_TRADES[this.nextCounter("org") % ORG_TRADES.length];
+      return this.brands.nextBuilt(this.isSafeCandidate) + trade;
+    };
+    return groupId === undefined ? pick() : this.shared(this.groupOrgBase, groupId, pick);
   }
 
   private pickNeutralCorpBrand(groupId: number | undefined, corefKey: string): string {
-    if (groupId !== undefined && this.groupOrgBase.has(groupId)) {
-      return this.groupOrgBase.get(groupId)!;
-    }
-    if (corefKey && this.corporateBrandBases.has(corefKey)) {
-      const existing = this.corporateBrandBases.get(corefKey)!;
-      if (groupId !== undefined) this.groupOrgBase.set(groupId, existing);
-      return existing;
-    }
-    this.neutralCorpCounter += 1;
-    const n = this.neutralCorpCounter;
-    const start = this.seed % NEUTRAL_CORP_BRAND_POOL.length;
-    let chosen = "";
-    for (let i = 0; i < NEUTRAL_CORP_BRAND_POOL.length; i++) {
-      const cand = NEUTRAL_CORP_BRAND_POOL[(start + n - 1 + i) % NEUTRAL_CORP_BRAND_POOL.length];
-      if (!this.corpusHaystack.includes(cand) && !this.usedNeutralCorpBrands.has(cand)) {
-        chosen = cand;
-        break;
-      }
-    }
-    if (!chosen) chosen = `示例商${String(n).padStart(2, "0")}`;
-    this.usedNeutralCorpBrands.add(chosen);
-    if (corefKey) this.corporateBrandBases.set(corefKey, chosen);
-    if (groupId !== undefined) this.groupOrgBase.set(groupId, chosen);
-    return chosen;
-  }
-
-  private pickRegionBase(): string {
-    const start = this.seed % REGION_BASE_POOL.length;
-    const n = this.nextCounter("region");
-    let chosen = "";
-    for (let i = 0; i < REGION_BASE_POOL.length; i++) {
-      const cand = REGION_BASE_POOL[(start + n - 1 + i) % REGION_BASE_POOL.length];
-      if (!this.corpusHaystack.includes(cand) && !this.usedRegionBases.has(cand)) {
-        chosen = cand;
-        break;
-      }
-    }
-    if (!chosen) chosen = `示例地区${String(n).padStart(2, "0")}`;
-    this.usedRegionBases.add(chosen);
-    return chosen;
+    const pick = () =>
+      this.shared(this.corporateBrandBases, corefKey, () => this.brands.next(this.isSafeCandidate));
+    return groupId === undefined ? pick() : this.shared(this.groupOrgBase, groupId, pick);
   }
 
   private getOrPickRegionAtomBase(atomFull: string): string {
-    const existing = this.regionAtomBases.get(atomFull);
-    if (existing !== undefined) return existing;
-    const base = this.pickRegionBase();
-    this.regionAtomBases.set(atomFull, base);
-    return base;
+    return this.shared(this.regionAtomBases, atomFull, () => this.regions.next(this.isSafeCandidate));
   }
 
   private renderRegionAtoms(atoms: RegionAtom[]): string {
@@ -2077,63 +2058,24 @@ export class SyntheticGenerator {
       .join("");
   }
 
-  private pickAddressCompoundBase(): string {
-    this.addressCompoundCounter += 1;
-    const n = this.addressCompoundCounter;
-    const start = this.seed % ADDRESS_COMPOUND_BASE_POOL.length;
-    let chosen = "";
-    for (let i = 0; i < ADDRESS_COMPOUND_BASE_POOL.length; i++) {
-      const cand =
-        ADDRESS_COMPOUND_BASE_POOL[(start + n - 1 + i) % ADDRESS_COMPOUND_BASE_POOL.length];
-      if (!this.corpusHaystack.includes(cand) && !this.usedAddressBases.has(cand)) {
-        chosen = cand;
-        break;
-      }
-    }
-    if (!chosen) chosen = `示例地段${String(n).padStart(2, "0")}`;
-    this.usedAddressBases.add(chosen);
-    return chosen;
-  }
-
   private getOrPickAddressCompoundBase(compoundFull: string): string {
-    const existing = this.addressCompoundBases.get(compoundFull);
-    if (existing !== undefined) return existing;
-    const base = this.pickAddressCompoundBase();
-    this.addressCompoundBases.set(compoundFull, base);
-    return base;
-  }
-
-  private pickRoadBase(): string {
-    this.roadCounter += 1;
-    const n = this.roadCounter;
-    const start = this.seed % ROAD_BASE_POOL.length;
-    let chosen = "";
-    for (let i = 0; i < ROAD_BASE_POOL.length; i++) {
-      const cand = ROAD_BASE_POOL[(start + n - 1 + i) % ROAD_BASE_POOL.length];
-      if (!this.corpusHaystack.includes(cand) && !this.usedRoadBases.has(cand)) {
-        chosen = cand;
-        break;
-      }
-    }
-    if (!chosen) chosen = `示例道${String(n).padStart(2, "0")}`;
-    this.usedRoadBases.add(chosen);
-    return chosen;
+    return this.shared(this.addressCompoundBases, compoundFull, () => this.compounds.next(this.isSafeCandidate));
   }
 
   private getOrPickRoadBase(roadFull: string): string {
-    const existing = this.roadBases.get(roadFull);
-    if (existing !== undefined) return existing;
-    const base = this.pickRoadBase();
-    this.roadBases.set(roadFull, base);
-    return base;
+    return this.shared(this.roadBases, roadFull, () => this.roads.next(this.isSafeCandidate));
+  }
+
+  /** A whole street address for text that cannot be taken apart. */
+  private pickStreetAddress(): string {
+    const handwritten = this.addresses.nextHandwritten(this.isSafeCandidate);
+    if (handwritten) return handwritten;
+    const number = 18 + ((this.nextCounter("address") * 7) % 480);
+    return `${this.roads.nextBuilt(this.isSafeCandidate)}路${number}号`;
   }
 
   private getOrPickGrassrootsBase(localKey: string): string {
-    const existing = this.grassrootsBases.get(localKey);
-    if (existing !== undefined) return existing;
-    const base = this.pickOrgBase(undefined, "public");
-    this.grassrootsBases.set(localKey, base);
-    return base;
+    return this.shared(this.grassrootsBases, localKey, () => this.pickOrgBase(undefined, "public"));
   }
 
   private renderDecomposedAddress(parts: DecomposedAddress): string {
@@ -2157,6 +2099,8 @@ export class SyntheticGenerator {
       const compBase = this.getOrPickAddressCompoundBase(parts.compound.full);
       out += `${compBase}${parts.compound.suffix}`;
     }
+    // `3号楼` alone has no name to change, so it gets one.
+    if (!out && this.fresh) out = `${this.compounds.next(this.isSafeCandidate)}苑`;
     for (const seg of parts.units) {
       out += seg.leadingSpace;
       out += fakeUnitCode(this.seed, seg.code, seg.unitSuffix);
@@ -2169,24 +2113,20 @@ export class SyntheticGenerator {
   }
 
   private pickPersonBase(orig: string, groupId?: number): string {
-    if (groupId !== undefined && this.groupPersonBase.has(groupId)) {
-      return this.groupPersonBase.get(groupId)!;
+    const pick = () =>
+      /^[\x00-\x7f]+$/.test(orig) ? this.pickEnglishName() : this.persons.next(this.isSafeCandidate);
+    return groupId === undefined || this.fresh ? pick() : this.shared(this.groupPersonBase, groupId, pick);
+  }
+
+  private pickEnglishName(): string {
+    for (;;) {
+      const at = this.englishCursor;
+      this.englishCursor += 1;
+      const pool = ASCII_PERSON_POOL.length;
+      const name =
+        at < pool ? ASCII_PERSON_POOL[((this.seed % pool) + at) % pool] : fakeNames.englishName(this.seed, at - pool);
+      if (this.isSafeCandidate(name)) return name;
     }
-    const isAscii = /^[\x00-\x7f]+$/.test(orig);
-    const pool = isAscii ? ASCII_PERSON_POOL : PERSON_POOL;
-    const start = this.seed % pool.length;
-    const n = this.nextCounter("person");
-    let chosen = "";
-    for (let i = 0; i < pool.length; i++) {
-      const cand = pool[(start + n - 1 + i) % pool.length];
-      if (this.isSafeCandidate(cand)) {
-        chosen = cand;
-        break;
-      }
-    }
-    if (!chosen) chosen = isAscii ? `User ${String(n).padStart(2, "0")}` : `林某${String(n).padStart(2, "0")}`;
-    if (groupId !== undefined) this.groupPersonBase.set(groupId, chosen);
-    return chosen;
   }
 
   generate(
@@ -2195,6 +2135,32 @@ export class SyntheticGenerator {
     aliasGroupId?: number,
     aliasSlot = 0,
     keepSuffix = true
+  ): string {
+    const draw = () => this.drawToken(orig, category, aliasGroupId, aliasSlot, keepSuffix);
+    let token = draw();
+    if (NAMED_CATEGORIES.includes(category)) {
+      this.fresh = true;
+      while (!this.isSafeCandidate(token)) token = draw();
+      this.fresh = false;
+    } else if (category !== "date" && category !== "amount" && !this.isSafeCandidate(token)) {
+      for (let i = 2; i <= 999; i++) {
+        if (this.isSafeCandidate(`${token}-${i}`)) {
+          token = `${token}-${i}`;
+          break;
+        }
+      }
+    }
+    this.usedTokens.add(token);
+    return token;
+  }
+
+  /** One candidate; the caller checks whether it is still free. */
+  private drawToken(
+    orig: string,
+    category: EntityCategory,
+    aliasGroupId: number | undefined,
+    aliasSlot: number,
+    keepSuffix: boolean
   ): string {
     let candidate = "";
     switch (category) {
@@ -2205,7 +2171,7 @@ export class SyntheticGenerator {
             const titled = extractPersonTitle(orig);
             if (titled) {
               const [stem, title] = titled;
-              if (Array.from(stem).length <= 2) {
+              if (Array.from(stem).length <= 2 && !this.fresh) {
                 const surname = Array.from(base).slice(0, 1).join("");
                 candidate = `${surname}${title}`;
               } else {
@@ -2301,13 +2267,11 @@ export class SyntheticGenerator {
                 const base = this.pickOrgBase(aliasGroupId, kind);
                 if (aliasSlot > 0) {
                   if (detected) candidate = `${base}${detected[0]}`;
-                  else if (Array.from(base).length === 2) {
+                  else if (brandBeforeTrade(base)) {
+                    candidate = Array.from(orig).length <= 2 ? brandBeforeTrade(base)! : base;
+                  } else {
                     const [, ind] = extractCorporateIndustry(orig.trim());
                     candidate = ind ? `${base}${ind}` : base;
-                  } else if (Array.from(orig).length <= 2) {
-                    candidate = Array.from(base).slice(0, 2).join("");
-                  } else {
-                    candidate = base;
                   }
                 } else if (detected) {
                   candidate = `${base}${detected[0]}`;
@@ -2321,9 +2285,14 @@ export class SyntheticGenerator {
         break;
       }
       case "project": {
-        const n = this.nextCounter(category);
-        const base = PROJECT_POOL[(this.seed + n - 1) % PROJECT_POOL.length];
-        candidate = aliasSlot > 0 ? Array.from(base).slice(0, 4).join("") : base;
+        const handwritten = this.projects.nextHandwritten(this.isSafeCandidate);
+        if (handwritten) {
+          candidate = aliasSlot > 0 ? handwritten.slice(0, 4) : handwritten;
+        } else {
+          const base = this.projects.nextBuilt(this.isSafeCandidate);
+          const kind = PROJECT_KINDS[this.nextCounter(category) % PROJECT_KINDS.length];
+          candidate = aliasSlot > 0 ? base : `${base}${kind}`;
+        }
         break;
       }
       case "phone":
@@ -2340,9 +2309,8 @@ export class SyntheticGenerator {
         break;
       }
       case "date": {
-        const token = this.nextSyntheticDate(orig);
-        this.usedTokens.add(token);
-        return token;
+        candidate = this.nextSyntheticDate(orig);
+        break;
       }
       case "region": {
         if (keepSuffix) {
@@ -2356,8 +2324,8 @@ export class SyntheticGenerator {
             candidate = suf ? `${base}${suf}` : base;
           }
         } else {
-          const base = this.pickRegionBase();
-          candidate = `${base}地区`;
+          const base = this.getOrPickRegionAtomBase(canonicalRegionStemKey(orig));
+          candidate = detectRegionSuffix(orig) ? `${base}地区` : `${base}片区`;
         }
         break;
       }
@@ -2371,20 +2339,17 @@ export class SyntheticGenerator {
             if (suf) {
               const base = this.getOrPickAddressCompoundBase(orig);
               if (hasRoadHousePrefix(orig)) {
-                const n = this.nextCounter(category);
-                const road = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+                const road = this.pickStreetAddress();
                 candidate = `${road}${base}${suf}`;
               } else {
                 candidate = `${base}${suf}`;
               }
             } else {
-              const n = this.nextCounter(category);
-              candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+              candidate = this.pickStreetAddress();
             }
           }
         } else {
-          const n = this.nextCounter(category);
-          candidate = ADDRESS_POOL[(this.seed + n - 1) % ADDRESS_POOL.length];
+          candidate = this.pickStreetAddress();
         }
         break;
       }
@@ -2429,18 +2394,7 @@ export class SyntheticGenerator {
       }
     }
 
-    let finalToken = candidate;
-    if (!this.isSafeCandidate(finalToken)) {
-      for (let i = 2; i <= 999; i++) {
-        const alt = `${finalToken}-${i}`;
-        if (this.isSafeCandidate(alt)) {
-          finalToken = alt;
-          break;
-        }
-      }
-    }
-    this.usedTokens.add(finalToken);
-    return finalToken;
+    return candidate;
   }
 
   private isSafeAmountCandidate(orig: string, candidate: string): boolean {

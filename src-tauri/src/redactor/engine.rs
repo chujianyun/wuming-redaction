@@ -9,6 +9,7 @@ use crate::redactor::dates::{split_sandwich_date_span, DateRuleOptions};
 use crate::redactor::dictionary::{splits_number, DictionaryMatcher};
 use crate::redactor::fake_numbers::is_own_fake;
 use crate::redactor::general_org::resolve_general_org_spans;
+use crate::redactor::law_titles::LawTitles;
 use crate::redactor::hardware::ExecutionContext;
 use crate::redactor::model_adapter::{
     generic_title_spans, scan_models_in_dir, BaselineLocalDetector, ModelDetector, BUILTIN_MODEL_ID,
@@ -187,6 +188,7 @@ fn open_suspects(
     mut found: Vec<SuspectSpan>,
     accepted: &[Span],
     whitelist: &HashSet<String>,
+    law_titles: &LawTitles,
 ) -> Vec<SuspectSpan> {
     let wl_ranges = find_whitelist_ranges(content, whitelist);
     let mut seen = HashSet::new();
@@ -205,6 +207,7 @@ fn open_suspects(
         }
     }
     found.extend(repeats);
+    found.retain(|s| !law_titles.covers(s.start, s.end, s.category));
 
     let mut open: Vec<SuspectSpan> = Vec::new();
     for mut s in found {
@@ -1021,10 +1024,11 @@ fn redact_batch_internal(
                 accepted.sort_by_key(|s| s.start);
             }
         }
-        let accepted = expand_sandwich_date_spans(accepted, config);
+        let law_titles = LawTitles::find(&doc.content);
+        let accepted = expand_sandwich_date_spans(law_titles.drop_spans(accepted), config);
         let mut suspects = suspects;
         suspects.extend(find_org_remainders(&doc.content, config, &accepted));
-        let suspects = open_suspects(&doc.content, suspects, &accepted, &whitelist_set);
+        let suspects = open_suspects(&doc.content, suspects, &accepted, &whitelist_set, &law_titles);
         let secret_hits = detect_secret_markers(&doc.content);
 
         let mut local_allocator = TokenAllocator::new(
@@ -1190,6 +1194,7 @@ fn redact_batch_internal(
                     stem_accepted.sort_by_key(|s| s.start);
                 }
             }
+            let stem_accepted = LawTitles::find(orig_stem).drop_spans(stem_accepted);
             let stem_accepted = expand_sandwich_date_spans(stem_accepted, config);
             if stem_accepted.is_empty() {
                 orig_stem.to_string()
@@ -1526,7 +1531,8 @@ pub fn ranges(&self, text: &str) -> Vec<(Range<usize>, &'a MappingEntry)> {
         });
     }
 
-    resolve_overlaps(candidates)
+    LawTitles::find(text)
+        .drop_spans(resolve_overlaps(candidates))
         .into_iter()
         .filter_map(|s| token_by_orig.get(s.text.as_str()).map(|&entry| (s.start..s.end, entry)))
         .collect()

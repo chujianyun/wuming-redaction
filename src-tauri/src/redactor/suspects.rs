@@ -6,7 +6,7 @@
 
 use crate::domain::{EntityCategory, RuleConfig, Span};
 use crate::redactor::general_org::{
-    is_weak_org_generic, GENERIC_ORGS, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD,
+    is_weak_org_generic, trim_lead, GENERIC_ORGS, ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD,
 };
 use crate::redactor::regions::{find_unclear_regions, find_whitelist_ranges, RegionRuleOptions};
 use crate::redactor::rules::{is_valid_luhn, is_valid_uscc, looks_like_cn_id_card};
@@ -105,38 +105,6 @@ fn stands_alone(text: &str, start: usize, end: usize) -> bool {
 
 fn has_digit(s: &str) -> bool {
     s.bytes().any(|b| b.is_ascii_digit())
-}
-
-/// Drops the sentence lead-in that Chinese text glues to a name. `always` cues cut wherever they
-/// appear; `unless_short` cues also occur inside names, so they only cut when at least `min_left`
-/// characters remain before `body_end`.
-fn trim_lead(
-    text: &str,
-    start: usize,
-    body_end: usize,
-    always: &[&str],
-    unless_short: &[&str],
-    min_left: usize,
-) -> usize {
-    let mut cut = start;
-    for cue in always {
-        if let Some(pos) = text[cut..body_end].rfind(cue) {
-            cut += pos + cue.len();
-        }
-    }
-    for cue in unless_short {
-        let body = &text[cut..body_end];
-        let found = body.rmatch_indices(cue).map(|(p, _)| p).find(|&p| {
-            let after = p + cue.len();
-            let inside_name = (*cue == "为" && body[..p].ends_with('华'))
-                || (*cue == "和" && body[after..].starts_with(['平', '谐', '信', '记', '美']));
-            !inside_name && body[after..].chars().count() >= min_left
-        });
-        if let Some(p) = found {
-            cut += p + cue.len();
-        }
-    }
-    cut
 }
 
 pub(crate) fn category_for_label(label: &str) -> EntityCategory {

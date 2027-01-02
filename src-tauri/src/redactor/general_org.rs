@@ -23,6 +23,7 @@
 //! Strictly mirrored 1:1 in `src/utils/generalOrgRules.ts`.
 
 use crate::domain::{EntityCategory, MatchSource, Span};
+use crate::redactor::law_titles::COUNTRY;
 use crate::redactor::place_guard::{ends_with_verb_and_level, is_level_only, strip_actions};
 use crate::redactor::regions::find_whitelist_ranges;
 use regex::Regex;
@@ -30,7 +31,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 pub(crate) const ORG_ALWAYS_LEAD: &[&str] = &[
-    "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
+    "不符合", "违反", "委托", "根据", "关于", "以及", "包括", "通过", "其中", "我们", "甲方", "乙方", "丙方",
     "供应商", "名称", "单位", "隶属于", "收购", "来源于", "源于", "来自", "位于", "坐落于",
     "就职于", "任职于", "加入", "例如", "比如", "或者", "什么", "依托", "当地", "推荐",
     "接触过", "一些", "许多", "很多", "前往", "来到", "回到", "走进", "走访", "调研", "联系",
@@ -279,25 +280,43 @@ fn is_known_brand_ending(body: &str) -> bool {
     BRAND_ENDINGS.iter().any(|b| body.ends_with(b))
 }
 
-fn trim_lead(text: &str, start: usize, body_end: usize) -> usize {
+/// Drops the sentence lead-in that Chinese text glues to a name. `always` cues cut wherever they
+/// appear; `unless_short` cues also occur inside names, so they only cut when at least `min_left`
+/// characters remain before `body_end`.
+pub(crate) fn trim_lead(
+    text: &str,
+    start: usize,
+    body_end: usize,
+    always: &[&str],
+    unless_short: &[&str],
+    min_left: usize,
+) -> usize {
     let mut cut = start;
-    for cue in ORG_ALWAYS_LEAD {
+    for cue in always {
         if let Some(pos) = text[cut..body_end].rfind(cue) {
             cut += pos + cue.len();
         }
     }
-    for cue in ORG_UNLESS_SHORT_LEAD {
+    for cue in unless_short {
         let body = &text[cut..body_end];
         let found = body.rmatch_indices(cue).map(|(p, _)| p).find(|&p| {
             let after = p + cue.len();
-            let inside_name = (*cue == "为" && body[..p].ends_with('华'))
-                || (*cue == "和"
-                    && body[after..].starts_with(['平', '谐', '信', '记', '美', '顺', '康', '泰', '瑞']));
-            !inside_name && body[after..].chars().count() >= 2
+            let inside_name = match *cue {
+                "为" => body[..p].ends_with('华'),
+                "和" => {
+                    body[after..].starts_with(['平', '谐', '信', '记', '美', '顺', '康', '泰', '瑞'])
+                        || (body[..p].ends_with('共') && body[after..].starts_with('国'))
+                }
+                _ => false,
+            };
+            !inside_name && body[after..].chars().count() >= min_left
         });
         if let Some(p) = found {
             cut += p + cue.len();
         }
+    }
+    if text[cut..body_end].starts_with(COUNTRY) {
+        cut += COUNTRY.len();
     }
     cut
 }
@@ -372,7 +391,7 @@ fn scan_general_org_ranges(text: &str) -> Vec<(usize, usize, bool, usize)> {
         }
 
         let sentence_start = start;
-        start = trim_lead(text, start, m.start());
+        start = trim_lead(text, start, m.start(), ORG_ALWAYS_LEAD, ORG_UNLESS_SHORT_LEAD, 2);
         while let Some(c) = next_char(text, start).filter(|_| start < m.start()) {
             let body = &text[start..m.start()];
             let stray = "）)".contains(c)

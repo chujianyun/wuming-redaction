@@ -993,6 +993,11 @@ function getAuthoritativeAdminStems(): Set<string> {
   return set;
 }
 
+/** Whether `name` is a real division at county level or above, without its `市` / `县`. */
+export function isAdminRegionStem(name: string): boolean {
+  return getAuthoritativeAdminStems().has(name);
+}
+
 function getAuthoritativeAdminFullSet(): Set<string> {
   if (cachedAuthFulls) return cachedAuthFulls;
   const set = new Set<string>();

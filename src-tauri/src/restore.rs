@@ -204,6 +204,30 @@ pub fn has_clean_token_boundary(text: &str, start: usize, end: usize, token: &st
     true
 }
 
+/// Older versions numbered a fake name once they ran out of them (`示例地区350`, `林某45`, `启航数智工程-2`).
+/// A digit right behind it (`示例地区350|5个州`) leaves open where the number ends, so the user decides.
+fn is_numbered_name_before_digit(entry: &MappingEntry, text: &str, end: usize) -> bool {
+    use crate::domain::EntityCategory::{Address, Org, Person, Project, Region};
+    let mut rest = text[end..].chars();
+    let digit_follows = match rest.next() {
+        Some('.' | ',') => rest.next().is_some_and(|c| c.is_ascii_digit()),
+        next => next.is_some_and(|c| c.is_ascii_digit()),
+    };
+    digit_follows
+        && matches!(entry.category, Person | Org | Region | Address | Project)
+        && entry.token.starts_with(|c: char| !c.is_ascii())
+        && entry.token.ends_with(|c: char| c.is_ascii_digit())
+}
+
+/// `Alice Meng3次`: a name made of letters ends where the digits start.
+fn is_english_name_before_digit(entry: &MappingEntry, text: &str, start: usize, end: usize) -> bool {
+    entry.category == crate::domain::EntityCategory::Person
+        && entry.token.contains(' ')
+        && entry.token.ends_with(|c: char| c.is_ascii_alphabetic())
+        && text[end..].starts_with(|c: char| c.is_ascii_digit())
+        && !text[..start].ends_with(|c: char| c.is_ascii_alphanumeric())
+}
+
 /// Single-pass restoration: never re-scans replaced output, eliminating chained replacement pollution.
 /// Supports standard placeholders, 5+ LLM rewrite tolerances, proportionally scaled amounts,
 /// and reversible synthetic-data mappings.
@@ -526,7 +550,16 @@ pub fn restore(&self, doc_id: &str, ai_text: &str, fuzzy_confirmed: bool) -> Doc
                 );
                 if !allow_embedded_digits
                     && !has_clean_token_boundary(ai_text, m.start(), m.end(), needle)
+                    && !is_english_name_before_digit(entry, ai_text, m.start(), m.end())
                 {
+                    if is_numbered_name_before_digit(entry, ai_text, m.end()) {
+                        candidates.push(CandidateMatch {
+                            start: m.start(),
+                            end: m.end(),
+                            priority: 1,
+                            kind: MatchKindTag::FuzzyPlaceholder(entry, "后面紧跟数字".to_string()),
+                        });
+                    }
                     continue;
                 }
                 candidates.push(CandidateMatch {

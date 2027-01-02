@@ -1,0 +1,50 @@
+{
+  "laws": [
+    { "text": "上述做法不符合《中华人民共和国商业银行法》第三十五条", "redacted": [], "confirm": [] },
+    { "text": "依据《中华人民共和国商业银行法（2015年修正）》执行", "redacted": ["2015年"], "confirm": [] },
+    { "text": "依据《中华人民共和国中国人民银行法》第四条", "redacted": [], "confirm": [] },
+    { "text": "依据《中国人民银行法》第四条", "redacted": [], "confirm": [] },
+    { "text": "依据《银行业监督管理法》和《公司法》", "redacted": [], "confirm": [] },
+    { "text": "不符合中华人民共和国商业银行法第三十五条", "redacted": [], "confirm": [] },
+    { "text": "不符合商业银行法第三十五条", "redacted": [], "confirm": [] },
+    { "text": "适用中国人民银行法。", "redacted": [], "confirm": [] },
+    { "text": "依据《中华人民共和国外资银行管理条例》执行", "redacted": [], "confirm": [] },
+    { "text": "依据《农村商业银行管理暂行规定》执行", "redacted": [], "confirm": [] },
+    { "text": "依据《中华人民共和国合伙企业法》和合伙企业法", "redacted": [], "confirm": [] },
+    { "text": "依据中华人民共和国村民委员会组织法开展选举", "redacted": [], "confirm": [] },
+    { "text": "依据《中华人民共和国人民法院组织法》", "redacted": [], "confirm": [] },
+    { "text": "依据《中华人民共和国香港特别行政区基本法》", "redacted": [], "confirm": [] },
+    { "text": "依据《海南自由贸易港法》执行", "redacted": [], "confirm": [] },
+    { "text": "开户行为中华人民共和国商业银行", "redacted": [], "confirm": [] }
+  ],
+  "realNames": [
+    { "text": "根据《招商银行内部管理办法》执行", "redacted": ["招商银行"] },
+    { "text": "根据《杭州云启科技有限公司章程》执行", "redacted": ["杭州云启科技有限公司"] },
+    { "text": "根据《楚雄万和医院管理办法》执行", "redacted": ["楚雄万和医院"] },
+    { "text": "根据《关于昆明市审计局经费的批复》执行", "redacted": ["昆明市审计局"] },
+    { "text": "依据《昆明市城市管理条例》第三条", "redacted": ["昆明市"] },
+    { "text": "招商银行法务部来函", "redacted": ["招商银行"] },
+    { "text": "招商银行法定代表人变更", "redacted": ["招商银行"] },
+    { "text": "中华人民共和国建设银行已到账", "redacted": ["建设银行"] },
+    { "text": "中国人民银行已批复", "redacted": ["中国人民银行"] },
+    { "text": "中华人民共和国杭州云启科技有限公司认为商业银行法适用", "redacted": ["杭州云启科技有限公司"] },
+    { "text": "共和国际酒店有限公司", "redacted": ["共和国际酒店有限公司"] },
+    { "text": "上海舒适用品有限公司已到账", "redacted": ["上海舒适用品有限公司"] },
+    { "text": "违反招商银行规定", "redacted": ["招商银行"] }
+  ],
+  "crowds": [
+    { "name": "人名", "category": "person", "suffix": "" },
+    { "name": "带称谓的人名", "category": "person", "suffix": "局长", "short": true },
+    { "name": "普通公司", "category": "org", "suffix": "有限公司" },
+    { "name": "银行", "category": "org", "suffix": "银行" },
+    { "name": "带行业的公司", "category": "org", "suffix": "医药有限公司" },
+    { "name": "公立单位", "category": "org", "suffix": "医院" },
+    { "name": "不带后缀的单位", "category": "org", "suffix": "" },
+    { "name": "道路", "category": "address", "suffix": "路12号" },
+    { "name": "小区", "category": "address", "suffix": "小区" },
+    { "name": "没有门牌的地址", "category": "address", "suffix": "" },
+    { "name": "项目", "category": "project", "suffix": "工程" },
+    { "name": "地名", "category": "region", "suffix": "县" },
+    { "name": "不带后缀的地名", "category": "region", "suffix": "" }
+  ]
+}

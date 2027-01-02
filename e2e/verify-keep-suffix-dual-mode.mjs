@@ -29,8 +29,8 @@ const PUBLIC_BASES = [
 ];
 
 const ADDRESS_POOL = [
-  "青松路101号", "明湖大道208号", "云溪街88号", "晨光路56号",
-  "星海北路312号", "翠竹南街19号", "兰溪路420号", "锦绣大道66号",
+  "青松路101号", "明湖大道208号", "暖阳街88号", "晨光路56号",
+  "星海北路312号", "翠竹南街19号", "晚枫路420号", "锦绣大道66号",
 ];
 
 function buildSampleDict() {
@@ -206,7 +206,7 @@ try {
   await settingsToggle.click();
   await page.waitForTimeout(200);
   const synOnWb = await page.getByTestId("keep-entity-suffix-whitebox").innerText();
-  assert.ok(synOnWb.includes("启明健康保险股份有限公司晨露分公司") && synOnWb.includes("云溪小区") && synOnWb.includes("陶局长"), `syn ON whitebox mismatch: ${synOnWb}`);
+  assert.ok(synOnWb.includes("启明健康保险股份有限公司晨露分公司") && synOnWb.includes("栖云小区") && synOnWb.includes("陶局长"), `syn ON whitebox mismatch: ${synOnWb}`);
   await page.screenshot({ path: path.join(OUT_DIR, "05-mask-disabled-and-settings.png") });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
